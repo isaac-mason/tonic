@@ -6,6 +6,8 @@
 #include "clang/Driver/Driver.h"
 #include "clang/Driver/DriverDiagnostic.h"
 #include "clang/Driver/Job.h"
+#include "clang/Driver/SanitizerArgs.h"
+#include "clang/Driver/ToolChain.h"
 #include "clang/Driver/Tool.h"
 #include "clang/Frontend/CompilerInvocation.h"
 #include "clang/Frontend/TextDiagnosticPrinter.h"
@@ -261,8 +263,22 @@ bool requirePiece(const std::string &path) {
     return false;
 }
 
-int link(const Target &target, const Sysroot &sysroot, const std::string &self, bool dynamic, bool cxx, llvm::ArrayRef<const char *> linkerArguments) {
-    std::vector<std::string> arguments(linkerArguments.begin(), linkerArguments.end());
+struct SanitizerRuntimes {
+    bool ubsan = false;
+    bool ubsanCxx = false;
+};
+
+bool isSanitizerRuntimePath(const std::string &argument) {
+    return llvm::sys::path::filename(argument).starts_with("libclang_rt.");
+}
+
+int link(const Target &target, const Sysroot &sysroot, const std::string &self, bool dynamic, bool cxx, const SanitizerRuntimes &sanitizers, llvm::ArrayRef<const char *> linkerArguments) {
+    std::vector<std::string> arguments;
+    for (const char *argument : linkerArguments) {
+        if (!isSanitizerRuntimePath(argument)) {
+            arguments.push_back(argument);
+        }
+    }
     LinkRequest request = inspectLink(arguments);
     if (request.relocatable) {
         return runLld(target.flavor, arguments);
@@ -305,6 +321,41 @@ int link(const Target &target, const Sysroot &sysroot, const std::string &self, 
     Temporary temporary;
 
     std::string compilerRuntime = pieceIn(sysroot.pieces, "libcompiler_rt.a");
+
+    std::vector<std::string> runtimes;
+    if (sanitizers.ubsan) {
+        runtimes.push_back("libclang_rt.ubsan_standalone.a");
+    }
+    if (sanitizers.ubsanCxx) {
+        runtimes.push_back("libclang_rt.ubsan_standalone_cxx.a");
+    }
+    for (const std::string &name : runtimes) {
+        std::string piece = pieceIn(sysroot.pieces, name.c_str());
+        if (!requirePiece(piece)) {
+            return 1;
+        }
+        std::string wholeArchive = target.flavor == LinkerFlavor::MachO ? "-force_load" : "--whole-archive";
+        trailing.push_back(wholeArchive);
+        trailing.push_back(piece);
+        if (target.flavor != LinkerFlavor::MachO) {
+            trailing.push_back("--no-whole-archive");
+        }
+    }
+    if (!runtimes.empty()) {
+        const char *dependency = nullptr;
+        if (target.libc == Libc::Musl || target.libc == Libc::Glibc) {
+            dependency = "libunwind.a";
+        } else if (target.libc == Libc::Darwin) {
+            dependency = "libc++abi.a";
+        }
+        if (dependency) {
+            std::string piece = pieceIn(sysroot.pieces, dependency);
+            if (!requirePiece(piece)) {
+                return 1;
+            }
+            trailing.push_back(piece);
+        }
+    }
 
     if (cxx && target.libc != Libc::None) {
         std::vector<std::string> names = {"libc++abi.a", "libc++.a"};
@@ -407,6 +458,11 @@ int link(const Target &target, const Sysroot &sysroot, const std::string &self, 
         for (unsigned i = 0; i < mingwAlwaysLinkedLibraryCount; i++) {
             names.push_back(mingwAlwaysLinkedLibraries[i]);
         }
+        if (!runtimes.empty()) {
+            for (const char *name : {"psapi", "advapi32", "synchronization"}) {
+                libraries.push_back(name);
+            }
+        }
         for (const std::string &name : libraries) {
             if (std::find(names.begin(), names.end(), name) == names.end()) {
                 names.push_back(name);
@@ -421,6 +477,7 @@ int link(const Target &target, const Sysroot &sysroot, const std::string &self, 
             }
             trailing.insert(trailing.end(), paths.begin(), paths.end());
         }
+        trailing.push_back("-L" + temporary.directory);
     }
 
     auto output = std::find(arguments.begin(), arguments.end(), "-o");
@@ -538,6 +595,7 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     arguments.push_back("-D__TIMESTAMP__=\"Thu Jan  1 00:00:00 1970\"");
     if (target.isWindows) {
         arguments.push_back("-mno-incremental-linker-compatible");
+        arguments.push_back("-fno-rtlib-defaultlib");
     }
     if (!stopsBeforeLinking(userArguments)) {
         arguments.push_back("-fuse-ld=lld");
@@ -601,6 +659,13 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
         return driver.ExecuteCompilation(*compilation, printed);
     }
 
+    SanitizerRuntimes sanitizers;
+    {
+        SanitizerArgs sanitizerArgs = compilation->getDefaultToolChain().getSanitizerArgs(compilation->getArgs());
+        sanitizers.ubsan = sanitizerArgs.needsUbsanRt();
+        sanitizers.ubsanCxx = sanitizerArgs.needsUbsanCXXRt();
+    }
+
     std::unique_ptr<Command> linker;
     JobList::list_type jobs = compilation->getJobs().takeJobs();
     for (std::unique_ptr<Command> &job : jobs) {
@@ -620,7 +685,7 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     if (!linker) {
         return 0;
     }
-    int linked = link(target, sysroot, self, dynamic, cxx, linker->getArguments());
+    int linked = link(target, sysroot, self, dynamic, cxx, sanitizers, linker->getArguments());
     compilation->CleanupFileList(compilation->getTempFiles(), true);
     return linked;
 }

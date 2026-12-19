@@ -1,0 +1,8 @@
+diff --git a/compiler-rt/lib/ubsan/ubsan_flags.inc b/compiler-rt/lib/ubsan/ubsan_flags.inc
+--- a/compiler-rt/lib/ubsan/ubsan_flags.inc
++++ b/compiler-rt/lib/ubsan/ubsan_flags.inc
+@@ -16,3 +16,3 @@
+ 
+-UBSAN_FLAG(bool, halt_on_error, false,
++UBSAN_FLAG(bool, halt_on_error, true,
+            "Crash the program after printing the first error report")

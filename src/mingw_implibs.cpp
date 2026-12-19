@@ -156,6 +156,13 @@ bool generateMingwImportLibrary(const Target &target, const Sysroot &sysroot, co
             return false;
         }
         paths.push_back(path);
+        if (parts.size() == 1 && parts[0] != name) {
+            std::string alias = directory + "/" + name + ".lib";
+            if (std::error_code failure = llvm::sys::fs::copy_file(path, alias)) {
+                error = "unable to write " + alias + ": " + failure.message();
+                return false;
+            }
+        }
     }
     return true;
 }

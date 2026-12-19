@@ -39,6 +39,10 @@ prints the digest of each target's object and linked output; the digests are the
 
 builds zstd, SQLite and Box2D for every target with `tonic cc` and runs each project's own tests where the target can run: aarch64 and x86_64 macOS on a macOS host, the Linux targets in Docker (`ubuntu:24.04`, `TONIC_REAL_IMAGE` names another). Windows targets are built only. `TONIC_REAL_PROJECTS`, `TONIC_REAL_TARGETS` and `TONIC_REAL_SECONDS` narrow the run.
 
+    tests/ubsan.sh build/stage1/out/bin/tonic [output]
+
+builds a C and a C++ program with `-fsanitize=undefined` for every target and runs them where the target can run, as `tests/real/run.sh` does: each must print the runtime's report, exit with a failure and not reach the code after the undefined behaviour. `TONIC_UBSAN_TARGETS` and `TONIC_UBSAN_IMAGE` narrow the run and name the Docker image.
+
 ## License
 
 Apache-2.0 with LLVM exceptions.

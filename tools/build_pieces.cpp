@@ -634,6 +634,49 @@ void build_cxx(const Platform &platform) {
     make_archive(out + "/libc++abi.a", abi);
 }
 
+std::vector<std::string> ubsan_flags(const Platform &platform) {
+    std::vector<std::string> flags = common_flags(platform, true);
+    for (const char *flag : {"-std=c++17", "-fno-rtti", "-fno-exceptions", "-fno-builtin", "-funwind-tables", "-fvisibility=hidden", "-fno-lto", "-w", "-DNDEBUG", "-DHAVE_RPC_XDR_H=0", "-nostdinc++"}) {
+        flags.push_back(flag);
+    }
+    flags.push_back("-DSANITIZER_SUPPORTS_WEAK_HOOKS=0");
+    if (platform.os == "windows") {
+        flags.push_back("-fms-extensions");
+    }
+    flags.push_back("-I");
+    flags.push_back(options.llvmSource + "/compiler-rt/lib");
+    return flags;
+}
+
+void build_ubsan(const Platform &platform) {
+    std::string out = options.out + "/" + options.target;
+    fs::create_directories(out);
+    std::string work = work_directory("ubsan");
+    std::string lib = options.llvmSource + "/compiler-rt/lib/";
+    std::vector<Compile> standalone;
+    std::vector<Compile> cxx;
+    std::set<std::string> used;
+    for (const std::string &name : read_list("ubsan-sources.txt")) {
+        standalone.push_back({lib + name, work + "/" + object_name(name, used), ubsan_flags(platform)});
+    }
+    for (const std::string &name : read_list("ubsan-cxx-sources.txt")) {
+        std::vector<std::string> flags = cxx_flags(platform);
+        flags.push_back("-DHAVE_RPC_XDR_H=0");
+        flags.push_back("-funwind-tables");
+        flags.push_back("-I");
+        flags.push_back(lib);
+        if (platform.os == "windows") {
+            flags.push_back("-fms-extensions");
+        }
+        cxx.push_back({lib + name, work + "/" + object_name(name, used), flags});
+    }
+    std::vector<Compile> all = standalone;
+    all.insert(all.end(), cxx.begin(), cxx.end());
+    compile_all(options.target, all);
+    make_archive(out + "/libclang_rt.ubsan_standalone.a", standalone);
+    make_archive(out + "/libclang_rt.ubsan_standalone_cxx.a", cxx);
+}
+
 void write_wrapper(const std::string &path, const std::string &body) {
     write_file(path, "#!/bin/sh\n" + body);
     fs::permissions(path, fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec | fs::perms::others_read | fs::perms::others_exec);
@@ -713,6 +756,7 @@ int main(int argc, char **argv) {
     std::string llvm_install;
     bool only_builtins = false;
     bool only_cxx = false;
+    bool only_ubsan = false;
     for (int index = 1; index < argc; index++) {
         std::string argument = argv[index];
         if (argument == "--tonic") {
@@ -737,12 +781,14 @@ int main(int argc, char **argv) {
             only_builtins = true;
         } else if (argument == "--cxx-only") {
             only_cxx = true;
+        } else if (argument == "--ubsan-only") {
+            only_ubsan = true;
         } else {
             fatal("unknown argument " + argument);
         }
     }
     if (options.tonic.empty() || options.repo.empty() || options.llvmSource.empty() || options.target.empty() || options.out.empty() || options.scratch.empty() || llvm_install.empty()) {
-        fatal("usage: build_pieces --tonic <tonic> --repo <tonic repo> --llvm-source <llvm-project> --llvm-install <llvm install> --target <target> --out <lib directory> --scratch <directory> [--jobs N] [--cmake path] [--builtins-only]");
+        fatal("usage: build_pieces --tonic <tonic> --repo <tonic repo> --llvm-source <llvm-project> --llvm-install <llvm install> --target <target> --out <lib directory> --scratch <directory> [--jobs N] [--cmake path] [--builtins-only] [--cxx-only] [--ubsan-only]");
     }
     Platform platform = parse_platform(options.target);
     bool with_libc = platform.os == "linux" && (platform.abi == "musl" || platform.abi == "gnu");
@@ -752,6 +798,13 @@ int main(int argc, char **argv) {
             fatal("no C++ library for " + options.target);
         }
         build_cxx(platform);
+        return 0;
+    }
+    if (only_ubsan) {
+        if (!with_cxx) {
+            fatal("no UBSan runtime for " + options.target);
+        }
+        build_ubsan(platform);
         return 0;
     }
     if (!only_builtins) {
@@ -767,6 +820,7 @@ int main(int argc, char **argv) {
         }
         if (with_cxx) {
             build_cxx(platform);
+            build_ubsan(platform);
         }
     }
     build_builtins(platform, llvm_install);

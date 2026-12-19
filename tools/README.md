@@ -21,13 +21,21 @@ These regenerate the data under `lib/libc`. They are built with `cmake -DTONIC_B
 
 | Target | Pieces in `<out>/<target>` |
 |---|---|
-| `<arch>-linux-musl` | `crt1.o`, `rcrt1.o`, `Scrt1.o`, `libc.a`, `libc_pic.a`, `libc.so` (the stub that dynamic links read), `libc++.a`, `libc++abi.a`, `libunwind.a`, `libcompiler_rt.a` |
-| `<arch>-linux-gnu` | `glibc-2.32`, `glibc-2.33` and `glibc-2.34` directories, each with `crt1.o`, `Scrt1.o` and `libc_nonshared.a` (the three differ in the files the glibc version changes), `libc++.a`, `libc++abi.a`, `libunwind.a`, `libcompiler_rt.a` |
-| `<arch>-windows-gnu` | `crt2.o`, `dllcrt2.o`, `libmingw32.a`, `libc++.a`, `libc++abi.a`, `libunwind.a`, `libcompiler_rt.a` |
-| `<arch>-macos` | `libc++.a`, `libc++abi.a`, `libcompiler_rt.a` |
+| `<arch>-linux-musl` | `crt1.o`, `rcrt1.o`, `Scrt1.o`, `libc.a`, `libc_pic.a`, `libc.so` (the stub that dynamic links read), `libc++.a`, `libc++abi.a`, `libunwind.a`, `libcompiler_rt.a`, `libclang_rt.ubsan_standalone.a`, `libclang_rt.ubsan_standalone_cxx.a` |
+| `<arch>-linux-gnu` | `glibc-2.32`, `glibc-2.33` and `glibc-2.34` directories, each with `crt1.o`, `Scrt1.o` and `libc_nonshared.a` (the three differ in the files the glibc version changes), `libc++.a`, `libc++abi.a`, `libunwind.a`, `libcompiler_rt.a`, `libclang_rt.ubsan_standalone.a`, `libclang_rt.ubsan_standalone_cxx.a` |
+| `<arch>-windows-gnu` | `crt2.o`, `dllcrt2.o`, `libmingw32.a`, `libc++.a`, `libc++abi.a`, `libunwind.a`, `libcompiler_rt.a`, `libclang_rt.ubsan_standalone.a`, `libclang_rt.ubsan_standalone_cxx.a` |
+| `<arch>-macos` | `libc++.a`, `libc++abi.a`, `libcompiler_rt.a`, `libclang_rt.ubsan_standalone.a`, `libclang_rt.ubsan_standalone_cxx.a` |
 | `<arch>-linux-none`, `wasm32-freestanding`, `wasm64-freestanding` | `libcompiler_rt.a` |
 
 `libcompiler_rt.a` is LLVM's compiler-rt builtins, built from the pinned LLVM source through its own CMake files. `libunwind.a` is the pinned LLVM libunwind. `libc++.a` and `libc++abi.a` are the pinned LLVM libc++ and libc++abi, compiled position independent with the source lists, flags and defines of Zig's `src/libs/libcxx.zig` and no `__config_site`; `tonic c++` (and any link that names `-lc++`) puts `libc++abi.a`, `libc++.a` and, off macOS, `libunwind.a` before the libc. The headers are staged in `lib/libcxx/include` and `lib/libcxxabi/include`. The glibc shared-object stubs and the mingw-w64 import libraries are not pieces: every link generates them.
+
+### UBSan runtime
+
+`libclang_rt.ubsan_standalone.a` and `libclang_rt.ubsan_standalone_cxx.a` are the pinned compiler-rt's standalone UBSan runtime, compiled from `ubsan-sources.txt` and `ubsan-cxx-sources.txt` (the sources the compiler-rt CMake lists build into `libclang_rt.ubsan_standalone`, without the other operating systems' files and the DLL thunks) with its flags. A link whose compilation needs the runtime (clang's `SanitizerArgs::needsUbsanRt` and `needsUbsanCXXRt`, so `-fsanitize=undefined` without `-fsanitize-trap` or the minimal runtime) takes the archives from the pieces, whole, in place of the resource-directory paths clang's driver puts in the link, and adds the libraries they call: `libunwind.a` on Linux, `libc++abi.a` on macOS for `__cxa_demangle`, and the `psapi`, `advapi32` and `synchronization` import libraries on Windows. The Windows compile passes `-fno-rtlib-defaultlib`, as Zig does for the same reason (`src/Compilation.zig:6644-6648`).
+
+Zig does not use compiler-rt's runtime: `lib/ubsan_rt.zig` is its own, linked into executables and dynamic libraries built from C with `-fsanitize=undefined` (`src/Compilation.zig:1780-1803`), and every handler it exports, recoverable or not, prints a panic message and stops (`lib/ubsan_rt.zig:152-176`, `:631-653`). `patches/runtimes/ubsan-halt-on-error.patch` gives compiler-rt the same behaviour by making `halt_on_error` default to true, so the first report is printed with its source location, the values and the type and the program exits; `UBSAN_OPTIONS=halt_on_error=0` still continues. compiler-rt's own `ubsan_minimal` runtime exports `__ubsan_handle_*_minimal` names, which is not what `-fsanitize=undefined` calls, and prints only the check's name and an address. The runtime is not built for `wasm32-freestanding`, `wasm64-freestanding` and `*-linux-none`, which compiler-rt's sanitizer_common does not support.
+
+The headers `sanitizer_common` includes that the macOS set lacked (`asl.h`, `fstab.h`, `os/log.h`, `os/trace.h`, `os/trace_base.h`, `pthread/introspection.h`, `sys/timeb.h`, `util.h`, `utmp.h`) were added from the 26.5 SDK and listed in `tools/macos-headers.c`.
 
 ### libc++ notes
 
