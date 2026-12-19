@@ -17,7 +17,7 @@ Then `./cross <target>` builds tonic itself for another host with that `tonic`: 
     tonic ld.lld | ld64.lld | lld-link | wasm-ld
     tonic ar | ranlib
 
-Targets are written as `<arch>-<os>[-<abi>]`: `x86_64-linux-none`, `aarch64-linux-none`, `x86_64-macos`, `aarch64-macos`, `x86_64-windows-gnu`, `aarch64-windows-gnu`, `wasm32-freestanding` and `wasm64-freestanding`.
+Targets are written as `<arch>-<os>[-<abi>]`: `x86_64-linux-none`, `aarch64-linux-none`, `x86_64-macos`, `aarch64-macos`, `x86_64-windows-gnu`, `aarch64-windows-gnu`, `wasm32-freestanding` and `wasm64-freestanding`. A macOS target takes the minimum system version after the name, `aarch64-macos.11.0`, and optionally a maximum, `aarch64-macos.11.0...14.2`; the default minimum is 15.0.
 
 ## Updating
 

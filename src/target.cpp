@@ -57,6 +57,30 @@ bool parseGlibcVersion(const std::string &text, Version &version, std::string &e
     return true;
 }
 
+bool parseSemanticVersion(const std::string &text, Version &version) {
+    std::vector<std::string> parts = split(text, '.');
+    if (parts.size() < 2 || parts.size() > 3) {
+        return false;
+    }
+    unsigned numbers[3] = {0, 0, 0};
+    for (size_t i = 0; i < parts.size(); i++) {
+        if (!parseNumber(parts[i], numbers[i])) {
+            return false;
+        }
+    }
+    version = {numbers[0], numbers[1], numbers[2]};
+    return true;
+}
+
+bool parseVersionRange(const std::string &text, Version &minimum, Version &maximum, bool &hasMaximum) {
+    size_t range = text.find("...");
+    hasMaximum = range != std::string::npos;
+    if (!parseSemanticVersion(text.substr(0, range), minimum)) {
+        return false;
+    }
+    return !hasMaximum || parseSemanticVersion(text.substr(range + 3), maximum);
+}
+
 }
 
 const char *archName(Arch arch) {
@@ -80,7 +104,13 @@ bool parseTarget(const std::string &name, Target &target, std::string &error) {
         error = "unsupported target '" + name + "'";
         return false;
     }
-    const std::string &os = parts[1];
+    std::string os = parts[1];
+    std::string osVersion;
+    size_t osDot = os.find('.');
+    if (osDot != std::string::npos) {
+        osVersion = os.substr(osDot + 1);
+        os = os.substr(0, osDot);
+    }
     std::string abi = parts.size() == 3 ? parts[2] : "";
     std::string abiName = abi;
     std::string abiVersion;
@@ -90,6 +120,10 @@ bool parseTarget(const std::string &name, Target &target, std::string &error) {
         abiVersion = abi.substr(dot + 1);
     }
 
+    if (!osVersion.empty() && os != "macos") {
+        error = "target '" + name + "' has an operating system version, which tonic accepts only for macos";
+        return false;
+    }
     target.glibc = {0, 0, 0};
     target.isDarwin = false;
     target.isWindows = false;
@@ -126,11 +160,20 @@ bool parseTarget(const std::string &name, Target &target, std::string &error) {
         }
     }
     if (os == "macos" && isHostArch(arch) && (abi.empty() || abi == "none")) {
+        Version minimum = defaultMacosVersion;
+        if (!osVersion.empty()) {
+            Version maximum = {0, 0, 0};
+            bool hasMaximum = false;
+            if (!parseVersionRange(osVersion, minimum, maximum, hasMaximum)) {
+                error = "'" + osVersion + "' is not a macos version range";
+                return false;
+            }
+        }
         target.os = Os::Macos;
         target.arch = arch;
         target.libc = Libc::Darwin;
         target.name = arch_text + "-macos";
-        target.clangTriple = arch_text + "-apple-macos15.0.0";
+        target.clangTriple = arch_text + "-apple-macos" + std::to_string(minimum.major) + "." + std::to_string(minimum.minor) + "." + std::to_string(minimum.patch);
         target.flavor = LinkerFlavor::MachO;
         target.isDarwin = true;
         return true;
