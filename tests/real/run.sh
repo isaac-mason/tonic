@@ -5,6 +5,7 @@ tonic=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 root=$(cd "$(dirname "$0")/../.." && pwd)
 . "$root/pins"
 . "$root/tools/fetch.sh"
+. "$root/tests/host.sh"
 output=${2:-$(mktemp -d)}
 mkdir -p "$output"
 output=$(cd "$output" && pwd)
@@ -12,7 +13,6 @@ projects=${TONIC_REAL_PROJECTS:-"zstd sqlite box2d"}
 targets=${TONIC_REAL_TARGETS:-"aarch64-macos x86_64-macos x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu.2.28 aarch64-linux-gnu.2.38 x86_64-windows-gnu aarch64-windows-gnu"}
 duration=${TONIC_REAL_SECONDS:-20}
 jobs=${TONIC_REAL_JOBS:-4}
-docker_image=${TONIC_REAL_IMAGE:-ubuntu:24.04}
 
 fetch_source() {
     source_name=$1
@@ -42,33 +42,6 @@ make_tools() {
         esac
         chmod +x "$bin/$tool"
     done
-}
-
-platform_of() {
-    case $1 in
-    x86_64-linux*) echo linux/amd64 ;;
-    aarch64-linux*) echo linux/arm64 ;;
-    esac
-}
-
-run_on() {
-    target=$1
-    directory=$2
-    shift 2
-    case $target in
-    aarch64-macos)
-        [ "$(uname -s)-$(uname -m)" = Darwin-arm64 ] || return 77
-        (cd "$directory" && "$@")
-        ;;
-    x86_64-macos)
-        [ "$(uname -s)" = Darwin ] || return 77
-        (cd "$directory" && arch -x86_64 "$@")
-        ;;
-    *-linux-*)
-        docker run --rm --platform "$(platform_of "$target")" -v "$output:$output" -w "$directory" "$docker_image" "$@"
-        ;;
-    *) return 77 ;;
-    esac
 }
 
 report() {
@@ -114,9 +87,9 @@ zstd_target() {
         return
     fi
     status=0
-    run_on "$target" "$work/tests" "./fuzzer$extension" -T"${duration}s" > "$work/fuzzer.log" 2>&1 || status=$?
+    run_target "$target" "$work/tests" "./fuzzer$extension" -T"${duration}s" > "$work/fuzzer.log" 2>&1 || status=$?
     if [ $status -eq 0 ]; then
-        run_on "$target" "$work/tests" "./zstreamtest$extension" -T"${duration}s" > "$work/zstreamtest.log" 2>&1 || status=$?
+        run_target "$target" "$work/tests" "./zstreamtest$extension" -T"${duration}s" > "$work/zstreamtest.log" 2>&1 || status=$?
     fi
     report zstd "$target" $status
 }
@@ -153,9 +126,9 @@ sqlite_target() {
     fi
     set +f
     status=0
-    run_on "$target" "$work" "./fuzzcheck$extension" fuzzdata1.db fuzzdata2.db fuzzdata3.db fuzzdata4.db fuzzdata5.db fuzzdata6.db fuzzdata7.db fuzzdata8.db > "$work/fuzzcheck.log" 2>&1 || status=$?
+    run_target "$target" "$work" "./fuzzcheck$extension" fuzzdata1.db fuzzdata2.db fuzzdata3.db fuzzdata4.db fuzzdata5.db fuzzdata6.db fuzzdata7.db fuzzdata8.db > "$work/fuzzcheck.log" 2>&1 || status=$?
     if [ $status -eq 0 ]; then
-        run_on "$target" "$work" "./speedtest1$extension" --verify --size 20 > "$work/speedtest1.log" 2>&1 || status=$?
+        run_target "$target" "$work" "./speedtest1$extension" --verify --size 20 > "$work/speedtest1.log" 2>&1 || status=$?
     fi
     report sqlite "$target" $status
 }
@@ -187,7 +160,7 @@ TOOLCHAIN
         return
     fi
     status=0
-    run_on "$target" "$work/build/bin" "./test$(extension_of "$target")" > "$work/test.log" 2>&1 || status=$?
+    run_target "$target" "$work/build/bin" "./test$(extension_of "$target")" > "$work/test.log" 2>&1 || status=$?
     report box2d "$target" $status
 }
 

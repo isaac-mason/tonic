@@ -1,0 +1,66 @@
+host_system=$(uname -s)
+host_machine=$(uname -m)
+case $host_system in
+Darwin) host_os=macos ;;
+Linux) host_os=linux ;;
+MINGW* | MSYS* | CYGWIN*) host_os=windows ;;
+*) host_os=unknown ;;
+esac
+case $host_machine in
+arm64 | aarch64 | ARM64) host_arch=aarch64 ;;
+x86_64 | AMD64 | amd64) host_arch=x86_64 ;;
+*) host_arch=$host_machine ;;
+esac
+
+digest() {
+    if command -v sha256sum > /dev/null 2>&1; then
+        sha256sum < "$1" | cut -d' ' -f1
+    else
+        shasum -a 256 < "$1" | cut -d' ' -f1
+    fi
+}
+
+target_os() {
+    case $1 in
+    *-macos*) echo macos ;;
+    *-windows*) echo windows ;;
+    *-linux-*) echo linux ;;
+    *) echo none ;;
+    esac
+}
+
+target_platform() {
+    case $1 in
+    x86_64-*) echo linux/amd64 ;;
+    aarch64-*) echo linux/arm64 ;;
+    esac
+}
+
+run_target() {
+    target=$1
+    directory=$2
+    shift 2
+    os=$(target_os "$target")
+    arch=${target%%-*}
+    if [ "$os" = "$host_os" ]; then
+        if [ "$arch" = "$host_arch" ]; then
+            (cd "$directory" && "$@")
+            return
+        fi
+        if [ "$host_arch" = aarch64 ] && [ "$arch" = x86_64 ]; then
+            if [ "$os" = macos ]; then
+                (cd "$directory" && arch -x86_64 "$@")
+                return
+            fi
+            if [ "$os" = windows ]; then
+                (cd "$directory" && "$@")
+                return
+            fi
+        fi
+    fi
+    if [ "$os" = linux ] && { [ "$host_os" = macos ] || [ "${TONIC_DOCKER:-0}" = 1 ]; } && command -v docker > /dev/null 2>&1; then
+        docker run --rm --platform "$(target_platform "$target")" -v "$output:$output" -w "$directory" "${TONIC_IMAGE:-ubuntu:24.04}" "$@"
+        return
+    fi
+    return 77
+}
