@@ -1,0 +1,3 @@
+tsan/rtl/tsan_interceptors_mac.cpp
+tsan/rtl/tsan_interceptors_mach_vm.cpp
+tsan/rtl/tsan_platform_mac.cpp

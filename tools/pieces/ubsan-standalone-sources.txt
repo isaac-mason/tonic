@@ -1,0 +1,3 @@
+ubsan/ubsan_diag_standalone.cpp
+ubsan/ubsan_init_standalone.cpp
+ubsan/ubsan_signals_standalone.cpp

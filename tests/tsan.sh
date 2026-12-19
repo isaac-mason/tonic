@@ -1,0 +1,40 @@
+#!/bin/sh
+set -eu
+
+tonic=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
+here=$(cd "$(dirname "$0")" && pwd)
+output=${2:-$(mktemp -d)}
+mkdir -p "$output"
+output=$(cd "$output" && pwd)
+. "$here/host.sh"
+targets=${TONIC_TSAN_TARGETS:-"x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu.2.28 aarch64-linux-gnu.2.38 x86_64-macos aarch64-macos"}
+report="ThreadSanitizer: data race"
+emulated="ThreadSanitizer: .*memory layout"
+
+check() {
+    target=$1
+    name=$2
+    program=$3
+    status=0
+    run_target "$target" "$output" env TSAN_OPTIONS=symbolize=0 "$program" > "$program.out" 2>&1 || status=$?
+    if [ $status -eq 77 ] || grep -q "$emulated" "$program.out"; then
+        printf '%s %s built %s\n' "$target" "$name" "$(digest "$program")"
+        return 0
+    fi
+    if [ $status -eq 0 ] || ! grep -q "$report" "$program.out"; then
+        printf '%s %s failed(%s) %s\n' "$target" "$name" "$status" "$(digest "$program")"
+        cat "$program.out"
+        return 1
+    fi
+    printf '%s %s passed %s\n' "$target" "$name" "$(digest "$program")"
+}
+
+cd "$here/programs"
+failed=0
+for target in $targets; do
+    "$tonic" cc -target "$target" -O0 -g -fsanitize=thread tsan.c -o "$output/tsan-c-$target"
+    check "$target" c "$output/tsan-c-$target" || failed=1
+    "$tonic" c++ -target "$target" -O0 -g -fsanitize=thread tsan.cpp -o "$output/tsan-cxx-$target"
+    check "$target" cxx "$output/tsan-cxx-$target" || failed=1
+done
+exit $failed

@@ -34,6 +34,7 @@
 #include <stdlib.h>
 #include <algorithm>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -222,6 +223,21 @@ struct LinkRequest {
     bool pie = false;
 };
 
+bool requestsInterposingSanitizer(const std::string &argument) {
+    const std::string prefix = "-fsanitize=";
+    if (argument.rfind(prefix, 0) != 0) {
+        return false;
+    }
+    std::stringstream names(argument.substr(prefix.size()));
+    std::string name;
+    while (std::getline(names, name, ',')) {
+        if (name == "address" || name == "thread") {
+            return true;
+        }
+    }
+    return false;
+}
+
 LinkRequest inspectLink(const std::vector<std::string> &arguments) {
     LinkRequest request;
     for (const std::string &argument : arguments) {
@@ -270,6 +286,9 @@ bool requirePiece(const std::string &path) {
 struct SanitizerRuntimes {
     bool ubsan = false;
     bool ubsanCxx = false;
+    bool asan = false;
+    bool tsan = false;
+    bool cxx = false;
 };
 
 bool linksTemporaryObject(const Compilation &compilation, llvm::ArrayRef<const char *> linkerArguments) {
@@ -283,14 +302,14 @@ bool linksTemporaryObject(const Compilation &compilation, llvm::ArrayRef<const c
     return false;
 }
 
-bool isSanitizerRuntimePath(const std::string &argument) {
-    return llvm::sys::path::filename(argument).starts_with("libclang_rt.");
+bool isSanitizerRuntimePath(const std::string &argument, const std::string &resourceDirectory) {
+    return llvm::StringRef(argument).starts_with(resourceDirectory + "/lib/") && llvm::sys::path::filename(argument).starts_with("libclang_rt.");
 }
 
-int link(const Target &target, const Sysroot &sysroot, const std::string &self, bool dynamic, bool cxx, const SanitizerRuntimes &sanitizers, bool temporaryObjects, llvm::ArrayRef<const char *> linkerArguments) {
+int link(const Target &target, const Sysroot &sysroot, const std::string &self, bool dynamic, bool cxx, const SanitizerRuntimes &sanitizers, const std::string &resourceDirectory, bool temporaryObjects, llvm::ArrayRef<const char *> linkerArguments) {
     std::vector<std::string> arguments;
     for (const char *argument : linkerArguments) {
-        if (!isSanitizerRuntimePath(argument)) {
+        if (!isSanitizerRuntimePath(argument, resourceDirectory)) {
             arguments.push_back(argument);
         }
     }
@@ -341,11 +360,34 @@ int link(const Target &target, const Sysroot &sysroot, const std::string &self, 
     std::string compilerRuntime = pieceIn(sysroot.pieces, "libcompiler_rt.a");
 
     std::vector<std::string> runtimes;
+    std::vector<std::string> dynamicRuntimes;
     if (sanitizers.ubsan) {
         runtimes.push_back("libclang_rt.ubsan_standalone.a");
     }
     if (sanitizers.ubsanCxx) {
         runtimes.push_back("libclang_rt.ubsan_standalone_cxx.a");
+    }
+    if (target.libc == Libc::Darwin) {
+        if (sanitizers.asan) {
+            dynamicRuntimes.push_back("libclang_rt.asan_osx_dynamic.dylib");
+        }
+        if (sanitizers.tsan) {
+            dynamicRuntimes.push_back("libclang_rt.tsan_osx_dynamic.dylib");
+        }
+    } else {
+        if (sanitizers.asan) {
+            runtimes.push_back("libclang_rt.asan_static.a");
+            runtimes.push_back("libclang_rt.asan.a");
+            if (sanitizers.cxx) {
+                runtimes.push_back("libclang_rt.asan_cxx.a");
+            }
+        }
+        if (sanitizers.tsan) {
+            runtimes.push_back("libclang_rt.tsan.a");
+            if (sanitizers.cxx) {
+                runtimes.push_back("libclang_rt.tsan_cxx.a");
+            }
+        }
     }
     for (const std::string &name : runtimes) {
         std::string piece = pieceIn(sysroot.pieces, name.c_str());
@@ -358,6 +400,15 @@ int link(const Target &target, const Sysroot &sysroot, const std::string &self, 
         if (target.flavor != LinkerFlavor::MachO) {
             trailing.push_back("--no-whole-archive");
         }
+    }
+    for (const std::string &name : dynamicRuntimes) {
+        std::string piece = pieceIn(sysroot.pieces, name.c_str());
+        if (!requirePiece(piece)) {
+            return 1;
+        }
+        trailing.push_back(piece);
+        trailing.push_back("-rpath");
+        trailing.push_back(sysroot.pieces);
     }
     if (!runtimes.empty()) {
         const char *dependency = nullptr;
@@ -545,6 +596,9 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
         } else if (argument == "-dynamic") {
             dynamic = true;
         } else {
+            if (requestsInterposingSanitizer(argument)) {
+                dynamic = true;
+            }
             if (argument == "-nostdinc") {
                 standardIncludes = false;
             } else if (argument == "-nostdlibinc") {
@@ -682,6 +736,9 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
         SanitizerArgs sanitizerArgs = compilation->getDefaultToolChain().getSanitizerArgs(compilation->getArgs());
         sanitizers.ubsan = sanitizerArgs.needsUbsanRt();
         sanitizers.ubsanCxx = sanitizerArgs.needsUbsanCXXRt();
+        sanitizers.asan = sanitizerArgs.needsAsanRt();
+        sanitizers.tsan = sanitizerArgs.needsTsanRt();
+        sanitizers.cxx = sanitizerArgs.linkCXXRuntimes();
     }
 
     std::unique_ptr<Command> linker;
@@ -703,7 +760,7 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     if (!linker) {
         return 0;
     }
-    int linked = link(target, sysroot, self, dynamic, cxx, sanitizers, linksTemporaryObject(*compilation, linker->getArguments()), linker->getArguments());
+    int linked = link(target, sysroot, self, dynamic, cxx, sanitizers, driver.ResourceDir, linksTemporaryObject(*compilation, linker->getArguments()), linker->getArguments());
     compilation->CleanupFileList(compilation->getTempFiles(), true);
     return linked;
 }

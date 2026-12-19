@@ -43,11 +43,16 @@ prints the digest of each target's object and linked output; the digests are the
 
     tests/real/run.sh build/stage1/out/tonic [output]
 
-builds zstd, SQLite and Box2D for every target with `tonic cc` and runs each project's own tests where the target can run: on the host's own operating system and architecture, x86_64 under emulation on an aarch64 macOS or Windows host, and the Linux targets in Docker on a macOS host (or anywhere with `TONIC_DOCKER=1`; `ubuntu:24.04`, `TONIC_IMAGE` names another image). Targets the host cannot run are built only. `TONIC_REAL_PROJECTS`, `TONIC_REAL_TARGETS` and `TONIC_REAL_SECONDS` narrow the run.
+builds zstd, SQLite and Box2D for every target with `tonic cc` and runs each project's own tests where the target can run: on the host's own operating system and architecture, x86_64 under emulation on an aarch64 macOS or Windows host, and the Linux targets in Docker on a macOS host (or anywhere with `TONIC_DOCKER=1`; `ubuntu:24.04` for glibc and `alpine:3.20` for musl, `TONIC_IMAGE` and `TONIC_MUSL_IMAGE` name other images). Targets the host cannot run are built only. `TONIC_REAL_PROJECTS`, `TONIC_REAL_TARGETS` and `TONIC_REAL_SECONDS` narrow the run.
 
     tests/ubsan.sh build/stage1/out/tonic [output]
 
 builds a C and a C++ program with `-fsanitize=undefined` for every target and runs them where the target can run, as `tests/real/run.sh` does, and prints the digest of each executable, which does not depend on the host that built it: each must print the runtime's report, exit with a failure and not reach the code after the undefined behaviour. `TONIC_UBSAN_TARGETS` narrows the run.
+
+    tests/asan.sh build/stage1/out/tonic [output]
+    tests/tsan.sh build/stage1/out/tonic [output]
+
+build a C and a C++ program with `-fsanitize=address` (a heap use after free) or `-fsanitize=thread` (a data race) for every target and run them the same way, each printing the runtime's report; `TONIC_ASAN_TARGETS` and `TONIC_TSAN_TARGETS` narrow the run. TSan on x86_64 Linux cannot run under emulation (it needs the kernel's address space layout), so that target is built only on a host that is not x86_64 Linux.
 
 ## License
 

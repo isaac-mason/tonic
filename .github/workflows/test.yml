@@ -83,6 +83,14 @@ jobs:
         if: steps.fetch.outputs.found == 'true'
         run: tests/ubsan.sh "${{ steps.fetch.outputs.tonic }}" "$RUNNER_TEMP/ubsan" | tee results/ubsan.txt
 
+      - name: ASan
+        if: steps.fetch.outputs.found == 'true'
+        run: tests/asan.sh "${{ steps.fetch.outputs.tonic }}" "$RUNNER_TEMP/asan" | tee results/asan.txt
+
+      - name: TSan
+        if: steps.fetch.outputs.found == 'true'
+        run: tests/tsan.sh "${{ steps.fetch.outputs.tonic }}" "$RUNNER_TEMP/tsan" | tee results/tsan.txt
+
       - name: Real projects
         if: steps.fetch.outputs.found == 'true'
         run: tests/real/run.sh "${{ steps.fetch.outputs.tonic }}" "$RUNNER_TEMP/real" | tee results/real.txt
@@ -90,7 +98,7 @@ jobs:
       - name: Report
         if: always() && steps.fetch.outputs.found == 'true'
         run: |
-          for name in programs ubsan real; do
+          for name in programs ubsan asan tsan real; do
             [ -f "results/$name.txt" ] || continue
             printf '### %s %s\n```\n' "${{ matrix.host }}" "$name" >> "$GITHUB_STEP_SUMMARY"
             cat "results/$name.txt" >> "$GITHUB_STEP_SUMMARY"
@@ -124,16 +132,17 @@ jobs:
           status=0
           reference=
           for host in $hosts; do
-            for name in programs ubsan; do
+            for name in programs ubsan asan tsan; do
               file=results/results-$host/$name.txt
               [ -f "$file" ] || continue
               case $name in
               programs) awk '{ $1 = $1; print }' "$file" | sort > "results/$host-$name.digests" ;;
               ubsan) awk '{ print $1, $2, $4 }' "$file" | sort > "results/$host-$name.digests" ;;
+              asan | tsan) awk '$1 !~ /macos/ { print $1, $2, $4 }' "$file" | sort > "results/$host-$name.digests" ;;
               esac
             done
           done
-          for name in programs ubsan; do
+          for name in programs ubsan asan tsan; do
             reference=
             for host in $hosts; do
               file=results/$host-$name.digests

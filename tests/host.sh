@@ -36,6 +36,13 @@ target_platform() {
     esac
 }
 
+target_image() {
+    case $1 in
+    *-linux-musl*) echo "${TONIC_MUSL_IMAGE:-alpine:3.20}" ;;
+    *) echo "${TONIC_IMAGE:-ubuntu:24.04}" ;;
+    esac
+}
+
 run_target() {
     target=$1
     directory=$2
@@ -59,7 +66,7 @@ run_target() {
         fi
     fi
     if [ "$os" = linux ] && { [ "$host_os" = macos ] || [ "${TONIC_DOCKER:-0}" = 1 ]; } && command -v docker > /dev/null 2>&1; then
-        docker run --rm --platform "$(target_platform "$target")" -v "$output:$output" -w "$directory" "${TONIC_IMAGE:-ubuntu:24.04}" "$@"
+        docker run --rm --platform "$(target_platform "$target")" -v "$output:$output" -w "$directory" "$(target_image "$target")" "$@"
         return
     fi
     return 77

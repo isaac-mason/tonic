@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <fstream>
 #include <functional>
 #include <map>
 #include <mutex>
@@ -638,47 +639,153 @@ void build_cxx(const Platform &platform) {
     make_archive(out + "/libc++abi.a", abi);
 }
 
-std::vector<std::string> ubsan_flags(const Platform &platform) {
+std::string runtime_library(const std::string &suffix = "") {
+    return options.llvmSource + "/compiler-rt/lib/" + suffix;
+}
+
+std::vector<std::string> runtime_flags(const Platform &platform) {
     std::vector<std::string> flags = common_flags(platform, true);
-    for (const char *flag : {"-std=c++17", "-fno-rtti", "-fno-exceptions", "-fno-builtin", "-funwind-tables", "-fvisibility=hidden", "-fno-lto", "-w", "-DNDEBUG", "-DHAVE_RPC_XDR_H=0", "-nostdinc++"}) {
+    for (const char *flag : {"-std=c++17", "-fno-rtti", "-fno-exceptions", "-fno-builtin", "-funwind-tables", "-fvisibility=hidden", "-fvisibility-inlines-hidden", "-fno-lto", "-w", "-DNDEBUG", "-DHAVE_RPC_XDR_H=0", "-nostdinc++"}) {
         flags.push_back(flag);
     }
-    flags.push_back("-DSANITIZER_SUPPORTS_WEAK_HOOKS=0");
     if (platform.os == "windows") {
         flags.push_back("-fms-extensions");
     }
-    flags.push_back("-I");
-    flags.push_back(options.llvmSource + "/compiler-rt/lib");
+    if (platform.os == "macos") {
+        std::string directory = options.scratch + "/" + options.target + "/empty-headers";
+        fs::create_directories(directory + "/CoreFoundation");
+        std::ofstream(directory + "/CoreFoundation/CFBase.h").close();
+        flags.push_back("-I");
+        flags.push_back(directory);
+    }
+    for (const std::string &directory : {runtime_library(), runtime_library("tsan/rtl"), runtime_library("sanitizer_common"), runtime_library("interception")}) {
+        flags.push_back("-I");
+        flags.push_back(directory);
+    }
     return flags;
+}
+
+void add_runtime_sources(std::vector<Compile> &compiles, const std::string &work, std::set<std::string> &used, const std::vector<std::string> &names, const std::vector<std::string> &flags) {
+    for (const std::string &name : names) {
+        std::vector<std::string> compile_flags;
+        bool assembly = name.size() > 2 && name.compare(name.size() - 2, 2, ".S") == 0;
+        for (const std::string &flag : flags) {
+            if (!assembly || flag.rfind("-std=", 0) != 0) {
+                compile_flags.push_back(flag);
+            }
+        }
+        compiles.push_back({runtime_library(name), work + "/" + object_name(name, used), compile_flags});
+    }
+}
+
+std::vector<std::string> read_lists(std::initializer_list<const char *> names) {
+    std::vector<std::string> all;
+    for (const char *name : names) {
+        std::vector<std::string> list = read_list(name);
+        all.insert(all.end(), list.begin(), list.end());
+    }
+    return all;
 }
 
 void build_ubsan(const Platform &platform) {
     std::string out = options.out + "/" + options.target;
     fs::create_directories(out);
     std::string work = work_directory("ubsan");
-    std::string lib = options.llvmSource + "/compiler-rt/lib/";
     std::vector<Compile> standalone;
     std::vector<Compile> cxx;
     std::set<std::string> used;
-    for (const std::string &name : read_list("ubsan-sources.txt")) {
-        standalone.push_back({lib + name, work + "/" + object_name(name, used), ubsan_flags(platform)});
+    std::vector<std::string> flags = runtime_flags(platform);
+    flags.push_back("-DSANITIZER_SUPPORTS_WEAK_HOOKS=0");
+    add_runtime_sources(standalone, work, used, read_lists({"sanitizer-common-sources.txt", "sanitizer-coverage-sources.txt", "ubsan-sources.txt", "ubsan-standalone-sources.txt"}), flags);
+    std::vector<std::string> cxx_options = cxx_flags(platform);
+    cxx_options.push_back("-DHAVE_RPC_XDR_H=0");
+    cxx_options.push_back("-funwind-tables");
+    cxx_options.push_back("-I");
+    cxx_options.push_back(runtime_library());
+    if (platform.os == "windows") {
+        cxx_options.push_back("-fms-extensions");
     }
-    for (const std::string &name : read_list("ubsan-cxx-sources.txt")) {
-        std::vector<std::string> flags = cxx_flags(platform);
-        flags.push_back("-DHAVE_RPC_XDR_H=0");
-        flags.push_back("-funwind-tables");
-        flags.push_back("-I");
-        flags.push_back(lib);
-        if (platform.os == "windows") {
-            flags.push_back("-fms-extensions");
-        }
-        cxx.push_back({lib + name, work + "/" + object_name(name, used), flags});
-    }
+    add_runtime_sources(cxx, work, used, read_list("ubsan-cxx-sources.txt"), cxx_options);
     std::vector<Compile> all = standalone;
     all.insert(all.end(), cxx.begin(), cxx.end());
     compile_all(options.target, all);
     make_archive(out + "/libclang_rt.ubsan_standalone.a", standalone);
     make_archive(out + "/libclang_rt.ubsan_standalone_cxx.a", cxx);
+}
+
+void link_dynamic_runtime(const std::string &path, const std::string &install_name, const std::vector<Compile> &compiles) {
+    std::vector<std::string> command = {options.tonic, "c++", "-target", piece_target(options.target), "-shared", "-o", path, "-Wl,-install_name," + install_name, "-Wl,-undefined,dynamic_lookup", "-Wl,-headerpad,32"};
+    for (const Compile &compile : compiles) {
+        command.push_back(compile.object);
+    }
+    run_checked(command);
+}
+
+void build_tsan(const Platform &platform) {
+    std::string out = options.out + "/" + options.target;
+    fs::create_directories(out);
+    std::string work = work_directory("tsan");
+    std::vector<Compile> main_library;
+    std::vector<Compile> cxx;
+    std::set<std::string> used;
+    std::vector<std::string> flags = runtime_flags(platform);
+    std::vector<std::string> names = read_lists({"tsan-sources.txt", "sanitizer-coverage-sources.txt", platform.os == "macos" ? "tsan-darwin-sources.txt" : "tsan-linux-sources.txt", "ubsan-sources.txt"});
+    names.push_back(platform.arch == "x86_64" ? "tsan/rtl/tsan_rtl_amd64.S" : "tsan/rtl/tsan_rtl_aarch64.S");
+    add_runtime_sources(main_library, work, used, names, flags);
+    add_runtime_sources(cxx, work, used, read_list("tsan-cxx-sources.txt"), flags);
+    std::vector<Compile> all = main_library;
+    all.insert(all.end(), cxx.begin(), cxx.end());
+    compile_all(options.target, all);
+    if (platform.os == "macos") {
+        std::vector<Compile> dynamic = all;
+        std::string name = "libclang_rt.tsan_osx_dynamic.dylib";
+        link_dynamic_runtime(out + "/" + name, "@rpath/" + name, dynamic);
+        return;
+    }
+    make_archive(out + "/libclang_rt.tsan.a", main_library);
+    make_archive(out + "/libclang_rt.tsan_cxx.a", cxx);
+}
+
+void build_asan(const Platform &platform) {
+    std::string out = options.out + "/" + options.target;
+    fs::create_directories(out);
+    std::string work = work_directory("asan");
+    std::vector<Compile> main_library;
+    std::vector<Compile> cxx;
+    std::vector<Compile> static_library;
+    std::set<std::string> used;
+    std::vector<std::string> flags = runtime_flags(platform);
+    std::vector<std::string> names = read_lists({"asan-sources.txt", "sanitizer-common-sources.txt", "sanitizer-coverage-sources.txt", "lsan-sources.txt", "ubsan-sources.txt"});
+    if (platform.os == "linux") {
+        std::vector<std::string> preinit = read_list("asan-preinit-sources.txt");
+        names.insert(names.end(), preinit.begin(), preinit.end());
+        names.push_back("asan/asan_interceptors_vfork.S");
+        std::vector<std::string> static_names = read_list("asan-static-sources.txt");
+        if (platform.arch == "x86_64") {
+            static_names.push_back("asan/asan_rtl_x86_64.S");
+        }
+        add_runtime_sources(static_library, work, used, static_names, flags);
+    }
+    if (platform.os == "macos") {
+        flags.push_back("-DASAN_DYNAMIC=1");
+        flags.push_back("-ftls-model=initial-exec");
+    }
+    add_runtime_sources(main_library, work, used, names, flags);
+    add_runtime_sources(cxx, work, used, read_list("asan-cxx-sources.txt"), flags);
+    std::vector<Compile> all = main_library;
+    all.insert(all.end(), cxx.begin(), cxx.end());
+    all.insert(all.end(), static_library.begin(), static_library.end());
+    compile_all(options.target, all);
+    if (platform.os == "macos") {
+        std::vector<Compile> dynamic = main_library;
+        dynamic.insert(dynamic.end(), cxx.begin(), cxx.end());
+        std::string name = "libclang_rt.asan_osx_dynamic.dylib";
+        link_dynamic_runtime(out + "/" + name, "@rpath/" + name, dynamic);
+        return;
+    }
+    make_archive(out + "/libclang_rt.asan.a", main_library);
+    make_archive(out + "/libclang_rt.asan_cxx.a", cxx);
+    make_archive(out + "/libclang_rt.asan_static.a", static_library);
 }
 
 void write_wrapper(const std::string &path, const std::string &body) {
@@ -761,6 +868,8 @@ int main(int argc, char **argv) {
     bool only_builtins = false;
     bool only_cxx = false;
     bool only_ubsan = false;
+    bool only_tsan = false;
+    bool only_asan = false;
     for (int index = 1; index < argc; index++) {
         std::string argument = argv[index];
         if (argument == "--tonic") {
@@ -787,12 +896,16 @@ int main(int argc, char **argv) {
             only_cxx = true;
         } else if (argument == "--ubsan-only") {
             only_ubsan = true;
+        } else if (argument == "--tsan-only") {
+            only_tsan = true;
+        } else if (argument == "--asan-only") {
+            only_asan = true;
         } else {
             fatal("unknown argument " + argument);
         }
     }
     if (options.tonic.empty() || options.repo.empty() || options.llvmSource.empty() || options.target.empty() || options.out.empty() || options.scratch.empty() || llvm_install.empty()) {
-        fatal("usage: build_pieces --tonic <tonic> --repo <tonic repo> --llvm-source <llvm-project> --llvm-install <llvm install> --target <target> --out <lib directory> --scratch <directory> [--jobs N] [--cmake path] [--builtins-only] [--cxx-only] [--ubsan-only]");
+        fatal("usage: build_pieces --tonic <tonic> --repo <tonic repo> --llvm-source <llvm-project> --llvm-install <llvm install> --target <target> --out <lib directory> --scratch <directory> [--jobs N] [--cmake path] [--builtins-only] [--cxx-only] [--ubsan-only] [--tsan-only] [--asan-only]");
     }
     Platform platform = parse_platform(options.target);
     bool with_libc = platform.os == "linux" && (platform.abi == "musl" || platform.abi == "gnu");
@@ -802,6 +915,22 @@ int main(int argc, char **argv) {
             fatal("no C++ library for " + options.target);
         }
         build_cxx(platform);
+        return 0;
+    }
+    bool tsan_supported = (platform.os == "linux" && (platform.abi == "musl" || platform.abi == "gnu") && (platform.arch == "x86_64" || platform.arch == "aarch64")) || platform.os == "macos";
+    bool asan_supported = (platform.os == "linux" && (platform.abi == "musl" || platform.abi == "gnu")) || platform.os == "macos";
+    if (only_tsan) {
+        if (!tsan_supported) {
+            fatal("no TSan runtime for " + options.target);
+        }
+        build_tsan(platform);
+        return 0;
+    }
+    if (only_asan) {
+        if (!asan_supported) {
+            fatal("no ASan runtime for " + options.target);
+        }
+        build_asan(platform);
         return 0;
     }
     if (only_ubsan) {
@@ -825,6 +954,12 @@ int main(int argc, char **argv) {
         if (with_cxx) {
             build_cxx(platform);
             build_ubsan(platform);
+            if (tsan_supported) {
+                build_tsan(platform);
+            }
+            if (asan_supported) {
+                build_asan(platform);
+            }
         }
     }
     build_builtins(platform, llvm_install);
