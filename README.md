@@ -19,6 +19,12 @@ Then `./cross <target>` builds tonic itself for another host with that `tonic`: 
 
 Targets are written as `<arch>-<os>[-<abi>]`: `x86_64-linux-none`, `aarch64-linux-none`, `x86_64-macos`, `aarch64-macos`, `x86_64-windows-gnu`, `aarch64-windows-gnu`, `wasm32-freestanding` and `wasm64-freestanding`. A macOS target takes the minimum system version after the name, `aarch64-macos.11.0`, and optionally a maximum, `aarch64-macos.11.0...14.2`; the default minimum is 15.0.
 
+## CMake
+
+    cmake -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=<tonic>/cmake/tonic.cmake [-DTONIC_TARGET=<arch>-<os>[-<abi>]]
+
+`cmake/tonic.cmake` points CMake's C, C++ and assembler compilers, `ar` and `ranlib` at `tonic` (`TONIC_EXECUTABLE` overrides the one in this tree) and builds for `TONIC_TARGET`, which defaults to the host. A target other than the host's makes CMake cross-compile.
+
 ## Updating
 
 `pins` lists every upstream input. `./update <component> [version]` moves one of LLVM, glibc, musl, mingw, linux, zlib or zstd to a new version and `./update --check` regenerates them all from `pins` and compares with the committed data; see `tools/README.md`.
