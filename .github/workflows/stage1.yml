@@ -13,9 +13,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { host: linux-x64, runner: ubuntu-24.04 }
-          - { host: linux-arm64, runner: ubuntu-24.04-arm }
-          - { host: macos-arm64, runner: macos-15 }
+          - { host: x86_64-linux, runner: ubuntu-24.04 }
+          - { host: aarch64-linux, runner: ubuntu-24.04-arm }
+          - { host: aarch64-macos, runner: macos-15 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 360
     defaults:
@@ -75,7 +75,11 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Package
-        run: tar -cf "tonic-${{ matrix.host }}.tar" -C build/stage1 out
+        run: |
+          mkdir -p package
+          cp build/stage1/out/tonic package/tonic
+          cp -R build/stage1/out/lib package/lib
+          tar -cf "tonic-${{ matrix.host }}.tar" -C package .
 
       - uses: actions/upload-artifact@v4
         with:

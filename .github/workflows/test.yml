@@ -16,7 +16,7 @@ on:
         type: string
         default: ""
       release:
-        description: Release tag whose tonic-<host> assets to test, used when no run is given
+        description: Release tag, v<version>, whose tonic-<host>-<version> archives to test, used when no run is given
         type: string
         default: ""
 
@@ -30,11 +30,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { host: macos-arm64, runner: macos-15, executable: tonic }
-          - { host: linux-x64, runner: ubuntu-24.04, executable: tonic }
-          - { host: linux-arm64, runner: ubuntu-24.04-arm, executable: tonic }
-          - { host: windows-x64, runner: windows-2025, executable: tonic.exe }
-          - { host: windows-arm64, runner: windows-11-arm, executable: tonic.exe }
+          - { host: aarch64-macos, runner: macos-15, extension: tar.xz }
+          - { host: x86_64-linux, runner: ubuntu-24.04, extension: tar.xz }
+          - { host: aarch64-linux, runner: ubuntu-24.04-arm, extension: tar.xz }
+          - { host: x86_64-windows, runner: windows-2025, extension: zip }
+          - { host: aarch64-windows, runner: windows-11-arm, extension: zip }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 180
     defaults:
@@ -53,18 +53,27 @@ jobs:
           if [ -n "${{ inputs.run-id }}" ] || [ -z "${{ inputs.release }}" ]; then
             gh run download "${{ inputs.run-id || github.run_id }}" --repo "$GITHUB_REPOSITORY" --name "tonic-${{ matrix.host }}" --dir dist || true
           else
-            gh release download "${{ inputs.release }}" --repo "$GITHUB_REPOSITORY" --pattern "tonic-${{ matrix.host }}.tar*" --dir dist || true
+            tag="${{ inputs.release }}"
+            name="tonic-${{ matrix.host }}-${tag#v}.${{ matrix.extension }}"
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$name" --pattern "$name.sha256" --dir dist || true
+            if [ -f "dist/$name" ]; then
+              (cd dist && sha256sum -c "$name.sha256")
+            fi
           fi
-          archive=$(ls dist/tonic-${{ matrix.host }}.tar* 2>/dev/null | head -n 1 || true)
+          archive=$(ls dist/*.tar dist/*.tar.xz dist/*.zip 2>/dev/null | head -n 1 || true)
           if [ -z "$archive" ]; then
             echo "no tonic for ${{ matrix.host }}" | tee -a "$GITHUB_STEP_SUMMARY"
             echo "found=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          tar -xf "$archive" -C dist
-          test -f "dist/out/${{ matrix.executable }}"
+          case $archive in
+          *.zip) unzip -q "$archive" -d dist/tree ;;
+          *) mkdir -p dist/tree && tar -xf "$archive" -C dist/tree ;;
+          esac
+          tonic=$(find "$PWD/dist/tree" -maxdepth 2 -type f \( -name tonic -o -name tonic.exe \) | head -n 1)
+          test -n "$tonic"
           echo "found=true" >> "$GITHUB_OUTPUT"
-          echo "tonic=$PWD/dist/out/${{ matrix.executable }}" >> "$GITHUB_OUTPUT"
+          echo "tonic=$tonic" >> "$GITHUB_OUTPUT"
 
       - name: Programs
         if: steps.fetch.outputs.found == 'true'
