@@ -230,6 +230,7 @@
 #include <objc/NSObjCRuntime.h>
 #include <objc/objc.h>
 #include <objc/objc-runtime.h>
+#include <objc/objc-sync.h>
 
 // Depended on by libuv
 #include <paths.h>
@@ -238,6 +239,7 @@
 
 // Depended on by sqlite-amalgamation
 #include <sys/file.h>
+#include <sys/syscall.h>
 #include <malloc/malloc.h>
 
 // Provided by macOS LibC
