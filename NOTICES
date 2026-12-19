@@ -1,0 +1,47 @@
+tonic is built from, and ships data derived from, the projects below. Each is
+under its own licence. The licence text sits beside the data it covers, and a
+source or header file keeps the notice it was published with.
+
+LLVM, clang, lld, libunwind and compiler-rt
+    Apache License v2.0 with LLVM Exceptions
+    LICENSE
+
+musl libc 1.2.5
+    MIT
+    lib/libc/musl/COPYRIGHT
+    Covers lib/libc/musl and the musl header trees under lib/libc/include
+    (generic-musl and the *-linux-musl directories).
+
+mingw-w64
+    Zope Public License 2.1, with parts in the public domain, under BSD
+    licences or under the LGPL, each marked in its file
+    lib/libc/mingw/COPYING
+    Covers lib/libc/mingw, including winpthreads and the import library
+    definitions.
+
+GNU C Library
+    LGPL 2.1 or later, with the third-party notices the library distributes
+    lib/libc/glibc/LICENSES
+    Covers lib/libc/glibc (start files, symbol lists) and the glibc header
+    trees under lib/libc/include (generic-glibc and the *-linux-gnu
+    directories). Each file states its licence.
+
+Linux kernel user-space headers
+    GPL-2.0 WITH Linux-syscall-note, and the alternatives named by the
+    SPDX-License-Identifier line of each file
+    Covers the *-linux-any directories under lib/libc/include. The notice is
+    in each file.
+
+Apple macOS headers and libSystem.tbd
+    Apple Public Source License 2.0 and 1.1, and the BSD and other licences
+    named in each file
+    Covers lib/libc/include/any-darwin-any and lib/libc/darwin. The notice is
+    in each file.
+
+Zig
+    MIT
+    lib/libc/ZIG-LICENSE
+    Covers the data and tools taken from Zig: the glibc symbol lists
+    (lib/libc/glibc/abilists), the merged import library list
+    (lib/libc/mingw/merged-import-libs.txt), the processed header trees under
+    lib/libc/include, lib/libc/musl/libc.S, and the update tools under tools.
