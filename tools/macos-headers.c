@@ -72,6 +72,7 @@
 #include <nl_types.h>
 #include <poll.h>
 #include <pthread.h>
+#include <pthread/spawn.h>
 #include <pwd.h>
 #include <regex.h>
 #include <sched.h>
@@ -143,6 +144,7 @@
 
 // Mach-O headers
 #include <mach-o/arch.h>
+#include <libunwind.h>
 #include <mach-o/compact_unwind_encoding.h>
 #include <mach-o/dyld.h>
 #include <mach-o/dyld_images.h>

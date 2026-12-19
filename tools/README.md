@@ -62,7 +62,7 @@ Without a version the pinned one is fetched again. Review the result with `git d
 
 ### macOS headers
 
-Run `gen_macos_headers_source <SDK>/usr/include` to list the headers, edit `tools/macos-headers.c`, then run `fetch_macos_headers --sysroot <SDK>` in a directory holding that file and an empty `headers` directory. The union of `headers/<arch>-macos.<major>-none` is `lib/libc/include/any-darwin-any`. Copy the SDK's `usr/lib/libSystem.B.tbd` to `lib/libc/darwin/libSystem.tbd` and `SDKSettings.json` beside it, and set `macos_sdk` in `pins` to the SDK version.
+Run `gen_macos_headers_source <SDK>/usr/include` to list the headers, edit `tools/macos-headers.c`, then run `fetch_macos_headers --sysroot <SDK>` in a directory holding that file and an empty `headers` directory. The union of `headers/<arch>-macos.<major>-none` is `lib/libc/include/any-darwin-any`. Copy the SDK's `usr/lib/libSystem.B.tbd` to `lib/libc/darwin/libSystem.tbd` and `SDKSettings.json` beside it, and set `macos_sdk` in `pins` to the SDK version. `libunwind.h`, `__libunwind_config.h`, `pthread/pthread.h` and `pthread/spawn.h` were added from the 26.5 SDK, which lacks some headers listed in `tools/macos-headers.c`; regenerating with the pinned SDK replaces them.
 
 ### Moving to a new LLVM
 
