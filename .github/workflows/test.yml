@@ -1,0 +1,144 @@
+name: test
+
+on:
+  workflow_call:
+    inputs:
+      run-id:
+        type: string
+        default: ""
+      release:
+        type: string
+        default: ""
+  workflow_dispatch:
+    inputs:
+      run-id:
+        description: Workflow run whose tonic-<host> artifacts to test
+        type: string
+        default: ""
+      release:
+        description: Release tag whose tonic-<host> assets to test, used when no run is given
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { host: macos-arm64, runner: macos-15, executable: tonic }
+          - { host: linux-x64, runner: ubuntu-24.04, executable: tonic }
+          - { host: linux-arm64, runner: ubuntu-24.04-arm, executable: tonic }
+          - { host: windows-x64, runner: windows-2025, executable: tonic.exe }
+          - { host: windows-arm64, runner: windows-11-arm, executable: tonic.exe }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TONIC_REAL_SECONDS: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch tonic
+        id: fetch
+        run: |
+          mkdir -p dist results
+          if [ -n "${{ inputs.run-id }}" ] || [ -z "${{ inputs.release }}" ]; then
+            gh run download "${{ inputs.run-id || github.run_id }}" --repo "$GITHUB_REPOSITORY" --name "tonic-${{ matrix.host }}" --dir dist || true
+          else
+            gh release download "${{ inputs.release }}" --repo "$GITHUB_REPOSITORY" --pattern "tonic-${{ matrix.host }}.tar*" --dir dist || true
+          fi
+          archive=$(ls dist/tonic-${{ matrix.host }}.tar* 2>/dev/null | head -n 1 || true)
+          if [ -z "$archive" ]; then
+            echo "no tonic for ${{ matrix.host }}" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          tar -xf "$archive" -C dist
+          test -f "dist/out/bin/${{ matrix.executable }}"
+          echo "found=true" >> "$GITHUB_OUTPUT"
+          echo "tonic=$PWD/dist/out/bin/${{ matrix.executable }}" >> "$GITHUB_OUTPUT"
+
+      - name: Programs
+        if: steps.fetch.outputs.found == 'true'
+        run: tests/programs.sh "${{ steps.fetch.outputs.tonic }}" "$RUNNER_TEMP/programs" | tee results/programs.txt
+
+      - name: UBSan
+        if: steps.fetch.outputs.found == 'true'
+        run: tests/ubsan.sh "${{ steps.fetch.outputs.tonic }}" "$RUNNER_TEMP/ubsan" | tee results/ubsan.txt
+
+      - name: Real projects
+        if: steps.fetch.outputs.found == 'true'
+        run: tests/real/run.sh "${{ steps.fetch.outputs.tonic }}" "$RUNNER_TEMP/real" | tee results/real.txt
+
+      - name: Report
+        if: always() && steps.fetch.outputs.found == 'true'
+        run: |
+          for name in programs ubsan real; do
+            [ -f "results/$name.txt" ] || continue
+            printf '### %s %s\n```\n' "${{ matrix.host }}" "$name" >> "$GITHUB_STEP_SUMMARY"
+            cat "results/$name.txt" >> "$GITHUB_STEP_SUMMARY"
+            printf '```\n' >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.fetch.outputs.found == 'true'
+        with:
+          name: results-${{ matrix.host }}
+          path: results
+          if-no-files-found: ignore
+
+  compare:
+    needs: test
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: results-*
+          path: results
+
+      - name: Compare digests across hosts
+        shell: bash
+        run: |
+          set -u
+          hosts=$(ls results | sed 's/^results-//')
+          echo "hosts with results: $hosts" | tee -a "$GITHUB_STEP_SUMMARY"
+          status=0
+          reference=
+          for host in $hosts; do
+            for name in programs ubsan; do
+              file=results/results-$host/$name.txt
+              [ -f "$file" ] || continue
+              case $name in
+              programs) awk '{ $1 = $1; print }' "$file" | sort > "results/$host-$name.digests" ;;
+              ubsan) awk '{ print $1, $2, $4 }' "$file" | sort > "results/$host-$name.digests" ;;
+              esac
+            done
+          done
+          for name in programs ubsan; do
+            reference=
+            for host in $hosts; do
+              file=results/$host-$name.digests
+              [ -f "$file" ] || continue
+              if [ -z "$reference" ]; then
+                reference=$host
+                continue
+              fi
+              if diff "results/$reference-$name.digests" "$file" > "results/$reference-$host-$name.diff"; then
+                echo "$name: $host matches $reference" | tee -a "$GITHUB_STEP_SUMMARY"
+              else
+                echo "$name: $host differs from $reference" | tee -a "$GITHUB_STEP_SUMMARY"
+                cat "results/$reference-$host-$name.diff"
+                status=1
+              fi
+            done
+          done
+          exit $status
