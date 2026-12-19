@@ -14,7 +14,7 @@ if [ ! -d "$llvm_source/.git" ]; then
     git -C "$llvm_source" remote add origin https://github.com/llvm/llvm-project.git
     git -C "$llvm_source" config extensions.partialClone origin
     git -C "$llvm_source" sparse-checkout init --cone
-    git -C "$llvm_source" sparse-checkout set cmake third-party llvm clang lld utils libc
+    git -C "$llvm_source" sparse-checkout set cmake third-party llvm clang lld utils libc libunwind
     git -C "$llvm_source" fetch --depth 1 --filter=blob:none origin "$llvm_commit"
     git -C "$llvm_source" checkout -q FETCH_HEAD
 fi
