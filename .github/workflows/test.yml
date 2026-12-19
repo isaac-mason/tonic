@@ -109,6 +109,7 @@ jobs:
         shell: bash
         run: |
           set -u
+          [ -d results ] || { echo 'no host produced results' | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; }
           hosts=$(ls results | sed 's/^results-//')
           echo "hosts with results: $hosts" | tee -a "$GITHUB_STEP_SUMMARY"
           status=0
