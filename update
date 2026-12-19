@@ -15,7 +15,7 @@ usage: ./update <component> [version]
        ./update --check [component]
        ./update --record glibc|musl|mingw
 
-components: llvm glibc musl mingw linux zlib zstd
+components: llvm glibc musl mingw linux zlib zstd sqlite box2d
 
   llvm <tag>        for example llvmorg-23.1.9
   glibc <version>   for example 2.44
@@ -24,6 +24,8 @@ components: llvm glibc musl mingw linux zlib zstd
   linux <tag>       for example v7.4
   zlib <version>    for example 1.3.2
   zstd <version>    for example 1.5.7
+  sqlite <version>  for example 3550000, with the year its files are published under
+  box2d <version>   for example 3.2.0
 
 Without a version the pinned one is fetched again. The macOS headers are refreshed by hand (tools/README.md).
 TEXT
@@ -357,10 +359,10 @@ component_archive() {
     pinned_sha256=$(eval printf '%s' "\${${name}_sha256}")
     version=${3:-$pinned}
     if [ "$mode" = check ] || [ "$version" = "$pinned" ]; then
-        fetch_archive "$name-$pinned.tar.gz" "$pinned_sha256" "$(archive_url "$name" "$pinned")" || return 1
+        fetch_archive "$(archive_file "$name" "$pinned")" "$pinned_sha256" "$(archive_url "$name" "$pinned")" || return 1
         return 0
     fi
-    part=$build/upstream/$name-$version.tar.gz
+    part=$build/upstream/$(archive_file "$name" "$version")
     mkdir -p "$build/upstream"
     curl -fsSL --retry 6 --retry-all-errors --connect-timeout 20 -o "$part" "$(archive_url "$name" "$version")"
     new_sha256=$(shasum -a 256 "$part" | cut -d' ' -f1)
@@ -385,6 +387,23 @@ component_zlib() {
 
 component_zstd() {
     component_archive zstd "$@"
+}
+
+component_sqlite() {
+    mode=$1
+    if [ "$mode" != check ] && [ -n "${2:-}" ] && [ "$2" != "$sqlite_version" ]; then
+        sqlite_year=${3:-$(date +%Y)}
+        set_pin sqlite_year "$sqlite_year"
+    fi
+    component_archive sqlite "$@" || return 1
+    component_archive sqlite_amalgamation "$mode" "${2:-}"
+    if [ "$mode" != check ] && [ -n "${2:-}" ]; then
+        set_pin sqlite_amalgamation_version "$2"
+    fi
+}
+
+component_box2d() {
+    component_archive box2d "$@"
 }
 
 component_record() {
@@ -412,7 +431,7 @@ component_record() {
 
 check_all() {
     status=0
-    for component in ${1:-llvm glibc musl mingw linux zlib zstd}; do
+    for component in ${1:-llvm glibc musl mingw linux zlib zstd sqlite box2d}; do
         if "component_$component" check; then
             echo "ok: $component"
         else
@@ -433,11 +452,16 @@ case $1 in
         [ $# -le 1 ] || usage
         check_all "${1:-}"
         ;;
+    sqlite)
+        [ $# -le 3 ] || usage
+        shift
+        component_sqlite update "$@"
+        ;;
     --record)
         [ $# -eq 2 ] || usage
         component_record "$2"
         ;;
-    llvm | glibc | musl | mingw | linux | zlib | zstd)
+    llvm | glibc | musl | mingw | linux | zlib | zstd | box2d)
         [ $# -le 2 ] || usage
         "component_$1" update "${2:-}"
         ;;

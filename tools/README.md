@@ -44,7 +44,7 @@ Edits not ported: the aligned-allocation define that the compiler sets in some c
 
 ## Updating
 
-`pins` lists every upstream input with its version and checksum or commit: the LLVM tag, glibc, musl, the mingw-w64 commit, the Linux kernel, zlib, zstd and the macOS SDK the headers came from. `bootstrap` reads the LLVM tag from it. One command per component fetches the pinned upstream, checks it, runs the tool that rewrites the data, and updates `pins`:
+`pins` lists every upstream input with its version and checksum or commit: the LLVM tag, glibc, musl, the mingw-w64 commit, the Linux kernel, zlib, zstd, SQLite, Box2D and the macOS SDK the headers came from. `bootstrap` reads the LLVM tag from it. One command per component fetches the pinned upstream, checks it, runs the tool that rewrites the data, and updates `pins`:
 
 | Command | Fetches | Checks | Writes |
 |---|---|---|---|
@@ -54,6 +54,8 @@ Edits not ported: the aligned-allocation define that the compiler sets in some c
 | `./update linux v7.4` | the tag of the stable kernel tree | the commit the tag names | the `*-linux-any` directories of `lib/libc/include`, on Linux or in a Docker container |
 | `./update zlib 1.3.2` | the release archive of zlib | the same checksum from github.com and zlib.net | `zlib_version` and `zlib_sha256` in `pins` |
 | `./update zstd 1.5.7` | the release archive of zstd | the checksum zstd publishes beside it | `zstd_version` and `zstd_sha256` in `pins` |
+| `./update sqlite 3550000 2026` | the source and amalgamation archives of SQLite | their checksums, recorded | `sqlite_version`, `sqlite_year`, `sqlite_sha256`, `sqlite_amalgamation_version` and `sqlite_amalgamation_sha256` in `pins` |
+| `./update box2d 3.2.0` | the release archive of Box2D | its checksum, recorded | `box2d_version` and `box2d_sha256` in `pins` |
 | `./update llvm llvmorg-23.1.9` | the tag of llvm-project | the commit the tag names, and that every file in `patches` applies | `llvm_tag` and `llvm_commit` in `pins` |
 
 Without a version the pinned one is fetched again. Review the result with `git diff`. Files the data keeps from Zig's tree and that no upstream produces are the differences recorded in `patches/libc/glibc.patch`, `musl.patch` and `mingw.patch`; each is applied after the tool runs, per file, skipping a file the new upstream already matches and stopping on one that no longer applies. `./update --record glibc|musl|mingw` rewrites a patch from the current tree.

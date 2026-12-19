@@ -1,3 +1,11 @@
+archive_file() {
+    case $1 in
+        sqlite) printf 'sqlite-src-%s.zip\n' "$2" ;;
+        sqlite_amalgamation) printf 'sqlite-amalgamation-%s.zip\n' "$2" ;;
+        *) printf '%s-%s.tar.gz\n' "$1" "$2" ;;
+    esac
+}
+
 fetch_archive() {
     file=$1
     sha256=$2
@@ -20,5 +28,8 @@ archive_url() {
     case $1 in
         zlib) printf 'https://github.com/madler/zlib/releases/download/v%s/zlib-%s.tar.gz\n' "$2" "$2" ;;
         zstd) printf 'https://github.com/facebook/zstd/releases/download/v%s/zstd-%s.tar.gz\n' "$2" "$2" ;;
+        sqlite) printf 'https://sqlite.org/%s/sqlite-src-%s.zip\n' "${sqlite_year:?}" "$2" ;;
+        sqlite_amalgamation) printf 'https://sqlite.org/%s/sqlite-amalgamation-%s.zip\n' "${sqlite_year:?}" "$2" ;;
+        box2d) printf 'https://github.com/erincatto/box2d/archive/refs/tags/v%s.tar.gz\n' "$2" ;;
     esac
 }
