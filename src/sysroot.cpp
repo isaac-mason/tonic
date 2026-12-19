@@ -37,6 +37,8 @@ Sysroot locateSysroot(const std::string &executable, const Target &target) {
     sysroot.library = std::string(llvm::sys::path::parent_path(llvm::sys::path::parent_path(executable))) + "/lib";
     sysroot.builtinHeaders = join(sysroot.library, "include");
     sysroot.libc = join(sysroot.library, "libc");
+    sysroot.cxxHeaders = join(join(sysroot.library, "libcxx"), "include");
+    sysroot.cxxabiHeaders = join(join(sysroot.library, "libcxxabi"), "include");
     sysroot.pieces = join(sysroot.library, target.name);
     return sysroot;
 }
@@ -81,5 +83,32 @@ std::vector<std::string> libcDefines(const Target &target) {
         defines.push_back("-D_WIN32_WINNT=0x" + hex4(0x0A00));
         defines.push_back("-D__CRT__NO_INLINE");
     }
+    return defines;
+}
+
+std::vector<std::string> cxxDefines(const Target &target) {
+    std::vector<std::string> defines = {
+        "-D_LIBCPP_ABI_VERSION=1",
+        "-D_LIBCPP_ABI_NAMESPACE=__1",
+        "-D_LIBCPP_HAS_THREADS=1",
+        "-D_LIBCPP_HAS_MONOTONIC_CLOCK",
+        "-D_LIBCPP_HAS_TERMINAL",
+        target.libc == Libc::Musl ? "-D_LIBCPP_HAS_MUSL_LIBC=1" : "-D_LIBCPP_HAS_MUSL_LIBC=0",
+        "-D_LIBCXXABI_DISABLE_VISIBILITY_ANNOTATIONS",
+        "-D_LIBCPP_DISABLE_VISIBILITY_ANNOTATIONS",
+        "-D_LIBCPP_HAS_VENDOR_AVAILABILITY_ANNOTATIONS=0",
+        "-D_LIBCPP_HAS_FILESYSTEM",
+        "-D_LIBCPP_HAS_RANDOM_DEVICE",
+        "-D_LIBCPP_HAS_LOCALIZATION",
+        "-D_LIBCPP_HAS_UNICODE",
+        "-D_LIBCPP_HAS_WIDE_CHARACTERS",
+        "-D_LIBCPP_HAS_NO_STD_MODULES",
+    };
+    if (target.os == Os::Linux) {
+        defines.push_back("-D_LIBCPP_HAS_TIME_ZONE_DATABASE");
+    }
+    defines.push_back("-D_LIBCPP_PSTL_BACKEND_SERIAL");
+    defines.push_back("-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_NONE");
+    defines.push_back("-D_LIBCPP_ASSERTION_SEMANTIC_DEFAULT=_LIBCPP_ASSERTION_SEMANTIC_IGNORE");
     return defines;
 }

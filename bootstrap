@@ -81,6 +81,12 @@ rm -rf "$output/lib/include"
 resource_include=$(find "$llvm_install/lib/clang" -type d -name include | head -n 1)
 cp -R "$resource_include" "$output/lib/include"
 
+rm -rf "$output/lib/libcxx" "$output/lib/libcxxabi"
+mkdir -p "$output/lib/libcxx" "$output/lib/libcxxabi"
+cp -R "$llvm_source/libcxx/include" "$output/lib/libcxx/include"
+cp -R "$llvm_source/libcxxabi/include" "$output/lib/libcxxabi/include"
+find "$output/lib/libcxx" "$output/lib/libcxxabi" \( -name CMakeLists.txt -o -name '*.in' \) -delete
+
 libc_source=$root/lib/libc
 libc_output=$output/lib/libc
 rm -rf "$libc_output"

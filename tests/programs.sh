@@ -20,6 +20,8 @@ for target in x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linu
         "$tonic" cc -target "$target" -O2 "$programs/$program.c" -o "$program-$target$extension"
         printf '%s %s %s\n' "$target" "$program" "$(digest "$program-$target$extension")"
     done
+    "$tonic" c++ -target "$target" -O2 "$programs/cxx.cpp" -o "cxx-$target$extension"
+    printf '%s cxx %s\n' "$target" "$(digest "cxx-$target$extension")"
 done
 
 for target in x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linux-gnu; do

@@ -118,6 +118,32 @@ void clearHostEnvironment() {
     }
 }
 
+bool isCxxSource(const std::string &argument) {
+    size_t dot = argument.rfind('.');
+    if (argument.empty() || argument[0] == '-' || dot == std::string::npos) {
+        return false;
+    }
+    std::string extension = argument.substr(dot + 1);
+    for (const char *candidate : {"cc", "cpp", "cxx", "c++", "C", "CPP", "cp", "ii", "cppm", "ixx"}) {
+        if (extension == candidate) return true;
+    }
+    return false;
+}
+
+bool usesCxx(const std::vector<std::string> &arguments) {
+    for (size_t i = 0; i < arguments.size(); i++) {
+        const std::string &argument = arguments[i];
+        if (isCxxSource(argument)) return true;
+        if (argument == "-x" && i + 1 < arguments.size() && arguments[i + 1].compare(0, 3, "c++") == 0) return true;
+        if (argument.compare(0, 4, "-xc+") == 0) return true;
+    }
+    return false;
+}
+
+bool isCxxLibraryName(const std::string &name) {
+    return name == "c++" || name == "stdc++" || name == "c++abi" || name == "unwind";
+}
+
 bool stopsBeforeLinking(const std::vector<std::string> &arguments) {
     for (const std::string &argument : arguments) {
         if (argument == "-c" || argument == "-S" || argument == "-E" || argument == "-fsyntax-only" || argument == "-M" || argument == "-MM") {
@@ -235,7 +261,7 @@ bool requirePiece(const std::string &path) {
     return false;
 }
 
-int link(const Target &target, const Sysroot &sysroot, const std::string &self, bool dynamic, llvm::ArrayRef<const char *> linkerArguments) {
+int link(const Target &target, const Sysroot &sysroot, const std::string &self, bool dynamic, bool cxx, llvm::ArrayRef<const char *> linkerArguments) {
     std::vector<std::string> arguments(linkerArguments.begin(), linkerArguments.end());
     LinkRequest request = inspectLink(arguments);
     if (request.relocatable) {
@@ -253,6 +279,11 @@ int link(const Target &target, const Sysroot &sysroot, const std::string &self, 
         } else if (argument == "-l" && i + 1 < arguments.size()) {
             name = arguments[i + 1];
             consumed = true;
+        }
+        if (!name.empty() && isCxxLibraryName(name)) {
+            cxx = true;
+            i += consumed ? 1 : 0;
+            continue;
         }
         if (!name.empty() && isLibcLibraryName(target, name)) {
             i += consumed ? 1 : 0;
@@ -274,6 +305,20 @@ int link(const Target &target, const Sysroot &sysroot, const std::string &self, 
     Temporary temporary;
 
     std::string compilerRuntime = pieceIn(sysroot.pieces, "libcompiler_rt.a");
+
+    if (cxx && target.libc != Libc::None) {
+        std::vector<std::string> names = {"libc++abi.a", "libc++.a"};
+        if (target.libc != Libc::Darwin) {
+            names.push_back("libunwind.a");
+        }
+        for (const std::string &name : names) {
+            std::string piece = pieceIn(sysroot.pieces, name.c_str());
+            if (!requirePiece(piece)) {
+                return 1;
+            }
+            trailing.push_back(piece);
+        }
+    }
 
     switch (target.libc) {
     case Libc::None:
@@ -415,6 +460,7 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     bool dynamic = false;
     bool standardIncludes = true;
     bool libcIncludes = true;
+    bool cxxIncludes = true;
     for (int i = 0; i < argc; i++) {
         std::string argument = argv[i];
         if (argument == "-target" && i + 1 < argc) {
@@ -428,6 +474,8 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
                 standardIncludes = false;
             } else if (argument == "-nostdlibinc") {
                 libcIncludes = false;
+            } else if (argument == "-nostdinc++") {
+                cxxIncludes = false;
             }
             userArguments.push_back(argument);
         }
@@ -445,6 +493,7 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     }
 
     Sysroot sysroot = locateSysroot(self, target);
+    bool cxx = cpp || usesCxx(userArguments);
 
     llvm::SmallString<256> workingDirectory;
     llvm::sys::fs::current_path(workingDirectory);
@@ -455,6 +504,15 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     arguments.push_back(target.clangTriple);
     arguments.push_back("-nostdinc");
     if (standardIncludes) {
+        if (cxx && cxxIncludes && target.libc != Libc::None) {
+            arguments.push_back("-isystem");
+            arguments.push_back(sysroot.cxxHeaders);
+            arguments.push_back("-isystem");
+            arguments.push_back(sysroot.cxxabiHeaders);
+            for (const std::string &define : cxxDefines(target)) {
+                arguments.push_back(define);
+            }
+        }
         arguments.push_back("-isystem");
         arguments.push_back(sysroot.builtinHeaders);
         if (libcIncludes) {
@@ -559,7 +617,7 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     if (!linker) {
         return 0;
     }
-    int linked = link(target, sysroot, self, dynamic, linker->getArguments());
+    int linked = link(target, sysroot, self, dynamic, cxx, linker->getArguments());
     compilation->CleanupFileList(compilation->getTempFiles(), true);
     return linked;
 }

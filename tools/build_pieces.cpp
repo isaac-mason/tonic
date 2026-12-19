@@ -561,7 +561,7 @@ void build_unwind(const Platform &platform) {
             flags.push_back("-fno-exceptions");
             flags.push_back("-fno-rtti");
         }
-        for (const char *flag : {"-w", "-I", "-D_LIBUNWIND_HIDE_SYMBOLS", "-Wa,--noexecstack", "-fvisibility=hidden", "-fvisibility-inlines-hidden", "-fvisibility-global-new-delete=force-hidden", "-D_LIBUNWIND_IS_NATIVE_ONLY"}) {
+        for (const char *flag : {"-w", "-I", "-D_LIBUNWIND_HIDE_SYMBOLS", "-Wa,--noexecstack", "-fvisibility=hidden", "-fvisibility-inlines-hidden", "-fvisibility-global-new-delete=force-hidden", "-D_LIBUNWIND_IS_NATIVE_ONLY", "-nostdinc++"}) {
             if (std::string(flag) == "-I") {
                 flags.push_back("-I");
                 flags.push_back(unwind + "/include");
@@ -573,6 +573,65 @@ void build_unwind(const Platform &platform) {
     }
     compile_all(options.target, compiles);
     make_archive(out + "/libunwind.a", compiles);
+}
+
+std::vector<std::string> cxx_flags(const Platform &platform) {
+    std::vector<std::string> flags = common_flags(platform, true);
+    flags.push_back("-O3");
+    for (const char *flag : {"-D_LIBCPP_ABI_VERSION=1", "-D_LIBCPP_ABI_NAMESPACE=__1", "-D_LIBCPP_HAS_THREADS=1", "-D_LIBCPP_HAS_MONOTONIC_CLOCK", "-D_LIBCPP_HAS_TERMINAL", "-D_LIBCXXABI_DISABLE_VISIBILITY_ANNOTATIONS", "-D_LIBCPP_DISABLE_VISIBILITY_ANNOTATIONS", "-D_LIBCPP_HAS_VENDOR_AVAILABILITY_ANNOTATIONS=0", "-D_LIBCPP_HAS_FILESYSTEM", "-D_LIBCPP_HAS_RANDOM_DEVICE", "-D_LIBCPP_HAS_LOCALIZATION", "-D_LIBCPP_HAS_UNICODE", "-D_LIBCPP_HAS_WIDE_CHARACTERS", "-D_LIBCPP_HAS_NO_STD_MODULES", "-D_LIBCPP_PSTL_BACKEND_SERIAL", "-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_NONE", "-D_LIBCPP_ASSERTION_SEMANTIC_DEFAULT=_LIBCPP_ASSERTION_SEMANTIC_IGNORE", "-w", "-DNDEBUG", "-D_LIBCPP_BUILDING_LIBRARY", "-fvisibility=hidden", "-fvisibility-inlines-hidden", "-nostdinc++", "-std=c++26"}) {
+        flags.push_back(flag);
+    }
+    flags.push_back(platform.abi == "musl" ? "-D_LIBCPP_HAS_MUSL_LIBC=1" : "-D_LIBCPP_HAS_MUSL_LIBC=0");
+    if (platform.os == "linux") {
+        flags.push_back("-D_LIBCPP_HAS_TIME_ZONE_DATABASE");
+    }
+    std::string cxx = options.llvmSource + "/libcxx";
+    std::string cxxabi = options.llvmSource + "/libcxxabi";
+    for (const std::string &directory : {cxx + "/include", cxxabi + "/include", cxx + "/src"}) {
+        flags.push_back("-I");
+        flags.push_back(directory);
+    }
+    return flags;
+}
+
+void build_cxx(const Platform &platform) {
+    std::string out = options.out + "/" + options.target;
+    fs::create_directories(out);
+    std::string work = work_directory("cxx");
+    std::vector<Compile> library;
+    std::vector<Compile> abi;
+    std::set<std::string> used;
+    for (const std::string &name : read_list("libcxx-sources.txt")) {
+        if (starts_with(name, "src/support/win32/") && platform.os != "windows") {
+            continue;
+        }
+        std::string source = options.llvmSource + "/libcxx/" + name;
+        std::vector<std::string> flags = cxx_flags(platform);
+        for (const char *flag : {"-DLIBC_NAMESPACE=__llvm_libc_common_utils", "-DLIBCXX_BUILDING_LIBCXXABI", "-D_LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER", "-faligned-allocation", "-I"}) {
+            flags.push_back(flag);
+        }
+        flags.push_back(options.llvmSource + "/libc");
+        library.push_back({source, work + "/" + object_name(source, used), flags});
+    }
+    for (const std::string &name : read_list("libcxxabi-sources.txt")) {
+        if (name == "src/cxa_noexception.cpp") {
+            continue;
+        }
+        std::string source = options.llvmSource + "/libcxxabi/" + name;
+        std::vector<std::string> flags = cxx_flags(platform);
+        for (const char *flag : {"-D_LIBCXXABI_BUILDING_LIBRARY", "-fstrict-aliasing", "-funwind-tables"}) {
+            flags.push_back(flag);
+        }
+        if (platform.abi == "gnu" && platform.os == "linux") {
+            flags.push_back("-DHAVE___CXA_THREAD_ATEXIT_IMPL");
+        }
+        abi.push_back({source, work + "/" + object_name(source, used), flags});
+    }
+    std::vector<Compile> all = library;
+    all.insert(all.end(), abi.begin(), abi.end());
+    compile_all(options.target, all);
+    make_archive(out + "/libc++.a", library);
+    make_archive(out + "/libc++abi.a", abi);
 }
 
 void write_wrapper(const std::string &path, const std::string &body) {
@@ -653,6 +712,7 @@ void build_builtins(const Platform &platform, const std::string &llvm_install) {
 int main(int argc, char **argv) {
     std::string llvm_install;
     bool only_builtins = false;
+    bool only_cxx = false;
     for (int index = 1; index < argc; index++) {
         std::string argument = argv[index];
         if (argument == "--tonic") {
@@ -675,6 +735,8 @@ int main(int argc, char **argv) {
             options.jobs = atoi(flag_value(argument, argc, argv, index).c_str());
         } else if (argument == "--builtins-only") {
             only_builtins = true;
+        } else if (argument == "--cxx-only") {
+            only_cxx = true;
         } else {
             fatal("unknown argument " + argument);
         }
@@ -683,20 +745,28 @@ int main(int argc, char **argv) {
         fatal("usage: build_pieces --tonic <tonic> --repo <tonic repo> --llvm-source <llvm-project> --llvm-install <llvm install> --target <target> --out <lib directory> --scratch <directory> [--jobs N] [--cmake path] [--builtins-only]");
     }
     Platform platform = parse_platform(options.target);
-    if (platform.os == "linux" && platform.abi == "musl") {
-        if (!only_builtins) {
+    bool with_libc = platform.os == "linux" && (platform.abi == "musl" || platform.abi == "gnu");
+    bool with_cxx = with_libc || platform.os == "windows" || platform.os == "macos";
+    if (only_cxx) {
+        if (!with_cxx) {
+            fatal("no C++ library for " + options.target);
+        }
+        build_cxx(platform);
+        return 0;
+    }
+    if (!only_builtins) {
+        if (platform.os == "linux" && platform.abi == "musl") {
             build_musl(platform);
-            build_unwind(platform);
-        }
-    } else if (platform.os == "linux" && platform.abi == "gnu") {
-        if (!only_builtins) {
+        } else if (platform.os == "linux" && platform.abi == "gnu") {
             build_glibc(platform);
+        } else if (platform.os == "windows") {
+            build_mingw(platform);
+        }
+        if (with_libc || platform.os == "windows") {
             build_unwind(platform);
         }
-    } else if (platform.os == "windows") {
-        if (!only_builtins) {
-            build_mingw(platform);
-            build_unwind(platform);
+        if (with_cxx) {
+            build_cxx(platform);
         }
     }
     build_builtins(platform, llvm_install);

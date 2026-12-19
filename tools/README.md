@@ -21,12 +21,26 @@ These regenerate the data under `lib/libc`. They are built with `cmake -DTONIC_B
 
 | Target | Pieces in `<out>/<target>` |
 |---|---|
-| `<arch>-linux-musl` | `crt1.o`, `rcrt1.o`, `Scrt1.o`, `libc.a`, `libc_pic.a`, `libc.so` (the stub that dynamic links read), `libunwind.a`, `libcompiler_rt.a` |
-| `<arch>-linux-gnu` | `glibc-2.32`, `glibc-2.33` and `glibc-2.34` directories, each with `crt1.o`, `Scrt1.o` and `libc_nonshared.a` (the three differ in the files the glibc version changes), `libunwind.a`, `libcompiler_rt.a` |
-| `<arch>-windows-gnu` | `crt2.o`, `dllcrt2.o`, `libmingw32.a`, `libunwind.a`, `libcompiler_rt.a` |
-| `<arch>-macos`, `<arch>-linux-none`, `wasm32-freestanding`, `wasm64-freestanding` | `libcompiler_rt.a` |
+| `<arch>-linux-musl` | `crt1.o`, `rcrt1.o`, `Scrt1.o`, `libc.a`, `libc_pic.a`, `libc.so` (the stub that dynamic links read), `libc++.a`, `libc++abi.a`, `libunwind.a`, `libcompiler_rt.a` |
+| `<arch>-linux-gnu` | `glibc-2.32`, `glibc-2.33` and `glibc-2.34` directories, each with `crt1.o`, `Scrt1.o` and `libc_nonshared.a` (the three differ in the files the glibc version changes), `libc++.a`, `libc++abi.a`, `libunwind.a`, `libcompiler_rt.a` |
+| `<arch>-windows-gnu` | `crt2.o`, `dllcrt2.o`, `libmingw32.a`, `libc++.a`, `libc++abi.a`, `libunwind.a`, `libcompiler_rt.a` |
+| `<arch>-macos` | `libc++.a`, `libc++abi.a`, `libcompiler_rt.a` |
+| `<arch>-linux-none`, `wasm32-freestanding`, `wasm64-freestanding` | `libcompiler_rt.a` |
 
-`libcompiler_rt.a` is LLVM's compiler-rt builtins, built from the pinned LLVM source through its own CMake files. `libunwind.a` is the pinned LLVM libunwind. The glibc shared-object stubs and the mingw-w64 import libraries are not pieces: every link generates them.
+`libcompiler_rt.a` is LLVM's compiler-rt builtins, built from the pinned LLVM source through its own CMake files. `libunwind.a` is the pinned LLVM libunwind. `libc++.a` and `libc++abi.a` are the pinned LLVM libc++ and libc++abi, compiled position independent with the source lists, flags and defines of Zig's `src/libs/libcxx.zig` and no `__config_site`; `tonic c++` (and any link that names `-lc++`) puts `libc++abi.a`, `libc++.a` and, off macOS, `libunwind.a` before the libc. The headers are staged in `lib/libcxx/include` and `lib/libcxxabi/include`. The glibc shared-object stubs and the mingw-w64 import libraries are not pieces: every link generates them.
+
+### libc++ notes
+
+The libc++ files Zig edits in its copy (`lib/libcxx`, `lib/libcxxabi`) were compared with the pinned LLVM source. The edits that matter are `patches/runtimes/*.patch`, applied to the LLVM source after the `patches/*.patch`:
+
+| Zig edit | Where in Zig | Here |
+|---|---|---|
+| `__config_site` dropped, its settings given as `-D` flags | `lib/libcxx/include/__config:13`, `__configuration/*.h:12-13` | `libcxx-no-config-site.patch`, defines in `cxxDefines` |
+| `_LIBCXXABI_ASSERT` respects `NDEBUG` | `lib/libcxxabi/src/abort_message.h:18` | `libcxxabi-respect-ndebug.patch` |
+| `tzdb.cpp` aborts where the upstream has an `#error` | `lib/libcxx/src/experimental/tzdb.cpp:61` | `libcxx-tzdb-abort.patch` |
+| `__assertion_handler`, the default handler | `lib/libcxx/include/__assertion_handler` | `libcxx-assertion-handler.patch` |
+
+Edits not ported: the aligned-allocation define that the compiler sets in some cases (`__config:178`), which tonic leaves to the pinned header, and the Haiku and Serenity support (`__config:241`, `:242`, `:320`, `__locale:457` with the `__locale_dir` files, `cxxabi.h:182-183`, `cxa_thread_atexit.cpp:109-110`, `config_elast.h:36`), since tonic has no such targets. Other differences from Zig: one `-fPIC` archive instead of a pic and a non-pic pair, `-O3`, the hardening mode fixed to Zig's fast mode, and `-I llvm-project/libc` in place of the copy of its headers.
 
 ## Updating
 

@@ -9,11 +9,14 @@ struct Sysroot {
     std::string library;
     std::string builtinHeaders;
     std::string libc;
+    std::string cxxHeaders;
+    std::string cxxabiHeaders;
     std::string pieces;
 };
 
 Sysroot locateSysroot(const std::string &executable, const Target &target);
 std::vector<std::string> libcIncludeDirectories(const Sysroot &sysroot, const Target &target);
 std::vector<std::string> libcDefines(const Target &target);
+std::vector<std::string> cxxDefines(const Target &target);
 std::string glibcVariant(const Version &version);
 std::string dynamicLinkerFileName(const Target &target);
