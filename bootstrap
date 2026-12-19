@@ -96,7 +96,8 @@ fi
 cmake -S "$root" -B "$stage1/tonic-build" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX="$output" \
-    -DCMAKE_PREFIX_PATH="$llvm_install"
+    -DCMAKE_PREFIX_PATH="$llvm_install" \
+    -DTONIC_BUILD_TOOLS=ON
 
 nice -n 10 cmake --build "$stage1/tonic-build" --target install -j "$jobs"
 
@@ -105,8 +106,39 @@ rm -rf "$output/lib/include"
 resource_include=$(find "$llvm_install/lib/clang" -type d -name include | head -n 1)
 cp -R "$resource_include" "$output/lib/include"
 
+libc_source=$root/lib/libc
+libc_output=$output/lib/libc
+rm -rf "$libc_output"
+mkdir -p "$libc_output/include" "$libc_output/darwin" "$libc_output/glibc" "$libc_output/mingw"
+for directory in any-darwin-any any-linux-any any-windows-any generic-glibc generic-musl x86-linux-any x86-linux-gnu x86_64-linux-musl aarch64-linux-any aarch64-linux-gnu aarch64-linux-musl; do
+    cp -R "$libc_source/include/$directory" "$libc_output/include/$directory"
+done
+cp "$libc_source/darwin/libSystem.tbd" "$libc_output/darwin/libSystem.tbd"
+cp "$libc_source/glibc/abilists" "$libc_output/glibc/abilists"
+for entry in def-include lib-common lib64 merged-import-libs.txt; do
+    cp -R "$libc_source/mingw/$entry" "$libc_output/mingw/$entry"
+done
+if [ -d "$libc_source/mingw/libarm64" ]; then
+    cp -R "$libc_source/mingw/libarm64" "$libc_output/mingw/libarm64"
+fi
+
+nice -n 10 cmake --build "$stage1/tonic-build" --target build_pieces -j "$jobs"
+
+pieces_scratch=$stage1/pieces-build
+for target in x86_64-linux-none x86_64-linux-musl x86_64-linux-gnu aarch64-linux-none aarch64-linux-musl aarch64-linux-gnu x86_64-macos aarch64-macos x86_64-windows-gnu aarch64-windows-gnu wasm32-freestanding wasm64-freestanding; do
+    nice -n 10 "$stage1/tonic-build/build_pieces" \
+        --tonic "$output/bin/tonic" \
+        --repo "$root" \
+        --llvm-source "$llvm_source" \
+        --llvm-install "$llvm_install" \
+        --target "$target" \
+        --out "$output/lib" \
+        --scratch "$pieces_scratch" \
+        --jobs "$jobs"
+done
+
 if [ "${TONIC_KEEP_BUILD:-0}" != 1 ]; then
-    rm -rf "$stage1/tonic-build"
+    rm -rf "$stage1/tonic-build" "$pieces_scratch"
 fi
 
 echo "$output/bin/tonic"
