@@ -40,7 +40,7 @@ jobs:
         run: |
           set -o pipefail
           export TONIC_JOBS=$( (nproc 2> /dev/null || sysctl -n hw.ncpu) )
-          ( while sleep 60; do printf 'disk %s free\n' "$(df -k . | awk 'NR==2 { print $4 }')"; done ) &
+          ( while sleep 60; do df -k . | awk 'NR==2 { print $4 }' >> disk.log; done ) &
           sampler=$!
           start=$(date +%s)
           ./bootstrap 2>&1 | while IFS= read -r line; do printf '%6d %s\n' $(( $(date +%s) - start )) "$line"; done | tee bootstrap.log
@@ -66,7 +66,7 @@ jobs:
             echo
             echo 'Lowest free disk (KiB) seen:'
             echo '```'
-            grep -a ' disk ' bootstrap.log | awk '{ print $3 }' | sort -n | head -n 1
+            sort -n disk.log | head -n 1
             echo '```'
             echo 'Last log lines:'
             echo '```'
@@ -91,7 +91,9 @@ jobs:
         if: always()
         with:
           name: bootstrap-log-${{ matrix.host }}
-          path: bootstrap.log
+          path: |
+            bootstrap.log
+            disk.log
 
   test:
     needs: build
