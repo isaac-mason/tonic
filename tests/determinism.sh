@@ -34,15 +34,9 @@ void _start(void) {
         run();
     }
 }
-#elif defined(__APPLE__)
+#else
 int main(void) {
     return run();
-}
-#else
-void mainCRTStartup(void) {
-    for (;;) {
-        run();
-    }
 }
 #endif
 #endif

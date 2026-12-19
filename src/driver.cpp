@@ -342,6 +342,7 @@ int link(const Target &target, const Sysroot &sysroot, const std::string &self, 
         break;
     }
     case Libc::Darwin:
+        leading.push_back("-adhoc_codesign");
         leading.push_back("-syslibroot");
         leading.push_back(sysroot.libc + "/darwin");
         trailing.push_back(sysroot.libc + "/darwin/libSystem.tbd");
