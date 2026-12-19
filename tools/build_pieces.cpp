@@ -98,8 +98,12 @@ std::string work_directory(const std::string &name) {
     return directory;
 }
 
+std::string piece_target(const std::string &target) {
+    return ends_with(target, "-macos") ? target + ".11.0" : target;
+}
+
 std::vector<std::string> compiler_command(const std::string &target) {
-    return {options.tonic, "cc", "-target", target};
+    return {options.tonic, "cc", "-target", piece_target(target)};
 }
 
 std::vector<std::string> read_list(const std::string &name) {
@@ -686,7 +690,7 @@ void build_builtins(const Platform &platform, const std::string &llvm_install) {
     std::string out = options.out + "/" + options.target;
     fs::create_directories(out);
     std::string work = work_directory("builtins");
-    std::string compile_target = platform.os == "linux" && platform.abi == "none" ? platform.arch + "-linux-musl" : options.target;
+    std::string compile_target = platform.os == "linux" && platform.abi == "none" ? platform.arch + "-linux-musl" : piece_target(options.target);
     std::string wrappers = work + "/wrappers";
     fs::create_directories(wrappers);
     write_wrapper(wrappers + "/cc.sh",
