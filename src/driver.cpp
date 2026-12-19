@@ -608,6 +608,9 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
             linker = std::move(job);
             continue;
         }
+        if (job->getCreator().isDsymutilJob()) {
+            continue;
+        }
         int status = runJob(*job, self, fileSystem);
         if (status != 0) {
             compilation->CleanupFileList(compilation->getTempFiles(), true);

@@ -31,19 +31,13 @@ fetch_source() {
     sources=$source_directory/$(ls "$source_directory")
 }
 
-trailing_flags() {
-    case $1 in
-    *macos*) echo -g0 ;;
-    esac
-}
-
 make_tools() {
     target=$1
     bin=$output/tools/$target
     mkdir -p "$bin"
     for tool in cc ar ranlib; do
         case $tool in
-        cc) printf '#!/bin/sh\nexec "%s" cc -target %s "$@" %s\n' "$tonic" "$target" "$(trailing_flags "$target")" > "$bin/$tool" ;;
+        cc) printf '#!/bin/sh\nexec "%s" cc -target %s "$@"\n' "$tonic" "$target" > "$bin/$tool" ;;
         *) printf '#!/bin/sh\nexec "%s" %s "$@"\n' "$tonic" "$tool" > "$bin/$tool" ;;
         esac
         chmod +x "$bin/$tool"
