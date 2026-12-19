@@ -196,7 +196,12 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
         arguments.push_back("-mno-incremental-linker-compatible");
     }
     if (!stopsBeforeLinking(userArguments)) {
-        arguments.push_back("-fuse-ld=" + self);
+        arguments.push_back("-Wno-unused-command-line-argument");
+        arguments.push_back("-fuse-ld=lld");
+        arguments.push_back("--ld-path=" + self);
+        if (target.isDarwin) {
+            arguments.push_back("-mlinker-version=1115");
+        }
         if (target.isWindows) {
             arguments.push_back("-Wl,--no-insert-timestamp");
         }
