@@ -268,16 +268,30 @@ struct SanitizerRuntimes {
     bool ubsanCxx = false;
 };
 
+bool linksTemporaryObject(const Compilation &compilation, llvm::ArrayRef<const char *> linkerArguments) {
+    for (const char *argument : linkerArguments) {
+        for (const char *temporary : compilation.getTempFiles()) {
+            if (llvm::StringRef(argument) == temporary) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 bool isSanitizerRuntimePath(const std::string &argument) {
     return llvm::sys::path::filename(argument).starts_with("libclang_rt.");
 }
 
-int link(const Target &target, const Sysroot &sysroot, const std::string &self, bool dynamic, bool cxx, const SanitizerRuntimes &sanitizers, llvm::ArrayRef<const char *> linkerArguments) {
+int link(const Target &target, const Sysroot &sysroot, const std::string &self, bool dynamic, bool cxx, const SanitizerRuntimes &sanitizers, bool temporaryObjects, llvm::ArrayRef<const char *> linkerArguments) {
     std::vector<std::string> arguments;
     for (const char *argument : linkerArguments) {
         if (!isSanitizerRuntimePath(argument)) {
             arguments.push_back(argument);
         }
+    }
+    if (temporaryObjects && target.flavor == LinkerFlavor::MachO) {
+        arguments.push_back("-S");
     }
     LinkRequest request = inspectLink(arguments);
     if (request.relocatable) {
@@ -685,7 +699,7 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     if (!linker) {
         return 0;
     }
-    int linked = link(target, sysroot, self, dynamic, cxx, sanitizers, linker->getArguments());
+    int linked = link(target, sysroot, self, dynamic, cxx, sanitizers, linksTemporaryObject(*compilation, linker->getArguments()), linker->getArguments());
     compilation->CleanupFileList(compilation->getTempFiles(), true);
     return linked;
 }
