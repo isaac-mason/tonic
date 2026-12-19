@@ -55,3 +55,10 @@ target_link_libraries(tonic PRIVATE
     ${LLVM_LIBRARIES})
 
 install(TARGETS tonic RUNTIME DESTINATION bin)
+
+option(TONIC_BUILD_TOOLS "Build the sysroot update tools" OFF)
+if(TONIC_BUILD_TOOLS)
+    foreach(tool update_glibc update_mingw update_linux_headers fetch_macos_headers gen_macos_headers_source)
+        add_executable(${tool} tools/${tool}.cpp)
+    endforeach()
+endif()
