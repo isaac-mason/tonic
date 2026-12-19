@@ -199,6 +199,7 @@ cmake_configure "$root" "$work/tonic-build"
 nice -n 10 cmake --build "$work/tonic-build" --target tonic -j "$jobs"
 
 rm -rf "$output"
+mkdir -p "$output"
 cp "$work/tonic-build/tonic$executable" "$output/tonic$executable"
 cp -R "$stage1/out/lib" "$output/lib"
 cp "$root/LICENSE" "$root/NOTICES" "$output/"

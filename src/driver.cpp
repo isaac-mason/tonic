@@ -116,7 +116,11 @@ void clearHostEnvironment() {
         "SOURCE_DATE_EPOCH",
     };
     for (const char *variable : variables) {
+#ifdef _WIN32
+        _putenv_s(variable, "");
+#else
         unsetenv(variable);
+#endif
     }
 }
 
