@@ -11,7 +11,7 @@ struct MergedLibrary {
     std::vector<std::string> definition_names;
 };
 
-static const char *const kept_crt_files[] = {"COPYING", "include/config.h"};
+static const char *const kept_crt_files[] = {"COPYING", "include/config.h", "merged-import-libs.txt"};
 
 static const char *const definition_extensions[] = {".def", ".def.in"};
 
