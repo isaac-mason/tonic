@@ -61,7 +61,5 @@ install(TARGETS tonic RUNTIME DESTINATION bin)
 
 option(TONIC_BUILD_TOOLS "Build the sysroot update tools" OFF)
 if(TONIC_BUILD_TOOLS)
-    foreach(tool build_pieces gen_stubs process_headers update_glibc update_mingw update_linux_headers fetch_macos_headers gen_macos_headers_source)
-        add_executable(${tool} tools/${tool}.cpp)
-    endforeach()
+    add_subdirectory(tools)
 endif()

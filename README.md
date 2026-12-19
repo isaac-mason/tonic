@@ -17,6 +17,10 @@ The script fetches the pinned LLVM commit into `llvm-project/`, builds clang and
 
 Targets are written as `<arch>-<os>[-<abi>]`: `x86_64-linux-none`, `aarch64-linux-none`, `x86_64-macos`, `aarch64-macos`, `x86_64-windows-gnu`, `aarch64-windows-gnu`, `wasm32-freestanding` and `wasm64-freestanding`.
 
+## Updating
+
+`pins` lists every upstream input. `./update <component> [version]` moves one of LLVM, glibc, musl, mingw or linux to a new version and `./update --check` regenerates them all from `pins` and compares with the committed data; see `tools/README.md`.
+
 ## Testing
 
     tests/determinism.sh build/stage1/out/bin/tonic

@@ -1,0 +1,407 @@
+#!/bin/sh
+set -eu
+
+root=$(cd "$(dirname "$0")" && pwd)
+. "$root/pins"
+. "$root/tools/llvm_source.sh"
+build=${TONIC_BUILD:-$root/build}
+upstream=$build/upstream
+libc=lib/libc
+
+usage() {
+    cat >&2 <<'TEXT'
+usage: ./update <component> [version]
+       ./update --check [component]
+       ./update --record glibc|musl|mingw
+
+components: llvm glibc musl mingw linux
+
+  llvm <tag>        for example llvmorg-23.1.9
+  glibc <version>   for example 2.44
+  musl <version>    for example 1.2.6
+  mingw <commit>    a mingw-w64 commit
+  linux <tag>       for example v7.4
+
+Without a version the pinned one is fetched again. The macOS headers are refreshed by hand (tools/README.md).
+TEXT
+    exit 2
+}
+
+fail() {
+    echo "update: $*" >&2
+    exit 1
+}
+
+set_pin() {
+    awk -F= -v key="$1" -v value="$2" '$1 == key { print key "=" value; next } { print }' "$root/pins" > "$root/pins.new"
+    mv "$root/pins.new" "$root/pins"
+}
+
+resolve_tag() {
+    refs=$(git ls-remote "$1" "refs/tags/$2" "refs/tags/$2^{}")
+    commit=$(printf '%s\n' "$refs" | awk -v ref="refs/tags/$2^{}" '$2 == ref { print $1 }')
+    if [ -z "$commit" ]; then
+        commit=$(printf '%s\n' "$refs" | awk -v ref="refs/tags/$2" '$2 == ref { print $1 }')
+    fi
+    [ -n "$commit" ] || fail "$2 is not a tag of $1"
+    printf '%s\n' "$commit"
+}
+
+fetch_source() {
+    name=$1
+    url=$2
+    ref=$3
+    commit=$4
+    dir=$upstream/$name-$commit
+    if [ ! -f "$dir.done" ]; then
+        rm -rf "$dir" "$dir.git"
+        mkdir -p "$dir" "$dir.git"
+        git init -q "$dir.git"
+        git -C "$dir.git" fetch -q --depth 1 "$url" "$ref"
+        [ "$(git -C "$dir.git" rev-parse 'FETCH_HEAD^{commit}')" = "$commit" ] || fail "$ref of $url is not $commit"
+        git -C "$dir.git" archive FETCH_HEAD | tar -x -C "$dir"
+        rm -rf "$dir.git"
+        : > "$dir.done"
+    fi
+    source_dir=$dir
+}
+
+build_tools() {
+    cmake -S "$root/tools" -B "$build/tools" -DCMAKE_BUILD_TYPE=Release > /dev/null
+    cmake --build "$build/tools" > /dev/null
+}
+
+apply_patch() {
+    patch=$1
+    tree=$2
+    [ -f "$patch" ] || return 0
+    failed=
+    for path in $(git apply --numstat "$patch" | awk '{ print $3 }'); do
+        if git -C "$tree" apply --check --include="$path" "$patch" 2> /dev/null; then
+            git -C "$tree" apply --whitespace=nowarn --include="$path" "$patch"
+        elif ! git -C "$tree" apply --check --reverse --include="$path" "$patch" 2> /dev/null; then
+            failed="$failed $path"
+        fi
+    done
+    [ -z "$failed" ] || fail "$patch does not apply to:$failed"
+}
+
+copy_into() {
+    mkdir -p "$2/$libc"
+    for entry in $3; do
+        mkdir -p "$(dirname "$2/$libc/$entry")"
+        cp -R "$1/$libc/$entry" "$2/$libc/$entry"
+    done
+}
+
+replace_in() {
+    for entry in $3; do
+        rm -rf "${2:?}/$libc/${entry:?}"
+        mkdir -p "$(dirname "$2/$libc/$entry")"
+        cp -R "$1/$libc/$entry" "$2/$libc/$entry"
+    done
+}
+
+generate_glibc() {
+    dest=$1
+    version=$2
+    commit=$3
+    patch=$4
+    fetch_source glibc https://sourceware.org/git/glibc.git "refs/tags/glibc-$version" "$commit"
+    build_tools
+    "$build/tools/update_glibc" "$source_dir" "$dest" 2>&1 | grep -v '^warning: same contents' || true
+    apply_patch "$patch" "$dest"
+}
+
+generate_musl() {
+    dest=$1
+    version=$2
+    sha256=$3
+    keep=$4
+    patch=$5
+    work=$(mktemp -d)
+    base=https://musl.libc.org/releases/musl-$version.tar.gz
+    mkdir -p "$upstream"
+    tarball=$upstream/musl-$version.tar.gz
+    if [ ! -f "$tarball" ]; then
+        curl -fsSL --retry 6 --retry-all-errors --connect-timeout 20 -o "$tarball" "$base"
+    fi
+    actual=$(shasum -a 256 "$tarball" | cut -d' ' -f1)
+    if [ -n "$sha256" ]; then
+        [ "$actual" = "$sha256" ] || fail "musl-$version.tar.gz is $actual, pinned $sha256"
+    else
+        verify_musl_signature "$tarball" "$base.asc" "$work"
+        musl_new_sha256=$actual
+    fi
+
+    mkdir -p "$work/source"
+    tar -xzf "$tarball" -C "$work/source"
+    from=$work/source/musl-$version
+    to=$work/new/$libc/musl
+    mkdir -p "$to"
+    for directory in arch compat include src; do
+        cp -R "$from/$directory" "$to/$directory"
+    done
+    cp "$from/COPYRIGHT" "$to/COPYRIGHT"
+    mkdir -p "$to/crt" "$to/ldso"
+    cp "$from/crt/crt1.c" "$from/crt/rcrt1.c" "$from/crt/Scrt1.c" "$to/crt/"
+    cp "$from/ldso/dlstart.c" "$to/ldso/"
+    for architecture in microblaze or1k sh; do
+        rm -rf "$to/arch/$architecture"
+        for directory in "$to"/src/*/"$architecture"; do
+            [ ! -d "$directory" ] || rm -rf "$directory"
+        done
+    done
+    find "$to" \( -name '*.h.in' -o -name arch.mak \) -delete
+
+    if [ "$keep" = 1 ]; then
+        for entry in src/internal/version.h src/fenv/loongarch64/fenv-sf.c src/time/x32 arch/hexagon src/fenv/hexagon src/setjmp/hexagon src/signal/hexagon src/thread/hexagon libc.S; do
+            mkdir -p "$(dirname "$to/$entry")"
+            cp -R "$dest/$libc/musl/$entry" "$to/$entry"
+        done
+    fi
+    printf '#define VERSION "%s"\n' "$version" > "$to/src/internal/version.h"
+    apply_patch "$patch" "$work/new"
+    replace_in "$work/new" "$dest" musl
+    rm -rf "$work"
+}
+
+verify_musl_signature() {
+    tarball=$1
+    signature=$2
+    work=$3
+    command -v gpg > /dev/null || fail "checking a new musl release needs gpg"
+    curl -fsSL --retry 6 --retry-all-errors --connect-timeout 20 -o "$work/musl.tar.gz.asc" "$signature"
+    curl -fsSL --retry 6 --retry-all-errors --connect-timeout 20 -o "$work/musl.pub" https://musl.libc.org/musl.pub
+    home=$work/gnupg
+    mkdir -p "$home"
+    chmod 700 "$home"
+    fingerprint=$(GNUPGHOME=$home gpg --batch --quiet --with-colons --import-options import-show --import "$work/musl.pub" 2> /dev/null | awk -F: '$1 == "fpr" { print $10; exit }')
+    [ "$fingerprint" = "$musl_key" ] || fail "musl.pub has key $fingerprint, pinned $musl_key"
+    GNUPGHOME=$home gpg --batch --quiet --import "$work/musl.pub" 2> /dev/null
+    GNUPGHOME=$home gpg --batch --status-fd 1 --verify "$work/musl.tar.gz.asc" "$tarball" 2> /dev/null | grep -q "^\[GNUPG:\] VALIDSIG $musl_key " || fail "$tarball is not signed by musl"
+}
+
+generate_mingw() {
+    dest=$1
+    commit=$2
+    patch=$3
+    fetch_source mingw-w64 https://github.com/mingw-w64/mingw-w64.git "$commit" "$commit"
+    build_tools
+    "$build/tools/update_mingw" "$dest" "$source_dir" 2>&1 | tail -n 5 || true
+    apply_patch "$patch" "$dest"
+}
+
+generate_linux() {
+    dest=$1
+    version=$2
+    commit=$3
+    out=$upstream/linux-headers-$commit
+    if [ ! -d "$out" ]; then
+        mkdir -p "$upstream"
+        partial=$out.partial
+        rm -rf "$partial"
+        mkdir -p "$partial"
+        url=https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git
+        if [ "$(uname -s)" = Linux ]; then
+            sh "$root/tools/linux_headers.sh" "$url" "$version" "$commit" "$partial"
+        else
+            command -v docker > /dev/null || fail "kernel headers are built on Linux; start Docker or run this on Linux"
+            docker run --rm -v "$root/tools:/tools:ro" -v "$partial:/out" ubuntu:22.04 sh -c "apt-get update -qq > /dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq make gcc g++ git rsync ca-certificates > /dev/null && sh /tools/linux_headers.sh $url $version $commit /out"
+        fi
+        mv "$partial" "$out"
+    fi
+    for directory in "$dest/$libc/include"/*-linux-any; do
+        [ ! -d "$directory" ] || rm -rf "$directory"
+    done
+    cp -R "$out"/. "$dest/$libc/include/"
+}
+
+linux_entries() {
+    (cd "$root/$libc/include" && ls -d ./*-linux-any | sed 's#^\./#include/#')
+}
+
+differences() {
+    status=0
+    for entry in $3; do
+        if ! diff -r -q "$1/$libc/$entry" "$2/$libc/$entry" > "$2/.differences" 2>&1; then
+            echo "differs: $libc/$entry"
+            cat "$2/.differences"
+            status=1
+        fi
+    done
+    return $status
+}
+
+component_glibc() {
+    mode=$1
+    version=${2:-$glibc_version}
+    patch=$root/patches/libc/glibc.patch
+    if [ "$mode" = check ]; then
+        scratch=$(mktemp -d)
+        copy_into "$root" "$scratch" "glibc include/generic-glibc"
+        generate_glibc "$scratch" "$glibc_version" "$glibc_commit" "$patch"
+        result=0
+        differences "$root" "$scratch" "glibc include/generic-glibc" || result=1
+        rm -rf "$scratch"
+        return $result
+    fi
+    commit=$glibc_commit
+    if [ "$version" != "$glibc_version" ]; then
+        commit=$(resolve_tag https://sourceware.org/git/glibc.git "glibc-$version")
+    fi
+    generate_glibc "$root" "$version" "$commit" "$patch"
+    set_pin glibc_version "$version"
+    set_pin glibc_commit "$commit"
+}
+
+component_musl() {
+    mode=$1
+    version=${2:-$musl_version}
+    patch=$root/patches/libc/musl.patch
+    if [ "$mode" = check ]; then
+        scratch=$(mktemp -d)
+        copy_into "$root" "$scratch" musl
+        generate_musl "$scratch" "$musl_version" "$musl_sha256" 1 "$patch"
+        result=0
+        differences "$root" "$scratch" musl || result=1
+        rm -rf "$scratch"
+        return $result
+    fi
+    if [ "$version" = "$musl_version" ]; then
+        generate_musl "$root" "$version" "$musl_sha256" 1 "$patch"
+    else
+        musl_new_sha256=
+        generate_musl "$root" "$version" "" 1 "$patch"
+        set_pin musl_version "$version"
+        set_pin musl_sha256 "$musl_new_sha256"
+    fi
+}
+
+component_mingw() {
+    mode=$1
+    ref=${2:-$mingw_commit}
+    patch=$root/patches/libc/mingw.patch
+    if [ "$mode" = check ]; then
+        scratch=$(mktemp -d)
+        copy_into "$root" "$scratch" mingw
+        generate_mingw "$scratch" "$mingw_commit" "$patch"
+        result=0
+        differences "$root" "$scratch" mingw || result=1
+        rm -rf "$scratch"
+        return $result
+    fi
+    if printf '%s' "$ref" | grep -Eq '^[0-9a-f]{40}$'; then
+        commit=$ref
+    else
+        commit=$(resolve_tag https://github.com/mingw-w64/mingw-w64.git "$ref")
+    fi
+    generate_mingw "$root" "$commit" "$patch"
+    set_pin mingw_commit "$commit"
+}
+
+component_linux() {
+    mode=$1
+    version=${2:-$linux_version}
+    if [ "$mode" = check ]; then
+        scratch=$(mktemp -d)
+        mkdir -p "$scratch/$libc/include"
+        generate_linux "$scratch" "$linux_version" "$linux_commit"
+        result=0
+        differences "$root" "$scratch" "$(linux_entries | tr '\n' ' ')" || result=1
+        for directory in "$scratch/$libc/include"/*-linux-any; do
+            [ -d "$root/$libc/include/$(basename "$directory")" ] || { echo "extra: $libc/include/$(basename "$directory")"; result=1; }
+        done
+        rm -rf "$scratch"
+        return $result
+    fi
+    commit=$linux_commit
+    if [ "$version" != "$linux_version" ]; then
+        commit=$(resolve_tag https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git "$version")
+    fi
+    generate_linux "$root" "$version" "$commit"
+    set_pin linux_version "$version"
+    set_pin linux_commit "$commit"
+}
+
+component_llvm() {
+    mode=$1
+    tag=${2:-$llvm_tag}
+    source=$root/llvm-project
+    if [ "$mode" = check ]; then
+        llvm_checkout "$source" "$llvm_tag" "$llvm_commit" "$root/patches"
+        return
+    fi
+    commit=$llvm_commit
+    if [ "$tag" != "$llvm_tag" ]; then
+        commit=$(resolve_tag https://github.com/llvm/llvm-project.git "$tag")
+    fi
+    if ! llvm_checkout "$source" "$tag" "$commit" "$root/patches"; then
+        llvm_checkout "$source" "$llvm_tag" "$llvm_commit" "$root/patches" || true
+        fail "$tag is not pinned: port the patch named above to it, then run this again"
+    fi
+    set_pin llvm_tag "$tag"
+    set_pin llvm_commit "$commit"
+    if [ "$tag" != "$llvm_tag" ]; then
+        echo "update: llvm is $tag; the next ./bootstrap rebuilds LLVM"
+    fi
+}
+
+component_record() {
+    component=$1
+    case $component in
+        glibc) paths="glibc include/generic-glibc" ;;
+        musl) paths=musl ;;
+        mingw) paths=mingw ;;
+        *) usage ;;
+    esac
+    scratch=$(mktemp -d)
+    mkdir -p "$scratch/before" "$scratch/after"
+    copy_into "$root" "$scratch/before" "$paths"
+    copy_into "$root" "$scratch/after" "$paths"
+    case $component in
+        glibc) generate_glibc "$scratch/before" "$glibc_version" "$glibc_commit" "$scratch/none.patch" ;;
+        musl) generate_musl "$scratch/before" "$musl_version" "$musl_sha256" 1 "$scratch/none.patch" ;;
+        mingw) generate_mingw "$scratch/before" "$mingw_commit" "$scratch/none.patch" ;;
+    esac
+    mkdir -p "$root/patches/libc"
+    (cd "$scratch" && git diff --no-index --no-color --src-prefix=a/ --dst-prefix=b/ before after || true) | sed -e 's#\([ab]\)/before/#\1/#g' -e 's#\([ab]\)/after/#\1/#g' > "$root/patches/libc/$component.patch"
+    rm -rf "$scratch"
+    echo "update: wrote patches/libc/$component.patch"
+}
+
+check_all() {
+    status=0
+    for component in ${1:-llvm glibc musl mingw linux}; do
+        if "component_$component" check; then
+            echo "ok: $component"
+        else
+            echo "differs: $component"
+            status=1
+        fi
+    done
+    if [ -z "${1:-}" ]; then
+        echo "skipped: macos headers (refreshed by hand)"
+    fi
+    return $status
+}
+
+[ $# -ge 1 ] || usage
+case $1 in
+    --check)
+        shift
+        [ $# -le 1 ] || usage
+        check_all "${1:-}"
+        ;;
+    --record)
+        [ $# -eq 2 ] || usage
+        component_record "$2"
+        ;;
+    llvm | glibc | musl | mingw | linux)
+        [ $# -le 2 ] || usage
+        "component_$1" update "${2:-}"
+        ;;
+    *)
+        usage
+        ;;
+esac

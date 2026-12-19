@@ -1,0 +1,11 @@
+cmake_minimum_required(VERSION 3.20)
+project(tonic_tools LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+
+foreach(tool build_pieces gen_stubs process_headers update_glibc update_mingw update_linux_headers fetch_macos_headers gen_macos_headers_source)
+    add_executable(${tool} ${CMAKE_CURRENT_SOURCE_DIR}/${tool}.cpp)
+endforeach()

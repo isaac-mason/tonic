@@ -1,0 +1,105 @@
+diff --git a/lib/libc/glibc/include/libc-symbols.h b/lib/libc/glibc/include/libc-symbols.h
+index 2387954..a6aef30 100644
+--- a/lib/libc/glibc/include/libc-symbols.h
++++ b/lib/libc/glibc/include/libc-symbols.h
+@@ -157,6 +157,18 @@
+   extern __typeof (name) aliasname __attribute__ ((weak, alias (#name))) \
+     __attribute_copy__ (name);
+ 
++/* zig patch: weak_hidden_alias was removed from glibc v2.36 (v2.37?), Zig
++   needs it for the v2.32 and earlier {f,l,}stat wrappers, so only include
++   in this header for 2.32 and earlier. */
++#if (__GLIBC__ == 2 && __GLIBC_MINOR__ <= 32) || __GLIBC__ < 2
++# define weak_hidden_alias(name, aliasname) \
++  _weak_hidden_alias (name, aliasname)
++# define _weak_hidden_alias(name, aliasname) \
++  extern __typeof (name) aliasname \
++    __attribute__ ((weak, alias (#name), __visibility__ ("hidden"))) \
++    __attribute_copy__ (name);
++#endif
++
+ /* Define a strong_alias for SHARED, or weak_alias otherwise.  It is used to
+    avoid potential compiler warnings for weak alias indirection (when a weak
+    alias is always resolved to a symbol even if a weak definition also
+diff --git a/lib/libc/glibc/posix/bits/types.h b/lib/libc/glibc/posix/bits/types.h
+index 33b582a..fdef71b 100644
+--- a/lib/libc/glibc/posix/bits/types.h
++++ b/lib/libc/glibc/posix/bits/types.h
+@@ -217,7 +217,8 @@ typedef int __sig_atomic_t;
+ /* Seconds since the Epoch, visible to user code when time_t is too
+    narrow only for consistency with the old way of widening too-narrow
+    types.  User code should never use __time64_t.  */
+-#if __TIMESIZE == 64 && defined __LIBC
++/* zig patch: Don't check __LIBC here because it breaks fstatat.c on x86. */
++#if __TIMESIZE == 64
+ # define __time64_t __time_t
+ #elif __TIMESIZE != 64
+ __STD_TYPE __TIME64_T_TYPE __time64_t;
+diff --git a/lib/libc/glibc/sysdeps/unix/sysv/linux/kernel-features.h b/lib/libc/glibc/sysdeps/unix/sysv/linux/kernel-features.h
+index 85f6e88..d41bda5 100644
+--- a/lib/libc/glibc/sysdeps/unix/sysv/linux/kernel-features.h
++++ b/lib/libc/glibc/sysdeps/unix/sysv/linux/kernel-features.h
+@@ -263,18 +263,12 @@
+ 
+ /* The mseal system call was introduced across all architectures in Linux 6.10
+    (although only supported on 64-bit CPUs).  */
+-#if __LINUX_KERNEL_VERSION >= 0x060A00
+-# define __ASSUME_MSEAL 1
+-#else
+-# define __ASSUME_MSEAL 0
+-#endif
++/* zig patch: don't assume kernel version */
++#define __ASSUME_MSEAL 0
+ 
+ /* The PIDFD_GET_INFO ioctl was introduced across all architectures in Linux
+    6.13.  */
+-#if __LINUX_KERNEL_VERSION >= 0x060D00
+-# define __ASSUME_PIDFD_GET_INFO 1
+-#else
+-# define __ASSUME_PIDFD_GET_INFO 0
+-#endif
++/* zig patch: don't assume kernel version */
++#define __ASSUME_PIDFD_GET_INFO 0
+ 
+ #endif /* kernel-features.h */
+diff --git a/lib/libc/glibc/sysdeps/x86_64/sysdep.h b/lib/libc/glibc/sysdeps/x86_64/sysdep.h
+index f71f492..017540c 100644
+--- a/lib/libc/glibc/sysdeps/x86_64/sysdep.h
++++ b/lib/libc/glibc/sysdeps/x86_64/sysdep.h
+@@ -19,8 +19,14 @@
+ #ifndef _X86_64_SYSDEP_H
+ #define _X86_64_SYSDEP_H 1
+ 
++/* zig patch: inline x86-lp_size.h */
++
+ #include <sysdeps/x86/sysdep.h>
+-#include <x86-lp_size.h>
++#ifdef __ASSEMBLER__
++# define LP_SIZE 8
++#else
++# define LP_SIZE "8"
++#endif
+ 
+ /* __CET__ is defined by GCC with Control-Flow Protection values:
+ 
+diff --git a/lib/libc/glibc/sysdeps/x86_64/x32/sysdep.h b/lib/libc/glibc/sysdeps/x86_64/x32/sysdep.h
+index f0a8a9f..fcd5c18 100644
+--- a/lib/libc/glibc/sysdeps/x86_64/x32/sysdep.h
++++ b/lib/libc/glibc/sysdeps/x86_64/x32/sysdep.h
+@@ -16,8 +16,15 @@
+    License along with the GNU C Library; if not, see
+    <https://www.gnu.org/licenses/>.  */
+ 
++/* zig patch: inline x86-lp_size.h */
++
+ #include <sysdeps/x86_64/sysdep.h>
+-#include <x86-lp_size.h>
++#undef LP_SIZE
++#ifdef __ASSEMBLER__
++# define LP_SIZE 4
++#else
++# define LP_SIZE "4"
++#endif
+ 
+ #undef LP_OP
+ #undef ASM_ADDR

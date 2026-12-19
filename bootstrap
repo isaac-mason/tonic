@@ -2,8 +2,8 @@
 set -eu
 
 root=$(cd "$(dirname "$0")" && pwd)
-llvm_tag=llvmorg-23.1.8
-llvm_commit=8bd1f7f0e77138b8a5a310dd1d74e74510aa32a3
+. "$root/pins"
+. "$root/tools/llvm_source.sh"
 llvm_source=$root/llvm-project
 stage1=${TONIC_BUILD:-$root/build}/stage1
 llvm_install=$stage1/llvm
@@ -40,51 +40,26 @@ llvm_flags="
 -DCLANG_TOOL_LIBCLANG_BUILD=OFF
 "
 
-sources="cmake third-party llvm clang lld utils libc libunwind libcxx libcxxabi compiler-rt runtimes"
-
-if [ ! -d "$llvm_source/.git" ]; then
-    git init -q "$llvm_source"
-    git -C "$llvm_source" remote add origin https://github.com/llvm/llvm-project.git
-    git -C "$llvm_source" config extensions.partialClone origin
-    git -C "$llvm_source" sparse-checkout init --cone
-fi
-wanted=$(printf '%s\n' $sources | sort | tr '\n' ' ')
-current=$(git -C "$llvm_source" sparse-checkout list 2>/dev/null | sort | tr '\n' ' ')
-if [ "$wanted" != "$current" ]; then
-    git -C "$llvm_source" sparse-checkout set $sources
-fi
-if [ "$(git -C "$llvm_source" rev-parse HEAD 2>/dev/null || true)" != "$llvm_commit" ]; then
-    git -C "$llvm_source" fetch --depth 1 --filter=blob:none origin tag "$llvm_tag"
-    git -C "$llvm_source" checkout -q "$llvm_tag"
-fi
-if [ "$(git -C "$llvm_source" rev-parse HEAD)" != "$llvm_commit" ]; then
-    echo "$llvm_tag is not $llvm_commit" >&2
-    exit 1
-fi
-
-for patch in "$root"/patches/*.patch; do
-    if git -C "$llvm_source" apply --check "$patch" 2>/dev/null; then
-        git -C "$llvm_source" apply "$patch"
-    elif ! git -C "$llvm_source" apply --reverse --check "$patch" 2>/dev/null; then
-        echo "$patch does not apply" >&2
-        exit 1
-    fi
-done
+llvm_checkout "$llvm_source" "$llvm_tag" "$llvm_commit" "$root/patches" || exit 1
 
 configuration=$(printf '%s\n%s\n' "$llvm_commit" "$llvm_flags"; cat "$root"/patches/*.patch)
 configuration_digest=$(printf '%s' "$configuration" | shasum -a 256 | cut -d' ' -f1)
 
 if [ "$(cat "$llvm_install/.configuration" 2>/dev/null || true)" != "$configuration_digest" ]; then
-    rm -rf "$llvm_install" "$stage1/llvm-build"
-    set -- "-DCMAKE_INSTALL_PREFIX=$llvm_install"
-    while IFS= read -r flag; do
-        if [ -n "$flag" ]; then
-            set -- "$@" "$flag"
-        fi
-    done <<FLAGS
+    rm -rf "$llvm_install"
+    if [ "$(cat "$stage1/llvm-build/.configuration" 2>/dev/null || true)" != "$configuration_digest" ]; then
+        rm -rf "$stage1/llvm-build"
+        set -- "-DCMAKE_INSTALL_PREFIX=$llvm_install"
+        while IFS= read -r flag; do
+            if [ -n "$flag" ]; then
+                set -- "$@" "$flag"
+            fi
+        done <<FLAGS
 $llvm_flags
 FLAGS
-    cmake -S "$llvm_source/llvm" -B "$stage1/llvm-build" -G Ninja "$@"
+        cmake -S "$llvm_source/llvm" -B "$stage1/llvm-build" -G Ninja "$@"
+        printf '%s\n' "$configuration_digest" > "$stage1/llvm-build/.configuration"
+    fi
     nice -n 10 cmake --build "$stage1/llvm-build" --target install -j "$jobs"
     cp "$stage1/llvm-build/bin/clang-tblgen" "$llvm_install/bin/clang-tblgen"
     printf '%s\n' "$configuration_digest" > "$llvm_install/.configuration"
