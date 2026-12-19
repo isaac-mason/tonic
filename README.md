@@ -52,7 +52,7 @@ builds a C and a C++ program with `-fsanitize=undefined` for every target and ru
     tests/asan.sh build/stage1/out/tonic [output]
     tests/tsan.sh build/stage1/out/tonic [output]
 
-build a C and a C++ program with `-fsanitize=address` (a heap use after free) or `-fsanitize=thread` (a data race) for every target and run them the same way, each printing the runtime's report; `TONIC_ASAN_TARGETS` and `TONIC_TSAN_TARGETS` narrow the run. TSan on x86_64 Linux cannot run under emulation (it needs the kernel's address space layout), so that target is built only on a host that is not x86_64 Linux. An ASan program for Windows has `libclang_rt.asan_dynamic-<arch>.dll` written beside it.
+build a C and a C++ program with `-fsanitize=address` (a heap use after free) or `-fsanitize=thread` (a data race) for every target and run them the same way, each printing the runtime's report; `TONIC_ASAN_TARGETS` and `TONIC_TSAN_TARGETS` narrow the run. TSan on x86_64 Linux cannot run under emulation (it needs the kernel's address space layout), so that target is built only on a host that is not x86_64 Linux. The test copies `libclang_rt.asan_dynamic-<arch>.dll` from the pieces beside each Windows program.
 
 ## License
 

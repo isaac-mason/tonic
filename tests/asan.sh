@@ -35,6 +35,9 @@ for target in $targets; do
     case $target in
     *windows*) extension=.exe ;;
     esac
+    case $target in
+    *windows*) cp "$(dirname "$tonic")/lib/$target/libclang_rt.asan_dynamic-${target%%-*}.dll" "$output/" ;;
+    esac
     "$tonic" cc -target "$target" -O0 -g -fsanitize=address asan.c -o "$output/asan-c-$target$extension"
     check "$target" c "$output/asan-c-$target$extension" || failed=1
     "$tonic" c++ -target "$target" -O0 -g -fsanitize=address asan.cpp -o "$output/asan-cxx-$target$extension"
