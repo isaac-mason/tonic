@@ -33,6 +33,13 @@
 #include <db.h>
 #include <err.h>
 #include <vis.h>
+#include <asl.h>
+#include <util.h>
+#include <utmp.h>
+#include <sys/timeb.h>
+#include <fstab.h>
+#include <os/log.h>
+#include <pthread/introspection.h>
 
 // Source: https://en.wikipedia.org/wiki/C_POSIX_library
 #include <aio.h>
