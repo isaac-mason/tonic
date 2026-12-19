@@ -17,6 +17,9 @@ add_executable(tonic
     src/driver.cpp
     src/linkers.cpp
     src/target.cpp
+    src/sysroot.cpp
+    src/glibc_stubs.cpp
+    src/mingw_implibs.cpp
     src/cc1_main.cpp
     src/cc1as_main.cpp
     src/ar_main.cpp)
@@ -58,7 +61,7 @@ install(TARGETS tonic RUNTIME DESTINATION bin)
 
 option(TONIC_BUILD_TOOLS "Build the sysroot update tools" OFF)
 if(TONIC_BUILD_TOOLS)
-    foreach(tool update_glibc update_mingw update_linux_headers fetch_macos_headers gen_macos_headers_source)
+    foreach(tool build_pieces process_headers update_glibc update_mingw update_linux_headers fetch_macos_headers gen_macos_headers_source)
         add_executable(${tool} tools/${tool}.cpp)
     endforeach()
 endif()

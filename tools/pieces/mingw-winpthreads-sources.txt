@@ -1,0 +1,11 @@
+winpthreads/barrier.c
+winpthreads/clock.c
+winpthreads/cond.c
+winpthreads/misc.c
+winpthreads/mutex.c
+winpthreads/nanosleep.c
+winpthreads/rwlock.c
+winpthreads/sched.c
+winpthreads/sem.c
+winpthreads/thread.c
+winpthreads/spinlock.c

@@ -3,12 +3,29 @@
 #include <string>
 
 enum class LinkerFlavor { Elf, MachO, Coff, Wasm };
+enum class Arch { X86_64, Aarch64, Wasm32, Wasm64 };
+enum class Os { Linux, Macos, Windows, Freestanding };
+enum class Libc { None, Musl, Glibc, Mingw, Darwin };
+
+struct Version {
+    unsigned major;
+    unsigned minor;
+    unsigned patch;
+};
 
 struct Target {
+    std::string name;
     std::string clangTriple;
     LinkerFlavor flavor;
+    Arch arch;
+    Os os;
+    Libc libc;
+    Version glibc;
     bool isDarwin;
     bool isWindows;
 };
 
+const Version defaultGlibcVersion = {2, 31, 0};
+
 bool parseTarget(const std::string &name, Target &target, std::string &error);
+const char *archName(Arch arch);

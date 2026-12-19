@@ -24,9 +24,13 @@
 #include "llvm/Support/TargetSelect.h"
 #include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/Support/raw_ostream.h"
+#include "glibc_stubs.h"
+#include "mingw_implibs.h"
+#include "sysroot.h"
 #include "target.h"
 
 #include <stdlib.h>
+#include <algorithm>
 #include <memory>
 #include <string>
 #include <vector>
@@ -133,14 +137,269 @@ const char *flavorProgramName(LinkerFlavor flavor) {
     return "ld.lld";
 }
 
-int link(const Target &target, llvm::ArrayRef<const char *> linkerArguments) {
+int runLld(LinkerFlavor flavor, const std::vector<std::string> &linkerArguments) {
     std::vector<const char *> arguments;
-    arguments.push_back(flavorProgramName(target.flavor));
-    arguments.insert(arguments.end(), linkerArguments.begin(), linkerArguments.end());
+    arguments.push_back(flavorProgramName(flavor));
+    for (const std::string &argument : linkerArguments) {
+        arguments.push_back(argument.c_str());
+    }
     lld::Result result = lld::lldMain(arguments, llvm::outs(), llvm::errs(), lldDrivers());
     return result.retCode;
 }
 
+bool equalsIgnoringCase(const std::string &a, const char *b) {
+    return llvm::StringRef(a).equals_insensitive(b);
+}
+
+bool isLibcLibraryName(const Target &target, const std::string &name) {
+    bool ignoreCase = target.isDarwin || target.isWindows;
+    auto is = [&](const char *candidate) {
+        return ignoreCase ? equalsIgnoringCase(name, candidate) : name == candidate;
+    };
+    if (is("c")) {
+        return true;
+    }
+    if (target.libc == Libc::Mingw) {
+        static const char *const names[] = {"adsiid", "amstrmid", "bits", "delayimp", "dloadhelper", "dmoguids", "dxerr8", "dxerr9", "dxguid", "ksguid", "largeint", "m", "mfuuid", "mingw32", "mingwex", "mingwthrd", "moldname", "msvcrt-os", "portabledeviceguids", "pthread", "strmiids", "uuid", "wbemuuid", "wiaguid", "winpthread", "wmcodecdspuuid"};
+        for (const char *candidate : names) {
+            if (is(candidate)) return true;
+        }
+        return false;
+    }
+    if (target.libc == Libc::Glibc || target.libc == Libc::Musl) {
+        static const char *const names[] = {"m", "rt", "pthread", "util", "resolv", "dl"};
+        for (const char *candidate : names) {
+            if (is(candidate)) return true;
+        }
+    }
+    if (target.libc == Libc::Musl && (is("crypt") || is("xnet"))) {
+        return true;
+    }
+    if (target.libc == Libc::Darwin) {
+        static const char *const names[] = {"System", "dbm", "dl", "info", "m", "poll", "proc", "pthread", "rpcsvc", "mx"};
+        for (const char *candidate : names) {
+            if (is(candidate)) return true;
+        }
+    }
+    return false;
+}
+
+struct LinkRequest {
+    bool shared = false;
+    bool relocatable = false;
+    bool pie = false;
+};
+
+LinkRequest inspectLink(const std::vector<std::string> &arguments) {
+    LinkRequest request;
+    for (const std::string &argument : arguments) {
+        if (argument == "-shared" || argument == "--shared" || argument == "-dll" || argument == "--dll" || argument == "-dylib" || argument == "-bundle") request.shared = true;
+        if (argument == "-r" || argument == "--relocatable") request.relocatable = true;
+        if (argument == "-pie" || argument == "--pie") request.pie = true;
+    }
+    return request;
+}
+
+bool exists(const std::string &path) {
+    return llvm::sys::fs::exists(path);
+}
+
+struct Temporary {
+    std::string directory;
+
+    bool create() {
+        llvm::SmallString<128> path;
+        if (llvm::sys::fs::createUniqueDirectory("tonic", path)) {
+            return false;
+        }
+        directory = std::string(path);
+        return true;
+    }
+
+    ~Temporary() {
+        if (!directory.empty()) {
+            llvm::sys::fs::remove_directories(directory);
+        }
+    }
+};
+
+std::string pieceIn(const std::string &directory, const char *name) {
+    return directory + "/" + name;
+}
+
+bool requirePiece(const std::string &path) {
+    if (exists(path)) {
+        return true;
+    }
+    llvm::errs() << "tonic: missing " << path << "\n";
+    return false;
+}
+
+int link(const Target &target, const Sysroot &sysroot, const std::string &self, bool dynamic, llvm::ArrayRef<const char *> linkerArguments) {
+    std::vector<std::string> arguments(linkerArguments.begin(), linkerArguments.end());
+    LinkRequest request = inspectLink(arguments);
+    if (request.relocatable) {
+        return runLld(target.flavor, arguments);
+    }
+
+    std::vector<std::string> libraries;
+    std::vector<std::string> kept;
+    for (size_t i = 0; i < arguments.size(); i++) {
+        const std::string &argument = arguments[i];
+        std::string name;
+        bool consumed = false;
+        if (argument.size() > 2 && argument.compare(0, 2, "-l") == 0) {
+            name = argument.substr(2);
+        } else if (argument == "-l" && i + 1 < arguments.size()) {
+            name = arguments[i + 1];
+            consumed = true;
+        }
+        if (!name.empty() && isLibcLibraryName(target, name)) {
+            i += consumed ? 1 : 0;
+            continue;
+        }
+        if (!name.empty() && target.libc == Libc::Mingw && mingwImportLibraryAvailable(target, sysroot, name)) {
+            if (std::find(libraries.begin(), libraries.end(), name) == libraries.end()) {
+                libraries.push_back(name);
+            }
+            i += consumed ? 1 : 0;
+            continue;
+        }
+        kept.push_back(argument);
+    }
+    arguments = kept;
+
+    std::vector<std::string> leading;
+    std::vector<std::string> trailing;
+    Temporary temporary;
+
+    std::string compilerRuntime = pieceIn(sysroot.pieces, "libcompiler_rt.a");
+
+    switch (target.libc) {
+    case Libc::None:
+        break;
+    case Libc::Musl: {
+        bool linkDynamically = dynamic || request.shared;
+        if (!request.shared) {
+            std::string crt = pieceIn(sysroot.pieces, request.pie ? (linkDynamically ? "Scrt1.o" : "rcrt1.o") : "crt1.o");
+            if (!requirePiece(crt)) {
+                return 1;
+            }
+            leading.push_back(crt);
+        }
+        if (linkDynamically) {
+            std::string stub = pieceIn(sysroot.pieces, "libc.so");
+            if (!requirePiece(stub)) {
+                return 1;
+            }
+            trailing.push_back(stub);
+        } else {
+            std::string archive = pieceIn(sysroot.pieces, request.pie ? "libc_pic.a" : "libc.a");
+            if (!requirePiece(archive)) {
+                return 1;
+            }
+            trailing.push_back(archive);
+        }
+        break;
+    }
+    case Libc::Glibc: {
+        std::string pieces = sysroot.pieces + "/" + glibcVariant(target.glibc);
+        if (!request.shared) {
+            std::string crt = pieceIn(pieces, request.pie ? "Scrt1.o" : "crt1.o");
+            if (!requirePiece(crt)) {
+                return 1;
+            }
+            leading.push_back(crt);
+        }
+        if (!temporary.create()) {
+            llvm::errs() << "tonic: unable to create a temporary directory\n";
+            return 1;
+        }
+        std::vector<std::string> stubs;
+        std::string error;
+        if (!generateGlibcStubs(target, sysroot, self, temporary.directory, stubs, error)) {
+            llvm::errs() << "tonic: " << error << "\n";
+            return 1;
+        }
+        trailing.push_back("--as-needed");
+        trailing.insert(trailing.end(), stubs.begin(), stubs.end());
+        trailing.push_back("--no-as-needed");
+        std::string nonshared = pieceIn(pieces, "libc_nonshared.a");
+        if (!requirePiece(nonshared)) {
+            return 1;
+        }
+        trailing.push_back(nonshared);
+        break;
+    }
+    case Libc::Mingw: {
+        std::string crt = pieceIn(sysroot.pieces, request.shared ? "dllcrt2.o" : "crt2.o");
+        std::string mingw = pieceIn(sysroot.pieces, "libmingw32.a");
+        if (!requirePiece(crt) || !requirePiece(mingw)) {
+            return 1;
+        }
+        leading.push_back(crt);
+        trailing.push_back(mingw);
+        break;
+    }
+    case Libc::Darwin:
+        leading.push_back("-syslibroot");
+        leading.push_back(sysroot.libc + "/darwin");
+        trailing.push_back(sysroot.libc + "/darwin/libSystem.tbd");
+        break;
+    }
+
+    if (exists(compilerRuntime)) {
+        trailing.push_back(compilerRuntime);
+    }
+
+    if (target.libc == Libc::Mingw) {
+        if (temporary.directory.empty() && !temporary.create()) {
+            llvm::errs() << "tonic: unable to create a temporary directory\n";
+            return 1;
+        }
+        std::vector<std::string> names;
+        for (unsigned i = 0; i < mingwAlwaysLinkedLibraryCount; i++) {
+            names.push_back(mingwAlwaysLinkedLibraries[i]);
+        }
+        for (const std::string &name : libraries) {
+            if (std::find(names.begin(), names.end(), name) == names.end()) {
+                names.push_back(name);
+            }
+        }
+        for (const std::string &name : names) {
+            std::vector<std::string> paths;
+            std::string error;
+            if (!generateMingwImportLibrary(target, sysroot, self, temporary.directory, name, paths, error)) {
+                llvm::errs() << "tonic: " << error << "\n";
+                return 1;
+            }
+            trailing.insert(trailing.end(), paths.begin(), paths.end());
+        }
+    }
+
+    auto output = std::find(arguments.begin(), arguments.end(), "-o");
+    size_t insertAt = output == arguments.end() ? 0 : static_cast<size_t>(output - arguments.begin()) + 2;
+    if (insertAt > arguments.size()) {
+        insertAt = arguments.size();
+    }
+    arguments.insert(arguments.begin() + insertAt, leading.begin(), leading.end());
+    arguments.insert(arguments.end(), trailing.begin(), trailing.end());
+    return runLld(target.flavor, arguments);
+}
+
+}
+
+int runLinker(LinkerFlavor flavor, const std::vector<std::string> &arguments) {
+    return runLld(flavor, arguments);
+}
+
+int runCompiler(const std::string &compiler, const std::vector<std::string> &arguments) {
+    std::vector<std::string> storage = arguments;
+    std::vector<char *> pointers;
+    for (std::string &argument : storage) {
+        pointers.push_back(argument.data());
+    }
+    return ccMain(compiler.c_str(), static_cast<int>(pointers.size()), pointers.data(), false);
 }
 
 int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
@@ -149,17 +408,26 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     llvm::InitializeAllTargets();
 
     std::string self = executablePath(argv0);
-    std::string includeDirectory = std::string(llvm::sys::path::parent_path(llvm::sys::path::parent_path(self))) + "/lib/include";
 
     std::vector<std::string> userArguments;
     std::string targetName;
+    bool dynamic = false;
+    bool standardIncludes = true;
+    bool libcIncludes = true;
     for (int i = 0; i < argc; i++) {
         std::string argument = argv[i];
         if (argument == "-target" && i + 1 < argc) {
             targetName = argv[++i];
         } else if (argument.rfind("--target=", 0) == 0) {
             targetName = argument.substr(9);
+        } else if (argument == "-dynamic") {
+            dynamic = true;
         } else {
+            if (argument == "-nostdinc") {
+                standardIncludes = false;
+            } else if (argument == "-nostdlibinc") {
+                libcIncludes = false;
+            }
             userArguments.push_back(argument);
         }
     }
@@ -175,6 +443,8 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
         return 1;
     }
 
+    Sysroot sysroot = locateSysroot(self, target);
+
     llvm::SmallString<256> workingDirectory;
     llvm::sys::fs::current_path(workingDirectory);
 
@@ -183,8 +453,23 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     arguments.push_back("-target");
     arguments.push_back(target.clangTriple);
     arguments.push_back("-nostdinc");
-    arguments.push_back("-isystem");
-    arguments.push_back(includeDirectory);
+    if (standardIncludes) {
+        arguments.push_back("-isystem");
+        arguments.push_back(sysroot.builtinHeaders);
+        if (libcIncludes) {
+            for (const std::string &directory : libcIncludeDirectories(sysroot, target)) {
+                arguments.push_back("-isystem");
+                arguments.push_back(directory);
+            }
+            for (const std::string &define : libcDefines(target)) {
+                arguments.push_back(define);
+            }
+        }
+    }
+    arguments.push_back("-Qunused-arguments");
+    if (target.os == Os::Linux) {
+        arguments.push_back("-fno-pic");
+    }
     arguments.push_back("-fno-ident");
     arguments.push_back("-no-canonical-prefixes");
     arguments.push_back("-ffile-prefix-map=" + std::string(workingDirectory) + "=.");
@@ -196,7 +481,6 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
         arguments.push_back("-mno-incremental-linker-compatible");
     }
     if (!stopsBeforeLinking(userArguments)) {
-        arguments.push_back("-Wno-unused-command-line-argument");
         arguments.push_back("-fuse-ld=lld");
         arguments.push_back("--ld-path=" + self);
         if (target.isDarwin) {
@@ -207,7 +491,22 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
         }
         arguments.push_back("-nostdlib");
         if (target.flavor == LinkerFlavor::Elf) {
-            arguments.push_back("-static");
+            bool sharedOrPie = false;
+            for (const std::string &argument : userArguments) {
+                if (argument == "-shared" || argument == "-pie" || argument == "-static-pie") sharedOrPie = true;
+            }
+            bool staticLink = target.libc != Libc::Glibc && !dynamic;
+            if (staticLink) {
+                for (std::string &argument : userArguments) {
+                    if (argument == "-pie") argument = "-static-pie";
+                }
+            }
+            if (staticLink && !sharedOrPie) {
+                arguments.push_back("-static");
+            }
+            if (!sharedOrPie) {
+                arguments.push_back("-no-pie");
+            }
         }
         if (target.flavor == LinkerFlavor::Wasm) {
             arguments.push_back("-Wl,--no-entry");
@@ -259,7 +558,7 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     if (!linker) {
         return 0;
     }
-    int linked = link(target, linker->getArguments());
+    int linked = link(target, sysroot, self, dynamic, linker->getArguments());
     compilation->CleanupFileList(compilation->getTempFiles(), true);
     return linked;
 }

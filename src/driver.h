@@ -7,3 +7,11 @@ llvm::ArrayRef<lld::DriverDef> lldDrivers();
 
 int ccMain(const char *argv0, int argc, char **argv, bool cpp);
 int lldMain(int argc, char **argv);
+
+#include <string>
+#include <vector>
+
+#include "target.h"
+
+int runCompiler(const std::string &compiler, const std::vector<std::string> &arguments);
+int runLinker(LinkerFlavor flavor, const std::vector<std::string> &arguments);
