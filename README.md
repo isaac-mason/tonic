@@ -23,7 +23,13 @@ Targets are written as `<arch>-<os>[-<abi>]`: `x86_64-linux-none`, `aarch64-linu
 
     cmake -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=<tonic>/cmake/tonic.cmake [-DTONIC_TARGET=<arch>-<os>[-<abi>]]
 
-`cmake/tonic.cmake` points CMake's C, C++ and assembler compilers, `ar` and `ranlib` at `tonic` (`TONIC_EXECUTABLE` overrides the one in this tree) and builds for `TONIC_TARGET`, which defaults to the host. A target other than the host's makes CMake cross-compile.
+`cmake/tonic.cmake` points CMake's C, C++ and assembler compilers, `ar` and `ranlib` at `tonic` (`TONIC_EXECUTABLE` overrides the `bin/tonic` beside `cmake/`) and builds for `TONIC_TARGET`, which defaults to the host. A target other than the host's makes CMake cross-compile.
+
+## Releasing
+
+    ./package <host> <version> [directory]
+
+packs the stage 2 build of one host (`build/cross/<target>/out`, or `directory`) into `build/package/tonic-<host>-<version>.tar.xz`, a `.zip` for Windows, beside a `.sha256` file in `sha256sum`'s form. Hosts are `aarch64-macos`, `x86_64-macos`, `aarch64-linux`, `x86_64-linux`, `aarch64-windows` and `x86_64-windows`. The archive holds one folder, `tonic-<host>-<version>/`, with `bin/tonic`, `lib/`, `cmake/tonic.cmake`, `LICENSE` and `NOTICES`; entries are sorted, owned by root and dated 1980-01-01, so the same input gives the same bytes.
 
 ## Updating
 

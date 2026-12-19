@@ -1,0 +1,71 @@
+#!/bin/sh
+set -eu
+
+root=$(cd "$(dirname "$0")" && pwd)
+build=${TONIC_BUILD:-$root/build}
+
+if [ $# -lt 2 ] || [ $# -gt 3 ]; then
+    echo "usage: ./package <host> <version> [directory]" >&2
+    echo "hosts: aarch64-macos, x86_64-macos, aarch64-linux, x86_64-linux, aarch64-windows, x86_64-windows" >&2
+    exit 2
+fi
+host=$1
+version=$2
+
+case $host in
+    aarch64-macos | x86_64-macos) target=$host; format=tar.xz; executable=tonic ;;
+    aarch64-linux | x86_64-linux) target=$host-musl; format=tar.xz; executable=tonic ;;
+    aarch64-windows | x86_64-windows) target=$host-gnu; format=zip; executable=tonic.exe ;;
+    *) echo "package: no release for host $host" >&2; exit 2 ;;
+esac
+
+input=${3:-$build/cross/$target/out}
+if [ ! -f "$input/bin/$executable" ] || [ ! -d "$input/lib" ]; then
+    echo "package: $input has no bin/$executable and lib; run ./cross $target first" >&2
+    exit 1
+fi
+
+name=tonic-$host-$version
+output=$build/package
+stage=$output/stage
+rm -rf "$stage"
+mkdir -p "$stage/$name/bin" "$stage/$name/cmake"
+cp "$input/bin/$executable" "$stage/$name/bin/$executable"
+cp -R "$input/lib" "$stage/$name/lib"
+cp "$root/LICENSE" "$root/NOTICES" "$stage/$name/"
+cp "$root/cmake/tonic.cmake" "$stage/$name/cmake/tonic.cmake"
+
+find "$stage" -type d -exec chmod 755 {} +
+find "$stage" -type f -exec chmod 644 {} +
+chmod 755 "$stage/$name/bin/$executable"
+find "$stage" -exec env TZ=UTC touch -h -t 198001010000 {} +
+
+archive=$output/$name.$format
+list=$output/$name.list
+rm -f "$archive" "$archive.sha256"
+(cd "$stage" && find "$name" | LC_ALL=C sort) > "$list"
+case $format in
+    tar.xz)
+        if tar --version 2> /dev/null | grep -q 'GNU tar'; then
+            owner="--owner=0 --group=0 --numeric-owner"
+        else
+            owner="--uid 0 --gid 0 --numeric-owner"
+        fi
+        # shellcheck disable=SC2086
+        (cd "$stage" && tar --format=ustar $owner --no-recursion -c -f - -T "$list") | xz -9 -T1 -c > "$archive"
+        ;;
+    zip)
+        (cd "$stage" && TZ=UTC zip -X -q "$archive" -@ < "$list")
+        ;;
+esac
+rm -f "$list"
+rm -rf "$stage"
+
+if command -v sha256sum > /dev/null 2>&1; then
+    digest=$(sha256sum "$archive" | cut -d' ' -f1)
+else
+    digest=$(shasum -a 256 "$archive" | cut -d' ' -f1)
+fi
+printf '%s  %s\n' "$digest" "$name.$format" > "$archive.sha256"
+echo "$archive"
+cat "$archive.sha256"
