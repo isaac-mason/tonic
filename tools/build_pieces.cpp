@@ -599,7 +599,7 @@ void build_builtins(const Platform &platform, const std::string &llvm_install) {
         "        *) arguments=\"$arguments '$argument'\" ;;\n"
         "    esac\n"
         "done\n"
-        "eval exec \"" + options.tonic + "\" cc -target " + compile_target + " $arguments\n");
+        "eval exec \"" + options.tonic + "\" cc -target " + compile_target + " -ffile-prefix-map=" + options.llvmSource + "=llvm-project $arguments\n");
     write_wrapper(wrappers + "/ar.sh", "exec \"" + options.tonic + "\" ar \"$@\"\n");
     write_wrapper(wrappers + "/ranlib.sh", "exec \"" + options.tonic + "\" ranlib \"$@\"\n");
 
