@@ -1,0 +1,211 @@
+#!/bin/sh
+set -eu
+
+root=$(cd "$(dirname "$0")" && pwd)
+. "$root/pins"
+. "$root/tools/fetch.sh"
+build=${TONIC_BUILD:-$root/build}
+stage1=$build/stage1
+host_install=$stage1/llvm
+host_tonic=$stage1/out/bin/tonic
+llvm_source=$root/llvm-project
+jobs=${TONIC_JOBS:-6}
+
+if [ $# -ne 1 ]; then
+    echo "usage: ./cross <target>" >&2
+    echo "targets: x86_64|aarch64-linux-musl|gnu, x86_64|aarch64-macos, x86_64|aarch64-windows-gnu" >&2
+    exit 2
+fi
+target=$1
+
+case $target in
+    aarch64-macos) system=Darwin; processor=arm64; triple=aarch64-apple-darwin ;;
+    x86_64-macos) system=Darwin; processor=x86_64; triple=x86_64-apple-darwin ;;
+    aarch64-linux-musl) system=Linux; processor=aarch64; triple=aarch64-unknown-linux-musl ;;
+    x86_64-linux-musl) system=Linux; processor=x86_64; triple=x86_64-unknown-linux-musl ;;
+    aarch64-linux-gnu) system=Linux; processor=aarch64; triple=aarch64-unknown-linux-gnu ;;
+    x86_64-linux-gnu) system=Linux; processor=x86_64; triple=x86_64-unknown-linux-gnu ;;
+    aarch64-windows-gnu) system=Windows; processor=ARM64; triple=aarch64-w64-windows-gnu ;;
+    x86_64-windows-gnu) system=Windows; processor=AMD64; triple=x86_64-w64-windows-gnu ;;
+    *) echo "cross: no host build for $target" >&2; exit 2 ;;
+esac
+
+for tool in "$host_tonic" "$host_install/bin/llvm-tblgen" "$host_install/bin/clang-tblgen" "$host_install/bin/llvm-rc" "$host_install/bin/llvm-ar" "$host_install/bin/llvm-ranlib"; do
+    [ -x "$tool" ] || { echo "cross: $tool is missing; run ./bootstrap first" >&2; exit 1; }
+done
+
+work=$build/cross/$target
+prefix=$work/prefix
+output=$work/out
+sources=$build/upstream/sources
+mkdir -p "$work" "$prefix/include" "$prefix/lib" "$sources"
+
+executable=
+case $system in
+    Windows) executable=.exe ;;
+esac
+
+write_wrapper() {
+    printf '#!/bin/sh\nexec "%s" %s -target %s -ffile-prefix-map=%s=llvm-project -ffile-prefix-map=%s=build -ffile-prefix-map=%s=source "$@"\n' \
+        "$host_tonic" "$2" "$target" "$llvm_source" "$work" "$sources" > "$work/$1"
+    chmod +x "$work/$1"
+}
+write_wrapper cc cc
+write_wrapper c++ c++
+tonic_ar=$work/ar
+printf '#!/bin/sh\nexec "%s" ar "$@"\n' "$host_tonic" > "$tonic_ar"
+chmod +x "$tonic_ar"
+
+cross_flags="
+-DCMAKE_BUILD_TYPE=Release
+-DCMAKE_CROSSCOMPILING=True
+-DCMAKE_SYSTEM_NAME=$system
+-DCMAKE_SYSTEM_PROCESSOR=$processor
+-DCMAKE_C_COMPILER=$work/cc
+-DCMAKE_CXX_COMPILER=$work/c++
+-DCMAKE_ASM_COMPILER=$work/cc
+-DCMAKE_LINK_DEPENDS_USE_LINKER=OFF
+-DCMAKE_RC_COMPILER=$host_install/bin/llvm-rc
+-DCMAKE_AR=$host_install/bin/llvm-ar
+-DCMAKE_RANLIB=$host_install/bin/llvm-ranlib
+-DCMAKE_INSTALL_PREFIX=$prefix
+-DCMAKE_PREFIX_PATH=$prefix
+"
+
+cmake_configure() {
+    source_directory=$1
+    build_directory=$2
+    shift 2
+    while IFS= read -r flag; do
+        if [ -n "$flag" ]; then
+            set -- "$@" "$flag"
+        fi
+    done <<FLAGS
+$cross_flags
+FLAGS
+    cmake -S "$source_directory" -B "$build_directory" -G Ninja "$@"
+}
+
+extract() {
+    name=$1
+    version=$2
+    sha256=$3
+    fetch_archive "$name-$version.tar.gz" "$sha256" "$(archive_url "$name" "$version")"
+    if [ ! -f "$sources/$name-$version.done" ]; then
+        rm -rf "${sources:?}/$name-$version"
+        tar -xzf "$archive" -C "$sources"
+        : > "$sources/$name-$version.done"
+    fi
+}
+
+extract zlib "$zlib_version" "$zlib_sha256"
+extract zstd "$zstd_version" "$zstd_sha256"
+
+if [ ! -f "$prefix/lib/libz.a" ]; then
+    rm -rf "$work/zlib-build"
+    cmake_configure "$sources/zlib-$zlib_version" "$work/zlib-build"
+    cmake --build "$work/zlib-build" --target zlibstatic -j "$jobs"
+    cp "$sources/zlib-$zlib_version/zlib.h" "$work/zlib-build/zconf.h" "$prefix/include/"
+    cp "$(find "$work/zlib-build" -maxdepth 1 -name '*.a' | head -n 1)" "$prefix/lib/libz.a"
+fi
+
+if [ ! -f "$prefix/lib/libzstd.a" ]; then
+    zstd=$sources/zstd-$zstd_version/lib
+    rm -rf "$work/zstd-build"
+    mkdir -p "$work/zstd-build"
+    list=$work/zstd-build/files
+    for file in \
+        decompress/zstd_ddict.c decompress/zstd_decompress.c decompress/huf_decompress.c decompress/huf_decompress_amd64.S \
+        decompress/zstd_decompress_block.c compress/zstdmt_compress.c compress/zstd_opt.c compress/hist.c compress/zstd_ldm.c \
+        compress/zstd_fast.c compress/zstd_compress_literals.c compress/zstd_double_fast.c compress/huf_compress.c \
+        compress/fse_compress.c compress/zstd_lazy.c compress/zstd_compress.c compress/zstd_compress_sequences.c \
+        compress/zstd_compress_superblock.c deprecated/zbuff_compress.c deprecated/zbuff_decompress.c deprecated/zbuff_common.c \
+        common/entropy_common.c common/pool.c common/threading.c common/zstd_common.c common/xxhash.c common/debug.c \
+        common/fse_decompress.c common/error_private.c dictBuilder/zdict.c dictBuilder/divsufsort.c dictBuilder/fastcover.c \
+        dictBuilder/cover.c; do
+        printf '%s\n' "$file" >> "$list"
+    done
+    (cd "$work/zstd-build" && xargs -P "$jobs" -I '{}' sh -c 'mkdir -p "$(dirname "$1")" && "$2" -O2 -c "$3/$1" -o "$1.o"' sh '{}' "$work/cc" "$zstd" < "$list")
+    rm -f "$work/zstd-build/libzstd.a"
+    (cd "$work/zstd-build" && "$tonic_ar" rcs libzstd.a $(sed 's/$/.o/' "$list"))
+    cp "$zstd/zstd.h" "$prefix/include/zstd.h"
+    cp "$work/zstd-build/libzstd.a" "$prefix/lib/libzstd.a"
+fi
+
+llvm_flags="
+-DLLVM_ENABLE_BACKTRACES=OFF
+-DLLVM_ENABLE_BINDINGS=OFF
+-DLLVM_ENABLE_CRASH_OVERRIDES=OFF
+-DLLVM_ENABLE_LIBEDIT=OFF
+-DLLVM_ENABLE_LIBPFM=OFF
+-DLLVM_ENABLE_LIBXML2=OFF
+-DLLVM_ENABLE_OCAMLDOC=OFF
+-DLLVM_ENABLE_PLUGINS=OFF
+-DLLVM_ENABLE_PROJECTS=lld;clang
+-DLLVM_ENABLE_Z3_SOLVER=OFF
+-DLLVM_ENABLE_ZLIB=FORCE_ON
+-DLLVM_ENABLE_ZSTD=FORCE_ON
+-DLLVM_USE_STATIC_ZSTD=ON
+-DLLVM_TABLEGEN=$host_install/bin/llvm-tblgen
+-DLLVM_BUILD_UTILS=OFF
+-DLLVM_BUILD_TOOLS=OFF
+-DLLVM_BUILD_STATIC=ON
+-DLLVM_INCLUDE_UTILS=OFF
+-DLLVM_INCLUDE_TESTS=OFF
+-DLLVM_INCLUDE_EXAMPLES=OFF
+-DLLVM_INCLUDE_BENCHMARKS=OFF
+-DLLVM_INCLUDE_DOCS=OFF
+-DLLVM_DEFAULT_TARGET_TRIPLE=$triple
+-DLLVM_HOST_TRIPLE=$triple
+-DLLVM_TOOL_LLVM_LTO2_BUILD=OFF
+-DLLVM_TOOL_LLVM_LTO_BUILD=OFF
+-DLLVM_TOOL_LTO_BUILD=OFF
+-DLLVM_TOOL_REMARKS_SHLIB_BUILD=OFF
+-DCLANG_ENABLE_CIR=OFF
+-DCLANG_TABLEGEN=$host_install/bin/clang-tblgen
+-DCLANG_BUILD_TOOLS=OFF
+-DCLANG_INCLUDE_DOCS=OFF
+-DCLANG_INCLUDE_TESTS=OFF
+-DCLANG_ENABLE_OBJC_REWRITER=ON
+-DCLANG_TOOL_CLANG_IMPORT_TEST_BUILD=OFF
+-DCLANG_TOOL_CLANG_LINKER_WRAPPER_BUILD=OFF
+-DCLANG_TOOL_C_INDEX_TEST_BUILD=OFF
+-DCLANG_TOOL_LIBCLANG_BUILD=OFF
+-DLLD_BUILD_TOOLS=OFF
+"
+
+llvm_digest=$(printf '%s\n%s\n' "$llvm_commit" "$llvm_flags$cross_flags"; cat "$root"/patches/*.patch "$root"/patches/cross/*.patch)
+llvm_digest=$(printf '%s' "$llvm_digest" | shasum -a 256 | cut -d' ' -f1)
+if [ "$(cat "$prefix/.llvm" 2> /dev/null || true)" != "$llvm_digest" ]; then
+    if [ "$(cat "$work/llvm-build/.configuration" 2> /dev/null || true)" != "$llvm_digest" ]; then
+        rm -rf "$work/llvm-build"
+        set --
+        while IFS= read -r flag; do
+            if [ -n "$flag" ]; then
+                set -- "$@" "$flag"
+            fi
+        done <<FLAGS
+$llvm_flags
+FLAGS
+        cmake_configure "$llvm_source/llvm" "$work/llvm-build" "$@"
+        printf '%s\n' "$llvm_digest" > "$work/llvm-build/.configuration"
+    fi
+    nice -n 10 cmake --build "$work/llvm-build" --target install -j "$jobs"
+    printf '%s\n' "$llvm_digest" > "$prefix/.llvm"
+fi
+
+rm -rf "$work/tonic-build"
+cmake_configure "$root" "$work/tonic-build"
+nice -n 10 cmake --build "$work/tonic-build" --target tonic -j "$jobs"
+
+rm -rf "$output"
+mkdir -p "$output/bin"
+cp "$work/tonic-build/tonic$executable" "$output/bin/tonic$executable"
+cp -R "$stage1/out/lib" "$output/lib"
+cp "$root/LICENSE" "$root/NOTICES" "$output/"
+
+if [ "${TONIC_KEEP_BUILD:-0}" != 1 ]; then
+    rm -rf "$work/llvm-build" "$work/zlib-build" "$work/zstd-build" "$work/tonic-build"
+fi
+
+echo "$output/bin/tonic$executable"

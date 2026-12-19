@@ -8,6 +8,8 @@ A self-contained C and C++ toolchain: one download, any host builds for any targ
 
 The script fetches the pinned LLVM commit into `llvm-project/`, builds clang and lld as static libraries with the system compiler, and links them into a single `tonic` executable at `build/stage1/out/bin/tonic`. The builtin C headers are installed beside it in `build/stage1/out/lib/include`.
 
+Then `./cross <target>` builds tonic itself for another host with that `tonic`: it builds zlib and zstd, then LLVM, clang and lld, then `tonic`, for the target, and installs the result under `build/cross/<target>/out`. Hosts are `x86_64|aarch64-linux-musl`, `x86_64|aarch64-linux-gnu`, `x86_64|aarch64-macos` and `x86_64|aarch64-windows-gnu`.
+
 ## Using
 
     tonic cc -target x86_64-linux-none -c program.c
@@ -19,7 +21,7 @@ Targets are written as `<arch>-<os>[-<abi>]`: `x86_64-linux-none`, `aarch64-linu
 
 ## Updating
 
-`pins` lists every upstream input. `./update <component> [version]` moves one of LLVM, glibc, musl, mingw or linux to a new version and `./update --check` regenerates them all from `pins` and compares with the committed data; see `tools/README.md`.
+`pins` lists every upstream input. `./update <component> [version]` moves one of LLVM, glibc, musl, mingw, linux, zlib or zstd to a new version and `./update --check` regenerates them all from `pins` and compares with the committed data; see `tools/README.md`.
 
 ## Testing
 

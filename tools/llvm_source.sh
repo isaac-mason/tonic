@@ -27,7 +27,7 @@ llvm_checkout() {
         return 1
     fi
 
-    for patch in "$patches"/*.patch "$patches"/runtimes/*.patch; do
+    for patch in "$patches"/*.patch "$patches"/runtimes/*.patch "$patches"/cross/*.patch; do
         if git -C "$dir" apply --check "$patch" 2>/dev/null; then
             git -C "$dir" apply "$patch"
         elif ! git -C "$dir" apply --reverse --check "$patch" 2>/dev/null; then
