@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 if(NOT TONIC_EXECUTABLE)
-    foreach(candidate "${CMAKE_CURRENT_LIST_DIR}/../bin/tonic" "${CMAKE_CURRENT_LIST_DIR}/../bin/tonic.exe" "${CMAKE_CURRENT_LIST_DIR}/../build/stage1/out/bin/tonic")
+    foreach(candidate "${CMAKE_CURRENT_LIST_DIR}/../tonic" "${CMAKE_CURRENT_LIST_DIR}/../tonic.exe" "${CMAKE_CURRENT_LIST_DIR}/../build/stage1/out/tonic")
         if(EXISTS "${candidate}")
             set(TONIC_EXECUTABLE "${candidate}")
             break()

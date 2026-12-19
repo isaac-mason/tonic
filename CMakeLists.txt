@@ -57,7 +57,7 @@ target_link_libraries(tonic PRIVATE
     lldCommon
     ${LLVM_LIBRARIES})
 
-install(TARGETS tonic RUNTIME DESTINATION bin)
+install(TARGETS tonic RUNTIME DESTINATION .)
 
 option(TONIC_BUILD_TOOLS "Build the sysroot update tools" OFF)
 if(TONIC_BUILD_TOOLS)

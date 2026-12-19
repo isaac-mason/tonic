@@ -20,8 +20,8 @@ case $host in
 esac
 
 input=${3:-$build/cross/$target/out}
-if [ ! -f "$input/bin/$executable" ] || [ ! -d "$input/lib" ]; then
-    echo "package: $input has no bin/$executable and lib; run ./cross $target first" >&2
+if [ ! -f "$input/$executable" ] || [ ! -d "$input/lib" ]; then
+    echo "package: $input has no $executable and lib; run ./cross $target first" >&2
     exit 1
 fi
 
@@ -29,15 +29,15 @@ name=tonic-$host-$version
 output=$build/package
 stage=$output/stage
 rm -rf "$stage"
-mkdir -p "$stage/$name/bin" "$stage/$name/cmake"
-cp "$input/bin/$executable" "$stage/$name/bin/$executable"
+mkdir -p "$stage/$name/cmake"
+cp "$input/$executable" "$stage/$name/$executable"
 cp -R "$input/lib" "$stage/$name/lib"
 cp "$root/LICENSE" "$root/NOTICES" "$stage/$name/"
 cp "$root/cmake/tonic.cmake" "$stage/$name/cmake/tonic.cmake"
 
 find "$stage" -type d -exec chmod 755 {} +
 find "$stage" -type f -exec chmod 644 {} +
-chmod 755 "$stage/$name/bin/$executable"
+chmod 755 "$stage/$name/$executable"
 find "$stage" -exec env TZ=UTC touch -h -t 198001010000 {} +
 
 archive=$output/$name.$format

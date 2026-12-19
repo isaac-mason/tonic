@@ -114,7 +114,7 @@ nice -n 10 cmake --build "$stage1/tonic-build" --target build_pieces -j "$jobs"
 pieces_scratch=$stage1/pieces-build
 for target in x86_64-linux-none x86_64-linux-musl x86_64-linux-gnu aarch64-linux-none aarch64-linux-musl aarch64-linux-gnu x86_64-macos aarch64-macos x86_64-windows-gnu aarch64-windows-gnu wasm32-freestanding wasm64-freestanding; do
     nice -n 10 "$stage1/tonic-build/build_pieces" \
-        --tonic "$output/bin/tonic" \
+        --tonic "$output/tonic" \
         --repo "$root" \
         --llvm-source "$llvm_source" \
         --llvm-install "$llvm_install" \
@@ -128,4 +128,4 @@ if [ "${TONIC_KEEP_BUILD:-0}" != 1 ]; then
     rm -rf "$stage1/tonic-build" "$pieces_scratch"
 fi
 
-echo "$output/bin/tonic"
+echo "$output/tonic"

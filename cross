@@ -7,7 +7,7 @@ root=$(cd "$(dirname "$0")" && pwd)
 build=${TONIC_BUILD:-$root/build}
 stage1=$build/stage1
 host_install=$stage1/llvm
-host_tonic=$stage1/out/bin/tonic
+host_tonic=$stage1/out/tonic
 llvm_source=$root/llvm-project
 jobs=${TONIC_JOBS:-6}
 
@@ -199,8 +199,7 @@ cmake_configure "$root" "$work/tonic-build"
 nice -n 10 cmake --build "$work/tonic-build" --target tonic -j "$jobs"
 
 rm -rf "$output"
-mkdir -p "$output/bin"
-cp "$work/tonic-build/tonic$executable" "$output/bin/tonic$executable"
+cp "$work/tonic-build/tonic$executable" "$output/tonic$executable"
 cp -R "$stage1/out/lib" "$output/lib"
 cp "$root/LICENSE" "$root/NOTICES" "$output/"
 
@@ -208,4 +207,4 @@ if [ "${TONIC_KEEP_BUILD:-0}" != 1 ]; then
     rm -rf "$work/llvm-build" "$work/zlib-build" "$work/zstd-build" "$work/tonic-build"
 fi
 
-echo "$output/bin/tonic$executable"
+echo "$output/tonic$executable"

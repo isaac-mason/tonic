@@ -62,9 +62,9 @@ jobs:
             exit 0
           fi
           tar -xf "$archive" -C dist
-          test -f "dist/out/bin/${{ matrix.executable }}"
+          test -f "dist/out/${{ matrix.executable }}"
           echo "found=true" >> "$GITHUB_OUTPUT"
-          echo "tonic=$PWD/dist/out/bin/${{ matrix.executable }}" >> "$GITHUB_OUTPUT"
+          echo "tonic=$PWD/dist/out/${{ matrix.executable }}" >> "$GITHUB_OUTPUT"
 
       - name: Programs
         if: steps.fetch.outputs.found == 'true'

@@ -6,7 +6,7 @@ A self-contained C and C++ toolchain: one download, any host builds for any targ
 
     ./bootstrap
 
-The script fetches the pinned LLVM commit into `llvm-project/`, builds clang and lld as static libraries with the system compiler, and links them into a single `tonic` executable at `build/stage1/out/bin/tonic`. The builtin C headers are installed beside it in `build/stage1/out/lib/include`.
+The script fetches the pinned LLVM commit into `llvm-project/`, builds clang and lld as static libraries with the system compiler, and links them into a single `tonic` executable at `build/stage1/out/tonic`. The builtin C headers are installed beside it in `build/stage1/out/lib/include`.
 
 Then `./cross <target>` builds tonic itself for another host with that `tonic`: it builds zlib and zstd, then LLVM, clang and lld, then `tonic`, for the target, and installs the result under `build/cross/<target>/out`. Hosts are `x86_64|aarch64-linux-musl`, `x86_64|aarch64-linux-gnu`, `x86_64|aarch64-macos` and `x86_64|aarch64-windows-gnu`.
 
@@ -23,13 +23,13 @@ Targets are written as `<arch>-<os>[-<abi>]`: `x86_64-linux-none`, `aarch64-linu
 
     cmake -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=<tonic>/cmake/tonic.cmake [-DTONIC_TARGET=<arch>-<os>[-<abi>]]
 
-`cmake/tonic.cmake` points CMake's C, C++ and assembler compilers, `ar` and `ranlib` at `tonic` (`TONIC_EXECUTABLE` overrides the `bin/tonic` beside `cmake/`) and builds for `TONIC_TARGET`, which defaults to the host. A target other than the host's makes CMake cross-compile.
+`cmake/tonic.cmake` points CMake's C, C++ and assembler compilers, `ar` and `ranlib` at `tonic` (`TONIC_EXECUTABLE` overrides the `tonic` in the folder above `cmake/`) and builds for `TONIC_TARGET`, which defaults to the host. A target other than the host's makes CMake cross-compile.
 
 ## Releasing
 
     ./package <host> <version> [directory]
 
-packs the stage 2 build of one host (`build/cross/<target>/out`, or `directory`) into `build/package/tonic-<host>-<version>.tar.xz`, a `.zip` for Windows, beside a `.sha256` file in `sha256sum`'s form. Hosts are `aarch64-macos`, `x86_64-macos`, `aarch64-linux`, `x86_64-linux`, `aarch64-windows` and `x86_64-windows`. The archive holds one folder, `tonic-<host>-<version>/`, with `bin/tonic`, `lib/`, `cmake/tonic.cmake`, `LICENSE` and `NOTICES`; entries are sorted, owned by root and dated 1980-01-01, so the same input gives the same bytes.
+packs the stage 2 build of one host (`build/cross/<target>/out`, or `directory`) into `build/package/tonic-<host>-<version>.tar.xz`, a `.zip` for Windows, beside a `.sha256` file in `sha256sum`'s form. Hosts are `aarch64-macos`, `x86_64-macos`, `aarch64-linux`, `x86_64-linux`, `aarch64-windows` and `x86_64-windows`. The archive holds one folder, `tonic-<host>-<version>/`, with `tonic` (`tonic.exe` on Windows) and `lib/` beside it, as in Zig's release archives, and `cmake/tonic.cmake`, `LICENSE` and `NOTICES`; entries are sorted, owned by root and dated 1980-01-01, so the same input gives the same bytes.
 
 ## Updating
 
@@ -37,15 +37,15 @@ packs the stage 2 build of one host (`build/cross/<target>/out`, or `directory`)
 
 ## Testing
 
-    tests/determinism.sh build/stage1/out/bin/tonic
+    tests/determinism.sh build/stage1/out/tonic
 
 prints the digest of each target's object and linked output; the digests are the same on every host.
 
-    tests/real/run.sh build/stage1/out/bin/tonic [output]
+    tests/real/run.sh build/stage1/out/tonic [output]
 
 builds zstd, SQLite and Box2D for every target with `tonic cc` and runs each project's own tests where the target can run: on the host's own operating system and architecture, x86_64 under emulation on an aarch64 macOS or Windows host, and the Linux targets in Docker on a macOS host (or anywhere with `TONIC_DOCKER=1`; `ubuntu:24.04`, `TONIC_IMAGE` names another image). Targets the host cannot run are built only. `TONIC_REAL_PROJECTS`, `TONIC_REAL_TARGETS` and `TONIC_REAL_SECONDS` narrow the run.
 
-    tests/ubsan.sh build/stage1/out/bin/tonic [output]
+    tests/ubsan.sh build/stage1/out/tonic [output]
 
 builds a C and a C++ program with `-fsanitize=undefined` for every target and runs them where the target can run, as `tests/real/run.sh` does, and prints the digest of each executable, which does not depend on the host that built it: each must print the runtime's report, exit with a failure and not reach the code after the undefined behaviour. `TONIC_UBSAN_TARGETS` narrows the run.
 

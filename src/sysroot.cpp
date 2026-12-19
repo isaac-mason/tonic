@@ -34,7 +34,7 @@ std::string dynamicLinkerFileName(const Target &target) {
 
 Sysroot locateSysroot(const std::string &executable, const Target &target) {
     Sysroot sysroot;
-    sysroot.library = std::string(llvm::sys::path::parent_path(llvm::sys::path::parent_path(executable))) + "/lib";
+    sysroot.library = std::string(llvm::sys::path::parent_path(executable)) + "/lib";
     sysroot.builtinHeaders = join(sysroot.library, "include");
     sysroot.libc = join(sysroot.library, "libc");
     sysroot.cxxHeaders = join(join(sysroot.library, "libcxx"), "include");
