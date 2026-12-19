@@ -7,13 +7,14 @@ These regenerate the data under `lib/libc`. They are built with `cmake -DTONIC_B
 | `update_glibc <glibc source> <tonic>` | a glibc source tree | `lib/libc/glibc` |
 | `update_mingw <tonic> <mingw-w64 source>` | a mingw-w64 source tree | `lib/libc/mingw`, including `merged-import-libs.txt` |
 | `update_linux_headers --search-path <dir> --out <dir>` | `make headers_install` output per architecture, as `<dir>/<arch>/include` | `any-linux-any` and one `<arch>-linux-any` per architecture, to copy into `lib/libc/include` |
-| `fetch_macos_headers [--sysroot <SDK>] [cc args]` | a macOS SDK, `macos-headers.c` in the working directory and a `headers` directory | `headers/<arch>-macos.<major>-none`; the union of both is `lib/libc/include/any-darwin-any` |
+| `extract_pkg <package> <directory> <path> [--only <path>]...` | a macOS installer package: xar, then pbzx, then cpio, on every host | the files below `<path>` of its payload |
+| `fetch_macos_headers --include <SDK>/usr/include --out <directory> <depfile>...` | the dependency files of preprocessing `macos-headers.c` for each architecture | the SDK headers they list, united, which is `lib/libc/include/any-darwin-any` |
 | `gen_macos_headers_source <SDK>/usr/include` | an SDK header directory | a list of every header, as a starting point for `macos-headers.c` |
 | `process_headers --abi <glibc\|musl> --search-path <dir> --out <dir>` | one install per target as `<dir>/<triple>/usr/include` (glibc) or `<dir>/<arch>/usr/local/musl/include` (musl) | `generic-<abi>` and one `<arch>-linux-<abi>` per target, to copy into `lib/libc/include` |
 | `gen_stubs <dir>` | `<dir>/<arch>/lib/libc.so` from a musl build per architecture | `libc.S` on standard output, to copy to `lib/libc/musl/libc.S` |
 | `build_pieces` | a built `tonic` and the data under `lib/libc` | the prebuilt pieces of one target (see below) |
 
-`lib/libc/darwin/libSystem.tbd` is the SDK's `usr/lib/libSystem.B.tbd`.
+`lib/libc/darwin/libSystem.tbd` is the SDK's `usr/lib/libSystem.B.tbd`. `extract_pkg` follows c3c's SDK fetcher (`src/utils/xar.c`, `pbzx.c`, `cpio.c`, `fetch_sdk/macos_sdk.c`), with `vendor/xz` (xz-embedded, as c3c's `dependencies/xz`) for pbzx's xz chunks and `vendor/puff` (zlib's `contrib/puff`) for the xar table of contents.
 
 ## Prebuilt pieces
 
@@ -35,7 +36,7 @@ These regenerate the data under `lib/libc`. They are built with `cmake -DTONIC_B
 
 Zig does not use compiler-rt's runtime: `lib/ubsan_rt.zig` is its own, linked into executables and dynamic libraries built from C with `-fsanitize=undefined` (`src/Compilation.zig:1780-1803`), and every handler it exports, recoverable or not, prints a panic message and stops (`lib/ubsan_rt.zig:152-176`, `:631-653`). This is a graft of Zig's behaviour onto compiler-rt's runtime, not a port of Zig's runtime: `patches/runtimes/ubsan-halt-on-error.patch` gives compiler-rt the same behaviour by making `halt_on_error` default to true (`compiler-rt/lib/ubsan/ubsan_flags.inc`), so the first report is printed with its source location, the values and the type and the program exits; `UBSAN_OPTIONS=halt_on_error=0` still continues. compiler-rt's own `ubsan_minimal` runtime exports `__ubsan_handle_*_minimal` names, which is not what `-fsanitize=undefined` calls, and prints only the check's name and an address. The runtime is not built for `wasm32-freestanding`, `wasm64-freestanding` and `*-linux-none`, which compiler-rt's sanitizer_common does not support.
 
-The headers `sanitizer_common` includes that the macOS set lacked (`asl.h`, `fstab.h`, `os/log.h`, `os/trace.h`, `os/trace_base.h`, `pthread/introspection.h`, `sys/timeb.h`, `sys/syscall.h`, `objc/objc-sync.h`, `util.h`, `utmp.h`) were added from the 26.5 SDK and listed in `tools/macos-headers.c`.
+The headers `sanitizer_common` includes that the macOS set lacked (`asl.h`, `fstab.h`, `os/log.h`, `os/trace.h`, `os/trace_base.h`, `pthread/introspection.h`, `sys/timeb.h`, `sys/syscall.h`, `objc/objc-sync.h`, `util.h`, `utmp.h`) are listed in `tools/macos-headers.c`.
 
 ### ASan and TSan runtimes
 
@@ -45,7 +46,7 @@ Two deliberate differences from Zig. Zig builds with `-DTSAN_CONTAINS_UBSAN=0`; 
 
 ASan has no Zig precedent; the lists are compiler-rt's own (`asan/CMakeLists.txt`'s `ASAN_SOURCES`, `ASAN_CXX_SOURCES`, `ASAN_STATIC_SOURCES` and the `ASAN_PREINIT_SOURCES` file, `lsan` for the leak checker it includes, and `sanitizer_common`, `sanitizer_common`'s coverage files and the UBSan sources it contains). On Linux clang's driver links `libclang_rt.asan_static.a`, `libclang_rt.asan.a` and, for C++, `libclang_rt.asan_cxx.a`, each whole, and tonic does the same from the pieces; on macOS clang links only the dynamic library, as tonic does, with `-rpath` to the pieces directory.
 
-compiler-rt does not support static executables for ASan and TSan (their interceptors need the dynamic loader's `dlsym`), so a link with `-fsanitize=address` or `-fsanitize=thread` for a musl target is dynamic, as `-dynamic` makes it, and runs where the musl loader (`/lib/ld-musl-<arch>.so.1`) is installed. The C++ and `sanitizer_common` sources include `CoreFoundation/CFBase.h` on macOS without using it; the build gives them an empty header of that name in its scratch directory.
+compiler-rt does not support static executables for ASan and TSan (their interceptors need the dynamic loader's `dlsym`), so a link with `-fsanitize=address` or `-fsanitize=thread` for a musl target is dynamic, as `-dynamic` makes it, and runs where the musl loader (`/lib/ld-musl-<arch>.so.1`) is installed. The C++ and `sanitizer_common` sources include `CoreFoundation/CFBase.h` on macOS without using it, so the header set carries the SDK's CoreFoundation headers that it includes (`any-darwin-any/CoreFoundation`).
 
 On `*-windows-gnu` ASan is built as clang's MinGW driver links it (`MinGW.cpp`, the `needsAsanRt` blocks): `libclang_rt.asan_dynamic-<arch>.dll` with its import library `.dll.a` (the DLL holds the UBSan runtime too) and `libclang_rt.asan_dynamic_runtime_thunk-<arch>.a`, from compiler-rt's `AsanDynamicRuntimeThunk`, `UbsanRuntimeThunk` and `SanitizerRuntimeThunk` source lists (`asan-thunk-sources.txt`, `sanitizer-thunk-sources.txt`). A link puts the import library first, then the thunk archive whole after `--require-defined __asan_seh_interceptor`,. The program needs `libclang_rt.asan_dynamic-<arch>.dll` at run time, as `lib/<target>/libclang_rt.asan_dynamic-<arch>.dll` in the pieces; a link does not copy it, so it goes beside the executable or on `PATH`.
 
@@ -78,15 +79,18 @@ Edits not ported: the aligned-allocation define that the compiler sets in some c
 | `./update zstd 1.5.7` | the release archive of zstd | the checksum zstd publishes beside it | `zstd_version` and `zstd_sha256` in `pins` |
 | `./update sqlite 3550000 2026` | the source and amalgamation archives of SQLite | their checksums, recorded | `sqlite_version`, `sqlite_year`, `sqlite_sha256`, `sqlite_amalgamation_version` and `sqlite_amalgamation_sha256` in `pins` |
 | `./update box2d 3.2.0` | the release archive of Box2D | its checksum, recorded | `box2d_version` and `box2d_sha256` in `pins` |
+| `./update macos 27.3 <url>` | the Command Line Tools SDK package of that macOS SDK, from Apple's software update catalog | its checksum, recorded; without arguments the pinned package's | `macos_sdk`, `macos_sdk_url` and `macos_sdk_sha256` in `pins`, and `lib/libc/include/any-darwin-any`, `lib/libc/darwin` |
 | `./update llvm llvmorg-23.1.9` | the tag of llvm-project | the commit the tag names, and that every file in `patches` applies | `llvm_tag` and `llvm_commit` in `pins` |
 
 Without a version the pinned one is fetched again. Review the result with `git diff`. Files the data keeps from Zig's tree and that no upstream produces are the differences recorded in `patches/libc/glibc.patch`, `musl.patch` and `mingw.patch`; each is applied after the tool runs, per file, skipping a file the new upstream already matches and stopping on one that no longer applies. `./update --record glibc|musl|mingw` rewrites a patch from the current tree.
 
-`./update --check [component]` regenerates every component from `pins` in a scratch folder and compares it with the committed data, so a hand edit or a stale pin shows. It compares the LLVM source by applying the patches. These stay outside it and are refreshed by hand: the macOS headers and `libSystem.tbd` (the steps are below), `glibc/abilists`, `musl/libc.S` (`gen_stubs`) and the header trees `process_headers` writes.
+`./update --check [component]` regenerates every component from `pins` in a scratch folder and compares it with the committed data, so a hand edit or a stale pin shows. It compares the LLVM source by applying the patches. These stay outside it and are refreshed by hand: `glibc/abilists`, `musl/libc.S` (`gen_stubs`) and the header trees `process_headers` writes.
 
 ### macOS headers
 
-Run `gen_macos_headers_source <SDK>/usr/include` to list the headers, edit `tools/macos-headers.c`, then run `fetch_macos_headers --sysroot <SDK>` in a directory holding that file and an empty `headers` directory. The union of `headers/<arch>-macos.<major>-none` is `lib/libc/include/any-darwin-any`. Copy the SDK's `usr/lib/libSystem.B.tbd` to `lib/libc/darwin/libSystem.tbd` and `SDKSettings.json` beside it, and set `macos_sdk` in `pins` to the SDK version. `libunwind.h`, `__libunwind_config.h`, `pthread/pthread.h` and `pthread/spawn.h` were added from the 26.5 SDK, which lacks some headers listed in `tools/macos-headers.c`; regenerating with the pinned SDK replaces them.
+`./update macos` downloads the pinned Command Line Tools SDK package (Apple publishes it without an Apple ID in its software update catalog, `https://swscan.apple.com/content/catalogs/others/index-27-26-15-14-13-12-10.16-10.15-10.14-10.13-10.12-10.11-10.10-10.9-mountainlion-lion-snowleopard-leopard.merged-1.sucatalog.gz`, as the product `Command Line Tools for Xcode`), checks its SHA-256, extracts `usr/include`, `usr/lib/libSystem.B.tbd` and `SDKSettings.json` of the SDK with `extract_pkg`, and preprocesses `tools/macos-headers.c` for `aarch64-macos.<version>` and `x86_64-macos.<version>` with a built `tonic` (`build/stage1/out/tonic`, or `TONIC_EXECUTABLE`), whose only system include path is the SDK's `usr/include`. The headers each dependency file lists, united, are `lib/libc/include/any-darwin-any`; `libSystem.tbd` is the SDK's `libSystem.B.tbd`, and `SDKSettings.json` holds the SDK version. No Mac, `pkgutil` or `xcrun` takes part, so any host regenerates it, and `./update --check macos` compares the result with the committed data.
+
+To list the headers of a new SDK as a starting point for `tools/macos-headers.c`, run `gen_macos_headers_source <SDK>/usr/include`. A header that the preprocessing does not reach but a program may include directly goes into `tools/macos-headers.c`.
 
 ### Moving to a new LLVM
 

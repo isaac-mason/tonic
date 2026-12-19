@@ -38,6 +38,11 @@ Apple macOS headers and libSystem.tbd
     Covers lib/libc/include/any-darwin-any and lib/libc/darwin. The notice is
     in each file.
 
+xz-embedded and puff
+    0BSD (tools/vendor/xz) and the zlib licence (tools/vendor/puff), each
+    noted in its files
+    Covers the decoders in tools/extract_pkg, which unpacks macOS SDK packages.
+
 Zig
     MIT
     lib/libc/ZIG-LICENSE

@@ -72,7 +72,7 @@ tbd-version:     4
 targets:         [ x86_64-macos, x86_64-maccatalyst, arm64e-macos, arm64e-maccatalyst, 
                    arm64e.x1-macos, arm64e.x1-maccatalyst ]
 install-name:    '/usr/lib/system/libcommonCrypto.dylib'
-current-version: 65535.40.3
+current-version: 65535.60.3
 parent-umbrella:
   - targets:         [ x86_64-macos, x86_64-maccatalyst, arm64e-macos, arm64e-maccatalyst, 
                        arm64e.x1-macos, arm64e.x1-maccatalyst ]
@@ -401,7 +401,7 @@ tbd-version:     4
 targets:         [ x86_64-macos, x86_64-maccatalyst, arm64e-macos, arm64e-maccatalyst, 
                    arm64e.x1-macos, arm64e.x1-maccatalyst ]
 install-name:    '/usr/lib/system/libcorecrypto.dylib'
-current-version: 2109.40.22
+current-version: 2109.60.7
 parent-umbrella:
   - targets:         [ x86_64-macos, x86_64-maccatalyst, arm64e-macos, arm64e-maccatalyst, 
                        arm64e.x1-macos, arm64e.x1-maccatalyst ]
@@ -817,7 +817,7 @@ tbd-version:     4
 targets:         [ x86_64-macos, x86_64-maccatalyst, arm64e-macos, arm64e-maccatalyst, 
                    arm64e.x1-macos, arm64e.x1-maccatalyst ]
 install-name:    '/usr/lib/system/libdispatch.dylib'
-current-version: 1605.40.4
+current-version: 1605.60.5
 parent-umbrella:
   - targets:         [ x86_64-macos, x86_64-maccatalyst, arm64e-macos, arm64e-maccatalyst, 
                        arm64e.x1-macos, arm64e.x1-maccatalyst ]
@@ -1222,7 +1222,7 @@ tbd-version:     4
 targets:         [ x86_64-macos, x86_64-maccatalyst, arm64e-macos, arm64e-maccatalyst, 
                    arm64e.x1-macos, arm64e.x1-maccatalyst ]
 install-name:    '/usr/lib/system/libsystem_asl.dylib'
-current-version: 409.40.3
+current-version: 409.60.2
 parent-umbrella:
   - targets:         [ x86_64-macos, x86_64-maccatalyst, arm64e-macos, arm64e-maccatalyst, 
                        arm64e.x1-macos, arm64e.x1-maccatalyst ]
@@ -1322,7 +1322,7 @@ tbd-version:     4
 targets:         [ x86_64-macos, x86_64-maccatalyst, arm64e-macos, arm64e-maccatalyst, 
                    arm64e.x1-macos, arm64e.x1-maccatalyst ]
 install-name:    '/usr/lib/system/libsystem_c.dylib'
-current-version: 1786.40.6
+current-version: 1786.60.2
 parent-umbrella:
   - targets:         [ x86_64-macos, x86_64-maccatalyst, arm64e-macos, arm64e-maccatalyst, 
                        arm64e.x1-macos, arm64e.x1-maccatalyst ]
@@ -1621,7 +1621,7 @@ tbd-version:     4
 targets:         [ x86_64-macos, x86_64-maccatalyst, arm64e-macos, arm64e-maccatalyst, 
                    arm64e.x1-macos, arm64e.x1-maccatalyst ]
 install-name:    '/usr/lib/system/libsystem_collections.dylib'
-current-version: 1786.40.6
+current-version: 1786.60.2
 parent-umbrella:
   - targets:         [ x86_64-macos, x86_64-maccatalyst, arm64e-macos, arm64e-maccatalyst, 
                        arm64e.x1-macos, arm64e.x1-maccatalyst ]
@@ -1654,7 +1654,7 @@ tbd-version:     4
 targets:         [ x86_64-macos, x86_64-maccatalyst, arm64e-macos, arm64e-maccatalyst, 
                    arm64e.x1-macos, arm64e.x1-maccatalyst ]
 install-name:    '/usr/lib/system/libsystem_configuration.dylib'
-current-version: 1453.40.1
+current-version: 1453.61.1
 parent-umbrella:
   - targets:         [ x86_64-macos, x86_64-maccatalyst, arm64e-macos, arm64e-maccatalyst, 
                        arm64e.x1-macos, arm64e.x1-maccatalyst ]
@@ -1995,7 +1995,7 @@ tbd-version:     4
 targets:         [ x86_64-macos, x86_64-maccatalyst, arm64e-macos, arm64e-maccatalyst, 
                    arm64e.x1-macos, arm64e.x1-maccatalyst ]
 install-name:    '/usr/lib/system/libsystem_dnssd.dylib'
-current-version: 3111.40.45
+current-version: 3111.60.12
 parent-umbrella:
   - targets:         [ x86_64-macos, x86_64-maccatalyst, arm64e-macos, arm64e-maccatalyst, 
                        arm64e.x1-macos, arm64e.x1-maccatalyst ]
@@ -2032,7 +2032,7 @@ exports:
 tbd-version:     4
 targets:         [ x86_64-macos, arm64e-macos, arm64e.x1-macos ]
 install-name:    '/usr/lib/system/libsystem_eligibility.dylib'
-current-version: 446.41.1
+current-version: 446.61.2
 parent-umbrella:
   - targets:         [ x86_64-macos, arm64e-macos, arm64e.x1-macos ]
     umbrella:        System
@@ -2193,7 +2193,7 @@ tbd-version:     4
 targets:         [ x86_64-macos, x86_64-maccatalyst, arm64-macos, arm64-maccatalyst, 
                    arm64e-macos, arm64e-maccatalyst, arm64e.x1-macos, arm64e.x1-maccatalyst ]
 install-name:    '/usr/lib/system/libsystem_kernel.dylib'
-current-version: 13432.41.4
+current-version: 13432.61.2
 parent-umbrella:
   - targets:         [ x86_64-macos, x86_64-maccatalyst, arm64-macos, arm64-maccatalyst, 
                        arm64e-macos, arm64e-maccatalyst, arm64e.x1-macos, arm64e.x1-maccatalyst ]
@@ -2351,31 +2351,32 @@ exports:
                        _exclaves_daemon_notification_register, _exclaves_device_state, 
                        _exclaves_endpoint_call, _exclaves_exsurfaceroot_connection_create, 
                        _exclaves_exsurfaceroot_surface_usecount_update, _exclaves_inbound_buffer_copyin, 
-                       _exclaves_inbound_buffer_create, _exclaves_indicator_min_on_time, 
-                       _exclaves_launch_conclave, _exclaves_lookup_service, _exclaves_named_buffer_copyin, 
-                       _exclaves_named_buffer_copyout, _exclaves_named_buffer_create, 
-                       _exclaves_notification_create, _exclaves_outbound_buffer_copyout, 
-                       _exclaves_outbound_buffer_create, _exclaves_sensor_create, 
-                       _exclaves_sensor_start, _exclaves_sensor_status, _exclaves_sensor_stop, 
-                       _exclaves_stats_count, _exclaves_stats_describe, _exclaves_stats_read, 
-                       _execve, _faccessat, _fchdir, _fchflags, _fchflagsat, _fchmod, 
-                       _fchmodat, _fchown, _fchownat, _fclonefileat, _fcntl, '_fcntl$NOCANCEL', 
-                       _fdatasync, _ffsctl, _fgetattrlist, _fgetxattr, _fhopen, _fileport_makefd, 
-                       _fileport_makeport, _flistxattr, _flock, _fmount, _fpathconf, 
-                       _freadlink, _fremovexattr, _fs_snapshot_create, _fs_snapshot_delete, 
-                       _fs_snapshot_list, _fs_snapshot_mount, _fs_snapshot_rename, 
-                       _fs_snapshot_revert, _fs_snapshot_root, _fsctl, _fsctlat, 
-                       _fsetattrlist, _fsetxattr, _fsgetpath, _fsgetpath_ext, _fstat, 
-                       _fstat64, _fstatat, _fstatat64, _fstatfs, _fstatfs64, _fstatfs_ext, 
-                       _fsync, '_fsync$NOCANCEL', _ftruncate, _funmount, _futimens, 
-                       _futimes, _getattrlist, _getattrlistat, _getattrlistbulk, 
-                       _getaudit, _getaudit_addr, _getauid, _getdirentries, _getdirentriesattr, 
-                       _getdtablesize, _getegid, _getentropy, _geteuid, _getfh, _getfsstat, 
-                       _getfsstat64, _getgid, _getgroups, _gethostuuid, _getiopolicy_np, 
-                       _getitimer, _getpeername, _getpgid, _getpgrp, _getpid, _getppid, 
-                       _getpriority, _getrlimit, _getrusage, _getsgroups_np, _getsid, 
-                       _getsockname, _getsockopt, _getuid, _getumask, _getwgroups_np, 
-                       _getxattr, _grab_pgo_data, _graftdmg, _guarded_close_np, _guarded_ftruncate_np, 
+                       _exclaves_inbound_buffer_create, _exclaves_indicator_chillpill_state, 
+                       _exclaves_indicator_min_on_time, _exclaves_launch_conclave, 
+                       _exclaves_lookup_service, _exclaves_named_buffer_copyin, _exclaves_named_buffer_copyout, 
+                       _exclaves_named_buffer_create, _exclaves_notification_create, 
+                       _exclaves_outbound_buffer_copyout, _exclaves_outbound_buffer_create, 
+                       _exclaves_sensor_create, _exclaves_sensor_start, _exclaves_sensor_status, 
+                       _exclaves_sensor_stop, _exclaves_stats_count, _exclaves_stats_describe, 
+                       _exclaves_stats_read, _execve, _faccessat, _fchdir, _fchflags, 
+                       _fchflagsat, _fchmod, _fchmodat, _fchown, _fchownat, _fclonefileat, 
+                       _fcntl, '_fcntl$NOCANCEL', _fdatasync, _ffsctl, _fgetattrlist, 
+                       _fgetxattr, _fhopen, _fileport_makefd, _fileport_makeport, 
+                       _flistxattr, _flock, _fmount, _fpathconf, _freadlink, _fremovexattr, 
+                       _fs_snapshot_create, _fs_snapshot_delete, _fs_snapshot_list, 
+                       _fs_snapshot_mount, _fs_snapshot_rename, _fs_snapshot_revert, 
+                       _fs_snapshot_root, _fsctl, _fsctlat, _fsetattrlist, _fsetxattr, 
+                       _fsgetpath, _fsgetpath_ext, _fstat, _fstat64, _fstatat, _fstatat64, 
+                       _fstatfs, _fstatfs64, _fstatfs_ext, _fsync, '_fsync$NOCANCEL', 
+                       _ftruncate, _funmount, _futimens, _futimes, _getattrlist, 
+                       _getattrlistat, _getattrlistbulk, _getaudit, _getaudit_addr, 
+                       _getauid, _getdirentries, _getdirentriesattr, _getdtablesize, 
+                       _getegid, _getentropy, _geteuid, _getfh, _getfsstat, _getfsstat64, 
+                       _getgid, _getgroups, _gethostuuid, _getiopolicy_np, _getitimer, 
+                       _getpeername, _getpgid, _getpgrp, _getpid, _getppid, _getpriority, 
+                       _getrlimit, _getrusage, _getsgroups_np, _getsid, _getsockname, 
+                       _getsockopt, _getuid, _getumask, _getwgroups_np, _getxattr, 
+                       _grab_pgo_data, _graftdmg, _guarded_close_np, _guarded_ftruncate_np, 
                        _guarded_kqueue_np, _guarded_open_dprotected_np, _guarded_open_np, 
                        _guarded_pwrite_np, _guarded_write_np, _guarded_writev_np, 
                        _host_check_multiuser_mode, _host_create_mach_voucher, _host_create_mach_voucher_trap, 
@@ -2953,7 +2954,7 @@ tbd-version:     4
 targets:         [ x86_64-macos, x86_64-maccatalyst, arm64e-macos, arm64e-maccatalyst, 
                    arm64e.x1-macos, arm64e.x1-maccatalyst ]
 install-name:    '/usr/lib/system/libsystem_malloc.dylib'
-current-version: 886.41.1
+current-version: 886.60.6
 parent-umbrella:
   - targets:         [ x86_64-macos, x86_64-maccatalyst, arm64e-macos, arm64e-maccatalyst, 
                        arm64e.x1-macos, arm64e.x1-maccatalyst ]
@@ -3120,7 +3121,7 @@ tbd-version:     4
 targets:         [ x86_64-macos, x86_64-maccatalyst, arm64-macos, arm64-maccatalyst, 
                    arm64e-macos, arm64e-maccatalyst, arm64e.x1-macos, arm64e.x1-maccatalyst ]
 install-name:    '/usr/lib/system/libsystem_platform.dylib'
-current-version: 402.40.3
+current-version: 402.60.2
 parent-umbrella:
   - targets:         [ x86_64-macos, x86_64-maccatalyst, arm64-macos, arm64-maccatalyst, 
                        arm64e-macos, arm64e-maccatalyst, arm64e.x1-macos, arm64e.x1-maccatalyst ]
@@ -3185,7 +3186,9 @@ exports:
                        _os_unfair_lock_assert_owner, _os_unfair_lock_lock, _os_unfair_lock_lock_no_tsd, 
                        _os_unfair_lock_lock_with_flags, _os_unfair_lock_lock_with_options, 
                        _os_unfair_lock_trylock, _os_unfair_lock_trylock_with_options, 
-                       _os_unfair_lock_unlock, _os_unfair_lock_unlock_no_tsd, _os_unfair_recursive_lock_lock_with_options, 
+                       _os_unfair_lock_unlock, _os_unfair_lock_unlock_no_tsd, _os_unfair_recursive_lock_assert_not_owned_by_self, 
+                       _os_unfair_recursive_lock_assert_owned_by_self, _os_unfair_recursive_lock_lock, 
+                       _os_unfair_recursive_lock_lock_with_flags, _os_unfair_recursive_lock_lock_with_options, 
                        _os_unfair_recursive_lock_owned, _os_unfair_recursive_lock_trylock, 
                        _os_unfair_recursive_lock_tryunlock4objc, _os_unfair_recursive_lock_unlock, 
                        _os_unfair_recursive_lock_unlock_forked_child, _setcontext, 
@@ -3297,7 +3300,7 @@ tbd-version:     4
 targets:         [ x86_64-macos, x86_64-maccatalyst, arm64e-macos, arm64e-maccatalyst, 
                    arm64e.x1-macos, arm64e.x1-maccatalyst ]
 install-name:    '/usr/lib/system/libsystem_sandbox.dylib'
-current-version: 3051.41.1
+current-version: 3051.61.1
 parent-umbrella:
   - targets:         [ x86_64-macos, x86_64-maccatalyst, arm64e-macos, arm64e-maccatalyst, 
                        arm64e.x1-macos, arm64e.x1-maccatalyst ]
@@ -3358,19 +3361,20 @@ exports:
                        _sandbox_extension_update_file_by_fileid, _sandbox_free_error, 
                        _sandbox_get_container_expected, _sandbox_init, _sandbox_init_from_pid, 
                        _sandbox_init_with_parameters, _sandbox_integrity_check_app_bundle, 
-                       _sandbox_issue_fs_extension, _sandbox_issue_mach_extension, 
-                       _sandbox_message_filter_query, _sandbox_message_filter_release, 
-                       _sandbox_message_filter_retain, _sandbox_note, _sandbox_passthrough_access, 
-                       _sandbox_proc_getcontainer, _sandbox_proc_getprofilename, 
-                       _sandbox_query_approval_policy_for_path, _sandbox_query_user_intent_for_process_with_audit_token, 
-                       _sandbox_reference_release, _sandbox_reference_retain_by_audit_token, 
-                       _sandbox_register_app_bundle, _sandbox_register_app_bundle_exception, 
-                       _sandbox_register_app_bundle_package_exception, _sandbox_register_app_container, 
-                       _sandbox_register_app_container_exception, _sandbox_register_app_container_package_exception, 
-                       _sandbox_register_app_data_protection, _sandbox_register_app_data_protection_exception, 
-                       _sandbox_register_app_data_protection_package_exception, _sandbox_register_bastion_profile, 
-                       _sandbox_register_disk_image_backing_store, _sandbox_register_sync_root, 
-                       _sandbox_release_fs_extension, _sandbox_requests_integrity_protection_for_preference_domain, 
+                       _sandbox_is_root_of_storage_class_requiring_approval, _sandbox_issue_fs_extension, 
+                       _sandbox_issue_mach_extension, _sandbox_message_filter_query, 
+                       _sandbox_message_filter_release, _sandbox_message_filter_retain, 
+                       _sandbox_note, _sandbox_passthrough_access, _sandbox_proc_getcontainer, 
+                       _sandbox_proc_getprofilename, _sandbox_query_approval_policy_for_path, 
+                       _sandbox_query_user_intent_for_process_with_audit_token, _sandbox_reference_release, 
+                       _sandbox_reference_retain_by_audit_token, _sandbox_register_app_bundle, 
+                       _sandbox_register_app_bundle_exception, _sandbox_register_app_bundle_package_exception, 
+                       _sandbox_register_app_container, _sandbox_register_app_container_exception, 
+                       _sandbox_register_app_container_package_exception, _sandbox_register_app_data_protection, 
+                       _sandbox_register_app_data_protection_exception, _sandbox_register_app_data_protection_package_exception, 
+                       _sandbox_register_bastion_profile, _sandbox_register_disk_image_backing_store, 
+                       _sandbox_register_sync_root, _sandbox_release_fs_extension, 
+                       _sandbox_requests_integrity_protection_for_preference_domain, 
                        _sandbox_set_container_path_for_application_group, _sandbox_set_container_path_for_application_group_with_persona, 
                        _sandbox_set_container_path_for_audit_token, _sandbox_set_container_path_for_signing_id, 
                        _sandbox_set_container_path_for_signing_id_with_persona, _sandbox_spawnattrs_getcontainer, 
@@ -3457,7 +3461,7 @@ tbd-version:     4
 targets:         [ x86_64-macos, x86_64-maccatalyst, arm64e-macos, arm64e-maccatalyst, 
                    arm64e.x1-macos, arm64e.x1-maccatalyst ]
 install-name:    '/usr/lib/system/libsystem_trace.dylib'
-current-version: 1966.40.15
+current-version: 1966.60.8
 parent-umbrella:
   - targets:         [ x86_64-macos, x86_64-maccatalyst, arm64e-macos, arm64e-maccatalyst, 
                        arm64e.x1-macos, arm64e.x1-maccatalyst ]
@@ -3546,7 +3550,7 @@ exports:
 tbd-version:     4
 targets:         [ x86_64-macos, arm64e-macos, arm64e.x1-macos ]
 install-name:    '/usr/lib/system/libsystem_trial.dylib'
-current-version: 511.1.2
+current-version: 511.2.4
 parent-umbrella:
   - targets:         [ x86_64-macos, arm64e-macos, arm64e.x1-macos ]
     umbrella:        System
@@ -3587,7 +3591,7 @@ tbd-version:     4
 targets:         [ x86_64-macos, x86_64-maccatalyst, arm64e-macos, arm64e-maccatalyst, 
                    arm64e.x1-macos, arm64e.x1-maccatalyst ]
 install-name:    '/usr/lib/system/libxpc.dylib'
-current-version: 3298.40.28
+current-version: 3298.60.20
 parent-umbrella:
   - targets:         [ x86_64-macos, x86_64-maccatalyst, arm64e-macos, arm64e-maccatalyst, 
                        arm64e.x1-macos, arm64e.x1-maccatalyst ]

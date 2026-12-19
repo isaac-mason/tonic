@@ -74,6 +74,7 @@
 #define EXC_ARM_MTE_TAGCHECK_FAIL       0x106   /* MTE Tag Check failure */
 #define EXC_ARM_MTE_CANONICAL_FAIL      0x107   /* MTE Canonical Tag access fail */
 
+#define EXC_ARM_CPA_FAIL                0x108   /* Checked Pointer Arithmetic fail */
 
 /*
  *	EXC_BREAKPOINT

@@ -651,13 +651,6 @@ std::vector<std::string> runtime_flags(const Platform &platform) {
     if (platform.os == "windows") {
         flags.push_back("-fms-extensions");
     }
-    if (platform.os == "macos") {
-        std::string directory = options.scratch + "/" + options.target + "/empty-headers";
-        fs::create_directories(directory + "/CoreFoundation");
-        std::ofstream(directory + "/CoreFoundation/CFBase.h").close();
-        flags.push_back("-I");
-        flags.push_back(directory);
-    }
     for (const std::string &directory : {runtime_library(), runtime_library("tsan/rtl"), runtime_library("sanitizer_common"), runtime_library("interception")}) {
         flags.push_back("-I");
         flags.push_back(directory);

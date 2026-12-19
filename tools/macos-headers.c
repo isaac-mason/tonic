@@ -242,6 +242,13 @@
 #include <sys/syscall.h>
 #include <malloc/malloc.h>
 
+// Depended on by stddef.h
+#include <sys/_types/_offsetof.h>
+#include <sys/_types/_ptrdiff_t.h>
+
+// Depended on by compiler-rt's sanitizer_common
+#include <CoreFoundation/CFBase.h>
+
 // Provided by macOS LibC
 #include <memory.h>
 #include <zlib.h>
