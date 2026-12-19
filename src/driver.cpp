@@ -361,6 +361,9 @@ int link(const Target &target, const Sysroot &sysroot, const std::string &self, 
 
     std::vector<std::string> runtimes;
     std::vector<std::string> dynamicRuntimes;
+    std::string asanLibrary;
+    std::string asanThunk;
+    std::string asanDll;
     if (sanitizers.ubsan) {
         runtimes.push_back("libclang_rt.ubsan_standalone.a");
     }
@@ -373,6 +376,22 @@ int link(const Target &target, const Sysroot &sysroot, const std::string &self, 
         }
         if (sanitizers.tsan) {
             dynamicRuntimes.push_back("libclang_rt.tsan_osx_dynamic.dylib");
+        }
+    } else if (target.libc == Libc::Mingw) {
+        if (sanitizers.asan) {
+            std::string suffix = std::string("-") + archName(target.arch);
+            asanLibrary = pieceIn(sysroot.pieces, ("libclang_rt.asan_dynamic" + suffix + ".dll.a").c_str());
+            asanThunk = pieceIn(sysroot.pieces, ("libclang_rt.asan_dynamic_runtime_thunk" + suffix + ".a").c_str());
+            asanDll = pieceIn(sysroot.pieces, ("libclang_rt.asan_dynamic" + suffix + ".dll").c_str());
+            if (!requirePiece(asanLibrary) || !requirePiece(asanThunk) || !requirePiece(asanDll)) {
+                return 1;
+            }
+            leading.push_back(asanLibrary);
+            trailing.push_back("--require-defined");
+            trailing.push_back("__asan_seh_interceptor");
+            trailing.push_back("--whole-archive");
+            trailing.push_back(asanThunk);
+            trailing.push_back("--no-whole-archive");
         }
     } else {
         if (sanitizers.asan) {
@@ -550,13 +569,23 @@ int link(const Target &target, const Sysroot &sysroot, const std::string &self, 
     }
 
     auto output = std::find(arguments.begin(), arguments.end(), "-o");
+    std::string outputPath = output != arguments.end() && output + 1 != arguments.end() ? *(output + 1) : "a.exe";
     size_t insertAt = output == arguments.end() ? 0 : static_cast<size_t>(output - arguments.begin()) + 2;
     if (insertAt > arguments.size()) {
         insertAt = arguments.size();
     }
     arguments.insert(arguments.begin() + insertAt, leading.begin(), leading.end());
     arguments.insert(arguments.end(), trailing.begin(), trailing.end());
-    return runLld(target.flavor, arguments);
+    int status = runLld(target.flavor, arguments);
+    if (status == 0 && !asanDll.empty()) {
+        llvm::SmallString<256> destination(llvm::sys::path::parent_path(outputPath));
+        llvm::sys::path::append(destination, llvm::sys::path::filename(asanDll));
+        if (std::error_code error = llvm::sys::fs::copy_file(asanDll, destination)) {
+            llvm::errs() << "tonic: unable to copy " << asanDll << " to " << destination << ": " << error.message() << "\n";
+            return 1;
+        }
+    }
+    return status;
 }
 
 }

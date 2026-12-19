@@ -23,7 +23,7 @@ These regenerate the data under `lib/libc`. They are built with `cmake -DTONIC_B
 |---|---|
 | `<arch>-linux-musl` | `crt1.o`, `rcrt1.o`, `Scrt1.o`, `libc.a`, `libc_pic.a`, `libc.so` (the stub that dynamic links read), `libc++.a`, `libc++abi.a`, `libunwind.a`, `libcompiler_rt.a`, `libclang_rt.ubsan_standalone.a`, `libclang_rt.ubsan_standalone_cxx.a`, `libclang_rt.asan.a`, `libclang_rt.asan_cxx.a`, `libclang_rt.asan_static.a`, `libclang_rt.tsan.a`, `libclang_rt.tsan_cxx.a` |
 | `<arch>-linux-gnu` | `glibc-2.32`, `glibc-2.33` and `glibc-2.34` directories, each with `crt1.o`, `Scrt1.o` and `libc_nonshared.a` (the three differ in the files the glibc version changes), `libc++.a`, `libc++abi.a`, `libunwind.a`, `libcompiler_rt.a`, `libclang_rt.ubsan_standalone.a`, `libclang_rt.ubsan_standalone_cxx.a`, `libclang_rt.asan.a`, `libclang_rt.asan_cxx.a`, `libclang_rt.asan_static.a`, `libclang_rt.tsan.a`, `libclang_rt.tsan_cxx.a` |
-| `<arch>-windows-gnu` | `crt2.o`, `dllcrt2.o`, `libmingw32.a`, `libc++.a`, `libc++abi.a`, `libunwind.a`, `libcompiler_rt.a`, `libclang_rt.ubsan_standalone.a`, `libclang_rt.ubsan_standalone_cxx.a` |
+| `<arch>-windows-gnu` | `crt2.o`, `dllcrt2.o`, `libmingw32.a`, `libc++.a`, `libc++abi.a`, `libunwind.a`, `libcompiler_rt.a`, `libclang_rt.ubsan_standalone.a`, `libclang_rt.ubsan_standalone_cxx.a`, `libclang_rt.asan_dynamic-<arch>.dll`, `libclang_rt.asan_dynamic-<arch>.dll.a`, `libclang_rt.asan_dynamic_runtime_thunk-<arch>.a` |
 | `<arch>-macos` | `libc++.a`, `libc++abi.a`, `libcompiler_rt.a`, `libclang_rt.ubsan_standalone.a`, `libclang_rt.ubsan_standalone_cxx.a`, `libclang_rt.asan_osx_dynamic.dylib`, `libclang_rt.tsan_osx_dynamic.dylib` |
 | `<arch>-linux-none`, `wasm32-freestanding`, `wasm64-freestanding` | `libcompiler_rt.a` |
 
@@ -47,7 +47,9 @@ ASan has no Zig precedent; the lists are compiler-rt's own (`asan/CMakeLists.txt
 
 compiler-rt does not support static executables for ASan and TSan (their interceptors need the dynamic loader's `dlsym`), so a link with `-fsanitize=address` or `-fsanitize=thread` for a musl target is dynamic, as `-dynamic` makes it, and runs where the musl loader (`/lib/ld-musl-<arch>.so.1`) is installed. The C++ and `sanitizer_common` sources include `CoreFoundation/CFBase.h` on macOS without using it; the build gives them an empty header of that name in its scratch directory.
 
-Not built, and why: Windows ASan and TSan (ASan on MinGW is a DLL the executable loads beside itself plus a thunk library; compiler-rt has no Windows TSan), TSan on `*-linux-*` other than x86_64 and aarch64 and 32-bit targets (compiler-rt supports 64-bit only), the `*-linux-none` and wasm targets (no sanitizer_common support), the minimal and static-link variants, and the other sanitizers (memory, hwaddress, leak alone, safestack, dataflow).
+On `*-windows-gnu` ASan is built as clang's MinGW driver links it (`MinGW.cpp`, the `needsAsanRt` blocks): `libclang_rt.asan_dynamic-<arch>.dll` with its import library `.dll.a` (the DLL holds the UBSan runtime too) and `libclang_rt.asan_dynamic_runtime_thunk-<arch>.a`, from compiler-rt's `AsanDynamicRuntimeThunk`, `UbsanRuntimeThunk` and `SanitizerRuntimeThunk` source lists (`asan-thunk-sources.txt`, `sanitizer-thunk-sources.txt`). A link puts the import library first, then the thunk archive whole after `--require-defined __asan_seh_interceptor`, and copies the DLL next to the output file, which the program needs at run time.
+
+Not built, and why: Windows TSan (compiler-rt has none), TSan on `*-linux-*` other than x86_64 and aarch64 and 32-bit targets (compiler-rt supports 64-bit only), the `*-linux-none` and wasm targets (no sanitizer_common support), the minimal and static-link variants, and the other sanitizers (memory, hwaddress, leak alone, safestack, dataflow).
 
 ### libc++ notes
 

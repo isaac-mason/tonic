@@ -746,7 +746,40 @@ void build_tsan(const Platform &platform) {
     make_archive(out + "/libclang_rt.tsan_cxx.a", cxx);
 }
 
+void build_asan_windows(const Platform &platform) {
+    std::string out = options.out + "/" + options.target;
+    fs::create_directories(out);
+    std::string work = work_directory("asan");
+    std::string name = "libclang_rt.asan_dynamic-" + platform.arch;
+    std::vector<Compile> dynamic;
+    std::vector<Compile> thunk;
+    std::set<std::string> used;
+    std::vector<std::string> flags = runtime_flags(platform);
+    flags.push_back("-DASAN_DYNAMIC=1");
+    flags.push_back("-DINTERCEPTION_DYNAMIC_CRT");
+    std::vector<std::string> names = read_lists({"asan-sources.txt", "asan-cxx-sources.txt", "sanitizer-common-sources.txt", "sanitizer-coverage-sources.txt", "lsan-sources.txt", "ubsan-sources.txt"});
+    add_runtime_sources(dynamic, work, used, names, flags);
+    std::vector<std::string> thunk_flags = runtime_flags(platform);
+    thunk_flags.push_back("-DSANITIZER_DYNAMIC_RUNTIME_THUNK");
+    add_runtime_sources(thunk, work, used, read_list("asan-thunk-sources.txt"), thunk_flags);
+    thunk_flags.push_back("-DSANITIZER_STATIC_RUNTIME_THUNK");
+    add_runtime_sources(thunk, work, used, read_list("sanitizer-thunk-sources.txt"), thunk_flags);
+    std::vector<Compile> all = dynamic;
+    all.insert(all.end(), thunk.begin(), thunk.end());
+    compile_all(options.target, all);
+    std::vector<std::string> command = {options.tonic, "c++", "-target", piece_target(options.target), "-shared", "-o", out + "/" + name + ".dll", "-Wl,--out-implib," + out + "/" + name + ".dll.a", "-lpsapi", "-ladvapi32", "-lsynchronization"};
+    for (const Compile &compile : dynamic) {
+        command.push_back(compile.object);
+    }
+    run_checked(command);
+    make_archive(out + "/libclang_rt.asan_dynamic_runtime_thunk-" + platform.arch + ".a", thunk);
+}
+
 void build_asan(const Platform &platform) {
+    if (platform.os == "windows") {
+        build_asan_windows(platform);
+        return;
+    }
     std::string out = options.out + "/" + options.target;
     fs::create_directories(out);
     std::string work = work_directory("asan");
@@ -918,7 +951,7 @@ int main(int argc, char **argv) {
         return 0;
     }
     bool tsan_supported = (platform.os == "linux" && (platform.abi == "musl" || platform.abi == "gnu") && (platform.arch == "x86_64" || platform.arch == "aarch64")) || platform.os == "macos";
-    bool asan_supported = (platform.os == "linux" && (platform.abi == "musl" || platform.abi == "gnu")) || platform.os == "macos";
+    bool asan_supported = (platform.os == "linux" && (platform.abi == "musl" || platform.abi == "gnu")) || platform.os == "macos" || platform.os == "windows";
     if (only_tsan) {
         if (!tsan_supported) {
             fatal("no TSan runtime for " + options.target);
