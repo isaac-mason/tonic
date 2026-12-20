@@ -35,6 +35,7 @@ jobs:
       run:
         shell: bash
     env:
+      TONIC_BUILD: ${{ github.workspace }}/build/identity
       GIT_CONFIG_COUNT: 2
       GIT_CONFIG_KEY_0: core.autocrlf
       GIT_CONFIG_VALUE_0: "false"
@@ -42,26 +43,10 @@ jobs:
       GIT_CONFIG_VALUE_1: "true"
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: ./.github/actions/seed
         with:
-          name: tonic-${{ matrix.host }}
           run-id: ${{ inputs.run-id }}
-          github-token: ${{ github.token }}
-          path: dist
-      - name: Set Windows build environment
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: ./.github/windows.ps1
-      - name: Prepare the host compiler
-        run: |
-          command -v ninja > /dev/null || { if [ "$RUNNER_OS" = macOS ]; then brew install ninja; else sudo apt-get install -y ninja-build; fi; }
-          mkdir -p build/identity/stage1/out
-          archive=$PWD/dist/tonic-${{ matrix.host }}.tar
-          (cd build/identity/stage1/out && cmake -E tar xf "$archive")
-          jobs=$(nproc 2>/dev/null || sysctl -n hw.ncpu)
-          echo "TONIC_JOBS=$jobs" >> "$GITHUB_ENV"
-          echo "CMAKE_BUILD_PARALLEL_LEVEL=$jobs" >> "$GITHUB_ENV"
-          df -h .
+          host: ${{ matrix.host }}
       - name: Build native tools at the patched LLVM pin
         run: tests/identity.sh --tools
       - name: Build x86_64-linux-musl

@@ -28,6 +28,10 @@ if [ $# -ne 1 ]; then
     exit 2
 fi
 target=$1
+if [ "${TONIC_INSTRUMENT:-0}" = 1 ] && [ -n "${TONIC_PROFDATA:-}" ]; then
+    echo "cross: cannot generate and use a profile in the same build" >&2
+    exit 2
+fi
 
 case $target in
     aarch64-macos) system=Darwin; processor=arm64; triple=aarch64-apple-darwin ;;
@@ -46,6 +50,9 @@ for tool in "$host_tonic" "$host_install/bin/llvm-tblgen$host_exe" "$host_instal
 done
 
 work=$build/cross/$target
+if [ "${TONIC_INSTRUMENT:-0}" = 1 ]; then
+    work=$build/instrument/$target
+fi
 prefix=$work/prefix
 output=$work/out
 sources=$build/upstream/sources
@@ -194,7 +201,61 @@ if [ "$system" = Darwin ] && [ "$(uname -s)" = Darwin ]; then
 -DCMAKE_LIBTOOL=$libtool"
 fi
 
-llvm_digest=$(printf '%s\n%s\n' "$llvm_commit" "$llvm_flags$cross_flags$zstd_sha256$zlib_sha256"; cat "$root"/patches/*.patch "$root"/patches/cross/*.patch)
+profile=
+driver_flags=
+profile_digest=
+install_target=install
+if [ "${TONIC_INSTRUMENT:-0}" = 1 ]; then
+    llvm_flags="$llvm_flags
+-DLLVM_BUILD_INSTRUMENTED=IR"
+    driver_flags=-DTONIC_INSTRUMENT=ON
+elif [ -n "${TONIC_PROFDATA:-}" ] || [ -f "$root/profiles/$target.tar.xz" ] || [ -f "$root/profiles/$target.txt" ]; then
+    profile=${TONIC_PROFDATA:-}
+    if [ -z "$profile" ]; then
+        profile=$work/clang.profdata
+        "$root/tools/profile.sh" "$root/profiles" "$target" "$llvm_commit" "$work"
+    fi
+    if [ ! -s "$profile" ]; then
+        echo "cross: missing profile $profile" >&2
+        exit 1
+    fi
+    profile=$(cd "$(dirname "$profile")" && pwd)/$(basename "$profile")
+    if [ -n "$host_exe" ]; then profile=$(cygpath -am "$profile"); fi
+    profile_digest=$(cmake -E sha256sum "$profile" | cut -d' ' -f1)
+    llvm_flags="$llvm_flags
+-DLLVM_PROFDATA_FILE=$profile"
+    if [ "$system" = Windows ]; then
+        llvm_flags="$llvm_flags
+-DCMAKE_C_FLAGS=-Wno-backend-plugin
+-DCMAKE_CXX_FLAGS=-Wno-backend-plugin"
+    else
+        llvm_flags="$llvm_flags
+-DLLVM_ENABLE_FATLTO=ON"
+    fi
+    driver_flags="-DTONIC_PROFDATA=$profile"
+fi
+if [ -n "$driver_flags" ]; then
+    # Install the complete library distribution without linking instrumented
+    # standalone LLVM tools that are never run by the cross build.
+    install_target=install-distribution
+    llvm_flags="$llvm_flags
+-DLLVM_DISTRIBUTION_COMPONENTS=llvm-libraries;llvm-headers;cmake-exports;clang-libraries;clang-headers;clang-cmake-exports;lld-libraries;lld-headers;lld-cmake-exports"
+    if [ "$system" = Windows ]; then
+        # llvm/utils/release/build_llvm_release.bat uses IR PGO without LTO.
+        llvm_flags="$llvm_flags
+-DLLVM_ENABLE_LTO=OFF
+-DLLVM_ENABLE_RPMALLOC=ON"
+    else
+        # clang/cmake/caches/Release.cmake sets both stages to PIC and ThinLTO.
+        llvm_flags="$llvm_flags
+-DLLVM_ENABLE_LTO=Thin
+-DLLVM_ENABLE_LLD=ON"
+        cross_flags="$cross_flags
+-DCMAKE_POSITION_INDEPENDENT_CODE=ON"
+    fi
+fi
+
+llvm_digest=$(printf '%s\n%s\n' "$llvm_commit" "$llvm_flags$cross_flags$zstd_sha256$zlib_sha256$profile_digest"; cat "$root"/patches/*.patch "$root"/patches/cross/*.patch)
 if command -v sha256sum > /dev/null 2>&1; then
     llvm_digest=$(printf '%s' "$llvm_digest" | sha256sum | cut -d' ' -f1)
 else
@@ -214,7 +275,7 @@ FLAGS
         cmake_configure "$llvm_source/llvm" "$work/llvm-build" "$@"
         printf '%s\n' "$llvm_digest" > "$work/llvm-build/.configuration"
     fi
-    nice -n 10 cmake --build "$work/llvm-build" --target install
+    nice -n 10 cmake --build "$work/llvm-build" --target "$install_target"
     printf '%s\n' "$llvm_digest" > "$prefix/.llvm"
 fi
 
@@ -223,7 +284,14 @@ case $system in
     Darwin) link_flags=-Wl,-dead_strip,-S,-x ;;
     *) link_flags=-Wl,--gc-sections,--strip-all ;;
 esac
-cmake_configure "$root" "$work/tonic-build" "-DCMAKE_EXE_LINKER_FLAGS=$link_flags"
+set --
+if [ -n "$driver_flags" ]; then
+    set -- "$driver_flags"
+    if [ "$system" != Windows ] && [ -n "${CMAKE_BUILD_PARALLEL_LEVEL:-}" ]; then
+        link_flags="$link_flags,--thinlto-jobs=$CMAKE_BUILD_PARALLEL_LEVEL"
+    fi
+fi
+cmake_configure "$root" "$work/tonic-build" "-DCMAKE_EXE_LINKER_FLAGS=$link_flags" "$@"
 nice -n 10 cmake --build "$work/tonic-build" --target tonic
 
 rm -rf "$output"

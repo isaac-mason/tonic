@@ -15,14 +15,36 @@ seed=$build/stage1/out/tonic
 if [ "$host_os" = windows ]; then seed=$seed.exe; fi
 
 case ${1:-} in
-    --tools)
+    --tools | --profile-tools)
         llvm_checkout "$root/llvm-project" "$llvm_tag" "$llvm_commit" "$root/patches"
+        mode=$1
+        set -- -DLLVM_ENABLE_ZLIB=OFF
+        if [ "$mode" = --profile-tools ]; then
+            # The stage compiler compresses names in LLVM's raw profiles.
+            . ./tools/fetch.sh
+            fetch_archive "zlib-$zlib_version.tar.gz" "$zlib_sha256" "$(archive_url zlib "$zlib_version")"
+            zlib=$build/native-zlib
+            mkdir -p "$zlib"
+            (cd "$zlib" && cmake -E tar xf "$archive")
+            cmake -S "$zlib/zlib-$zlib_version" -B "$zlib/build" -G Ninja \
+                -DCMAKE_BUILD_TYPE=Release -DZLIB_BUILD_EXAMPLES=OFF
+            cmake --build "$zlib/build" --target zlibstatic
+            cp "$zlib/zlib-$zlib_version/zlib.h" "$zlib/build/"
+            library=libz.a
+            if [ "$host_os" = windows ]; then library=zlibstatic.lib; fi
+            set -- -DLLVM_ENABLE_ZLIB=FORCE_ON "-DZLIB_LIBRARY=$zlib/build/$library" "-DZLIB_INCLUDE_DIR=$zlib/build"
+        fi
         cmake -S "$root/llvm-project/llvm" -B "$tools" -G Ninja \
             -DCMAKE_BUILD_TYPE=Release -DLLVM_ENABLE_PROJECTS=clang -DCLANG_ENABLE_CIR=OFF \
-            -DLLVM_ENABLE_LIBEDIT=OFF -DLLVM_ENABLE_LIBXML2=OFF -DLLVM_ENABLE_ZLIB=OFF -DLLVM_ENABLE_ZSTD=OFF \
+            -DLLVM_ENABLE_LIBEDIT=OFF -DLLVM_ENABLE_LIBXML2=OFF -DLLVM_ENABLE_ZSTD=OFF \
             -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF \
-            -DLLVM_INCLUDE_DOCS=OFF -DCLANG_INCLUDE_TESTS=OFF -DCLANG_INCLUDE_DOCS=OFF
-        cmake --build "$tools" --target llvm-tblgen clang-tblgen llvm-ar llvm-ranlib llvm-rc
+            -DLLVM_INCLUDE_DOCS=OFF -DCLANG_INCLUDE_TESTS=OFF -DCLANG_INCLUDE_DOCS=OFF "$@"
+        set -- llvm-tblgen clang-tblgen llvm-ar llvm-ranlib llvm-rc
+        if [ "$mode" = --profile-tools ]; then
+            set -- "$@" llvm-profdata
+            if [ "$host_os" = macos ]; then set -- "$@" llvm-libtool-darwin; fi
+        fi
+        cmake --build "$tools" --target "$@"
         ;;
     --build)
         test "$host" = "$2"
@@ -60,7 +82,7 @@ case ${1:-} in
         exit "$failed"
         ;;
     *)
-        echo "usage: tests/identity.sh --tools | --build <host> | --compare <directory>" >&2
+        echo "usage: tests/identity.sh --tools | --profile-tools | --build <host> | --compare <directory>" >&2
         exit 2
         ;;
 esac

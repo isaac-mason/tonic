@@ -31,6 +31,14 @@ Targets are written as `<arch>-<os>[-<abi>]`: `x86_64-linux-none`, `aarch64-linu
 
 ## Releasing
 
+    TONIC_INSTRUMENT=1 ./cross <target>
+    tools/train.sh
+    ./cross <target>
+
+The `profile` workflow builds an instrumented compiler with tonic on each release target. On macOS and Linux it follows Clang’s `clang/cmake/caches/Release.cmake` at the LLVM pin. Both stages use ThinLTO. The instrumented compiler runs the pinned `clang/utils/perf-training` workload, including both C++ frontend invocations and a Release build of LLVMSupport. On Windows the workload follows `llvm/utils/release/build_llvm_release.bat`. It drops CMake probe profiles and builds the `Sema.cpp` object without ThinLTO. Both recipes use IR instrumentation and merge the results with the pinned `llvm-profdata`.
+
+Keep each generated `build/profiles/<target>.tar.xz` with its `<target>.txt` provenance in `profiles/`. The final cross build checks the LLVM revision, target and SHA-256 before using the same merged profile on every builder. Targets without a pinned profile use the uninstrumented bootstrap configuration. Set `TONIC_PROFDATA` to a merged profile path to test a replacement locally.
+
     ./package <host> <version> [directory]
 
 packs the stage 2 build of one host (`build/cross/<target>/out`, or `directory`) into `build/package/tonic-<host>-<version>.tar.xz`, a `.zip` for Windows, beside a `.sha256` file in `sha256sum`'s form. Hosts are `aarch64-macos`, `x86_64-macos`, `aarch64-linux`, `x86_64-linux`, `aarch64-windows` and `x86_64-windows`. The archive holds one folder, `tonic-<host>-<version>/`, with `tonic` (`tonic.exe` on Windows) and `lib/` beside it, as in Zig's release archives, and `cmake/tonic.cmake`, `README.md`, `LICENSE` and `NOTICES`; entries are sorted, owned by root and dated 1980-01-01, so the same input gives the same bytes.

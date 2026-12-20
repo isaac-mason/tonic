@@ -1,0 +1,67 @@
+name: profile
+on:
+  workflow_dispatch:
+    inputs:
+      run-id:
+        description: Stage 1 run containing all six host compilers
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { host: aarch64-macos, runner: macos-15 }
+          - { host: x86_64-macos, runner: macos-15-intel }
+          - { host: aarch64-linux, runner: ubuntu-24.04-arm }
+          - { host: x86_64-linux, runner: ubuntu-24.04 }
+          - { host: aarch64-windows, runner: windows-11-arm }
+          - { host: x86_64-windows, runner: windows-2025 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 360
+    defaults:
+      run:
+        shell: bash
+    env:
+      TONIC_BUILD: ${{ github.workspace }}/build/profile
+      GIT_CONFIG_COUNT: 2
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: "false"
+      GIT_CONFIG_KEY_1: core.longpaths
+      GIT_CONFIG_VALUE_1: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check pinned profile validation
+        run: tests/profile.sh
+      - uses: ./.github/actions/seed
+        with:
+          run-id: ${{ inputs.run-id }}
+          host: ${{ matrix.host }}
+      - name: Build TableGen and llvm-profdata
+        run: tests/identity.sh --profile-tools
+      - name: Build the IR-instrumented compiler
+        run: |
+          case "$RUNNER_OS" in
+            macOS) target=${HOST%-*}-macos ;;
+            Linux) target=$HOST-musl ;;
+            Windows) target=$HOST-gnu ;;
+          esac
+          TONIC_INSTRUMENT=1 ./cross "$target"
+        env:
+          HOST: ${{ matrix.host }}
+      - name: Train and merge the profile
+        env:
+          TONIC_SEED_RUN: ${{ inputs.run-id }}
+        run: tools/train.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: profile-${{ matrix.host }}
+          path: build/profile/profiles/*
+          if-no-files-found: error
+          compression-level: 0

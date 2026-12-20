@@ -61,6 +61,38 @@ target_link_libraries(tonic PRIVATE
     lldCommon
     ${LLVM_LIBRARIES})
 
+option(TONIC_INSTRUMENT "Build the compiler that collects the IR profile" OFF)
+set(TONIC_PROFDATA "" CACHE FILEPATH "Merged IR profile for the release compiler")
+if(TONIC_INSTRUMENT OR TONIC_PROFDATA)
+    if(TONIC_INSTRUMENT AND TONIC_PROFDATA)
+        message(FATAL_ERROR "Choose either profile generation or profile use")
+    endif()
+    set(profile_options)
+    if(MINGW)
+        # The upstream Windows bootstrap forces malloc out of LLVMSupport
+        # with /INCLUDE:malloc. The GNU driver needs the linker spelling.
+        target_link_options(tonic PRIVATE "LINKER:-u,malloc")
+    elseif(NOT WIN32)
+        list(APPEND profile_options -flto=thin)
+    endif()
+    if(TONIC_INSTRUMENT)
+        include(cmake/ProfileRuntime.cmake)
+        list(APPEND profile_options -fprofile-generate)
+    else()
+        if(NOT EXISTS "${TONIC_PROFDATA}")
+            message(FATAL_ERROR "Missing profile ${TONIC_PROFDATA}")
+        endif()
+        list(APPEND profile_options "-fprofile-instr-use=${TONIC_PROFDATA}")
+        if(WIN32)
+            list(APPEND profile_options -Wno-backend-plugin)
+        elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            list(APPEND profile_options -ffat-lto-objects)
+        endif()
+    endif()
+    target_compile_options(tonic PRIVATE ${profile_options})
+    target_link_options(tonic PRIVATE ${profile_options})
+endif()
+
 install(TARGETS tonic RUNTIME DESTINATION .)
 
 option(TONIC_BUILD_TOOLS "Build the sysroot update tools" OFF)
