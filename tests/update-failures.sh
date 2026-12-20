@@ -25,6 +25,35 @@ if [ "$(uname -s)" = Linux ]; then
     )
 fi
 export PATH="$work/bin:$PATH" TONIC_BUILD="$work/build"
+# A source mirror is eligible only after a failed transfer with a known pin.
+(
+    . ./tools/fetch.sh
+    echo upstream > release
+    pin=$(archive_sha256 release)
+    curl() {
+        while [ "$1" != -o ]; do shift; done
+        echo "$3" >> requests
+        case "$3" in
+            down) return 28 ;;
+            corrupt) echo invalid > "$2" ;;
+            good) cp release "$2" ;;
+            *) exit 2 ;;
+        esac
+    }
+    fetch_archive retry "$pin" down good
+    cmp release "$archive"
+    test "$(cat requests)" = "$(printf 'down\ngood')"
+    for spec in 'corrupt good' 'down corrupt' 'down down'; do
+        : > requests
+        set -- $spec
+        if fetch_archive broken "$pin" "$1" "$2" 2> log; then exit 1; fi
+        test ! -f "$archive"
+        if [ "$1" = corrupt ]; then test "$(cat requests)" = corrupt; fi
+    done
+    : > requests
+    if fetch_archive unpinned '' down good; then exit 1; fi
+    test "$(cat requests)" = down
+)
 mkdir -p lib/libc/glibc lib/libc/include/generic-glibc lib/libc/mingw
 touch "build/upstream/glibc-$glibc_commit.done" "build/upstream/mingw-w64-$mingw_commit.done"
 cat > bin/cmake <<'EOF'

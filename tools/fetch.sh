@@ -6,25 +6,39 @@ archive_file() {
     esac
 }
 
+archive_sha256() {
+    if command -v sha256sum > /dev/null 2>&1; then
+        checksum=$(sha256sum < "$1") || return 1
+    else
+        checksum=$(shasum -a 256 < "$1") || return 1
+    fi
+    printf '%s\n' "${checksum%% *}"
+}
+
 fetch_archive() {
     file=$1
     sha256=$2
     url=$3
     directory=${TONIC_BUILD:-$root/build}/upstream
-    mkdir -p "$directory"
+    mkdir -p "$directory" || return 1
     archive=$directory/$file
+    candidate=$archive
     if [ ! -f "$archive" ]; then
-        curl -fsSL --retry 6 --retry-all-errors --connect-timeout 20 -o "$archive.part" "$url"
-        mv "$archive.part" "$archive"
+        candidate=$archive.part
+        if [ -n "${4:-}" ] && [ -n "$sha256" ]; then
+            curl -fsSL --retry 1 --retry-all-errors --connect-timeout 20 -o "$candidate" "$url" ||
+                curl -fsSL --retry 6 --retry-all-errors --connect-timeout 20 -o "$candidate" "$4" || return 1
+        else
+            curl -fsSL --retry 6 --retry-all-errors --connect-timeout 20 -o "$candidate" "$url" || return 1
+        fi
     fi
-    if command -v sha256sum > /dev/null 2>&1; then
-        actual=$(sha256sum < "$archive" | cut -d' ' -f1)
-    else
-        actual=$(shasum -a 256 < "$archive" | cut -d' ' -f1)
-    fi
+    actual=$(archive_sha256 "$candidate") || return 1
     if [ "$actual" != "$sha256" ]; then
         echo "$file is $actual, pinned $sha256" >&2
         return 1
+    fi
+    if [ "$candidate" != "$archive" ]; then
+        mv "$candidate" "$archive" || return 1
     fi
 }
 

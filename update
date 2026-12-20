@@ -145,17 +145,19 @@ generate_musl() {
     patch=$5
     work=$(mktemp -d)
     base=https://musl.libc.org/releases/musl-$version.tar.gz
-    mkdir -p "$upstream"
-    tarball=$upstream/musl-$version.tar.gz
-    if [ ! -f "$tarball" ]; then
-        curl -fsSL --retry 6 --retry-all-errors --connect-timeout 20 -o "$tarball" "$base"
-    fi
-    actual=$(shasum -a 256 "$tarball" | cut -d' ' -f1)
     if [ -n "$sha256" ]; then
-        [ "$actual" = "$sha256" ] || fail "musl-$version.tar.gz is $actual, pinned $sha256"
+        # Buildroot's BR2_BACKUP_SITE mirrors the upstream release tarball.
+        fetch_archive "musl-$version.tar.gz" "$sha256" "$base" \
+            "https://sources.buildroot.net/musl/musl-$version.tar.gz" || fail "unable to fetch pinned musl $version"
+        tarball=$archive
     else
+        mkdir -p "$upstream"
+        tarball=$upstream/musl-$version.tar.gz
+        if [ ! -f "$tarball" ]; then
+            curl -fsSL --retry 6 --retry-all-errors --connect-timeout 20 -o "$tarball" "$base"
+        fi
         verify_musl_signature "$tarball" "$base.asc" "$work"
-        musl_new_sha256=$actual
+        musl_new_sha256=$(archive_sha256 "$tarball")
     fi
 
     mkdir -p "$work/source"
@@ -395,7 +397,7 @@ component_macos() {
         curl -fsSL --retry 6 --retry-all-errors --connect-timeout 20 -o "$part" "$3"
         macos_sdk=$2
         macos_sdk_url=$3
-        macos_sdk_sha256=$(shasum -a 256 "$part" | cut -d' ' -f1)
+        macos_sdk_sha256=$(archive_sha256 "$part")
         set_pin macos_sdk "$macos_sdk"
         set_pin macos_sdk_url "$macos_sdk_url"
         set_pin macos_sdk_sha256 "$macos_sdk_sha256"
@@ -439,12 +441,12 @@ component_archive() {
     part=$build/upstream/$(archive_file "$name" "$version")
     mkdir -p "$build/upstream"
     curl -fsSL --retry 6 --retry-all-errors --connect-timeout 20 -o "$part" "$(archive_url "$name" "$version")"
-    new_sha256=$(shasum -a 256 "$part" | cut -d' ' -f1)
+    new_sha256=$(archive_sha256 "$part")
     case $name in
         zlib)
             other=$build/upstream/zlib-$version.fossil.tar.gz
             curl -fsSL --retry 6 --retry-all-errors --connect-timeout 20 -o "$other" "https://zlib.net/fossils/zlib-$version.tar.gz" || curl -fsSL --retry 6 --retry-all-errors --connect-timeout 20 -o "$other" "https://zlib.net/zlib-$version.tar.gz"
-            [ "$(shasum -a 256 "$other" | cut -d' ' -f1)" = "$new_sha256" ] || fail "zlib $version differs between github.com and zlib.net"
+            [ "$(archive_sha256 "$other")" = "$new_sha256" ] || fail "zlib $version differs between github.com and zlib.net"
             ;;
         zstd)
             published=$(curl -fsSL --retry 6 --retry-all-errors --connect-timeout 20 "$(archive_url "$name" "$version").sha256" | awk '{ print $1; exit }')

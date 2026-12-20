@@ -87,6 +87,8 @@ Without a version the pinned one is fetched again. Review the result with `git d
 
 `./update --check [component]` regenerates every component from `pins` in a scratch folder and compares it with the committed data, so a hand edit or a stale pin shows. It compares the LLVM source by applying the patches. These stay outside it and are refreshed by hand: `glibc/abilists`, `musl/libc.S` (`gen_stubs`) and the header trees `process_headers` writes.
 
+If a pinned musl download fails, `./update` retries through [Buildroot’s source mirror](https://sources.buildroot.net/musl/) and requires the same SHA-256. A checksum mismatch stops the update. New versions require the upstream release and signature.
+
 ### macOS headers
 
 `./update macos` downloads the pinned Command Line Tools SDK package (Apple publishes it without an Apple ID in its software update catalog, `https://swscan.apple.com/content/catalogs/others/index-27-26-15-14-13-12-10.16-10.15-10.14-10.13-10.12-10.11-10.10-10.9-mountainlion-lion-snowleopard-leopard.merged-1.sucatalog.gz`, as the product `Command Line Tools for Xcode`), checks its SHA-256, extracts `usr/include`, `usr/lib/libSystem.B.tbd` and `SDKSettings.json` of the SDK with `extract_pkg`, and preprocesses `tools/macos-headers.c` for `aarch64-macos.<version>` and `x86_64-macos.<version>` with a built `tonic` (`build/stage1/out/tonic`, or `TONIC_EXECUTABLE`), whose only system include path is the SDK's `usr/include`. The headers each dependency file lists, united, are `lib/libc/include/any-darwin-any`; `libSystem.tbd` is the SDK's `libSystem.B.tbd`, and `SDKSettings.json` holds the SDK version. No Mac, `pkgutil` or `xcrun` takes part, so any host regenerates it, and `./update --check macos` compares the result with the committed data.
