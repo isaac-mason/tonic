@@ -156,13 +156,21 @@ def identity_fixture(root, missing):
     fixture(results)
     run_file = results / "run.json"
     run = json.loads(run_file.read_text())
-    run["jobs"] = [dict(name="identity / compare", steps=[])]
+    run["jobs"] = [dict(name="identity / compare", steps=[]),
+                   dict(name="build (aarch64-linux, ubuntu-24.04-arm)", databaseId=1234, steps=[])]
     run_file.write_text(json.dumps(run))
     if missing:
         (results / "stage2.txt").unlink()
     gh = root / "gh"
-    gh.write_text("""#!/bin/sh
+    gh.write_text(r"""#!/bin/sh
 case "$1 $2" in
+    "api --help") echo "--allow-escape-sequences" ;;
+    "api --allow-escape-sequences")
+        test "$3" = repos/fixture/actions/jobs/1234/logs || exit 2
+        printf '\033[36;1mstep\033[0m\n  TONIC_JOBS: 4\n' ;;
+    "api repos/fixture/actions/jobs/1234/logs")
+        echo "the response contains terminal escape sequences" >&2
+        exit 1 ;;
     "run view") cat results/run.json ;;
     "run download")
         test -f results/stage2.txt || exit 1
@@ -196,6 +204,7 @@ def main(root):
             case = Path(workspace)
             collect, publish = identity_fixture(case, missing)
             assert collect.returncode == int(missing), collect.stderr
+            assert (case / "cores-1234").read_text() == "4\n"
             assert publish.returncode == int(missing), publish.stderr
             assert (case / "summary.md").read_text() == publish.stdout == (case / "scoreboard.md").read_text()
             assert publish.stdout.count("0 from 0/6" if missing else "1 from 6/6") == len(HOSTS)
