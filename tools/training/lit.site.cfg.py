@@ -28,6 +28,7 @@ helper = f'"{Path(sys.executable).as_posix()}" "{training.as_posix()}/perf-helpe
 flags = [
     f'-DCMAKE_C_COMPILER="{compiler};cc;-target;{target}"',
     f'-DCMAKE_CXX_COMPILER="{compiler};c++;-target;{target}"',
+    f'-DCMAKE_ASM_COMPILER="{compiler};cc;-target;{target}"',
     f'-DCMAKE_AR="{tools}/llvm-ar{suffix}"',
     f'-DCMAKE_RANLIB="{tools}/llvm-ranlib{suffix}"',
     "-DCMAKE_LINK_DEPENDS_USE_LINKER=OFF",

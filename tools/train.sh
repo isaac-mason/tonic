@@ -44,6 +44,7 @@ if [ "$host_os" = windows ]; then
         -DLLVM_TARGETS_TO_BUILD=Native -DLLVM_ENABLE_RPMALLOC=ON \
         "-DCMAKE_C_COMPILER=$tonic;cc;-target;$target" \
         "-DCMAKE_CXX_COMPILER=$tonic;c++;-target;$target" \
+        "-DCMAKE_ASM_COMPILER=$tonic;cc;-target;$target" \
         "-DCMAKE_AR=$tools/llvm-ar.exe" "-DCMAKE_RANLIB=$tools/llvm-ranlib.exe" \
         "-DCMAKE_RC_COMPILER=$tools/llvm-rc.exe" -DCMAKE_LINK_DEPENDS_USE_LINKER=OFF
     rm -f "$work"/configure-*.profraw
