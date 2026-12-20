@@ -60,6 +60,7 @@ fetch_source() {
     url=$2
     ref=$3
     commit=$4
+    shift 4
     dir=$upstream/$name-$commit
     if [ ! -f "$dir.done" ]; then
         rm -rf "$dir" "$dir.git"
@@ -67,7 +68,8 @@ fetch_source() {
         git init -q "$dir.git"
         git -C "$dir.git" fetch -q --depth 1 "$url" "$ref"
         [ "$(git -C "$dir.git" rev-parse 'FETCH_HEAD^{commit}')" = "$commit" ] || fail "$ref of $url is not $commit"
-        git -C "$dir.git" archive FETCH_HEAD | tar -x -C "$dir"
+        git -C "$dir.git" archive --output=source.tar FETCH_HEAD -- "$@"
+        tar -x -C "$dir" < "$dir.git/source.tar"
         rm -rf "$dir.git"
         : > "$dir.done"
     fi
@@ -129,7 +131,9 @@ generate_glibc() {
     version=$2
     commit=$3
     patch=$4
-    fetch_source glibc https://sourceware.org/git/glibc.git "refs/tags/glibc-$version" "$commit"
+    # update_glibc reads only paths seeded in lib/libc/glibc. The unrelated
+    # benchtests tree has a forward symlink that Git Bash tar cannot create.
+    fetch_source glibc https://sourceware.org/git/glibc.git "refs/tags/glibc-$version" "$commit" ':(exclude)benchtests'
     build_tools update_glibc
     run_generator "$build/tools/update_glibc" "$source_dir" "$dest"
     sed '/^warning: same contents/d' "$generator_log"

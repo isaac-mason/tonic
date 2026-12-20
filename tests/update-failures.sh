@@ -65,6 +65,32 @@ fi
 EOF
 chmod +x bin/cmake
 
+# Git Bash cannot extract a symlink before its target. This forward link
+# in glibc's benchmark data must not be in the generator's source archive.
+(
+    git init -q upstream
+    mkdir -p upstream/benchtests/strcoll-inputs upstream/include
+    echo original > upstream/include/header.h
+    echo input > upstream/benchtests/strcoll-inputs/filelist#en_US.UTF-8
+    ln -s filelist#en_US.UTF-8 upstream/benchtests/strcoll-inputs/filelist#C
+    git -C upstream add .
+    git -C upstream -c user.name=Test -c user.email=test@example.org commit -qm fixture
+    git -C upstream tag "glibc-$glibc_version"
+    git config --file "$work/gitconfig" "url.$work/upstream.insteadOf" https://sourceware.org/git/glibc.git
+    export GIT_CONFIG_GLOBAL="$work/gitconfig"
+    commit=$(git -C upstream rev-parse HEAD)
+    printf 'glibc_commit=%s\n' "$commit" >> pins
+    cat > build/tools/update_glibc <<'EOF'
+#!/bin/sh
+set -eu
+cmp upstream/include/header.h "$1/include/header.h"
+test ! -e "$1/benchtests/strcoll-inputs/filelist#C"
+EOF
+    chmod +x build/tools/update_glibc
+    failure=none ./update --check glibc
+    printf 'glibc_commit=%s\n' "$glibc_commit" >> pins
+)
+
 failed=0
 for component in glibc mingw; do
     echo original > "lib/libc/$component/header.h"
