@@ -114,3 +114,9 @@ jobs:
     uses: ./.github/workflows/test.yml
     with:
       run-id: ${{ github.run_id }}
+
+  identity:
+    needs: build
+    uses: ./.github/workflows/identity.yml
+    with:
+      run-id: ${{ github.run_id }}

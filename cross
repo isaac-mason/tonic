@@ -5,9 +5,17 @@ root=$(cd "$(dirname "$0")" && pwd)
 . "$root/pins"
 . "$root/tools/fetch.sh"
 build=${TONIC_BUILD:-$root/build}
+host_exe=
+case $(uname -s) in
+    MINGW* | MSYS* | CYGWIN*)
+        root=$(cygpath -am "$root")
+        build=$(cygpath -am "$build")
+        host_exe=.exe
+        ;;
+esac
 stage1=$build/stage1
 host_install=$stage1/llvm
-host_tonic=$stage1/out/tonic
+host_tonic=$stage1/out/tonic$host_exe
 llvm_source=$root/llvm-project
 if [ -n "${TONIC_JOBS:-}" ]; then
     export CMAKE_BUILD_PARALLEL_LEVEL=$TONIC_JOBS
@@ -32,7 +40,7 @@ case $target in
     *) echo "cross: no host build for $target" >&2; exit 2 ;;
 esac
 
-for tool in "$host_tonic" "$host_install/bin/llvm-tblgen" "$host_install/bin/clang-tblgen" "$host_install/bin/llvm-rc" "$host_install/bin/llvm-ar" "$host_install/bin/llvm-ranlib"; do
+for tool in "$host_tonic" "$host_install/bin/llvm-tblgen$host_exe" "$host_install/bin/clang-tblgen$host_exe" "$host_install/bin/llvm-rc$host_exe" "$host_install/bin/llvm-ar$host_exe" "$host_install/bin/llvm-ranlib$host_exe"; do
     [ -x "$tool" ] || { echo "cross: $tool is missing; run ./bootstrap first" >&2; exit 1; }
 done
 
@@ -54,6 +62,14 @@ write_wrapper() {
 }
 write_wrapper cc cc
 write_wrapper c++ c++
+cc=$work/cc
+cxx=$work/c++
+if [ -n "$host_exe" ]; then
+    # Native Windows Ninja cannot execute the shell wrappers.
+    args="-target;$target;-ffile-prefix-map=$llvm_source=llvm-project;-ffile-prefix-map=$work=build;-ffile-prefix-map=$sources=source"
+    cc="$host_tonic;cc;$args"
+    cxx="$host_tonic;c++;$args"
+fi
 tonic_ar=$work/ar
 printf '#!/bin/sh\nexec "%s" ar "$@"\n' "$host_tonic" > "$tonic_ar"
 chmod +x "$tonic_ar"
@@ -63,13 +79,13 @@ cross_flags="
 -DCMAKE_CROSSCOMPILING=True
 -DCMAKE_SYSTEM_NAME=$system
 -DCMAKE_SYSTEM_PROCESSOR=$processor
--DCMAKE_C_COMPILER=$work/cc
--DCMAKE_CXX_COMPILER=$work/c++
--DCMAKE_ASM_COMPILER=$work/cc
+-DCMAKE_C_COMPILER=$cc
+-DCMAKE_CXX_COMPILER=$cxx
+-DCMAKE_ASM_COMPILER=$cc
 -DCMAKE_LINK_DEPENDS_USE_LINKER=OFF
--DCMAKE_RC_COMPILER=$host_install/bin/llvm-rc
--DCMAKE_AR=$host_install/bin/llvm-ar
--DCMAKE_RANLIB=$host_install/bin/llvm-ranlib
+-DCMAKE_RC_COMPILER=$host_install/bin/llvm-rc$host_exe
+-DCMAKE_AR=$host_install/bin/llvm-ar$host_exe
+-DCMAKE_RANLIB=$host_install/bin/llvm-ranlib$host_exe
 -DCMAKE_INSTALL_PREFIX=$prefix
 -DCMAKE_PREFIX_PATH=$prefix
 "
@@ -148,7 +164,7 @@ llvm_flags="
 -DLLVM_ENABLE_ZLIB=FORCE_ON
 -DLLVM_ENABLE_ZSTD=FORCE_ON
 -DLLVM_USE_STATIC_ZSTD=ON
--DLLVM_TABLEGEN=$host_install/bin/llvm-tblgen
+-DLLVM_TABLEGEN=$host_install/bin/llvm-tblgen$host_exe
 -DLLVM_BUILD_UTILS=OFF
 -DLLVM_BUILD_TOOLS=OFF
 -DLLVM_BUILD_STATIC=ON
@@ -164,7 +180,7 @@ llvm_flags="
 -DLLVM_TOOL_LTO_BUILD=OFF
 -DLLVM_TOOL_REMARKS_SHLIB_BUILD=OFF
 -DCLANG_ENABLE_CIR=OFF
--DCLANG_TABLEGEN=$host_install/bin/clang-tblgen
+-DCLANG_TABLEGEN=$host_install/bin/clang-tblgen$host_exe
 -DCLANG_BUILD_TOOLS=OFF
 -DCLANG_INCLUDE_DOCS=OFF
 -DCLANG_INCLUDE_TESTS=OFF
@@ -177,7 +193,11 @@ llvm_flags="
 "
 
 llvm_digest=$(printf '%s\n%s\n' "$llvm_commit" "$llvm_flags$cross_flags"; cat "$root"/patches/*.patch "$root"/patches/cross/*.patch)
-llvm_digest=$(printf '%s' "$llvm_digest" | shasum -a 256 | cut -d' ' -f1)
+if command -v sha256sum > /dev/null 2>&1; then
+    llvm_digest=$(printf '%s' "$llvm_digest" | sha256sum | cut -d' ' -f1)
+else
+    llvm_digest=$(printf '%s' "$llvm_digest" | shasum -a 256 | cut -d' ' -f1)
+fi
 if [ "$(cat "$prefix/.llvm" 2> /dev/null || true)" != "$llvm_digest" ]; then
     if [ "$(cat "$work/llvm-build/.configuration" 2> /dev/null || true)" != "$llvm_digest" ]; then
         rm -rf "$work/llvm-build"

@@ -186,6 +186,10 @@ jobs:
             test -s "cores-$id"
           done
           printf '%s\n' "$EXTRA" > stage2.txt
+          if jq -e 'any(.jobs[]; .name == "identity / compare")' run.json > /dev/null; then
+            gh run download "$BUILD_RUN_ID" -R "$GITHUB_REPOSITORY" --name stage2 --dir identity
+            cat identity/*.txt >> stage2.txt
+          fi
           set -o pipefail
           tests/bar.sh --summary results run.json | tee -a scoreboard.md "$GITHUB_STEP_SUMMARY"
 

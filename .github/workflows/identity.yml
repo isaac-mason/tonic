@@ -1,0 +1,96 @@
+name: identity
+
+on:
+  workflow_call:
+    inputs:
+      run-id:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      run-id:
+        description: Stage 1 run containing all six host compilers
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { host: aarch64-macos, runner: macos-15 }
+          - { host: x86_64-macos, runner: macos-15-intel }
+          - { host: aarch64-linux, runner: ubuntu-24.04-arm }
+          - { host: x86_64-linux, runner: ubuntu-24.04 }
+          - { host: aarch64-windows, runner: windows-11-arm }
+          - { host: x86_64-windows, runner: windows-2025 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 360
+    defaults:
+      run:
+        shell: bash
+    env:
+      GIT_CONFIG_COUNT: 2
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: "false"
+      GIT_CONFIG_KEY_1: core.longpaths
+      GIT_CONFIG_VALUE_1: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: tonic-${{ matrix.host }}
+          run-id: ${{ inputs.run-id }}
+          github-token: ${{ github.token }}
+          path: dist
+      - name: Set Windows build environment
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./.github/windows.ps1
+      - name: Prepare the host compiler
+        run: |
+          command -v ninja > /dev/null || { if [ "$RUNNER_OS" = macOS ]; then brew install ninja; else sudo apt-get install -y ninja-build; fi; }
+          mkdir -p build/identity/stage1/out
+          archive=$PWD/dist/tonic-${{ matrix.host }}.tar
+          (cd build/identity/stage1/out && cmake -E tar xf "$archive")
+          jobs=$(nproc 2>/dev/null || sysctl -n hw.ncpu)
+          echo "TONIC_JOBS=$jobs" >> "$GITHUB_ENV"
+          echo "CMAKE_BUILD_PARALLEL_LEVEL=$jobs" >> "$GITHUB_ENV"
+          df -h .
+      - name: Build native tools at the patched LLVM pin
+        run: tests/identity.sh --tools
+      - name: Build x86_64-linux-musl
+        run: tests/identity.sh --build "${{ matrix.host }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: identity-${{ matrix.host }}
+          path: build/identity/results/*.txt
+          if-no-files-found: error
+
+  compare:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: identity-*
+          merge-multiple: true
+          path: results
+      - name: Compare all six SHA-256 digests
+        shell: bash
+        run: |
+          set -o pipefail
+          tests/identity.sh --compare results | tee "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: stage2
+          path: results/*.txt
+          if-no-files-found: error
