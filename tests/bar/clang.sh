@@ -50,10 +50,19 @@ else
     gh run download "$run" -R "$GITHUB_REPOSITORY" --name "clang-$host"
     tar -xf clang.tar
     test "$(cat commit)" = "$llvm_commit"
-    grep -Eiq '^LLVM_ENABLE_LTO:[^=]+=thin[[:space:]]*$' CMakeCache.txt
-    grep -Eq '^LLVM_PROFDATA_FILE:[^=]+=.+clang.profdata' CMakeCache.txt
+    if [ "$host" = x86_64-windows ]; then
+        grep -Eiq '^LLVM_ENABLE_LTO:[^=]+=off[[:space:]]*$' CMakeCache.txt
+        grep -Eq '^LLVM_PROFDATA_FILE:[^=]+=.+profile[.]profdata' CMakeCache.txt
+        grep -q '^LLVM_ENABLE_RPMALLOC:BOOL=ON' CMakeCache.txt
+        grep -q '^ninja .*Sema.cpp.obj ' build-clang.cmd
+        recipe="build_llvm_release.bat, Sema.cpp IR PGO, no ThinLTO"
+    else
+        grep -Eiq '^LLVM_ENABLE_LTO:[^=]+=thin[[:space:]]*$' CMakeCache.txt
+        grep -Eq '^LLVM_PROFDATA_FILE:[^=]+=.+clang[.]profdata' CMakeCache.txt
+        recipe="clang/cmake/caches/Release.cmake, ThinLTO + PGO"
+    fi
     clang=$PWD/$exe
-    echo "Source $llvm_commit, clang/cmake/caches/Release.cmake, ThinLTO + PGO, build $run" > baseline.txt
+    echo "Source $llvm_commit, $recipe, build $run" > baseline.txt
 fi
 "$clang" --version | tee version.txt
 grep -Fq "clang version $version" version.txt

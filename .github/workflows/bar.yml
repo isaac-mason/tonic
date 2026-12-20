@@ -8,7 +8,11 @@ on:
         type: string
         required: true
       clang-run-id:
-        description: Clang release cache workflow run for macOS and Windows x64
+        description: Clang release cache workflow run for both Macs
+        type: string
+        required: true
+      windows-clang-run-id:
+        description: Windows x64 Clang release workflow run
         type: string
         required: true
       stage2:
@@ -54,4 +58,5 @@ jobs:
       run-id: ${{ github.run_id }}
       build-run-id: ${{ inputs.run-id }}
       clang-run-id: ${{ inputs.clang-run-id }}
+      windows-clang-run-id: ${{ inputs.windows-clang-run-id }}
       stage2: ${{ inputs.stage2 }}

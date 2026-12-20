@@ -1,0 +1,84 @@
+name: clang-windows
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GIT_CONFIG_COUNT: 1
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: "false"
+
+jobs:
+  bootstrap:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - &pin
+        id: pin
+        shell: bash
+        run: |
+          . ./pins
+          echo "commit=$llvm_commit" >> "$GITHUB_OUTPUT"
+          echo "version=${llvm_tag#llvmorg-}" >> "$GITHUB_OUTPUT"
+      - &upstream
+        uses: actions/checkout@v4
+        with:
+          repository: llvm/llvm-project
+          ref: ${{ steps.pin.outputs.commit }}
+          path: upstream
+          persist-credentials: false
+      - &environment
+        run: ./.github/windows.ps1
+      - name: Build LLVM's native bootstrap tools and profile runtime
+        shell: cmd
+        run: |
+          python tests/bar/windows.py ${{ steps.pin.outputs.version }} bootstrap || exit /b 1
+          call build-clang.cmd || exit /b 1
+          cd /d %GITHUB_WORKSPACE%
+          tar -cf bootstrap.tar build_amd64_stage0/bin build_amd64_stage0/lib/clang
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bootstrap
+          path: bootstrap.tar
+          if-no-files-found: error
+          retention-days: 2
+
+  release:
+    needs: bootstrap
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - *pin
+      - *upstream
+      - *environment
+      - uses: actions/download-artifact@v4
+        with:
+          name: bootstrap
+      - name: Train on Sema.cpp and build the x64 release compiler
+        shell: cmd
+        run: |
+          tar -xf bootstrap.tar || exit /b 1
+          python tests/bar/windows.py ${{ steps.pin.outputs.version }} release || exit /b 1
+          call build-clang.cmd || exit /b 1
+      - name: Check and package the release compiler
+        shell: bash
+        run: |
+          . ./pins
+          git -C upstream diff --exit-code
+          test "$(git -C upstream rev-parse HEAD)" = "$llvm_commit"
+          mkdir reference
+          cp build_amd64/{bin/clang.exe,CMakeCache.txt} build-clang.cmd reference/
+          grep -Eiq '^LLVM_ENABLE_LTO:[^=]+=off[[:space:]]*$' reference/CMakeCache.txt
+          grep -Eq '^LLVM_PROFDATA_FILE:[^=]+=.+profile.profdata' reference/CMakeCache.txt
+          grep -q '^LLVM_ENABLE_RPMALLOC:BOOL=ON' reference/CMakeCache.txt
+          echo "$llvm_commit" > reference/commit
+          reference/clang.exe --version
+          tar -cf clang.tar -C reference .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clang-x86_64-windows
+          path: clang.tar
+          if-no-files-found: error

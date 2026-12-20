@@ -15,6 +15,9 @@ on:
       clang-run-id:
         type: string
         default: ""
+      windows-clang-run-id:
+        type: string
+        default: ""
       stage2:
         type: string
         default: ""
@@ -132,7 +135,7 @@ jobs:
       - name: Measure R1 through R7
         if: ${{ !cancelled() && inputs.clang-run-id != '' && steps.fetch.outcome == 'success' }}
         env:
-          CLANG_RUN_ID: ${{ inputs.clang-run-id }}
+          CLANG_RUN_ID: ${{ matrix.host == 'x86_64-windows' && inputs.windows-clang-run-id || inputs.clang-run-id }}
           TONIC_BAR_HOST: ${{ matrix.host }}
           TONIC_BAR_REUSE: "1"
           CMAKE_GENERATOR: Ninja
