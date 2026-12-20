@@ -45,7 +45,8 @@ extract_archive() {
     fetch_archive "$name-$version.tar.gz" "$sha256" "$(archive_url "$name" "$version")"
     if [ ! -f "$sources/$name-$version.done" ]; then
         rm -rf "${sources:?}/$name-$version"
-        tar -xzf "$archive" -C "$sources"
+        # GNU tar treats the colon in a Windows drive path as a remote host.
+        tar -xzf - -C "$sources" < "$archive"
         : > "$sources/$name-$version.done"
     fi
 }

@@ -6,6 +6,10 @@ on:
         description: Stage 1 run containing all six host compilers
         type: string
         required: true
+      hosts:
+        description: Native hosts to train, as a JSON array
+        type: string
+        default: '["aarch64-macos","x86_64-macos","aarch64-linux","x86_64-linux","aarch64-windows","x86_64-windows"]'
 
 permissions:
   contents: read
@@ -16,14 +20,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { host: aarch64-macos, runner: macos-15 }
-          - { host: x86_64-macos, runner: macos-15-intel }
-          - { host: aarch64-linux, runner: ubuntu-24.04-arm }
-          - { host: x86_64-linux, runner: ubuntu-24.04 }
-          - { host: aarch64-windows, runner: windows-11-arm }
-          - { host: x86_64-windows, runner: windows-2025 }
-    runs-on: ${{ matrix.runner }}
+        host: ${{ fromJSON(inputs.hosts) }}
+    runs-on: >-
+      ${{ fromJSON('{
+        "aarch64-macos":"macos-15", "x86_64-macos":"macos-15-intel",
+        "aarch64-linux":"ubuntu-24.04-arm", "x86_64-linux":"ubuntu-24.04",
+        "aarch64-windows":"windows-11-arm", "x86_64-windows":"windows-2025"
+      }')[matrix.host] }}
     timeout-minutes: 360
     defaults:
       run:

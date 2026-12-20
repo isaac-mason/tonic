@@ -8,6 +8,22 @@ mkdir -p "$work/tools" "$work/bin" "$work/build/tools" "$work/build/upstream"
 cp tools/fetch.sh tools/llvm_source.sh tools/update_glibc.cpp tools/tool_support.h "$work/tools"
 cd "$work"
 . ./pins
+# GNU tar also runs in Git Bash. On Linux a drive-qualified path can be
+# reproduced inside the fixture without touching a Windows drive.
+if [ "$(uname -s)" = Linux ]; then
+    (
+        . ./tools/fetch.sh
+        TONIC_BUILD=D:/build
+        sources=$TONIC_BUILD/upstream/sources
+        mkdir -p "$sources" zlib-fixture
+        echo header > zlib-fixture/zlib.h
+        archive=$TONIC_BUILD/upstream/zlib-fixture.tar.gz
+        tar -czf - zlib-fixture > "$archive"
+        hash=$(sha256sum < "$archive")
+        extract_archive zlib fixture "${hash%% *}"
+        cmp zlib-fixture/zlib.h "$sources/zlib-fixture/zlib.h"
+    )
+fi
 export PATH="$work/bin:$PATH" TONIC_BUILD="$work/build"
 mkdir -p lib/libc/glibc lib/libc/include/generic-glibc lib/libc/mingw
 touch "build/upstream/glibc-$glibc_commit.done" "build/upstream/mingw-w64-$mingw_commit.done"

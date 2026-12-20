@@ -34,6 +34,9 @@ case ${1:-} in
             if [ "$host_os" = windows ]; then library=zlibstatic.lib; fi
             set -- -DLLVM_ENABLE_ZLIB=FORCE_ON "-DZLIB_LIBRARY=$zlib/build/$library" "-DZLIB_INCLUDE_DIR=$zlib/build"
         fi
+        if [ "$host" = aarch64-windows ]; then
+            set -- "$@" "-DCMAKE_PROJECT_LLVM_INCLUDE=$(cygpath -am "$root/cmake/WindowsArm64Tools.cmake")"
+        fi
         cmake -S "$root/llvm-project/llvm" -B "$tools" -G Ninja \
             -DCMAKE_BUILD_TYPE=Release -DLLVM_ENABLE_PROJECTS=clang -DCLANG_ENABLE_CIR=OFF \
             -DLLVM_ENABLE_LIBEDIT=OFF -DLLVM_ENABLE_LIBXML2=OFF -DLLVM_ENABLE_ZSTD=OFF \

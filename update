@@ -159,7 +159,7 @@ generate_musl() {
     fi
 
     mkdir -p "$work/source"
-    tar -xzf "$tarball" -C "$work/source"
+    tar -xzf - -C "$work/source" < "$tarball"
     from=$work/source/musl-$version
     to=$work/new/$libc/musl
     mkdir -p "$to"

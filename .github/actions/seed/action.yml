@@ -22,10 +22,12 @@ runs:
       run: ./.github/windows.ps1
     - name: Prepare the host compiler
       shell: bash
+      env:
+        TONIC_SEED_HOST: ${{ inputs.host }}
       run: |
         command -v ninja > /dev/null || { if [ "$RUNNER_OS" = macOS ]; then brew install ninja; else sudo apt-get install -y ninja-build; fi; }
         mkdir -p "$TONIC_BUILD/stage1/out"
-        archive=$PWD/dist/tonic-${{ inputs.host }}.tar
+        archive=$PWD/dist/tonic-$TONIC_SEED_HOST.tar
         (cd "$TONIC_BUILD/stage1/out" && cmake -E tar xf "$archive")
         jobs=$(nproc 2>/dev/null || sysctl -n hw.ncpu)
         echo "TONIC_JOBS=$jobs" >> "$GITHUB_ENV"
