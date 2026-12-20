@@ -52,7 +52,8 @@ if [ "$host_os" = windows ]; then
     "$profdata" merge -output="$work/clang.profdata" "$work"/sema-*.profraw
 else
     workload=clang/utils/perf-training
-    "$python" "$llvm/llvm/utils/lit/lit.py" -sv -j 2 \
+    # Keep the failing command visible after a verbose LLVMSupport build.
+    "$python" "$llvm/llvm/utils/lit/lit.py" -sv -j 2 --param output_limit=1048576 \
         --param llvm="$llvm" --param tonic="$tonic" --param target="$target" \
         --param tools="$tools" --param work="$work" --param jobs="${TONIC_JOBS:-6}" tools/training
     "$python" "$llvm/clang/utils/perf-training/perf-helper.py" merge \
