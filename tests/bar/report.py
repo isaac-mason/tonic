@@ -139,10 +139,12 @@ def host_scores(host, directory, errors, run):
     counts, times = [], []
     for corpus, count in [("sqlite", 1), ("cxx", 9), ("real", 125)]:
         hashes = compiles[corpus]["hashes"]
-        equal = sum(p["tonic"] == p["clang"] and "mismatch" not in p and bool(SHA.fullmatch(p["tonic"]))
-                    for p in hashes.values())
-        counts.append(f"{equal}/{count}")
-        check(equal == len(hashes) == count, f"R3 {corpus} objects")
+        valid = [p for p in hashes.values() if "mismatch" not in p and SHA.fullmatch(p["tonic"]) and SHA.fullmatch(p["clang"])]
+        equal = sum(p["tonic"] == p["clang"] and "separator" not in p for p in valid)
+        separator = sum(p["tonic"] != p["clang"] and "separator" in p for p in valid)
+        check(not separator or host.endswith("-windows"), f"R3 {corpus} separator rule off Windows")
+        counts.append(f"{equal + separator}/{count}" + (f" ({separator} by separator rule)" if separator else ""))
+        check(equal + separator == len(hashes) == count, f"R3 {corpus} objects")
         samples = compiles[corpus]["times"]
         t, c = samples["tonic"], samples["clang"]
         if not t or len(t) != len(c) or not all(math.isfinite(x) and x > 0 for x in t + c):

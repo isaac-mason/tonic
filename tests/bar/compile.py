@@ -76,7 +76,21 @@ def timed(command):
     return (time.perf_counter_ns() - start) / 1e9
 
 
+def compare(tonic, clang, windows):
+    # Windows tonic keeps forward slashes, as LLVM's MinGW build does, so an object may differ from upstream clang's
+    # only where one holds '/' and the other '\\'. Every other difference, or any on another host, is a mismatch.
+    if tonic == clang:
+        return "equal"
+    if not windows or len(tonic) != len(clang):
+        return "mismatch"
+    separators = {ord("/"), ord("\\")}
+    if all(a == b or {a, b} == separators for a, b in zip(tonic, clang)):
+        return "separator"
+    return "mismatch"
+
+
 def compile_corpus(tonic, clang, source, results, repeats):
+    windows = (results / "host").read_text().strip().endswith("-windows")
     if repeats < 1:
         raise ValueError("TONIC_BAR_TRIALS must be positive")
     report = {}
@@ -91,14 +105,18 @@ def compile_corpus(tonic, clang, source, results, repeats):
                 order = list(compilers)
                 if (trial + index) % 2:
                     order.reverse()
-                pair = {}
+                pair, data = {}, {}
                 for compiler in order:
                     obj.unlink(missing_ok=True)
                     command = compilers[compiler] + ["-O2", "-c", *flags, file, "-o", obj]
                     seconds[compiler] += timed(command)
-                    pair[compiler] = hashlib.sha256(obj.read_bytes()).hexdigest()
-                previous = hashes.setdefault(str(file), pair)
-                if previous != pair or pair["tonic"] != pair["clang"]:
+                    data[compiler] = obj.read_bytes()
+                    pair[compiler] = hashlib.sha256(data[compiler]).hexdigest()
+                previous = hashes.setdefault(str(file), dict(pair))
+                result = compare(data["tonic"], data["clang"], windows)
+                if result == "separator":
+                    previous["separator"] = True
+                if (previous["tonic"], previous["clang"]) != (pair["tonic"], pair["clang"]) or result == "mismatch":
                     print(f"object mismatch {file} {pair}", file=sys.stderr)
                     previous["mismatch"] = True
             for compiler in compilers:

@@ -146,6 +146,7 @@ def compile_fixture(root, bad):
             command[-1].write_bytes(data)
         return 1.0
 
+    (root / "host").write_text("aarch64-linux\n")
     context.update(timed=timed, source_files=lambda _: {c: [(root / "test.c", [])] for c in ("sqlite", "cxx", "real")})
     sys.argv = ["compile.py", str(root / "tonic"), str(root / "clang"), str(root), str(root)]
     entry()
@@ -196,7 +197,18 @@ esac
     return step("collect"), step("publish")
 
 
+def separator_rule():
+    compare = runpy.run_path(str(HERE / "compile.py"))["compare"]
+    plain, slashed = b"obj C:\\src\\a.c\0", b"obj C:/src/a.c\0"
+    assert compare(plain, plain, True) == "equal"
+    assert compare(plain, slashed, True) == "separator"
+    assert compare(plain, slashed, False) == "mismatch"
+    assert compare(plain, slashed.replace(b"obj", b"obi"), True) == "mismatch"
+    assert compare(plain, slashed + b"\0", True) == "mismatch"
+
+
 def main(root):
+    separator_rule()
     archive = root / "archive"
     archive.write_bytes(b"test")
     tree = root / "tree"
@@ -298,8 +310,22 @@ def main(root):
         original = json.loads((root / ("results-" + HOSTS[0]) / "compiles.json").read_text())[key]
         slow = dict(original, times=dict(tonic=[1.04], clang=[1.0]))
         tests.append(("compiles.json", json.dumps(original), json.dumps(slow), f"R4 {key}"))
+    equal_pair = '"0": {"tonic": "' + GOOD + '", "clang": "' + GOOD + '"'
+    separator_pair = '"0": {"tonic": "' + GOOD + '", "clang": "' + BAD + '", "separator": true'
+    tests += [
+        ("compiles.json", equal_pair, separator_pair, "R3 sqlite separator rule off Windows"),
+        ("compiles.json", equal_pair, separator_pair, "R3 sqlite separator rule off Windows", "aarch64-linux"),
+        ("compiles.json", equal_pair, equal_pair + ', "separator": true', "R3 sqlite objects", "x86_64-windows"),
+    ]
     for case in tests:
         corrupt(root, *case)
+    windows = root / "results-x86_64-windows" / "compiles.json"
+    original = windows.read_text()
+    try:
+        windows.write_text(original.replace(equal_pair, separator_pair, 1))
+        assert "1/1 (1 by separator rule)" in check(root)
+    finally:
+        windows.write_text(original)
     samples = root / ("results-" + HOSTS[0]) / "compiles.json"
     original = samples.read_text()
     try:
@@ -359,7 +385,7 @@ def main(root):
     stage.write_text(original)
     (root / ("results-" + HOSTS[0]) / "sizes.json").unlink()
     check(root, "missing scoreboard")
-    print(f"Passed the complete scoreboard and {len(tests)+9} corrupted fixtures")
+    print(f"Passed the separator rule, the complete scoreboard and {len(tests)+9} corrupted fixtures")
 
 
 if __name__ == "__main__":
