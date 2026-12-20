@@ -40,6 +40,14 @@ for mode in --rsp-quoting=windows --rsp-quoting=posix --driver-mode=cl --driver-
     esac
 done
 
+# An explicit MinGW sysroot skips Clang's search for a host GCC on PATH.
+for arch in x86_64 aarch64; do
+    "$tonic" cc -target "$arch-windows-gnu" -### -c "with spaces/input.c" 2> trace
+    grep -Eq '"-isysroot" "[^"]+/lib"' trace
+    "$tonic" cc -target "$arch-windows-gnu" --sysroot=custom -### -c "with spaces/input.c" 2> trace
+    grep -Fq '"-isysroot" "custom"' trace
+done
+
 # clang/test/SemaTemplate/instantiation-depth-default.cpp. Reaching Clang's
 # template depth limit must produce a diagnostic before the host stack runs out.
 cat > deep.cpp <<'EOF'

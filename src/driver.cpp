@@ -26,6 +26,7 @@
 #include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/TargetParser/Host.h"
+#include "llvm/TargetParser/Triple.h"
 #ifdef _WIN32
 #include "llvm/Support/Windows/WindowsSupport.h"
 #endif
@@ -687,6 +688,10 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
         DiagnosticOptions options;
         DiagnosticsEngine diagnostics(DiagnosticIDs::create(), options, new TextDiagnosticPrinter(llvm::errs(), options));
         Driver driver(self, llvm::sys::getDefaultTargetTriple(), diagnostics, "tonic");
+        // Even --version constructs the default toolchain.
+        if (llvm::Triple(driver.getTargetTriple()).isWindowsGNUEnvironment()) {
+            driver.SysRoot = libraryDirectory(self);
+        }
         std::unique_ptr<Compilation> compilation(driver.BuildCompilation({program, "--no-default-config", "--version"}));
         return !compilation || compilation->containsError();
     }
@@ -783,6 +788,9 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
 #endif
     arguments.push_back("-fdebug-prefix-map=" + sysroot.library + "=lib");
     if (target.isWindows) {
+        // MinGW.cpp checks for an explicit sysroot before searching PATH for
+        // GCC in both testTriple and the toolchain constructor.
+        arguments.push_back("--sysroot=" + sysroot.library);
         arguments.push_back("-mno-incremental-linker-compatible");
         arguments.push_back("-fno-rtlib-defaultlib");
     }

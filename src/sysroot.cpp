@@ -32,9 +32,13 @@ std::string dynamicLinkerFileName(const Target &target) {
     return target.arch == Arch::X86_64 ? "ld-linux-x86-64.so.2" : "ld-linux-aarch64.so.1";
 }
 
+std::string libraryDirectory(const std::string &executable) {
+    return join(llvm::sys::path::parent_path(executable).str(), "lib");
+}
+
 Sysroot locateSysroot(const std::string &executable, const Target &target) {
     Sysroot sysroot;
-    sysroot.library = std::string(llvm::sys::path::parent_path(executable)) + "/lib";
+    sysroot.library = libraryDirectory(executable);
     sysroot.builtinHeaders = join(sysroot.library, "include");
     sysroot.libc = join(sysroot.library, "libc");
     sysroot.cxxHeaders = join(join(sysroot.library, "libcxx"), "include");

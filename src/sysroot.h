@@ -14,6 +14,7 @@ struct Sysroot {
     std::string pieces;
 };
 
+std::string libraryDirectory(const std::string &executable);
 Sysroot locateSysroot(const std::string &executable, const Target &target);
 std::vector<std::string> libcIncludeDirectories(const Sysroot &sysroot, const Target &target);
 std::vector<std::string> libcDefines(const Target &target);
