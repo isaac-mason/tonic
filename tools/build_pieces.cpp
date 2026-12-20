@@ -966,6 +966,7 @@ int main(int argc, char **argv) {
         build_ubsan(platform);
         return 0;
     }
+    build_builtins(platform, llvm_install);
     if (!only_builtins) {
         if (platform.os == "linux" && platform.abi == "musl") {
             build_musl(platform);
@@ -988,6 +989,5 @@ int main(int argc, char **argv) {
             }
         }
     }
-    build_builtins(platform, llvm_install);
     return 0;
 }
