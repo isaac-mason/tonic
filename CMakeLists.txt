@@ -31,8 +31,11 @@ if(NOT LLVM_ENABLE_EH)
     target_compile_options(tonic PRIVATE -fno-exceptions)
 endif()
 if(APPLE)
-    # As in Zig build.zig:955, keep out-of-line Clang symbols available to plugins.
+    # Match Zig build.zig:955 for inline definitions.
     target_compile_options(tonic PRIVATE -fvisibility-inlines-hidden)
+    # AddLLVM.cmake:1538-1557 and Darwin.cpp:243-245. Keep out-of-line
+    # symbols used by Clang frontend plugins live under -dead_strip.
+    target_link_options(tonic PRIVATE -rdynamic)
 elseif(MINGW)
     # Match llvm/cmake/modules/HandleLLVMOptions.cmake for recursive templates.
     target_link_options(tonic PRIVATE "LINKER:--stack,16777216")

@@ -62,6 +62,11 @@ jobs:
         env:
           TONIC_KEEP_BUILD: ${{ inputs.compare-link && '1' || '0' }}
         run: ./cross "${{ matrix.target }}"
+      - name: Load Clang frontend plugins with the release compiler
+        if: runner.os == 'macOS'
+        run: |
+          dir="$TONIC_BUILD/cross/${{ matrix.target }}"
+          tests/plugin.sh "$dir/out/tonic" "$dir/prefix/include"
       - name: Package the native release compiler
         run: |
           dir="$TONIC_BUILD/cross/${{ matrix.target }}/out"
