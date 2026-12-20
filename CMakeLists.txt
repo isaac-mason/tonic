@@ -30,6 +30,10 @@ endif()
 if(NOT LLVM_ENABLE_EH)
     target_compile_options(tonic PRIVATE -fno-exceptions)
 endif()
+if(APPLE)
+    # Keep dyld from resolving LLVM's weak C++ exports at process startup.
+    target_link_options(tonic PRIVATE "LINKER:-exported_symbol,_main")
+endif()
 
 llvm_map_components_to_libnames(LLVM_LIBRARIES all dlltooldriver libdriver windowsdriver)
 
