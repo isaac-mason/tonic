@@ -20,6 +20,18 @@ runs:
       if: runner.os == 'Windows'
       shell: pwsh
       run: ./.github/windows.ps1
+    - name: Fetch native LLVM tools for Windows ARM64
+      if: runner.os == 'Windows' && runner.arch == 'ARM64'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        tests/bar/clang.sh aarch64-windows '' "$RUNNER_TEMP/native-llvm"
+        bin=$(dirname "$(cat "$RUNNER_TEMP/native-llvm/path")")
+        "$bin/clang-cl.exe" --version | tee "$RUNNER_TEMP/native-version.txt"
+        grep -q '^Target: aarch64-pc-windows-msvc' "$RUNNER_TEMP/native-version.txt"
+        "$bin/lld-link.exe" --version
+        echo "TONIC_NATIVE_BIN=$bin" >> "$GITHUB_ENV"
     - name: Prepare the host compiler
       shell: bash
       env:

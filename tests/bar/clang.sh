@@ -27,15 +27,10 @@ if [ -n "$name" ]; then
     test "sha256:$(digest "$name")" = "$checksum"
     case $host in
         *windows)
-            cmake -E tar tf "$name" > members
-            tr -d '\r' < members | grep -E '(^|/)bin/(clang\.exe|[^/]+\.dll)$' > files
-            set --
-            while IFS= read -r member; do
-                set -- "$@" "$member"
-            done < files
-            test "$#" -gt 0
-            cmake -E tar xf "$name" -- "$@"
-            clang=$PWD/$(grep -E '(^|/)bin/clang\.exe$' files)
+            # build_llvm_release.bat installs the toolchain under the archive stem.
+            prefix=${name%.tar.xz}
+            cmake -E tar xf "$name" -- "$prefix/bin" "$prefix/lib/clang"
+            clang=$PWD/$prefix/bin/clang.exe
             ;;
         *)
             prefix=${name%.tar.zst}
