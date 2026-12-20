@@ -14,6 +14,8 @@ In `./cross`, Ninja chooses the number of parallel CMake build jobs by default. 
 
 ## Using
 
+`tonic --version`, `tonic cc --version` and `tonic c++ --version` print the pinned Clang version, host target, thread model and installation directory. To inspect a different target, use `tonic cc -target <target> --version`.
+
     tonic cc -target x86_64-linux-none -c program.c
     tonic cc -target aarch64-macos program.c -o program
     tonic ld.lld | ld64.lld | lld-link | wasm-ld

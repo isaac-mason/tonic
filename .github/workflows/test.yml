@@ -79,6 +79,9 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get install -y musl
 
+      - name: Version
+        run: tests/version.sh "${{ steps.fetch.outputs.tonic }}" "${{ matrix.host }}"
+
       - name: Programs
         run: tests/programs.sh "${{ steps.fetch.outputs.tonic }}" "$RUNNER_TEMP/programs" | tee results/programs.txt
 

@@ -25,6 +25,7 @@
 #include "llvm/Support/TargetSelect.h"
 #include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/Support/raw_ostream.h"
+#include "llvm/TargetParser/Host.h"
 #include "glibc_stubs.h"
 #include "mingw_implibs.h"
 #include "sysroot.h"
@@ -596,6 +597,13 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     llvm::InitializeAllTargets();
 
     std::string self = executablePath(argv0);
+    if (argc == 1 && llvm::StringRef(argv[0]) == "--version") {
+        DiagnosticOptions options;
+        DiagnosticsEngine diagnostics(DiagnosticIDs::create(), options, new TextDiagnosticPrinter(llvm::errs(), options));
+        Driver driver(self, llvm::sys::getDefaultTargetTriple(), diagnostics, "tonic");
+        std::unique_ptr<Compilation> compilation(driver.BuildCompilation({cpp ? "clang++" : "clang", "--version"}));
+        return !compilation || compilation->containsError();
+    }
 
     std::vector<std::string> userArguments;
     std::string targetName;

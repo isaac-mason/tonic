@@ -8,7 +8,7 @@ extern "C" int tonic_ar_main(int, char **);
 namespace {
 
 int usage() {
-    fprintf(stderr, "usage: tonic <cc|c++|ar|ranlib|ld.lld|ld64.lld|lld-link|wasm-ld> [arguments]\n");
+    fprintf(stderr, "usage: tonic <--version|cc|c++|ar|ranlib|ld.lld|ld64.lld|lld-link|wasm-ld> [arguments]\n");
     return 1;
 }
 
@@ -19,6 +19,9 @@ int main(int argc, char **argv) {
         return usage();
     }
     const char *command = argv[1];
+    if (argc == 2 && strcmp(command, "--version") == 0) {
+        return ccMain(argv[0], 1, argv + 1, false);
+    }
     if (strcmp(command, "cc") == 0) {
         return ccMain(argv[0], argc - 2, argv + 2, false);
     }
