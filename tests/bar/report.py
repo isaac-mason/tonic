@@ -171,6 +171,11 @@ def host_scores(host, directory, errors):
     limit = {"macos": 55, "linux": 58, "windows": 102}[host.split("-")[1]]
     check(0 < sizes["archive"] <= limit * 1_000_000, "R5 archive")
     check(0 < sizes["installed"] <= 430_000_000, "R5 installed")
+    largest = sizes.get("largest", {})
+    valid_sizes = (isinstance(largest, dict) and len(largest) == 15
+                   and all(type(size) is int and size > 0 for size in largest.values())
+                   and sum(largest.values()) <= sizes["installed"])
+    check(valid_sizes, "R5 largest files")
     update = (directory / "update.log").read_text(errors="replace")
     components = re.findall(r"^ok: (\w+)$", update, re.M)
     complete = set(components) == COMPONENTS and len(components) == len(COMPONENTS)
@@ -216,7 +221,7 @@ def host_scores(host, directory, errors):
         "R7 update checks": f"{len(COMPONENTS & set(components))}/10, exit {code}",
         "R3/R4 upstream": baseline(host, (directory / "baseline.txt").read_text().strip(), check),
     }
-    return rows, runs, native, complete and code == 0, hashes
+    return rows, runs, native, complete and code == 0, hashes, largest if valid_sizes else {}
 
 
 def minutes(start, end):
@@ -295,14 +300,39 @@ def build_scores(run_file, directories, scores, errors):
           "Stage 1 workflow timings include tar creation.\n")
 
 
+def measure_sizes(archive, tree):
+    files = {f.relative_to(tree).as_posix(): f.stat().st_size
+             for f in tree.rglob("*") if f.is_file() and not f.is_symlink()}
+    largest = sorted(files.items(), key=lambda item: (-item[1], item[0]))[:15]
+    return {"archive": archive.stat().st_size, "installed": sum(files.values()), "largest": dict(largest)}
+
+
+def print_sizes(inventories):
+    hosts = [host for host, files in inventories.items() if files and not host.endswith("-windows")]
+    if not hosts:
+        return
+    names = set().union(*(inventories[host] for host in hosts))
+    print("<details><summary>R5 largest 15 files per Linux and macOS archive, in installed bytes</summary>\n")
+    print("| File |", " | ".join(hosts), "|")
+    print("|---|" + "---:|" * len(hosts))
+
+    def order(name):
+        return -max(inventories[h].get(name, 0) for h in hosts), name
+
+    for name in sorted(names, key=order):
+        sizes = [f"{inventories[h][name]:,}" if name in inventories[h] else "outside top 15" for h in hosts]
+        print(f"| `{name}` |", " | ".join(sizes), "|")
+    print("\n</details>\n")
+
+
 def report(directories, run_file, summary):
     errors = set()
-    scores, matrices = {}, []
+    scores, matrices, inventories = {}, [], {}
     executed, sanitizers = set(), set()
     updates = 0
     for host, directory in directories.items():
         try:
-            scores[host], runs, native, updated, hashes = host_scores(host, directory, errors)
+            scores[host], runs, native, updated, hashes, inventories[host] = host_scores(host, directory, errors)
         except (OSError, KeyError, ValueError, TypeError) as exc:
             errors.add(f"{host} invalid measurement ({exc})")
             continue
@@ -326,6 +356,7 @@ def report(directories, run_file, summary):
             print("|", row, "|", " | ".join(host[row] for host in scores.values()), "|")
         print()
     if summary and matrices:
+        print_sizes(inventories)
         equal = {}
         for suite, expected in {**EXPECTED, "target": TRIPLES, "glibc": GLIBC}.items():
             matches = sum(all(k in m[suite] and m[suite][k] == matrices[0][suite][k] for m in matrices)
@@ -376,8 +407,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.measure:
         archive, tree = args.measure
-        sizes = {"archive": archive.stat().st_size,
-                 "installed": sum(f.stat().st_size for f in tree.rglob("*") if f.is_file() and not f.is_symlink())}
+        sizes = measure_sizes(archive, tree)
         (args.directory / "sizes.json").write_text(json.dumps(sizes))
         paths = {(args.directory / "host").read_text().strip(): args.directory}
     else:

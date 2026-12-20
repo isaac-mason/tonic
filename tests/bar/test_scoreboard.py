@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 
 import matrix
-from report import HOSTS, TARGETS, UBSAN
+from report import HOSTS, TARGETS, UBSAN, measure_sizes
 
 HERE = Path(__file__).resolve().parent
 GOOD, BAD = "a" * 64, "b" * 64
@@ -74,7 +74,8 @@ def fixture(root):
         write("tsan-negative.txt", "".join(f"{t} {lang} rejected\n" for t in TARGETS
                                            if "windows" in t for lang in ["cc", "c++"]))
         write("compiles.json", json.dumps(compiles))
-        write("sizes.json", json.dumps(dict(archive=55_000_000, installed=430_000_000)))
+        largest = {f"lib/file-{i}": 16_000_000 - i for i in range(15)}
+        write("sizes.json", json.dumps(dict(archive=55_000_000, installed=430_000_000, largest=largest)))
         write("update.log", "".join(f"ok: {c}\n" for c in "llvm glibc musl mingw linux macos zlib zstd sqlite box2d".split()))
         write("update.exit", "0")
         if host.endswith("macos"):
@@ -101,6 +102,7 @@ def check(root, reason=None):
     assert "| Measure |" in proc.stdout and "R1 built " in proc.stdout, proc.stderr[:1000]
     if reason is None:
         assert proc.returncode == 0, proc.stderr
+        assert "`lib/file-14`" in proc.stdout and "15,999,986" in proc.stdout
         assert "10.00 / 12.00" in proc.stdout
         assert "746/746" in proc.stdout and "Sema.cpp IR PGO, no ThinLTO" in proc.stdout
     elif not proc.returncode or reason not in proc.stderr:
@@ -180,6 +182,15 @@ esac
 
 
 def main(root):
+    archive = root / "archive"
+    archive.write_bytes(b"test")
+    tree = root / "tree"
+    (tree / "lib").mkdir(parents=True)
+    for i in range(1, 17):
+        (tree / "lib" / str(i)).write_bytes(b"x" * i)
+    sizes = measure_sizes(archive, tree)
+    assert sizes == dict(archive=4, installed=136, largest={f"lib/{i}": i for i in range(2, 17)})
+    assert list(sizes["largest"]) == [f"lib/{i}" for i in range(16, 1, -1)]
     for missing in (False, True):
         with tempfile.TemporaryDirectory() as workspace:
             case = Path(workspace)
@@ -235,6 +246,8 @@ def main(root):
         ("compiles.json", json.dumps([12] * 31), "[]", "R4 clang startup samples"),
         ("sizes.json", "55000000", "55000001", "R5 archive"),
         ("sizes.json", "430000000", "430000001", "R5 installed"),
+        ("sizes.json", '"lib/file-0": 16000000, ', '', "R5 largest files"),
+        ("sizes.json", '"lib/file-0": 16000000', '"lib/file-0": -1', "R5 largest files"),
         ("asan.txt", "passed", "failed", "R6 asan"),
         ("tsan.txt", "passed", "failed", "R6 tsan"),
         ("ubsan.txt", "passed", "failed", "R6 ubsan"),
