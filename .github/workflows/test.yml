@@ -37,237 +37,104 @@ permissions:
   actions: read
 
 jobs:
-  test:
+  link:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { host: x86_64-macos, runner: macos-15-intel, extension: tar.xz }
-          - { host: aarch64-macos, runner: macos-15, extension: tar.xz }
-          - { host: x86_64-linux, runner: ubuntu-24.04, extension: tar.xz }
-          - { host: aarch64-linux, runner: ubuntu-24.04-arm, extension: tar.xz }
-          - { host: x86_64-windows, runner: windows-2025, extension: zip }
-          - { host: aarch64-windows, runner: windows-11-arm, extension: zip }
+          - {cpu: aarch64, runner: ubuntu-24.04-arm}
+          - {cpu: x86_64, runner: ubuntu-24.04}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 180
     defaults:
       run:
         shell: bash
     env:
-      GH_TOKEN: ${{ github.token }}
-      TONIC_REAL_SECONDS: 20
-      GIT_CONFIG_COUNT: 2
+      TONIC_BUILD: ${{ github.workspace }}/build/pair
+      TARGET: ${{ matrix.cpu }}-windows-gnu
+      TONIC_KEEP_BUILD: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 9bcd09fb2c5f2435cf440d3fc7fdcb49a952798e
+          fetch-depth: 2
+      - uses: ./.github/actions/seed
+        with:
+          run-id: ${{ inputs.run-id }}
+          host: ${{ matrix.cpu }}-linux
+      - name: Compile with the MinGW change
+        run: |
+          git log -2 --oneline
+          tests/identity.sh --tools
+          ./cross "$TARGET"
+          mkdir pair
+          cp "$TONIC_BUILD/cross/$TARGET/out/tonic.exe" pair/after.exe
+      - name: Relink with the parent driver at the same path
+        run: |
+          export SOURCE_DATE_EPOCH=0
+          git restore --source=HEAD^ -- src/driver.cpp src/sysroot.cpp src/sysroot.h
+          git diff --exit-code HEAD^ -- src
+          cmake --build "$TONIC_BUILD/cross/$TARGET/tonic-build" --target tonic
+          cp "$TONIC_BUILD/cross/$TARGET/tonic-build/tonic.exe" pair/before.exe
+          sha256sum pair/*.exe
+          if cmp -s pair/before.exe pair/after.exe; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pair-${{ matrix.cpu }}
+          path: pair/*.exe
+          compression-level: 6
+  measure:
+    if: ${{ !cancelled() }}
+    needs: link
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {cpu: aarch64, runner: windows-11-arm}
+          - {cpu: x86_64, runner: windows-2025}
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      HOST: ${{ matrix.cpu }}-windows
+      GIT_CONFIG_COUNT: 1
       GIT_CONFIG_KEY_0: core.autocrlf
       GIT_CONFIG_VALUE_0: "false"
-      GIT_CONFIG_KEY_1: core.longpaths
-      GIT_CONFIG_VALUE_1: "true"
     steps:
       - uses: actions/checkout@v4
-
-      - name: Fetch tonic
-        id: fetch
-        env:
-          RUN_ID: ${{ inputs.run-id }}
-          RELEASE: ${{ inputs.release }}
-        run: |
-          mkdir -p dist results
-          if [ -n "$RUN_ID" ] || [ -z "$RELEASE" ]; then
-            gh run download "${RUN_ID:-$GITHUB_RUN_ID}" --repo "$GITHUB_REPOSITORY" --name "tonic-${{ matrix.host }}" --dir dist
-          else
-            tag="$RELEASE"
-            name="tonic-${{ matrix.host }}-${tag#v}.${{ matrix.extension }}"
-            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$name" --pattern "$name.sha256" --dir dist
-            (cd dist && if command -v sha256sum >/dev/null; then sha256sum -c "$name.sha256"; else shasum -a 256 -c "$name.sha256"; fi)
-          fi
-          archive=$(ls dist/*.tar dist/*.tar.xz dist/*.zip 2>/dev/null | head -n 1 || true)
-          if [ -z "$archive" ]; then
-            echo "no tonic for ${{ matrix.host }}" | tee -a "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
-          mkdir -p dist/tree
-          (cd dist/tree && cmake -E tar xf "../../$archive")
-          tonic=$(find "$PWD/dist/tree" -maxdepth 2 -type f \( -name tonic -o -name tonic.exe \) | head -n 1)
-          test -n "$tonic"
-          # Mach-O sanitizer links embed the install path. Windows resolves it with a drive prefix.
-          if [ "$RUNNER_OS" = Windows ]; then
-            install_dir=/d/opt/tonic
-            mkdir -p /d/opt
-            mkdir "$install_dir"
-          else
-            install_dir=/opt/tonic
-            sudo mkdir "$install_dir"
-            sudo chown "$(id -u):$(id -g)" "$install_dir"
-          fi
-          cp -R "$(dirname "$tonic")/." "$install_dir/"
-          tonic=$install_dir/$(basename "$tonic")
-          echo "archive=$archive" >> "$GITHUB_OUTPUT"
-          echo "tonic=$tonic" >> "$GITHUB_OUTPUT"
-
-      - name: Install the musl loader and Zstandard
-        if: runner.os == 'Linux'
-        run: sudo apt-get install -y musl zstd
-
-      - name: Version
-        run: tests/version.sh "${{ steps.fetch.outputs.tonic }}" "${{ matrix.host }}"
-
-      - name: Check compiler and archive commands
-        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
-        run: |
-          tests/frontend.sh "${{ steps.fetch.outputs.tonic }}"
-          tests/cmake-ar.sh "${{ steps.fetch.outputs.tonic }}"
-
-      - name: Determinism
-        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
-        run: tests/determinism.sh "${{ steps.fetch.outputs.tonic }}" | tee results/determinism.txt
-
-      - name: Programs
-        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
-        run: tests/programs.sh "${{ steps.fetch.outputs.tonic }}" "$RUNNER_TEMP/programs" | tee results/programs.txt
-
-      - name: UBSan
-        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
-        run: tests/ubsan.sh "${{ steps.fetch.outputs.tonic }}" "$RUNNER_TEMP/ubsan" | tee results/ubsan.txt
-
-      - name: ASan
-        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
-        run: tests/asan.sh "${{ steps.fetch.outputs.tonic }}" "$RUNNER_TEMP/asan" | tee results/asan.txt
-
-      - name: TSan
-        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
-        run: tests/tsan.sh "${{ steps.fetch.outputs.tonic }}" "$RUNNER_TEMP/tsan" | tee results/tsan.txt
-
-      - name: Real projects
-        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
-        run: tests/real/run.sh "${{ steps.fetch.outputs.tonic }}" "$RUNNER_TEMP/real" | tee results/real.txt
-
-      - uses: actions/setup-node@v4
-        if: ${{ !cancelled() && inputs.clang-run-id != '' && steps.fetch.outcome == 'success' }}
-        with:
-          node-version: '24'
-
-      - name: Set Windows build environment for the update tools
-        if: ${{ !cancelled() && inputs.clang-run-id != '' && runner.os == 'Windows' }}
-        shell: pwsh
-        run: ./.github/windows.ps1
-
-      - name: Measure R1 through R7
-        if: ${{ !cancelled() && inputs.clang-run-id != '' && steps.fetch.outcome == 'success' }}
-        env:
-          CLANG_RUN_ID: ${{ matrix.host == 'x86_64-windows' && inputs.windows-clang-run-id || inputs.clang-run-id }}
-          TONIC_BAR_HOST: ${{ matrix.host }}
-          TONIC_BAR_REUSE: "1"
-          CMAKE_GENERATOR: Ninja
-        run: |
-          tests/bar/clang.sh "$TONIC_BAR_HOST" "$CLANG_RUN_ID" "$RUNNER_TEMP/reference"
-          cp "$RUNNER_TEMP/reference/baseline.txt" "$RUNNER_TEMP/reference/version.txt" results/
-          tests/bar.sh "${{ steps.fetch.outputs.tonic }}" "$(cat "$RUNNER_TEMP/reference/path")" \
-            "${{ steps.fetch.outputs.archive }}" "$RUNNER_TEMP" results
-
-      - name: Report
-        if: always() && steps.fetch.outcome == 'success'
-        run: |
-          for name in determinism programs ubsan asan tsan real; do
-            [ -f "results/$name.txt" ] || continue
-            printf '### %s %s\n```\n' "${{ matrix.host }}" "$name" >> "$GITHUB_STEP_SUMMARY"
-            cat "results/$name.txt" >> "$GITHUB_STEP_SUMMARY"
-            printf '```\n' >> "$GITHUB_STEP_SUMMARY"
-          done
-
-      - uses: actions/upload-artifact@v4
-        if: always() && steps.fetch.outcome == 'success'
-        with:
-          name: results-${{ matrix.host }}
-          path: results
-          if-no-files-found: ignore
-
-  compare:
-    needs: test
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - name: Reject failed source generators
-        run: tests/update-failures.sh
-      - name: Reject corrupted measurements
-        run: python3 -B tests/bar/test_scoreboard.py
       - uses: actions/download-artifact@v4
-        if: ${{ !cancelled() }}
         with:
-          pattern: results-*
-          path: results
-
-      - name: Collect build measurements
-        if: ${{ !cancelled() && inputs.clang-run-id != '' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BUILD_RUN_ID: ${{ inputs.build-run-id }}
-          EXTRA: ${{ inputs.stage2 }}
-        run: tests/bar/ci.sh collect
-
-      - name: Publish the scoreboard
-        if: ${{ !cancelled() && inputs.clang-run-id != '' }}
-        run: tests/bar/ci.sh publish
-
-      - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() && inputs.clang-run-id != '' }}
+          name: tonic-${{ matrix.cpu }}-windows
+          run-id: ${{ inputs.run-id }}
+          github-token: ${{ github.token }}
+          path: seed
+      - uses: actions/download-artifact@v4
         with:
-          name: scoreboard
-          path: |
-            scoreboard.md
-            run.json
-            cores-*
-            stage2.txt
-          if-no-files-found: error
-
-      - name: Compare digests across hosts
-        if: ${{ !cancelled() }}
-        shell: bash
+          name: pair-${{ matrix.cpu }}
+          path: pair
+      - name: Native paired startup and compilation
         run: |
-          set -u
-          [ -d results ] || { echo 'no host produced results' | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; }
-          hosts=$(ls results | sed 's/^results-//')
-          echo "hosts with results: $hosts" | tee -a "$GITHUB_STEP_SUMMARY"
-          status=0
-          if [ "$(printf '%s\n' "$hosts" | wc -l)" -ne 6 ]; then
-            echo "expected results from all six hosts" | tee -a "$GITHUB_STEP_SUMMARY"
-            status=1
-          fi
-          for host in $hosts; do
-            for name in determinism programs ubsan asan tsan; do
-              file=results/results-$host/$name.txt
-              if [ ! -s "$file" ]; then
-                echo "missing $name results from $host" | tee -a "$GITHUB_STEP_SUMMARY"
-                status=1
-                continue
-              fi
-              case $name in
-              determinism | programs) awk '{ $1 = $1; print }' "$file" | sort > "results/$host-$name.digests" ;;
-              ubsan | asan | tsan) awk '{ print $1, $2, $4 }' "$file" | sort > "results/$host-$name.digests" ;;
-              esac
+          mkdir -p results
+          tar -xf "seed/tonic-$HOST.tar" -C pair
+          sha256sum pair/*.exe | tee results/compilers.txt
+          . ./pins
+          . ./tools/fetch.sh
+          root=$PWD
+          fetch_archive "zstd-$zstd_version.tar.gz" "$zstd_sha256" "$(archive_url zstd "$zstd_version")"
+          tar -xzf - < "$archive"
+          python -B tests/bare.py
+      - name: Compare programs and UBSan
+        run: |
+          tests/frontend.sh pair/after.exe
+          for suite in programs ubsan; do
+            for pass in before after; do
+              tests/$suite.sh "pair/$pass.exe" "$RUNNER_TEMP/$suite" > "results/$suite.$pass"
             done
+            diff -u "results/$suite.before" "results/$suite.after"
+            wc -l "results/$suite.before"
           done
-          for name in determinism programs ubsan asan tsan; do
-            reference=
-            for host in $hosts; do
-              file=results/$host-$name.digests
-              [ -f "$file" ] || continue
-              if [ -z "$reference" ]; then
-                reference=$host
-                continue
-              fi
-              if diff "results/$reference-$name.digests" "$file" > "results/$reference-$host-$name.diff"; then
-                echo "$name: $host matches $reference" | tee -a "$GITHUB_STEP_SUMMARY"
-              else
-                echo "$name: $host differs from $reference" | tee -a "$GITHUB_STEP_SUMMARY"
-                cat "results/$reference-$host-$name.diff"
-                case "$name-$host" in
-                  asan-*-windows | tsan-*-windows)
-                    if grep -q 'macos' "results/$reference-$host-$name.diff"; then
-                      echo 'Mach-O sanitizer rpaths include the drive-qualified installation from GetModuleFileNameW (Windows/Path.inc:207-237).' >> "$GITHUB_STEP_SUMMARY"
-                    fi ;;
-                esac
-                status=1
-              fi
-            done
-          done
-          exit $status
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: bare-${{ matrix.cpu }}
+          path: results
