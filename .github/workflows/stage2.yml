@@ -6,6 +6,10 @@ on:
         description: Stage 1 run containing all six bootstrap compilers
         type: string
         required: true
+      compare-link:
+        description: Relink the same objects without stripping or dead section removal and compare compiled outputs
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -18,6 +22,7 @@ jobs:
     with:
       run-id: ${{ inputs.run-id }}
       package-linux: true
+      compare-link: ${{ inputs.compare-link }}
 
   build:
     strategy:
@@ -54,6 +59,8 @@ jobs:
       - name: Build native tools at the patched LLVM pin
         run: tests/identity.sh --tools
       - name: Cross-compile for ${{ matrix.host }}
+        env:
+          TONIC_KEEP_BUILD: ${{ inputs.compare-link && '1' || '0' }}
         run: ./cross "${{ matrix.target }}"
       - name: Package the native release compiler
         run: |
@@ -68,3 +75,6 @@ jobs:
           path: tonic-${{ matrix.host }}.tar
           if-no-files-found: error
           compression-level: 9
+      - name: Compare native release link
+        if: inputs.compare-link
+        run: tests/release-link.sh | tee -a "$GITHUB_STEP_SUMMARY"
