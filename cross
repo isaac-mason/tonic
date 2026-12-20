@@ -9,7 +9,9 @@ stage1=$build/stage1
 host_install=$stage1/llvm
 host_tonic=$stage1/out/tonic
 llvm_source=$root/llvm-project
-jobs=${TONIC_JOBS:-6}
+if [ -n "${TONIC_JOBS:-}" ]; then
+    export CMAKE_BUILD_PARALLEL_LEVEL=$TONIC_JOBS
+fi
 
 if [ $# -ne 1 ]; then
     echo "usage: ./cross <target>" >&2
@@ -104,7 +106,7 @@ extract zstd "$zstd_version" "$zstd_sha256"
 if [ ! -f "$prefix/lib/libz.a" ]; then
     rm -rf "$work/zlib-build"
     cmake_configure "$sources/zlib-$zlib_version" "$work/zlib-build"
-    cmake --build "$work/zlib-build" --target zlibstatic -j "$jobs"
+    cmake --build "$work/zlib-build" --target zlibstatic
     cp "$sources/zlib-$zlib_version/zlib.h" "$work/zlib-build/zconf.h" "$prefix/include/"
     cp "$(find "$work/zlib-build" -maxdepth 1 -name '*.a' | head -n 1)" "$prefix/lib/libz.a"
 fi
@@ -125,7 +127,7 @@ if [ ! -f "$prefix/lib/libzstd.a" ]; then
         dictBuilder/cover.c; do
         printf '%s\n' "$file" >> "$list"
     done
-    (cd "$work/zstd-build" && xargs -P "$jobs" -I '{}' sh -c 'mkdir -p "$(dirname "$1")" && "$2" -O2 -c "$3/$1" -o "$1.o"' sh '{}' "$work/cc" "$zstd" < "$list")
+    (cd "$work/zstd-build" && xargs -P "${CMAKE_BUILD_PARALLEL_LEVEL:-6}" -I '{}' sh -c 'mkdir -p "$(dirname "$1")" && "$2" -O2 -c "$3/$1" -o "$1.o"' sh '{}' "$work/cc" "$zstd" < "$list")
     rm -f "$work/zstd-build/libzstd.a"
     (cd "$work/zstd-build" && "$tonic_ar" rcs libzstd.a $(sed 's/$/.o/' "$list"))
     cp "$zstd/zstd.h" "$prefix/include/zstd.h"
@@ -190,7 +192,7 @@ FLAGS
         cmake_configure "$llvm_source/llvm" "$work/llvm-build" "$@"
         printf '%s\n' "$llvm_digest" > "$work/llvm-build/.configuration"
     fi
-    nice -n 10 cmake --build "$work/llvm-build" --target install -j "$jobs"
+    nice -n 10 cmake --build "$work/llvm-build" --target install
     printf '%s\n' "$llvm_digest" > "$prefix/.llvm"
 fi
 
@@ -200,7 +202,7 @@ case $system in
     *) link_flags=-Wl,--gc-sections,--strip-all ;;
 esac
 cmake_configure "$root" "$work/tonic-build" "-DCMAKE_EXE_LINKER_FLAGS=$link_flags"
-nice -n 10 cmake --build "$work/tonic-build" --target tonic -j "$jobs"
+nice -n 10 cmake --build "$work/tonic-build" --target tonic
 
 rm -rf "$output"
 mkdir -p "$output"

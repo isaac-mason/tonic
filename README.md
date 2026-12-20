@@ -10,6 +10,8 @@ The script fetches the pinned LLVM commit into `llvm-project/`, builds clang and
 
 Then `./cross <target>` builds tonic itself for another host with that `tonic`: it builds zlib and zstd, then LLVM, clang and lld, then `tonic`, for the target, strips the executable at link time and installs the result under `build/cross/<target>/out`. Hosts are `x86_64|aarch64-linux-musl`, `x86_64|aarch64-linux-gnu`, `x86_64|aarch64-macos` and `x86_64|aarch64-windows-gnu`.
 
+In `./cross`, Ninja chooses the number of parallel CMake build jobs by default. Set `CMAKE_BUILD_PARALLEL_LEVEL` to limit it, or `TONIC_JOBS` to set the job count for both `./bootstrap` and `./cross`.
+
 ## Using
 
     tonic cc -target x86_64-linux-none -c program.c
