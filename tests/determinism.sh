@@ -88,6 +88,12 @@ for format in zlib zstd; do
 done
 
 echo 'int add(int a, int b) { return a + b; }' > add.c
-"$tonic" cc -target x86_64-linux-musl -fsanitize=undefined -S -emit-llvm "$PWD/add.c" -o add.ll
-grep -F '@.src =' add.ll | grep -Eq 'c"\.[/\\]+add.c'
+set -- cc -target x86_64-linux-musl -fsanitize=undefined -S -emit-llvm "$PWD/add.c" -o add.ll
+"$tonic" "$@"
+if ! grep -F '@.src =' add.ll | grep -Fq -e 'c"./add.c\00"' -e 'c".\\add.c\00"'; then
+    echo "UBSan did not map $PWD/add.c to the relative source path" >&2
+    grep -F '@.src' add.ll >&2 || true
+    "$tonic" "$@" -### >&2
+    exit 1
+fi
 exit $status
