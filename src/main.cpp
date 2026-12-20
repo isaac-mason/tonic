@@ -4,11 +4,12 @@
 #include <string.h>
 
 extern "C" int tonic_ar_main(int, char **);
+extern "C" int tonic_objcopy_main(int, char **);
 
 namespace {
 
 int usage() {
-    fprintf(stderr, "usage: tonic <--version|cc|c++|ar|ranlib|dlltool|lib|ld.lld|ld64.lld|lld-link|wasm-ld> [arguments]\n");
+    fprintf(stderr, "usage: tonic <--version|cc|c++|ar|ranlib|dlltool|lib|objcopy|ld.lld|ld64.lld|lld-link|wasm-ld> [arguments]\n");
     return 1;
 }
 
@@ -33,6 +34,10 @@ int main(int argc, char **argv) {
         strcmp(command, "dlltool") == 0 || strcmp(command, "lib") == 0) {
         argv[1] = const_cast<char *>(command);
         return tonic_ar_main(argc - 1, argv + 1);
+    }
+    if (strcmp(command, "objcopy") == 0) {
+        argv[1] = const_cast<char *>(command);
+        return tonic_objcopy_main(argc - 1, argv + 1);
     }
     if (strcmp(command, "ld.lld") == 0 || strcmp(command, "ld64.lld") == 0 || strcmp(command, "lld-link") == 0 || strcmp(command, "wasm-ld") == 0) {
         return lldMain(argc - 1, argv + 1);

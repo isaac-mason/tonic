@@ -34,10 +34,16 @@ echo 'int second(void) { return 2; }' > "$work/second.c"
 (cd "$work" && "$tonic" lib /out:"$out/tonic2.lib" first.obj second.obj) 2> "$work/lib.err"
 check_usage "$work/lib.err" 'lib /out:'
 
+echo 'int entry(void) { return 0; }' > "$work/unit.c"
+"$tonic" cc -target x86_64-linux-musl -c "$work/unit.c" -o "$work/unit.o"
+"$tonic" objcopy -S "$work/unit.o" "$out/objcopy.o" 2> "$work/objcopy.err"
+check_usage "$work/objcopy.err" objcopy
+
 {
     printf 'tonic.lib %s\n' "$(digest "$out/tonic.lib")"
     printf 'list.txt %s\n' "$(digest "$out/list.txt")"
     printf 'tonic2.lib %s\n' "$(digest "$out/tonic2.lib")"
+    printf 'objcopy.o %s\n' "$(digest "$out/objcopy.o")"
 } > "$out/tools.txt"
 
 if [ "${3:-}" != "" ]; then
@@ -46,6 +52,7 @@ if [ "${3:-}" != "" ]; then
     if [ -x "$llvm_bin/llvm-dlltool.exe" ]; then suffix=.exe; fi
     dlltool="$llvm_bin/llvm-dlltool$suffix"
     lib="$llvm_bin/llvm-lib$suffix"
+    objcopy="$llvm_bin/llvm-objcopy$suffix"
 
     "$dlltool" -m i386:x86-64 -d "$work/x.def" -l "$work/upstream.lib"
     cmp "$out/tonic.lib" "$work/upstream.lib"
@@ -53,5 +60,7 @@ if [ "${3:-}" != "" ]; then
     cmp "$out/list.txt" "$work/upstream.list"
     (cd "$work" && "$lib" /out:upstream2.lib first.obj second.obj)
     cmp "$out/tonic2.lib" "$work/upstream2.lib"
+    "$objcopy" -S "$work/unit.o" "$work/upstream-objcopy.o"
+    cmp "$out/objcopy.o" "$work/upstream-objcopy.o"
     echo "upstream equal" >> "$out/tools.txt"
 fi

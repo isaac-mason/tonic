@@ -9,8 +9,35 @@ find_package(LLVM REQUIRED CONFIG)
 find_package(Clang REQUIRED CONFIG)
 find_package(LLD REQUIRED CONFIG)
 
-include_directories(${LLVM_INCLUDE_DIRS} ${CLANG_INCLUDE_DIRS} ${LLD_INCLUDE_DIRS})
+include_directories(${LLVM_INCLUDE_DIRS} ${CLANG_INCLUDE_DIRS} ${LLD_INCLUDE_DIRS} ${CMAKE_CURRENT_BINARY_DIR})
 add_definitions(${LLVM_DEFINITIONS})
+
+include(TableGen)
+if(LLVM_TABLEGEN)
+    set(LLVM_TABLEGEN_EXE "${LLVM_TABLEGEN}")
+    set(LLVM_TABLEGEN_TARGET "${LLVM_TABLEGEN}")
+else()
+    set(LLVM_TABLEGEN_EXE llvm-tblgen)
+    set(LLVM_TABLEGEN_TARGET llvm-tblgen)
+endif()
+set(LLVM_OBJCOPY_DIR ${CMAKE_CURRENT_SOURCE_DIR}/llvm-project/llvm/tools/llvm-objcopy)
+
+set(LLVM_TARGET_DEFINITIONS ${LLVM_OBJCOPY_DIR}/ObjcopyOpts.td)
+tablegen(LLVM ObjcopyOpts.inc -gen-opt-parser-defs EXTRA_INCLUDES ${LLVM_OBJCOPY_DIR})
+
+set(LLVM_TARGET_DEFINITIONS ${LLVM_OBJCOPY_DIR}/InstallNameToolOpts.td)
+tablegen(LLVM InstallNameToolOpts.inc -gen-opt-parser-defs EXTRA_INCLUDES ${LLVM_OBJCOPY_DIR})
+
+set(LLVM_TARGET_DEFINITIONS ${LLVM_OBJCOPY_DIR}/BitcodeStripOpts.td)
+tablegen(LLVM BitcodeStripOpts.inc -gen-opt-parser-defs EXTRA_INCLUDES ${LLVM_OBJCOPY_DIR})
+
+set(LLVM_TARGET_DEFINITIONS ${LLVM_OBJCOPY_DIR}/StripOpts.td)
+tablegen(LLVM StripOpts.inc -gen-opt-parser-defs EXTRA_INCLUDES ${LLVM_OBJCOPY_DIR})
+
+set(LLVM_TARGET_DEFINITIONS ${LLVM_OBJCOPY_DIR}/ExtractBundleEntryOpts.td)
+tablegen(LLVM ExtractBundleEntryOpts.inc -gen-opt-parser-defs EXTRA_INCLUDES ${LLVM_OBJCOPY_DIR})
+
+add_custom_target(ObjcopyOptsTableGen DEPENDS ${TABLEGEN_OUTPUT})
 
 # mimalloc readme.md:569-580. Its malloc definitions must precede libc.
 set(TONIC_MIMALLOC_OBJECT "" CACHE FILEPATH "Static malloc override built by ./cross for Linux")
@@ -25,7 +52,12 @@ add_executable(tonic
     src/mingw_implibs.cpp
     src/cc1_main.cpp
     src/cc1as_main.cpp
-    src/ar_main.cpp)
+    src/ar_main.cpp
+    src/objcopy_main.cpp
+    ${LLVM_OBJCOPY_DIR}/llvm-objcopy.cpp
+    ${LLVM_OBJCOPY_DIR}/ObjcopyOptions.cpp)
+
+add_dependencies(tonic ObjcopyOptsTableGen)
 
 if(NOT LLVM_ENABLE_RTTI)
     target_compile_options(tonic PRIVATE -fno-rtti)
@@ -45,8 +77,10 @@ elseif(MINGW)
 endif()
 
 llvm_map_components_to_libnames(LLVM_LIBRARIES all dlltooldriver libdriver windowsdriver)
+llvm_map_components_to_libnames(LLVM_OBJCOPY_LIBRARIES ObjCopy Option)
 
 target_link_libraries(tonic PRIVATE
+    ${LLVM_OBJCOPY_LIBRARIES}
     clangFrontendTool
     clangFrontend
     clangDriver
