@@ -69,6 +69,7 @@ run_target() {
         fi
     fi
     if [ "$os" = linux ] && { [ "$host_os" = macos ] || [ "${TONIC_DOCKER:-0}" = 1 ]; } && command -v docker > /dev/null 2>&1; then
+        [ -n "$(target_platform "$target")" ] || return 77
         docker run --rm --platform "$(target_platform "$target")" -v "$output:$output" -w "$directory" "$(target_image "$target")" "$@"
         return
     fi

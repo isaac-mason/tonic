@@ -55,24 +55,20 @@ def source_files(source):
 
 
 def drivers(tonic, clang, cxx):
-    mode = "c++" if cxx else "cc"
-    args = [tonic, mode, "-target", TARGET]
-    # Replay the sysroot, defines and path mappings through the upstream driver.
-    probe = ROOT / "tests/programs" / ("cxx.cpp" if cxx else "hello.c")
-    trace = subprocess.check_output(args + ["-###", "-c", probe], stderr=subprocess.STDOUT, text=True)
-    cc1 = shlex.split(next(line for line in trace.splitlines() if '"-cc1"' in line))
-    triple = cc1[cc1.index("-triple") + 1]
-    reference = [clang, "--driver-mode=" + ("g++" if cxx else "gcc"), "-target", triple,
-                 "-nostdinc", "-fno-pic", "-fno-ident", "-no-canonical-prefixes", "-Qunused-arguments",
-                 "--gcc-toolchain=" + str(tonic.parent / "lib"), "-Wno-builtin-macro-redefined"]
-    for i, flag in enumerate(cc1):
-        if flag in ("-isystem", "-D"):
-            reference.extend([flag, cc1[i + 1]])
-        elif flag.startswith("-fmacro-prefix-map="):
-            reference.append(flag.replace("-fmacro-prefix-map=", "-ffile-prefix-map="))
-    if "-isystem" not in reference or "-D" not in reference:
-        raise ValueError(trace)
-    return {"tonic": args, "clang": reference}
+    # Only the target headers are shared. Do not infer any options from tonic.
+    lib = tonic.parent / "lib"
+    libc = lib / "libc/include"
+    options = ["-target", TARGET]
+    headers = []
+    if cxx:
+        options += ["-include", str(Path(__file__).with_name("libcxx-musl.h").resolve())]
+        headers += [lib / "libcxx/include", lib / "libcxxabi/include"]
+    headers += [libc / d for d in ("x86_64-linux-musl", "generic-musl", "x86-linux-any", "any-linux-any")]
+    reference = [clang, "--driver-mode=" + ("g++" if cxx else "gcc"), *options,
+                 "--sysroot=" + str(lib / TARGET), "-resource-dir", str(lib)]
+    for directory in headers:
+        reference += ["-isystem", str(directory)]
+    return {"tonic": [tonic, "c++" if cxx else "cc", *options], "clang": reference}
 
 
 def timed(command):
@@ -121,6 +117,9 @@ def main():
     report = {"version_ms": median(timed([tonic, "--version"]) for _ in range(31)) * 1000}
     report.update(compile_corpus(tonic, clang, source, results, int(os.getenv("TONIC_BAR_TRIALS", "3"))))
     (results / "compiles.json").write_text(json.dumps(report, default=str, indent=2))
+    if any(pair.get("mismatch") for name in ("sqlite", "cxx", "real")
+           for pair in report[name]["hashes"].values()):
+        sys.exit("R3 object comparison failed")
 
 
 if __name__ == "__main__":

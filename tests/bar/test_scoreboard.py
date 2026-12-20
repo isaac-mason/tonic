@@ -1,0 +1,227 @@
+"""Exercise the public scoreboard command with one corrupted measurement per run."""
+
+import json
+import runpy
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+import matrix
+from report import HOSTS, TARGETS, UBSAN
+
+HERE = Path(__file__).resolve().parent
+GOOD, BAD = "a" * 64, "b" * 64
+COMMIT = "f" * 40
+PIN = dict(line.split("=", 1) for line in (HERE.parents[1] / "pins").read_text().splitlines()
+           if line.startswith("llvm_"))
+
+
+def fixture(root):
+    def write(name, text):
+        (directory / name).write_text(text)
+
+    tools = "cc c++ ld.lld ld64.lld lld-link wasm-ld ar ranlib objcopy strip rc dlltool lib"
+    cache = dict(cold="", warm="", pieces=4, reused=4)
+    builds = dict(targets={}, glibc={}, prebuilt=[], cache=cache, tools=dict.fromkeys(tools.split(), ""))
+    runs = []
+    for target, minimum in matrix.targets():
+        tests = ["hello", "debug", "threads", "cxx"]
+        if target == "wasm32-wasi-musl":
+            tests = tests[:2]
+        elif target.endswith("-freestanding"):
+            tests = ["wasm"] if target.startswith("wasm") else [".c", ".cpp"]
+        builds["targets"][target] = {t: {"sha256": [GOOD, GOOD] if t == "wasm" else GOOD} for t in tests}
+        for test in (["hello", "threads"] if tests == ["wasm"] else tests):
+            if not test.startswith("."):
+                name = "hello-debug" if test == "debug" else test
+                runs.append(f"{target} {name} passed\n")
+        if minimum:
+            for version in matrix.versions():
+                if version >= minimum:
+                    builds["glibc"][target + "." + ".".join(map(str, version))] = {"sha256": GOOD}
+    assert (len(builds["targets"]), len(builds["glibc"]), len(runs)) == (245, 2002, 746)
+    compiles = {"version_ms": 10}
+    for name, count in [("sqlite", 1), ("cxx", 9), ("real", 125)]:
+        hashes = {str(i): dict(tonic=GOOD, clang=GOOD) for i in range(count)}
+        compiles[name] = dict(hashes=hashes, times=dict(tonic=[1.0], clang=[1.0]))
+    programs = []
+    for target in UBSAN + ["x86_64-linux-gnu", "aarch64-linux-gnu", "aarch64-macos.11.0"]:
+        for test in ["hello", "threads", "cxx", "debug"]:
+            programs.append(f"{target} {test} {GOOD}\n")
+        if target.endswith(("-musl", "-linux-gnu")):
+            programs.append(f"{target} library {GOOD} {GOOD} {GOOD}\n")
+    for arch in ["wasm32", "wasm64"]:
+        programs.append(f"{arch}-freestanding wasm {GOOD} {GOOD}\n")
+    assert len(programs) == 50
+    for host in HOSTS:
+        directory = root / ("results-" + host)
+        directory.mkdir()
+        write("host", host)
+        write("tonic.sha256", GOOD)
+        write("matrix.json", json.dumps(builds))
+        write("runs.txt", "".join(runs))
+        write("programs.txt", "".join(programs))
+        for suite in ["asan", "tsan", "ubsan"]:
+            rows = []
+            for target in UBSAN + (["aarch64-macos.11.0"] if suite == "ubsan" else []):
+                if suite == "tsan" and "windows" in target:
+                    continue
+                status = "rejected -" if suite == "asan" and target == "aarch64-windows-gnu" else "passed " + GOOD
+                rows.extend(f"{target} {lang} {status}\n" for lang in ["c", "cxx"])
+            write(suite + ".txt", "".join(rows))
+        write("tsan-negative.txt", "".join(f"{t} {lang} rejected\n" for t in TARGETS
+                                           if "windows" in t for lang in ["cc", "c++"]))
+        write("compiles.json", json.dumps(compiles))
+        write("sizes.json", json.dumps(dict(archive=55_000_000, installed=430_000_000)))
+        write("update.log", "".join(f"ok: {c}\n" for c in "llvm glibc musl mingw linux macos zlib zstd sqlite box2d".split()))
+        write("update.exit", "0")
+        if host.endswith("macos"):
+            label = f"Source {PIN['llvm_commit']}, clang/cmake/caches/Release.cmake, ThinLTO + PGO, build 1"
+        elif host == "x86_64-windows":
+            label = f"Source {PIN['llvm_commit']}, build_llvm_release.bat, Sema.cpp IR PGO, no ThinLTO, build 2"
+        else:
+            version = PIN["llvm_tag"].removeprefix("llvmorg-")
+            binary = {
+                "aarch64-windows": f"clang+llvm-{version}-aarch64-pc-windows-msvc.tar.xz",
+                "aarch64-linux": f"LLVM-{version}-Linux-ARM64.tar.zst",
+                "x86_64-linux": f"LLVM-{version}-Linux-X64.tar.zst",
+            }
+            label = f"LLVM {binary[host]} (sha256:{GOOD})"
+        write("baseline.txt", label)
+    (root / "run.json").write_text(json.dumps(dict(databaseId=123, headSha=COMMIT, jobs=[], conclusion="success",
+                                                  createdAt="2026-01-01T12:00:00Z", updatedAt="2026-01-01T13:00:00Z")))
+    (root / "stage2.txt").write_text("".join(f"{COMMIT} {b} {t} {GOOD} 900 12\n" for b in HOSTS for t in HOSTS))
+
+
+def check(root, reason=None):
+    proc = subprocess.run([HERE.parent / "bar.sh", "--summary", root, root / "run.json"],
+                          capture_output=True, text=True)
+    if reason is None:
+        assert proc.returncode == 0, proc.stderr
+        assert "746/746" in proc.stdout and "Sema.cpp IR PGO, no ThinLTO" in proc.stdout
+    elif not proc.returncode or reason not in proc.stderr:
+        raise AssertionError(f"{reason} returned {proc.returncode}\n{proc.stderr[:1000]}")
+
+
+def corrupt(root, name, old, new, reason, host=HOSTS[0]):
+    path = (root / ("results-" + host) if host else root) / name
+    original = path.read_text()
+    assert old in original, (path, old)
+    try:
+        path.write_text(original.replace(old, new, 1))
+        check(root, reason)
+    finally:
+        path.write_text(original)
+
+
+def compile_fixture(root, bad):
+    # Run the real comparison loop, with only the compiler and corpus replaced.
+    entry = runpy.run_path(str(HERE / "compile.py"))["main"]
+    context = entry.__globals__
+    for cxx in (True, False):
+        flags = context["drivers"](root / "tonic", root / "clang", cxx)["clang"][1:]
+        assert not any(f.startswith(("-f", "-D", "-W", "-no", "--gcc-toolchain")) for f in flags)
+
+    def timed(command):
+        if "-o" in command:
+            data = b"bad" if bad and command[0].name == "clang" else b"good"
+            command[-1].write_bytes(data)
+        return 1.0
+
+    context.update(timed=timed, source_files=lambda _: {c: [(root / "test.c", [])] for c in ("sqlite", "cxx", "real")})
+    sys.argv = ["compile.py", str(root / "tonic"), str(root / "clang"), str(root), str(root)]
+    entry()
+
+
+def main(root):
+    for mode in ("good", "bad"):
+        proc = subprocess.run([sys.executable, "-B", __file__, mode, root], capture_output=True, text=True)
+        assert proc.returncode == (mode == "bad"), proc.stderr
+        assert ("R3 object comparison failed" in proc.stderr) == (mode == "bad"), proc.stderr
+    fixture(root)
+    check(root)
+    tests = [
+        ("compiles.json", '"clang": "' + GOOD, '"clang": "' + BAD, "R3 sqlite"),
+        ("compiles.json", '"0": {', '"0": {"mismatch": true,', "R3 sqlite"),
+        ("matrix.json", GOOD, BAD, "R2 target"),
+        ("matrix.json", '"glibc": {', '"glibc": {"unknown": {},', "R1 glibc"),
+        ("matrix.json", '"sha256":', '"missing":', "R1 targets"),
+        ("matrix.json", '"ar": ""', '"ar": "error"', "R1 tools"),
+        ("matrix.json", '"prebuilt": []', '"prebuilt": ["crt.o"]', "R1 prebuilt"),
+        ("matrix.json", '"reused": 4', '"reused": 3', "R1 cache"),
+        ("matrix.json", '"cold": ""', '"cold": "error"', "R1 cache"),
+        ("matrix.json", '"warm": ""', '"warm": "error"', "R1 cache"),
+        ("runs.txt", "passed", "failed", "R1 execution"),
+        ("tonic.sha256", GOOD, "bad", "R2 tonic"),
+        ("programs.txt", GOOD, BAD, "R2 programs"),
+        ("programs.txt", "hello", "unknown", "R2 programs"),
+        ("ubsan.txt", GOOD, BAD, "R2 ubsan"),
+        ("asan.txt", GOOD, BAD, "R2 asan"),
+        ("tsan.txt", GOOD, BAD, "R2 tsan"),
+        ("compiles.json", '"cxx": {"hashes": {', '"cxx": {"hashes": {"extra": {"tonic": "x", "clang": "x"},', "R3 cxx"),
+        ("compiles.json", '"124": {', '"124": {"mismatch": true,', "R3 real"),
+        ("matrix.json", '"glibc": {"aarch64-linux-gnu.2.17.0": {"sha256": "' + GOOD,
+         '"glibc": {"aarch64-linux-gnu.2.17.0": {"sha256": "' + BAD, "R2 glibc"),
+        ("runs.txt", "hello passed", "hello passed extra", "R1 execution"),
+        ("programs.txt", "hello ", "missing ", "R1 release targets"),
+        ("programs.txt", GOOD, "bad", "R2 programs"),
+        ("host", HOSTS[0], "unknown", "wrong host"),
+        ("baseline.txt", "ThinLTO + PGO", "Release", "R3/R4 baseline"),
+        ("baseline.txt", "Linux-ARM64", "Linux-X64", "R3/R4 baseline", "aarch64-linux"),
+        ("sizes.json", "55000000", "58000001", "R5 archive", "x86_64-linux"),
+        ("sizes.json", "55000000", "102000001", "R5 archive", "x86_64-windows"),
+        ("compiles.json", '"tonic": [1.0]', '"tonic": [1.031]', "R4 sqlite"),
+        ("compiles.json", '"clang": [1.0]', '"clang": [0.0]', "R4 sqlite"),
+        ("compiles.json", '"version_ms": 10', '"version_ms": 20', "R4 startup"),
+        ("sizes.json", "55000000", "55000001", "R5 archive"),
+        ("sizes.json", "430000000", "430000001", "R5 installed"),
+        ("asan.txt", "passed", "failed", "R6 asan"),
+        ("tsan.txt", "passed", "failed", "R6 tsan"),
+        ("ubsan.txt", "passed", "failed", "R6 ubsan"),
+        ("asan.txt", "rejected", "accepted", "R6 ASan rejection"),
+        ("tsan-negative.txt", "rejected", "accepted", "R6 TSan rejection"),
+        ("update.log", "ok: llvm", "ok: unrelated", "R7 components"),
+        ("update.exit", "0", "1", "R7 update"),
+        ("run.json", "success", "failure", "R7 CI", None),
+        ("run.json", "13:00:00", "13:00:01", "R7 CI", None),
+        ("stage2.txt", COMMIT, (root / "stage2.txt").read_text().splitlines(True)[0] + COMMIT,
+         "duplicate stage 2 build", None),
+        ("stage2.txt", "900 12", "0 12", "invalid stage 2 timing", None),
+        ("stage2.txt", GOOD, BAD, "R2 stage 2", None),
+        ("stage2.txt", "900 12", "901 12", "R7 stage 2", None),
+        ("stage2.txt", COMMIT, "0" * 40, "invalid stage 2", None),
+        ("stage2.txt", (root / "stage2.txt").read_text().splitlines(True)[0], "", "R2 stage 2", None),
+        ("baseline.txt", "Sema.cpp", "untrained", "R3/R4 baseline", "x86_64-windows"),
+    ]
+    for key in ["cxx", "real"]:
+        original = json.loads((root / ("results-" + HOSTS[0]) / "compiles.json").read_text())[key]
+        slow = dict(original, times=dict(tonic=[1.04], clang=[1.0]))
+        tests.append(("compiles.json", json.dumps(original), json.dumps(slow), f"R4 {key}"))
+    for case in tests:
+        corrupt(root, *case)
+    for name, reason in [("runs.txt", "R1 runtime coverage"), ("tsan.txt", "R6 runtime coverage")]:
+        for host in HOSTS:
+            path = root / ("results-" + host) / name
+            path.write_text(path.read_text().replace("passed", "built", 1))
+        check(root, reason)
+        for host in HOSTS:
+            path = root / ("results-" + host) / name
+            path.write_text(path.read_text().replace("built", "passed", 1))
+    check(root)
+    stage = root / "stage2.txt"
+    original = stage.read_text()
+    stage.write_text(original.replace("900 12", "100 4"))
+    check(root, "R7 stage 2")
+    stage.write_text(original)
+    (root / ("results-" + HOSTS[0]) / "sizes.json").unlink()
+    check(root, "missing scoreboard")
+    print(f"Passed the complete scoreboard and {len(tests)+4} corrupted fixtures")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1:
+        compile_fixture(Path(sys.argv[2]), sys.argv[1] == "bad")
+    else:
+        with tempfile.TemporaryDirectory() as workspace:
+            main(Path(workspace))

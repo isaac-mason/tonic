@@ -104,6 +104,8 @@ def main():
     for line in (results / "programs.txt").read_text().splitlines():
         name, test, *hashes = line.split()
         cached.setdefault(name, {})[test] = {"sha256": hashes}
+    output = work.parent / "programs"
+    output.mkdir(exist_ok=True)
     matrix, glibc = {}, {}
     c = work / "freestanding.c"
     cpp = work / "freestanding.cpp"
@@ -122,12 +124,17 @@ def main():
                                       ("cxx", "cxx.cpp", []), ("debug", "hello.c", ["-g"])]:
                 if name == "wasm32-wasi-musl" and test in ("threads", "cxx"):
                     continue
+                program = "hello-debug" if test == "debug" else test
+                suffix = ".exe" if "windows" in name else ""
+                exe = output / f"{program}-{name}{suffix}"
                 if test in cached.get(name, {}):
-                    rows[test] = cached[name][test]
+                    expected = cached[name][test]["sha256"]
+                    if exe.is_file() and [hashlib.sha256(exe.read_bytes()).hexdigest()] == expected:
+                        rows[test] = cached[name][test]
+                    else:
+                        rows[test] = {"error": "missing or stale program"}
                 else:
-                    rows[test] = build(tonic, name, PROGRAMS / file, work / "test.exe", *flags)
-                if "error" in rows[test]:
-                    break
+                    rows[test] = build(tonic, name, PROGRAMS / file, exe, *flags)
         if minimum:
             for version in abi_versions:
                 if version < minimum:
