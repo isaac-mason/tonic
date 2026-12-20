@@ -3,12 +3,15 @@ host_machine=$(uname -m)
 case $host_system in
 Darwin) host_os=macos ;;
 Linux) host_os=linux ;;
-MINGW* | MSYS* | CYGWIN*) host_os=windows ;;
+MINGW* | MSYS* | CYGWIN*)
+    host_os=windows
+    host_machine=${RUNNER_ARCH:-${PROCESSOR_ARCHITEW6432:-${PROCESSOR_ARCHITECTURE:-$host_machine}}}
+    ;;
 *) host_os=unknown ;;
 esac
 case $host_machine in
 arm64 | aarch64 | ARM64) host_arch=aarch64 ;;
-x86_64 | AMD64 | amd64) host_arch=x86_64 ;;
+x86_64 | AMD64 | amd64 | X64) host_arch=x86_64 ;;
 *) host_arch=$host_machine ;;
 esac
 

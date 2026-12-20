@@ -17,7 +17,11 @@ fetch_archive() {
         curl -fsSL --retry 6 --retry-all-errors --connect-timeout 20 -o "$archive.part" "$url"
         mv "$archive.part" "$archive"
     fi
-    actual=$(shasum -a 256 "$archive" | cut -d' ' -f1)
+    if command -v sha256sum > /dev/null 2>&1; then
+        actual=$(sha256sum < "$archive" | cut -d' ' -f1)
+    else
+        actual=$(shasum -a 256 < "$archive" | cut -d' ' -f1)
+    fi
     if [ "$actual" != "$sha256" ]; then
         echo "$file is $actual, pinned $sha256" >&2
         return 1

@@ -15,7 +15,11 @@ check() {
     name=$2
     program=$3
     status=0
-    run_target "$target" "$output" env ASAN_OPTIONS=symbolize=0 "$program" > "$program.out" 2>&1 || status=$?
+    options=symbolize=0
+    if [ "$host_arch" = aarch64 ] && [ "$target" = x86_64-windows-gnu ]; then
+        options=$options:windows_hook_rtl_allocators=true
+    fi
+    run_target "$target" "$output" env ASAN_OPTIONS="$options" "$program" > "$program.out" 2>&1 || status=$?
     if [ $status -eq 77 ]; then
         printf '%s %s built %s\n' "$target" "$name" "$(digest "$program")"
         return 0

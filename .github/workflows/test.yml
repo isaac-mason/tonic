@@ -83,18 +83,23 @@ jobs:
         run: tests/version.sh "${{ steps.fetch.outputs.tonic }}" "${{ matrix.host }}"
 
       - name: Programs
+        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
         run: tests/programs.sh "${{ steps.fetch.outputs.tonic }}" "$RUNNER_TEMP/programs" | tee results/programs.txt
 
       - name: UBSan
+        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
         run: tests/ubsan.sh "${{ steps.fetch.outputs.tonic }}" "$RUNNER_TEMP/ubsan" | tee results/ubsan.txt
 
       - name: ASan
+        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
         run: tests/asan.sh "${{ steps.fetch.outputs.tonic }}" "$RUNNER_TEMP/asan" | tee results/asan.txt
 
       - name: TSan
+        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
         run: tests/tsan.sh "${{ steps.fetch.outputs.tonic }}" "$RUNNER_TEMP/tsan" | tee results/tsan.txt
 
       - name: Real projects
+        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
         run: tests/real/run.sh "${{ steps.fetch.outputs.tonic }}" "$RUNNER_TEMP/real" | tee results/real.txt
 
       - name: Report
