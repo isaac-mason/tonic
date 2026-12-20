@@ -32,7 +32,7 @@ rm -rf "$stage"
 mkdir -p "$stage/$name/cmake"
 cp "$input/$executable" "$stage/$name/$executable"
 cp -R "$input/lib" "$stage/$name/lib"
-cp "$root/LICENSE" "$root/NOTICES" "$stage/$name/"
+cp "$root/LICENSE" "$root/NOTICES" "$root/README.md" "$stage/$name/"
 cp "$root/cmake/tonic.cmake" "$stage/$name/cmake/tonic.cmake"
 
 find "$stage" -type d -exec chmod 755 {} +

@@ -8,7 +8,7 @@ A self-contained C and C++ toolchain: one download, any host builds for any targ
 
 The script fetches the pinned LLVM commit into `llvm-project/`, builds clang and lld as static libraries with the system compiler, and links them into a single `tonic` executable at `build/stage1/out/tonic`. The builtin C headers are installed beside it in `build/stage1/out/lib/include`.
 
-Then `./cross <target>` builds tonic itself for another host with that `tonic`: it builds zlib and zstd, then LLVM, clang and lld, then `tonic`, for the target, and installs the result under `build/cross/<target>/out`. Hosts are `x86_64|aarch64-linux-musl`, `x86_64|aarch64-linux-gnu`, `x86_64|aarch64-macos` and `x86_64|aarch64-windows-gnu`.
+Then `./cross <target>` builds tonic itself for another host with that `tonic`: it builds zlib and zstd, then LLVM, clang and lld, then `tonic`, for the target, strips the executable at link time and installs the result under `build/cross/<target>/out`. Hosts are `x86_64|aarch64-linux-musl`, `x86_64|aarch64-linux-gnu`, `x86_64|aarch64-macos` and `x86_64|aarch64-windows-gnu`.
 
 ## Using
 
@@ -29,7 +29,7 @@ Targets are written as `<arch>-<os>[-<abi>]`: `x86_64-linux-none`, `aarch64-linu
 
     ./package <host> <version> [directory]
 
-packs the stage 2 build of one host (`build/cross/<target>/out`, or `directory`) into `build/package/tonic-<host>-<version>.tar.xz`, a `.zip` for Windows, beside a `.sha256` file in `sha256sum`'s form. Hosts are `aarch64-macos`, `x86_64-macos`, `aarch64-linux`, `x86_64-linux`, `aarch64-windows` and `x86_64-windows`. The archive holds one folder, `tonic-<host>-<version>/`, with `tonic` (`tonic.exe` on Windows) and `lib/` beside it, as in Zig's release archives, and `cmake/tonic.cmake`, `LICENSE` and `NOTICES`; entries are sorted, owned by root and dated 1980-01-01, so the same input gives the same bytes.
+packs the stage 2 build of one host (`build/cross/<target>/out`, or `directory`) into `build/package/tonic-<host>-<version>.tar.xz`, a `.zip` for Windows, beside a `.sha256` file in `sha256sum`'s form. Hosts are `aarch64-macos`, `x86_64-macos`, `aarch64-linux`, `x86_64-linux`, `aarch64-windows` and `x86_64-windows`. The archive holds one folder, `tonic-<host>-<version>/`, with `tonic` (`tonic.exe` on Windows) and `lib/` beside it, as in Zig's release archives, and `cmake/tonic.cmake`, `README.md`, `LICENSE` and `NOTICES`; entries are sorted, owned by root and dated 1980-01-01, so the same input gives the same bytes.
 
 ## Updating
 
