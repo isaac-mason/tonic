@@ -313,6 +313,16 @@ def report(directories, run_file, summary):
         ubsan = {k for k in EXPECTED["ubsan"] if k[0] != MAC11}
         matched = sum(all(k in m["ubsan"] and m["ubsan"][k] == matrices[0]["ubsan"][k] for m in matrices)
                       for k in ubsan)
+        for suite in ("asan", "tsan"):
+            for key in sorted(EXPECTED[suite]):
+                if "macos" not in key[0]:
+                    continue
+                by_host = {h: m[suite][key] for h, m in zip(scores, matrices) if key in m[suite]}
+                if (len(by_host) == len(HOSTS) and
+                        any(by_host[h] != by_host[HOSTS[0]] for h in HOSTS if h.endswith("windows"))):
+                    errors.add(f"R2 {suite} {key[0]} {key[1]} differs on Windows hosts. "
+                               "GetModuleFileNameW supplies a drive-qualified install path in the Mach-O rpath "
+                               "(Windows/Path.inc:207-237).")
         if executed != RUNS:
             errors.add("R1 runtime coverage")
         if len(sanitizers) != 42:

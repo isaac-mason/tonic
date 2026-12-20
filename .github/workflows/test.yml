@@ -88,6 +88,18 @@ jobs:
           (cd dist/tree && cmake -E tar xf "../../$archive")
           tonic=$(find "$PWD/dist/tree" -maxdepth 2 -type f \( -name tonic -o -name tonic.exe \) | head -n 1)
           test -n "$tonic"
+          # Mach-O sanitizer links embed the install path. Windows resolves it with a drive prefix.
+          if [ "$RUNNER_OS" = Windows ]; then
+            install_dir=/d/opt/tonic
+            mkdir -p /d/opt
+            mkdir "$install_dir"
+          else
+            install_dir=/opt/tonic
+            sudo mkdir "$install_dir"
+            sudo chown "$(id -u):$(id -g)" "$install_dir"
+          fi
+          cp -R "$(dirname "$tonic")/." "$install_dir/"
+          tonic=$install_dir/$(basename "$tonic")
           echo "archive=$archive" >> "$GITHUB_OUTPUT"
           echo "tonic=$tonic" >> "$GITHUB_OUTPUT"
 
@@ -232,8 +244,7 @@ jobs:
               fi
               case $name in
               determinism | programs) awk '{ $1 = $1; print }' "$file" | sort > "results/$host-$name.digests" ;;
-              ubsan) awk '{ print $1, $2, $4 }' "$file" | sort > "results/$host-$name.digests" ;;
-              asan | tsan) awk '$1 !~ /macos/ { print $1, $2, $4 }' "$file" | sort > "results/$host-$name.digests" ;;
+              ubsan | asan | tsan) awk '{ print $1, $2, $4 }' "$file" | sort > "results/$host-$name.digests" ;;
               esac
             done
           done
@@ -251,6 +262,12 @@ jobs:
               else
                 echo "$name: $host differs from $reference" | tee -a "$GITHUB_STEP_SUMMARY"
                 cat "results/$reference-$host-$name.diff"
+                case "$name-$host" in
+                  asan-*-windows | tsan-*-windows)
+                    if grep -q 'macos' "results/$reference-$host-$name.diff"; then
+                      echo 'Mach-O sanitizer rpaths include the drive-qualified installation from GetModuleFileNameW (Windows/Path.inc:207-237).' >> "$GITHUB_STEP_SUMMARY"
+                    fi ;;
+                esac
                 status=1
               fi
             done

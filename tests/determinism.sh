@@ -57,4 +57,37 @@ for target in $targets; do
     printf '%s %s %s\n' "$target" "$(digest "$target.o")" "$(digest "$target.out")"
 done
 
+echo '-DHOST_CONFIG_WAS_READ=1' > clang.cfg
+"$tonic" cc -target x86_64-linux-musl --config-system-dir=. -E -dM program.c > macros
+if grep -q HOST_CONFIG_WAS_READ macros; then
+    echo 'host clang.cfg changed the compilation' >&2
+    exit 1
+fi
+"$tonic" cc -target x86_64-linux-gnu -### program.c 2> trace
+grep -q '"--hash-style=gnu"' trace
+if grep -Eq '"-z" "(now|relro)"' trace; then
+    echo 'Linux distribution changed the linker options' >&2
+    exit 1
+fi
+
+cat > message.m <<'SOURCE'
+@interface Receiver
+- (void)message;
+@end
+void send(Receiver *r) { [r message]; }
+SOURCE
+"$tonic" cc -target aarch64-macos.13.0 -c message.m -o message.o
+"$tonic" cc -target aarch64-macos.13.0 -mlinker-version=1115 -c message.m -o pinned.o
+cmp message.o pinned.o
+printf 'aarch64-macos-objc %s\n' "$(digest message.o)"
+
+awk 'BEGIN { for (i = 0; i < 128; ++i) print "int symbol_" i "(int x) { return x+" i "; }" }' > symbols.c
+for format in zlib zstd; do
+    "$tonic" cc -target x86_64-linux-musl -g "-gz=$format" -Werror=debug-compression-unavailable -c symbols.c -o symbols.o
+    printf 'x86_64-linux-musl-%s %s\n' "$format" "$(digest symbols.o)"
+done
+
+echo 'int add(int a, int b) { return a + b; }' > add.c
+"$tonic" cc -target x86_64-linux-musl -fsanitize=undefined -S -emit-llvm "$PWD/add.c" -o add.ll
+grep -F '@.src =' add.ll | grep -Eq 'c"\.[/\\]+add.c'
 exit $status

@@ -1,0 +1,23 @@
+--- a/clang/lib/CodeGen/CGExpr.cpp
++++ b/clang/lib/CodeGen/CGExpr.cpp
+@@ -4064,5 +4064,10 @@
+   PresumedLoc PLoc = getContext().getSourceManager().getPresumedLoc(Loc);
+   if (PLoc.isValid()) {
+-    StringRef FilenameString = PLoc.getFilename();
+-
++    SmallString<256> MappedPath(PLoc.getFilename());
++    for (const auto &[From, To] :
++         llvm::reverse(CGM.getCodeGenOpts().DebugPrefixMap))
++      if (llvm::sys::path::replace_path_prefix(MappedPath, From, To))
++        break;
++    StringRef FilenameString = MappedPath;
++
+     int PathComponentsToStrip =
+--- /dev/null
++++ b/clang/test/CodeGen/ubsan-debug-prefix-map.c
+@@ -0,0 +1,5 @@
++// RUN: %clang_cc1 -emit-llvm -fsanitize=signed-integer-overflow -fdebug-prefix-map=/checkout=src -o - %s | FileCheck %s
++// CHECK: @.src = private unnamed_addr constant {{.*}} c"src/sub/file.c\00"
++
++#line 42 "/checkout/sub/file.c"
++int add(int a, int b) { return a + b; }

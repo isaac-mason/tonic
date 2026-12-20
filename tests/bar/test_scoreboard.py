@@ -159,6 +159,8 @@ def main(root):
         ("ubsan.txt", GOOD, BAD, "R2 ubsan"),
         ("asan.txt", GOOD, BAD, "R2 asan"),
         ("tsan.txt", GOOD, BAD, "R2 tsan"),
+        ("asan.txt", GOOD, BAD, "GetModuleFileNameW", "x86_64-windows"),
+        ("tsan.txt", GOOD, BAD, "GetModuleFileNameW", "aarch64-windows"),
         ("compiles.json", '"cxx": {"hashes": {', '"cxx": {"hashes": {"extra": {"tonic": "x", "clang": "x"},', "R3 cxx"),
         ("compiles.json", '"124": {', '"124": {"mismatch": true,', "R3 real"),
         ("matrix.json", '"glibc": {"aarch64-linux-gnu.2.17.0": {"sha256": "' + GOOD,

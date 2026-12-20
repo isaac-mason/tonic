@@ -105,30 +105,19 @@ FLAGS
     cmake -S "$source_directory" -B "$build_directory" -G Ninja "$@"
 }
 
-extract() {
-    name=$1
-    version=$2
-    sha256=$3
-    fetch_archive "$name-$version.tar.gz" "$sha256" "$(archive_url "$name" "$version")"
-    if [ ! -f "$sources/$name-$version.done" ]; then
-        rm -rf "${sources:?}/$name-$version"
-        tar -xzf "$archive" -C "$sources"
-        : > "$sources/$name-$version.done"
-    fi
-}
+extract_archive zlib "$zlib_version" "$zlib_sha256"
+extract_archive zstd "$zstd_version" "$zstd_sha256"
 
-extract zlib "$zlib_version" "$zlib_sha256"
-extract zstd "$zstd_version" "$zstd_sha256"
-
-if [ ! -f "$prefix/lib/libz.a" ]; then
+if [ ! -f "$prefix/lib/libz.a" ] || [ "$(cat "$prefix/.zlib" 2>/dev/null || true)" != "$zlib_sha256" ]; then
     rm -rf "$work/zlib-build"
     cmake_configure "$sources/zlib-$zlib_version" "$work/zlib-build"
     cmake --build "$work/zlib-build" --target zlibstatic
     cp "$sources/zlib-$zlib_version/zlib.h" "$work/zlib-build/zconf.h" "$prefix/include/"
     cp "$(find "$work/zlib-build" -maxdepth 1 -name '*.a' | head -n 1)" "$prefix/lib/libz.a"
+    echo "$zlib_sha256" > "$prefix/.zlib"
 fi
 
-if [ ! -f "$prefix/lib/libzstd.a" ]; then
+if [ ! -f "$prefix/lib/libzstd.a" ] || [ "$(cat "$prefix/.zstd" 2>/dev/null || true)" != "$zstd_sha256" ]; then
     zstd=$sources/zstd-$zstd_version/lib
     rm -rf "$work/zstd-build"
     mkdir -p "$work/zstd-build"
@@ -149,6 +138,7 @@ if [ ! -f "$prefix/lib/libzstd.a" ]; then
     (cd "$work/zstd-build" && "$tonic_ar" rcs libzstd.a $(sed 's/$/.o/' "$list"))
     cp "$zstd/zstd.h" "$prefix/include/zstd.h"
     cp "$work/zstd-build/libzstd.a" "$prefix/lib/libzstd.a"
+    echo "$zstd_sha256" > "$prefix/.zstd"
 fi
 
 llvm_flags="
@@ -195,7 +185,7 @@ llvm_flags="
 -DLLD_BUILD_TOOLS=OFF
 "
 
-llvm_digest=$(printf '%s\n%s\n' "$llvm_commit" "$llvm_flags$cross_flags"; cat "$root"/patches/*.patch "$root"/patches/cross/*.patch)
+llvm_digest=$(printf '%s\n%s\n' "$llvm_commit" "$llvm_flags$cross_flags$zstd_sha256$zlib_sha256"; cat "$root"/patches/*.patch "$root"/patches/cross/*.patch)
 if command -v sha256sum > /dev/null 2>&1; then
     llvm_digest=$(printf '%s' "$llvm_digest" | sha256sum | cut -d' ' -f1)
 else

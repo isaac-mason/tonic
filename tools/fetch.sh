@@ -37,3 +37,15 @@ archive_url() {
         box2d) printf 'https://github.com/erincatto/box2d/archive/refs/tags/v%s.tar.gz\n' "$2" ;;
     esac
 }
+
+extract_archive() {
+    name=$1
+    version=$2
+    sha256=$3
+    fetch_archive "$name-$version.tar.gz" "$sha256" "$(archive_url "$name" "$version")"
+    if [ ! -f "$sources/$name-$version.done" ]; then
+        rm -rf "${sources:?}/$name-$version"
+        tar -xzf "$archive" -C "$sources"
+        : > "$sources/$name-$version.done"
+    fi
+}

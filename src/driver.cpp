@@ -46,6 +46,28 @@ extern int cc1as_main(llvm::ArrayRef<const char *> Argv, const char *Argv0, void
 
 namespace {
 
+// Clang looks up Linux distribution defaults through the driver's VFS.
+// These files describe the build machine, even when --sysroot is set.
+class LinuxDriverFileSystem final : public llvm::vfs::ProxyFileSystem {
+public:
+    using ProxyFileSystem::ProxyFileSystem;
+
+    llvm::ErrorOr<std::unique_ptr<llvm::vfs::File>> openFileForRead(const llvm::Twine &path) override {
+        llvm::SmallString<128> storage;
+        llvm::StringRef name = path.toStringRef(storage);
+        if (name == "/etc/os-release" || name == "/usr/lib/os-release" || name == "/etc/lsb-release" ||
+            name == "/etc/redhat-release" || name == "/etc/debian_version" || name == "/etc/SuSE-release") {
+            return std::make_error_code(std::errc::no_such_file_or_directory);
+        }
+        return ProxyFileSystem::openFileForRead(path);
+    }
+
+    bool exists(const llvm::Twine &path) override {
+        llvm::SmallString<128> storage;
+        return path.toStringRef(storage) != "/etc/gentoo-release" && ProxyFileSystem::exists(path);
+    }
+};
+
 int executableMarker() {
     return 0;
 }
@@ -424,6 +446,8 @@ int link(const Target &target, const Sysroot &sysroot, const std::string &self, 
         }
         trailing.push_back(piece);
         trailing.push_back("-rpath");
+        trailing.push_back("@executable_path");
+        trailing.push_back("-rpath");
         trailing.push_back(sysroot.pieces);
     }
     if (!runtimes.empty()) {
@@ -605,7 +629,7 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
         DiagnosticOptions options;
         DiagnosticsEngine diagnostics(DiagnosticIDs::create(), options, new TextDiagnosticPrinter(llvm::errs(), options));
         Driver driver(self, llvm::sys::getDefaultTargetTriple(), diagnostics, "tonic");
-        std::unique_ptr<Compilation> compilation(driver.BuildCompilation({cpp ? "clang++" : "clang", "--version"}));
+        std::unique_ptr<Compilation> compilation(driver.BuildCompilation({cpp ? "clang++" : "clang", "--no-default-config", "--version"}));
         return !compilation || compilation->containsError();
     }
 
@@ -669,6 +693,7 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
 
     std::vector<std::string> arguments;
     arguments.push_back(cpp ? "clang++" : "clang");
+    arguments.push_back("--no-default-config");
     arguments.push_back("-target");
     arguments.push_back(target.clangTriple);
     arguments.push_back("-nostdinc");
@@ -705,12 +730,12 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
         arguments.push_back("-mno-incremental-linker-compatible");
         arguments.push_back("-fno-rtlib-defaultlib");
     }
+    if (target.isDarwin) {
+        arguments.push_back("-mlinker-version=1115");
+    }
     if (!stopsBeforeLinking(userArguments)) {
         arguments.push_back("-fuse-ld=lld");
         arguments.push_back("--ld-path=" + self);
-        if (target.isDarwin) {
-            arguments.push_back("-mlinker-version=1115");
-        }
         if (target.isWindows) {
             arguments.push_back("-Wl,--no-insert-timestamp");
         }
@@ -753,7 +778,11 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     DiagnosticsEngine diagnostics(DiagnosticIDs::create(), *diagnosticOptions, diagnosticClient);
     ProcessWarningOptions(diagnostics, *diagnosticOptions, *fileSystem, false);
 
-    Driver driver(self, "x86_64-unknown-unknown", diagnostics, "tonic", fileSystem);
+    auto driverFileSystem = fileSystem;
+    if (target.os == Os::Linux) {
+        driverFileSystem = llvm::makeIntrusiveRefCnt<LinuxDriverFileSystem>(fileSystem);
+    }
+    Driver driver(self, "x86_64-unknown-unknown", diagnostics, "tonic", driverFileSystem);
     driver.setTargetAndMode(ToolChain::getTargetAndModeFromProgramName(pointers[0]));
     llvm::CrashRecoveryContext::Enable(true);
 

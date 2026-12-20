@@ -5,11 +5,33 @@ export SOURCE_DATE_EPOCH=0
 root=$(cd "$(dirname "$0")" && pwd)
 . "$root/pins"
 . "$root/tools/llvm_source.sh"
+. "$root/tools/fetch.sh"
 llvm_source=$root/llvm-project
 stage1=${TONIC_BUILD:-$root/build}/stage1
 llvm_install=$stage1/llvm
 output=$stage1/out
 jobs=${TONIC_JOBS:-6}
+
+sources=${TONIC_BUILD:-$root/build}/upstream/sources
+mkdir -p "$sources"
+extract_archive zlib "$zlib_version" "$zlib_sha256"
+extract_archive zstd "$zstd_version" "$zstd_sha256"
+compression=$stage1/compression
+zlib_build=$compression/zlib
+zstd_build=$compression/zstd
+if [ "$(cat "$compression/.pins" 2>/dev/null || true)" != "$zlib_sha256 $zstd_sha256" ]; then
+    rm -rf "$compression"
+    cmake -S "$sources/zlib-$zlib_version" -B "$zlib_build" -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+    nice -n 10 cmake --build "$zlib_build" --target zlibstatic -j "$jobs"
+    cp "$sources/zlib-$zlib_version/zlib.h" "$zlib_build/"
+    cmake -S "$sources/zstd-$zstd_version/build/cmake" -B "$zstd_build" -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+        -DZSTD_BUILD_PROGRAMS=OFF -DZSTD_BUILD_TESTS=OFF -DZSTD_BUILD_SHARED=OFF \
+        -DZSTD_BUILD_STATIC=ON -DZSTD_MULTITHREAD_SUPPORT=OFF
+    nice -n 10 cmake --build "$zstd_build" --target libzstd_static -j "$jobs"
+    echo "$zlib_sha256 $zstd_sha256" > "$compression/.pins"
+fi
 
 llvm_flags="
 -DLLVM_FORCE_VC_REVISION=$llvm_commit
@@ -24,7 +46,14 @@ llvm_flags="
 -DLLVM_ENABLE_PLUGINS=OFF
 -DLLVM_ENABLE_PROJECTS=lld;clang
 -DLLVM_ENABLE_Z3_SOLVER=OFF
--DLLVM_ENABLE_ZSTD=OFF
+-DLLVM_ENABLE_ZLIB=FORCE_ON
+-DLLVM_ENABLE_ZSTD=FORCE_ON
+-DLLVM_USE_STATIC_ZSTD=ON
+-DZLIB_INCLUDE_DIR=$zlib_build
+-DZLIB_LIBRARY=$zlib_build/libz.a
+-Dzstd_INCLUDE_DIR=$sources/zstd-$zstd_version/lib
+-Dzstd_LIBRARY=$zstd_build/lib/libzstd.a
+-Dzstd_STATIC_LIBRARY=$zstd_build/lib/libzstd.a
 -DLLVM_INCLUDE_UTILS=OFF
 -DLLVM_INCLUDE_TESTS=OFF
 -DLLVM_INCLUDE_EXAMPLES=OFF
@@ -45,7 +74,7 @@ llvm_flags="
 
 llvm_checkout "$llvm_source" "$llvm_tag" "$llvm_commit" "$root/patches" || exit 1
 
-configuration=$(printf '%s\n%s\n' "$llvm_commit" "$llvm_flags"; cat "$root"/patches/*.patch)
+configuration=$(printf '%s\n%s\n' "$llvm_commit" "$llvm_flags$zlib_sha256$zstd_sha256"; cat "$root"/patches/*.patch)
 configuration_digest=$(printf '%s' "$configuration" | shasum -a 256 | cut -d' ' -f1)
 
 if [ "$(cat "$llvm_install/.configuration" 2>/dev/null || true)" != "$configuration_digest" ]; then
@@ -75,6 +104,9 @@ cmake -S "$root" -B "$stage1/tonic-build" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX="$output" \
     -DCMAKE_PREFIX_PATH="$llvm_install" \
+    -DZLIB_INCLUDE_DIR="$zlib_build" -DZLIB_LIBRARY="$zlib_build/libz.a" \
+    -Dzstd_INCLUDE_DIR="$sources/zstd-$zstd_version/lib" -Dzstd_LIBRARY="$zstd_build/lib/libzstd.a" \
+    -Dzstd_STATIC_LIBRARY="$zstd_build/lib/libzstd.a" \
     -DTONIC_BUILD_TOOLS=ON
 
 nice -n 10 cmake --build "$stage1/tonic-build" --target install -j "$jobs"

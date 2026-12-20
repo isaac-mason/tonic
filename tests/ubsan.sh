@@ -37,9 +37,9 @@ for target in $targets; do
     case $target in
     *windows*) extension=.exe ;;
     esac
-    "$tonic" cc -target "$target" -O0 -g -fsanitize-undefined-strip-path-components=-1 -fsanitize=undefined ubsan.c -o "$output/ubsan-c-$target$extension"
+    "$tonic" cc -target "$target" -O0 -g -fsanitize=undefined ubsan.c -o "$output/ubsan-c-$target$extension"
     check "$target" c "$overflow" "$output/ubsan-c-$target$extension" || failed=1
-    "$tonic" c++ -target "$target" -O0 -g -fsanitize-undefined-strip-path-components=-1 -fsanitize=undefined,vptr ubsan.cpp -o "$output/ubsan-cxx-$target$extension"
+    "$tonic" c++ -target "$target" -O0 -g -fsanitize=undefined,vptr ubsan.cpp -o "$output/ubsan-cxx-$target$extension"
     check "$target" cxx "$downcast" "$output/ubsan-cxx-$target$extension" || failed=1
 done
 exit $failed
