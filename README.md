@@ -39,6 +39,29 @@ packs the stage 2 build of one host (`build/cross/<target>/out`, or `directory`)
 
 `pins` lists every upstream input. `./update <component> [version]` moves one of LLVM, glibc, musl, mingw, linux, zlib or zstd to a new version and `./update --check` regenerates them all from `pins` and compares with the committed data; see `tools/README.md`.
 
+### Patch origins
+
+Paths are relative to [`patches/`](patches). The [update guide](tools/README.md) describes how to refresh the libc sources and compare the runtime changes with Zig.
+
+| Patch | Origin | Purpose |
+| --- | --- | --- |
+| [`clang-no-libclang-cpp.patch`](patches/clang-no-libclang-cpp.patch) | Port from zig-bootstrap | Skip the shared Clang library when linking Clang statically into the driver. |
+| [`clang-no-offload-arch-symlinks.patch`](patches/clang-no-offload-arch-symlinks.patch) | Port from zig-bootstrap | Avoid installing aliases for the unused standalone offload tool. |
+| [`clang-ubsan-debug-prefix-map.patch`](patches/clang-ubsan-debug-prefix-map.patch) | Tonic | Apply the debug prefix map to UBSan source locations so they respect the requested path mapping. |
+| [`cross/llvm-build-static-keeps-link-mode.patch`](patches/cross/llvm-build-static-keeps-link-mode.patch) | Tonic | Build static LLVM libraries while leaving executable linkage to the target driver. |
+| [`libc/glibc.patch`](patches/libc/glibc.patch) | Local import from Zig | Keep older glibc stat aliases, x86 time types and kernel feature checks usable across target versions. |
+| [`libc/mingw.patch`](patches/libc/mingw.patch) | Local import from Zig | Preserve MinGW startup, exception handling and import library changes when refreshing mingw-w64. |
+| [`libc/musl.patch`](patches/libc/musl.patch) | Upstream musl backports and Zig changes | Carry [post-release fixes and target ABI changes](tools/README.md#refreshing-the-musl-sources) in the pinned release. |
+| [`lld-macho-stable-unwind.patch`](patches/lld-macho-stable-unwind.patch) | Partial backport of [LLVM PR #252999](https://github.com/llvm/llvm-project/pull/252999/commits/5494637f3a87e3ba183476661b3ed424d0b96716) with a Tonic addition | Sort equal Mach-O addresses by encoding and range length. The final input file ID key keeps distinct exception data in the same order across thread counts. |
+| [`lld-respect-build-tools.patch`](patches/lld-respect-build-tools.patch) | Port from zig-bootstrap | Honor `LLD_BUILD_TOOLS=OFF` when building only the linker libraries. |
+| [`lld-skip-docs.patch`](patches/lld-skip-docs.patch) | Port from zig-bootstrap | Leave LLD documentation targets out of the bootstrap. |
+| [`llvm-tablegen-stable-order.patch`](patches/llvm-tablegen-stable-order.patch) | Tonic | Retain insertion order for equally frequent matcher types and tied calling convention predicates across build hosts. |
+| [`runtimes/libcxx-assertion-handler.patch`](patches/runtimes/libcxx-assertion-handler.patch) | Port from Zig | Supply the default libc++ assertion handler without an installed CMake configuration. |
+| [`runtimes/libcxx-no-config-site.patch`](patches/runtimes/libcxx-no-config-site.patch) | Port from Zig | Configure libc++ through target defines without a generated `__config_site`. |
+| [`runtimes/libcxx-tzdb-abort.patch`](patches/runtimes/libcxx-tzdb-abort.patch) | Port from Zig | Compile the time zone database fallback on targets without a database path. It aborts if called. |
+| [`runtimes/libcxxabi-respect-ndebug.patch`](patches/runtimes/libcxxabi-respect-ndebug.patch) | Port from Zig | Disable libc++abi assertions in builds with `NDEBUG`. |
+| [`runtimes/ubsan-halt-on-error.patch`](patches/runtimes/ubsan-halt-on-error.patch) | Tonic | Match Zig's default of stopping on the first UBSan error. |
+
 ## Testing
 
     tests/determinism.sh build/stage1/out/tonic
