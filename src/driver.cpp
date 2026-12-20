@@ -597,6 +597,11 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     llvm::InitializeAllTargets();
 
     std::string self = executablePath(argv0);
+    if (argc && (llvm::StringRef(argv[0]) == "-cc1" || llvm::StringRef(argv[0]) == "-cc1as")) {
+        llvm::SmallVector<const char *, 64> arguments{self.c_str()};
+        arguments.append(argv, argv + argc);
+        return runIntegratedTool(arguments, llvm::vfs::getRealFileSystem());
+    }
     if (argc == 1 && llvm::StringRef(argv[0]) == "--version") {
         DiagnosticOptions options;
         DiagnosticsEngine diagnostics(DiagnosticIDs::create(), options, new TextDiagnosticPrinter(llvm::errs(), options));
