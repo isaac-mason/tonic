@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+export SOURCE_DATE_EPOCH=0
 
 root=$(cd "$(dirname "$0")" && pwd)
 . "$root/pins"
@@ -56,8 +57,8 @@ case $system in
 esac
 
 write_wrapper() {
-    printf '#!/bin/sh\nexec "%s" %s -target %s -ffile-prefix-map=%s=llvm-project -ffile-prefix-map=%s=build -ffile-prefix-map=%s=source "$@"\n' \
-        "$host_tonic" "$2" "$target" "$llvm_source" "$work" "$sources" > "$work/$1"
+    printf '#!/bin/sh\nexec "%s" %s -target %s -ffile-prefix-map=%s=. -ffile-prefix-map=%s=llvm-project -ffile-prefix-map=%s=build -ffile-prefix-map=%s=source "$@"\n' \
+        "$host_tonic" "$2" "$target" "$root" "$llvm_source" "$work" "$sources" > "$work/$1"
     chmod +x "$work/$1"
 }
 write_wrapper cc cc
@@ -66,7 +67,7 @@ cc=$work/cc
 cxx=$work/c++
 if [ -n "$host_exe" ]; then
     # Native Windows Ninja cannot execute the shell wrappers.
-    args="-target;$target;-ffile-prefix-map=$llvm_source=llvm-project;-ffile-prefix-map=$work=build;-ffile-prefix-map=$sources=source"
+    args="-target;$target;-ffile-prefix-map=$root=.;-ffile-prefix-map=$llvm_source=llvm-project;-ffile-prefix-map=$work=build;-ffile-prefix-map=$sources=source"
     cc="$host_tonic;cc;$args"
     cxx="$host_tonic;c++;$args"
 fi
@@ -151,6 +152,8 @@ if [ ! -f "$prefix/lib/libzstd.a" ]; then
 fi
 
 llvm_flags="
+-DLLVM_FORCE_VC_REVISION=$llvm_commit
+-DLLVM_FORCE_VC_REPOSITORY=https://github.com/llvm/llvm-project
 -DLLVM_ENABLE_BACKTRACES=OFF
 -DLLVM_ENABLE_BINDINGS=OFF
 -DLLVM_ENABLE_CRASH_OVERRIDES=OFF

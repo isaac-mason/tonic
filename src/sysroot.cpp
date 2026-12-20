@@ -94,8 +94,6 @@ std::vector<std::string> cxxDefines(const Target &target) {
         "-D_LIBCPP_HAS_MONOTONIC_CLOCK",
         "-D_LIBCPP_HAS_TERMINAL",
         target.libc == Libc::Musl ? "-D_LIBCPP_HAS_MUSL_LIBC=1" : "-D_LIBCPP_HAS_MUSL_LIBC=0",
-        "-D_LIBCXXABI_DISABLE_VISIBILITY_ANNOTATIONS",
-        "-D_LIBCPP_DISABLE_VISIBILITY_ANNOTATIONS",
         "-D_LIBCPP_HAS_VENDOR_AVAILABILITY_ANNOTATIONS=0",
         "-D_LIBCPP_HAS_FILESYSTEM",
         "-D_LIBCPP_HAS_RANDOM_DEVICE",

@@ -114,7 +114,6 @@ void clearHostEnvironment() {
         "CC_PRINT_OPTIONS",
         "CC_PRINT_HEADERS",
         "CC_LOG_DIAGNOSTICS",
-        "SOURCE_DATE_EPOCH",
     };
     for (const char *variable : variables) {
 #ifdef _WIN32
@@ -697,17 +696,11 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     }
     arguments.push_back("-Qunused-arguments");
     if (target.os == Os::Linux) {
-        arguments.push_back("-fno-pic");
         arguments.push_back("--gcc-toolchain=" + sysroot.library);
     }
-    arguments.push_back("-fno-ident");
     arguments.push_back("-no-canonical-prefixes");
-    arguments.push_back("-ffile-prefix-map=" + std::string(workingDirectory) + "=.");
-    arguments.push_back("-ffile-prefix-map=" + sysroot.library + "=lib");
-    arguments.push_back("-Wno-builtin-macro-redefined");
-    arguments.push_back("-D__DATE__=\"Jan  1 1970\"");
-    arguments.push_back("-D__TIME__=\"00:00:00\"");
-    arguments.push_back("-D__TIMESTAMP__=\"Thu Jan  1 00:00:00 1970\"");
+    arguments.push_back("-fdebug-prefix-map=" + std::string(workingDirectory) + "=.");
+    arguments.push_back("-fdebug-prefix-map=" + sysroot.library + "=lib");
     if (target.isWindows) {
         arguments.push_back("-mno-incremental-linker-compatible");
         arguments.push_back("-fno-rtlib-defaultlib");

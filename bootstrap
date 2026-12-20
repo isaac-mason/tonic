@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+export SOURCE_DATE_EPOCH=0
 
 root=$(cd "$(dirname "$0")" && pwd)
 . "$root/pins"
@@ -11,6 +12,8 @@ output=$stage1/out
 jobs=${TONIC_JOBS:-6}
 
 llvm_flags="
+-DLLVM_FORCE_VC_REVISION=$llvm_commit
+-DLLVM_FORCE_VC_REPOSITORY=https://github.com/llvm/llvm-project
 -DCMAKE_BUILD_TYPE=Release
 -DCLANG_ENABLE_CIR=OFF
 -DLLVM_ENABLE_BINDINGS=OFF
