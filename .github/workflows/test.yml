@@ -80,6 +80,10 @@ jobs:
       - name: Version
         run: tests/version.sh "${{ steps.fetch.outputs.tonic }}" "${{ matrix.host }}"
 
+      - name: Determinism
+        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
+        run: tests/determinism.sh "${{ steps.fetch.outputs.tonic }}" | tee results/determinism.txt
+
       - name: Programs
         if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
         run: tests/programs.sh "${{ steps.fetch.outputs.tonic }}" "$RUNNER_TEMP/programs" | tee results/programs.txt
@@ -103,7 +107,7 @@ jobs:
       - name: Report
         if: always() && steps.fetch.outcome == 'success'
         run: |
-          for name in programs ubsan asan tsan real; do
+          for name in determinism programs ubsan asan tsan real; do
             [ -f "results/$name.txt" ] || continue
             printf '### %s %s\n```\n' "${{ matrix.host }}" "$name" >> "$GITHUB_STEP_SUMMARY"
             cat "results/$name.txt" >> "$GITHUB_STEP_SUMMARY"
@@ -135,19 +139,26 @@ jobs:
           hosts=$(ls results | sed 's/^results-//')
           echo "hosts with results: $hosts" | tee -a "$GITHUB_STEP_SUMMARY"
           status=0
-          reference=
+          if [ "$(printf '%s\n' "$hosts" | wc -l)" -ne 6 ]; then
+            echo "expected results from all six hosts" | tee -a "$GITHUB_STEP_SUMMARY"
+            status=1
+          fi
           for host in $hosts; do
-            for name in programs ubsan asan tsan; do
+            for name in determinism programs ubsan asan tsan; do
               file=results/results-$host/$name.txt
-              [ -f "$file" ] || continue
+              if [ ! -s "$file" ]; then
+                echo "missing $name results from $host" | tee -a "$GITHUB_STEP_SUMMARY"
+                status=1
+                continue
+              fi
               case $name in
-              programs) awk '{ $1 = $1; print }' "$file" | sort > "results/$host-$name.digests" ;;
+              determinism | programs) awk '{ $1 = $1; print }' "$file" | sort > "results/$host-$name.digests" ;;
               ubsan) awk '{ print $1, $2, $4 }' "$file" | sort > "results/$host-$name.digests" ;;
               asan | tsan) awk '$1 !~ /macos/ { print $1, $2, $4 }' "$file" | sort > "results/$host-$name.digests" ;;
               esac
             done
           done
-          for name in programs ubsan asan tsan; do
+          for name in determinism programs ubsan asan tsan; do
             reference=
             for host in $hosts; do
               file=results/$host-$name.digests

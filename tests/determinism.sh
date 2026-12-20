@@ -2,6 +2,8 @@
 set -eu
 
 tonic=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
+here=$(cd "$(dirname "$0")" && pwd)
+. "$here/host.sh"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cd "$work"
@@ -52,7 +54,7 @@ for target in $targets; do
         status=1
         continue
     fi
-    printf '%s %s %s\n' "$target" "$(shasum -a 256 < "$target.o" | cut -d' ' -f1)" "$(shasum -a 256 < "$target.out" | cut -d' ' -f1)"
+    printf '%s %s %s\n' "$target" "$(digest "$target.o")" "$(digest "$target.out")"
 done
 
 exit $status
