@@ -51,7 +51,15 @@ report() {
     case $status in
     0) result=passed ;;
     77) result=built ;;
-    *) result="failed($status)" ;;
+    *)
+        failed=1
+        result="failed($status)"
+        for log in "$work"/*.log; do
+            [ -f "$log" ] || continue
+            echo "$log" >&2
+            tail -n 15 "$log" >&2
+        done
+        ;;
     esac
     printf '%s %s %s\n' "$project" "$target" "$result"
 }
@@ -164,6 +172,7 @@ TOOLCHAIN
     report box2d "$target" $status
 }
 
+failed=0
 for project in $projects; do
     case $project in
     zstd)
@@ -184,3 +193,4 @@ for project in $projects; do
         "${project}_target" "$target"
     done
 done
+exit $failed
