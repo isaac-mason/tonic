@@ -1,0 +1,83 @@
+name: clang
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { host: aarch64-macos, runner: macos-15 }
+          - { host: x86_64-macos, runner: macos-15-intel }
+          - { host: x86_64-windows, runner: windows-2025 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 360
+    defaults:
+      run:
+        shell: bash
+    env:
+      GIT_CONFIG_COUNT: 1
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read LLVM pin
+        id: pin
+        run: |
+          . ./pins
+          echo "commit=$llvm_commit" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: llvm/llvm-project
+          ref: ${{ steps.pin.outputs.commit }}
+          path: upstream
+          persist-credentials: false
+      - name: Set Windows build environment
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) { throw "Visual Studio C++ tools not found" }
+          cmd /c "call `"$vs\Common7\Tools\VsDevCmd.bat`" -no_logo -arch=x64 -host_arch=x64 >nul && set" |
+            Where-Object { $_ -match '^(PATH|INCLUDE|LIB|LIBPATH|WindowsSdkDir|WindowsSDKVersion|VCToolsInstallDir)=' } |
+            Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Build the pinned Clang release
+        run: |
+          . ./pins
+          test "$(git -C upstream rev-parse HEAD)" = "$llvm_commit"
+          git -C upstream diff --exit-code
+          flags=()
+          if [ "$RUNNER_OS" = macOS ]; then
+            command -v ninja >/dev/null || brew install ninja
+            flags+=(-DBOOTSTRAP_BOOTSTRAP_COMPILER_RT_ENABLE_IOS=OFF
+                    -DBOOTSTRAP_BOOTSTRAP_DARWIN_osx_ARCHS="$(uname -m)"
+                    -DBOOTSTRAP_BOOTSTRAP_DARWIN_osx_BUILTIN_ARCHS="$(uname -m)")
+          fi
+          export CMAKE_BUILD_PARALLEL_LEVEL=$(nproc 2>/dev/null || sysctl -n hw.ncpu)
+          df -h .
+          cmake -S upstream/llvm -B b -G Ninja "${flags[@]}" \
+            -DLLVM_PARALLEL_LINK_JOBS=1 -DBOOTSTRAP_LLVM_PARALLEL_LINK_JOBS=1 \
+            -DBOOTSTRAP_BOOTSTRAP_LLVM_PARALLEL_LINK_JOBS=1 -C upstream/clang/cmake/caches/Release.cmake
+          cmake --build b --target stage2-clang
+          final=b/tools/clang/stage2-instrumented-bins/tools/clang/stage2-bins
+          mkdir -p reference
+          exe=clang
+          if [ "$RUNNER_OS" = Windows ]; then exe=clang.exe; fi
+          cp -L "$final/bin/$exe" reference/
+          cp "$final/CMakeCache.txt" reference/
+          grep -Ei '^LLVM_ENABLE_LTO:[^=]+=thin[[:space:]]*$' reference/CMakeCache.txt
+          grep -E '^LLVM_PROFDATA_FILE:[^=]+=.+clang.profdata' reference/CMakeCache.txt
+          echo "$llvm_commit" > reference/commit
+          "reference/$exe" --version
+          tar -cf clang.tar -C reference .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clang-${{ matrix.host }}
+          path: clang.tar
+          if-no-files-found: error
