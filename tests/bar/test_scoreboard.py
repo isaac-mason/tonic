@@ -42,7 +42,7 @@ def fixture(root):
                 if version >= minimum:
                     builds["glibc"][target + "." + ".".join(map(str, version))] = {"sha256": GOOD}
     assert (len(builds["targets"]), len(builds["glibc"]), len(runs)) == (245, 2002, 746)
-    compiles = {"version_ms": 10}
+    compiles = {"startup_ms": {"tonic": [10] * 31, "clang": [12] * 31}}
     for name, count in [("sqlite", 1), ("cxx", 9), ("real", 125)]:
         hashes = {str(i): dict(tonic=GOOD, clang=GOOD) for i in range(count)}
         compiles[name] = dict(hashes=hashes, times=dict(tonic=[1.0], clang=[1.0]))
@@ -101,6 +101,7 @@ def check(root, reason=None):
     assert "| Measure |" in proc.stdout and "R1 built " in proc.stdout, proc.stderr[:1000]
     if reason is None:
         assert proc.returncode == 0, proc.stderr
+        assert "10.00 / 12.00" in proc.stdout
         assert "746/746" in proc.stdout and "Sema.cpp IR PGO, no ThinLTO" in proc.stdout
     elif not proc.returncode or reason not in proc.stderr:
         raise AssertionError(f"{reason} returned {proc.returncode}\n{proc.stderr[:1000]}")
@@ -125,7 +126,12 @@ def compile_fixture(root, bad):
         flags = context["drivers"](root / "tonic", root / "clang", cxx)["clang"][1:]
         assert not any(f.startswith(("-f", "-D", "-W", "-no", "--gcc-toolchain")) for f in flags)
 
+    startup = []
+
     def timed(command):
+        if command[1:] == ["--version"]:
+            startup.append(command[0].name)
+            return 0.010 if command[0].name == "tonic" else 0.012
         if "-o" in command:
             data = b"bad" if bad and command[0].name == "clang" else b"good"
             command[-1].write_bytes(data)
@@ -134,6 +140,11 @@ def compile_fixture(root, bad):
     context.update(timed=timed, source_files=lambda _: {c: [(root / "test.c", [])] for c in ("sqlite", "cxx", "real")})
     sys.argv = ["compile.py", str(root / "tonic"), str(root / "clang"), str(root), str(root)]
     entry()
+    assert startup[:2] == ["tonic", "clang"]
+    assert startup[2:] == ["tonic", "clang", "clang", "tonic"] * 15 + ["tonic", "clang"]
+    assert json.loads((root / "compiles.json").read_text())["startup_ms"] == {
+        "tonic": [10] * 31, "clang": [12] * 31,
+    }
 
 
 def identity_fixture(root, missing):
@@ -218,7 +229,10 @@ def main(root):
         ("sizes.json", "55000000", "102000001", "R5 archive", "x86_64-windows"),
         ("compiles.json", '"tonic": [1.0]', '"tonic": [1.031]', "R4 sqlite"),
         ("compiles.json", '"clang": [1.0]', '"clang": [0.0]', "R4 sqlite"),
-        ("compiles.json", '"version_ms": 10', '"version_ms": 20', "R4 startup"),
+        ("compiles.json", json.dumps([10] * 31), json.dumps([20] * 31), "R4 startup"),
+        ("compiles.json", json.dumps([10] * 31), json.dumps([10] * 30), "R4 tonic startup samples"),
+        ("compiles.json", json.dumps([12] * 31), json.dumps([12] * 30 + [0]), "R4 clang startup samples"),
+        ("compiles.json", json.dumps([12] * 31), "[]", "R4 clang startup samples"),
         ("sizes.json", "55000000", "55000001", "R5 archive"),
         ("sizes.json", "430000000", "430000001", "R5 installed"),
         ("asan.txt", "passed", "failed", "R6 asan"),

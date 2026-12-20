@@ -129,7 +129,21 @@ def host_scores(host, directory, errors):
         t, c = median(t), median(c)
         times.append(f"{t:.2f}/{c:.2f} ({100*(t/c-1):+.1f}%)")
         check(t <= c * 1.03, f"R4 {corpus} time")
-    check(0 < compiles["version_ms"] < 20, "R4 startup")
+    startup = []
+    for name in ("tonic", "clang"):
+        samples = compiles.get("startup_ms", {}).get(name, [])
+        valid = len(samples) == 31 and all(math.isfinite(x) and x > 0 for x in samples)
+        check(valid, f"R4 {name} startup samples")
+        if valid:
+            value = median(samples)
+            if name == "tonic":
+                check(value < 20, "R4 startup")
+            startup.append(f"{value:.2f}")
+        elif name == "tonic" and "version_ms" in compiles:
+            # Old artifacts recorded only tonic's median. Keep it visible.
+            startup.append(f"{compiles['version_ms']:.2f}")
+        else:
+            startup.append("invalid" if samples else "missing")
     hashes, native, rejected, support = {}, set(), set(), []
     for suite in ("programs", "asan", "tsan", "ubsan", "tsan-negative"):
         values, passed, negative = suite_results(directory, suite, check)
@@ -195,7 +209,7 @@ def host_scores(host, directory, errors):
         "R4 SQLite (s)": times[0],
         "R4 C++ tools (s)": times[1],
         "R4 real (s)": times[2],
-        "R4 tonic --version (ms)": f"{compiles['version_ms']:.2f}",
+        "R4 tonic / Clang --version (ms)": " / ".join(startup),
         "R5 archive / installed (MB)": f"{sizes['archive']/1e6:.2f} / {sizes['installed']/1e6:.2f}",
         "R6 ASan / TSan / UBSan built without failures": " · ".join(support),
         "R6 unsupported pairs rejected": f"{len(rejected)}/6",

@@ -7,7 +7,6 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from statistics import median
 
 ROOT = Path(__file__).resolve().parents[2]
 TARGET = "x86_64-linux-musl"
@@ -110,11 +109,21 @@ def compile_corpus(tonic, clang, source, results, repeats):
     return report
 
 
+def measure_startup(tonic, clang):
+    pair = [("tonic", tonic), ("clang", clang)]
+    samples = {name: [] for name, _ in pair}
+    for _, exe in pair:
+        timed([exe, "--version"])
+    for _ in range(31):
+        for name, exe in pair:
+            samples[name].append(timed([exe, "--version"]) * 1000)
+        pair.reverse()
+    return samples
+
+
 def main():
     tonic, clang, source, results = [Path(arg).absolute() for arg in sys.argv[1:]]
-    for exe in (tonic, clang):
-        timed([exe, "--version"])
-    report = {"version_ms": median(timed([tonic, "--version"]) for _ in range(31)) * 1000}
+    report = {"startup_ms": measure_startup(tonic, clang)}
     report.update(compile_corpus(tonic, clang, source, results, int(os.getenv("TONIC_BAR_TRIALS", "3"))))
     (results / "compiles.json").write_text(json.dumps(report, default=str, indent=2))
     if any(pair.get("mismatch") for name in ("sqlite", "cxx", "real")
