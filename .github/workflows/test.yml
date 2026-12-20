@@ -196,27 +196,40 @@ jobs:
           pattern: results-*
           path: results
 
-      - name: Publish the scoreboard
+      - name: Collect build measurements
         if: ${{ !cancelled() && inputs.clang-run-id != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
           BUILD_RUN_ID: ${{ inputs.build-run-id }}
           EXTRA: ${{ inputs.stage2 }}
         run: |
+          set -o pipefail
           gh run view "$BUILD_RUN_ID" -R "$GITHUB_REPOSITORY" \
-            --json jobs,createdAt,updatedAt,conclusion,headSha,databaseId > run.json
-          for id in $(jq -r '.jobs[] | select(.name | startswith("build (")) | .databaseId' run.json); do
-            gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$id/logs" \
-              | sed -n 's/.*TONIC_JOBS: \([0-9]*\).*/\1/p' | awk 'NR==1 {print}' > "cores-$id"
-            test -s "cores-$id"
-          done
+            --json jobs,createdAt,updatedAt,conclusion,headSha,databaseId > run.tmp
+          mv run.tmp run.json
+          status=0
           printf '%s\n' "$EXTRA" > stage2.txt
           if jq -e 'any(.jobs[]; .name == "identity / compare")' run.json > /dev/null; then
-            gh run download "$BUILD_RUN_ID" -R "$GITHUB_REPOSITORY" --name stage2 --dir identity
-            cat identity/*.txt >> stage2.txt
+            if gh run download "$BUILD_RUN_ID" -R "$GITHUB_REPOSITORY" --name stage2 --dir identity; then
+              cat identity/*.txt >> stage2.txt
+            else
+              status=1
+            fi
           fi
+          for id in $(jq -r '.jobs[] | select(.name | startswith("build (")) | .databaseId' run.json); do
+            gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$id/logs" \
+              | sed -n 's/.*TONIC_JOBS: \([0-9]*\).*/\1/p' | awk 'NR==1 {print}' > "cores-$id" || status=1
+            test -s "cores-$id" || status=1
+          done
+          exit "$status"
+
+      - name: Publish the scoreboard
+        if: ${{ !cancelled() && inputs.clang-run-id != '' }}
+        run: |
           set -o pipefail
-          tests/bar.sh --summary results run.json | tee -a scoreboard.md "$GITHUB_STEP_SUMMARY"
+          set --
+          if [ -s run.json ]; then set -- run.json; fi
+          tests/bar.sh --summary results "$@" | tee -a scoreboard.md "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() && inputs.clang-run-id != '' }}

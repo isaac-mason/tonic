@@ -97,6 +97,7 @@ def fixture(root):
 def check(root, reason=None):
     proc = subprocess.run([HERE.parent / "bar.sh", "--summary", root, root / "run.json"],
                           capture_output=True, text=True)
+    assert "| Measure |" in proc.stdout and "R1 built " in proc.stdout, proc.stderr[:1000]
     if reason is None:
         assert proc.returncode == 0, proc.stderr
         assert "746/746" in proc.stdout and "Sema.cpp IR PGO, no ThinLTO" in proc.stdout
@@ -189,6 +190,8 @@ def main(root):
         ("run.json", "13:00:00", "13:00:01", "R7 CI", None),
         ("stage2.txt", COMMIT, (root / "stage2.txt").read_text().splitlines(True)[0] + COMMIT,
          "duplicate stage 2 build", None),
+        ("stage2.txt", "900 12", "900", "invalid stage 2 result", None),
+        ("stage2.txt", "900 12", "900 NaN", "invalid stage 2 timing", None),
         ("stage2.txt", "900 12", "0 12", "invalid stage 2 timing", None),
         ("stage2.txt", GOOD, BAD, "R2 stage 2", None),
         ("stage2.txt", "900 12", "901 12", "R7 stage 2", None),
@@ -234,11 +237,12 @@ def main(root):
     stage.write_text("".join(rows))
     check(root)
     corrupt(root, "tonic.sha256", GOOD, BAD, "R2 stage 2", "aarch64-macos")
+    corrupt(root, "cores-0", "12", "", "R7 missing compile job count", None)
     run_file.write_text(saved_run)
     stage.write_text(original)
     (root / ("results-" + HOSTS[0]) / "sizes.json").unlink()
     check(root, "missing scoreboard")
-    print(f"Passed the complete scoreboard and {len(tests)+5} corrupted fixtures")
+    print(f"Passed the complete scoreboard and {len(tests)+6} corrupted fixtures")
 
 
 if __name__ == "__main__":

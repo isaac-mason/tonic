@@ -241,16 +241,25 @@ def build_scores(run_file, directories, scores, errors):
                 continue
             digest = (directories[target] / "tonic.sha256").read_text().strip()
             seconds = minutes(step["startedAt"], step["completedAt"]) * 60
-            cores = int((run_file.parent / f"cores-{job['databaseId']}").read_text())
-            add(builder, target, digest, seconds, cores)
+            try:
+                cores = int((run_file.parent / f"cores-{job['databaseId']}").read_text())
+            except (OSError, ValueError):
+                errors.add(f"R7 missing compile job count for {builder}")
+                add(builder, target, digest)
+            else:
+                add(builder, target, digest, seconds, cores)
     extra = run_file.with_name("stage2.txt")
     if extra.exists():
-        for line in extra.read_text().splitlines():
-            if not line.strip():
+        for number, line in enumerate(extra.read_text().splitlines(), 1):
+            fields = line.split()
+            if not fields:
                 continue
-            commit, builder, target, digest, *timing = line.split()
-            if commit != run["headSha"] or len(timing) not in (0, 2):
-                errors.add(f"invalid stage 2 result {builder} → {target}")
+            if len(fields) not in (4, 6) or fields[0] != run["headSha"]:
+                errors.add(f"invalid stage 2 result on line {number}")
+                continue
+            _, builder, target, digest, *timing = fields
+            if not all(re.fullmatch("[0-9]+", field) for field in timing):
+                errors.add(f"invalid stage 2 timing {builder} → {target}")
                 continue
             add(builder, target, digest, *map(int, timing))
     for host in directories:
