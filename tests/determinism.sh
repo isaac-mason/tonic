@@ -88,12 +88,27 @@ for format in zlib zstd; do
 done
 
 echo 'int add(int a, int b) { return a + b; }' > add.c
-set -- cc -target x86_64-linux-musl -fsanitize=undefined -S -emit-llvm "$PWD/add.c" -o add.ll
-"$tonic" "$@"
-if ! grep -F '@.src =' add.ll | grep -Fq -e 'c"./add.c\00"' -e 'c".\\add.c\00"'; then
-    echo "UBSan did not map $PWD/add.c to the relative source path" >&2
-    grep -F '@.src' add.ll >&2 || true
-    "$tonic" "$@" -### >&2
-    exit 1
+check_ubsan_path() {
+    source_path=$1
+    expected=$2
+    shift 2
+    set -- cc -target x86_64-linux-musl -fsanitize=undefined -S -emit-llvm "$@" "$source_path" -o add.ll
+    "$tonic" "$@"
+    if ! grep -F '@.src =' add.ll | grep -Fq -e "c\"$expected/add.c\\00\"" -e "c\"$expected\\\\add.c\\00\""; then
+        echo "UBSan did not map $source_path to $expected/add.c" >&2
+        grep -F '@.src' add.ll >&2 || true
+        "$tonic" "$@" -### >&2
+        exit 1
+    fi
+}
+check_ubsan_path "$PWD/add.c" .
+if [ "$host_os" = windows ]; then
+    # Git Bash may supply an 8.3 path while GetCurrentDirectoryW uses long names.
+    mkdir 'long directory name'
+    cp add.c 'long directory name/'
+    cd 'long directory name'
+    short=$(cygpath -ad . | tr '\\' '/')
+    check_ubsan_path "$short/add.c" .
+    check_ubsan_path "$short/add.c" user "-fdebug-prefix-map=$short=user"
 fi
 exit $status

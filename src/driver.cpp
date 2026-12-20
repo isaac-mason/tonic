@@ -26,6 +26,9 @@
 #include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/TargetParser/Host.h"
+#ifdef _WIN32
+#include "llvm/Support/Windows/WindowsSupport.h"
+#endif
 #include "glibc_stubs.h"
 #include "mingw_implibs.h"
 #include "sysroot.h"
@@ -145,6 +148,39 @@ void clearHostEnvironment() {
 #endif
     }
 }
+
+#ifdef _WIN32
+// Git Bash can pass a short name for just one component of the working
+// directory. Expand it as LLVM does in DTLTOInputFiles.cpp, but keep the
+// spelling from argv in the map. Later user-provided maps take precedence.
+void addWorkingDirectoryAliases(std::vector<std::string> &arguments,
+                                llvm::StringRef workingDirectory,
+                                const std::vector<std::string> &inputs) {
+    llvm::SmallString<256> longDirectory;
+    if (workingDirectory.contains('~') &&
+        !llvm::sys::windows::makeLongFormPath(workingDirectory, longDirectory)) {
+        workingDirectory = longDirectory;
+        arguments.push_back("-fdebug-prefix-map=" + workingDirectory.str() + "=.");
+    }
+
+    llvm::StringSet<> seen;
+    for (llvm::StringRef input : inputs) {
+        if (!input.contains('~') || !llvm::sys::path::is_absolute(input)) continue;
+        auto directory = llvm::sys::path::parent_path(input);
+        while (directory.contains('~') && seen.insert(directory).second) {
+            llvm::SmallString<256> expanded;
+            if (!llvm::sys::windows::makeLongFormPath(directory, expanded)) {
+                llvm::sys::path::make_preferred(expanded);
+                if (expanded.str().equals_insensitive(workingDirectory)) {
+                    arguments.push_back("-fdebug-prefix-map=" + directory.str() + "=.");
+                    break;
+                }
+            }
+            directory = llvm::sys::path::parent_path(directory);
+        }
+    }
+}
+#endif
 
 bool isCxxSource(const std::string &argument) {
     size_t dot = argument.rfind('.');
@@ -733,6 +769,9 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     }
     arguments.push_back("-no-canonical-prefixes");
     arguments.push_back("-fdebug-prefix-map=" + std::string(workingDirectory) + "=.");
+#ifdef _WIN32
+    addWorkingDirectoryAliases(arguments, workingDirectory, userArguments);
+#endif
     arguments.push_back("-fdebug-prefix-map=" + sysroot.library + "=lib");
     if (target.isWindows) {
         arguments.push_back("-mno-incremental-linker-compatible");

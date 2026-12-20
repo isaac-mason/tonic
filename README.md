@@ -78,6 +78,8 @@ The native LLVM helpers use the pinned ARM64 release’s `clang-cl` and `lld-lin
 
 The Windows compiler reserves [LLVM’s 16 MiB MinGW stack](https://github.com/llvm/llvm-project/blob/8bd1f7f0e77138b8a5a310dd1d74e74510aa32a3/llvm/cmake/modules/HandleLLVMOptions.cmake#L572-L581). At the linker’s default 1 MiB, the instrumented build overflowed the compiler stack in `CSKYTargetParser.cpp` on x64 and in `Dwarf.cpp` and `ELF.cpp` on ARM64. The frontend test checks that [deep template instantiation](https://github.com/llvm/llvm-project/blob/8bd1f7f0e77138b8a5a310dd1d74e74510aa32a3/clang/test/SemaTemplate/instantiation-depth-default.cpp) reaches Clang’s diagnostic.
 
+Git Bash can pass an 8.3 alias such as `RUNNER~1` for a directory that Windows reports by its long name. The driver [expands short names as LLVM does](https://github.com/llvm/llvm-project/blob/8bd1f7f0e77138b8a5a310dd1d74e74510aa32a3/llvm/lib/DTLTO/DTLTOInputFiles.cpp#L53-L68) to recognize aliases of the working directory. Both spellings get the same default debug prefix map. Explicit maps still take precedence.
+
 ## Testing
 
     tests/determinism.sh build/stage1/out/tonic
