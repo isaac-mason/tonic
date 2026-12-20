@@ -110,6 +110,12 @@ jobs:
       - name: Version
         run: tests/version.sh "${{ steps.fetch.outputs.tonic }}" "${{ matrix.host }}"
 
+      - name: Check compiler and archive commands
+        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
+        run: |
+          tests/frontend.sh "${{ steps.fetch.outputs.tonic }}"
+          tests/cmake-ar.sh "${{ steps.fetch.outputs.tonic }}"
+
       - name: Determinism
         if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
         run: tests/determinism.sh "${{ steps.fetch.outputs.tonic }}" | tee results/determinism.txt

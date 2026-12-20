@@ -399,6 +399,10 @@ int link(const Target &target, const Sysroot &sysroot, const std::string &self, 
         }
     } else if (target.libc == Libc::Mingw) {
         if (sanitizers.asan) {
+            if (target.arch == Arch::Aarch64) {
+                llvm::errs() << "tonic: AddressSanitizer is not supported for " << target.name << '\n';
+                return 1;
+            }
             std::string suffix = std::string("-") + archName(target.arch);
             asanLibrary = pieceIn(sysroot.pieces, ("libclang_rt.asan_dynamic" + suffix + ".dll.a").c_str());
             asanThunk = pieceIn(sysroot.pieces, ("libclang_rt.asan_dynamic_runtime_thunk" + suffix + ".a").c_str());
@@ -620,40 +624,44 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     llvm::InitializeAllTargets();
 
     std::string self = executablePath(argv0);
-    if (argc && (llvm::StringRef(argv[0]) == "-cc1" || llvm::StringRef(argv[0]) == "-cc1as")) {
-        llvm::SmallVector<const char *, 64> arguments{self.c_str()};
-        arguments.append(argv, argv + argc);
-        return runIntegratedTool(arguments, llvm::vfs::getRealFileSystem());
-    }
-    if (argc == 1 && llvm::StringRef(argv[0]) == "--version") {
-        DiagnosticOptions options;
-        DiagnosticsEngine diagnostics(DiagnosticIDs::create(), options, new TextDiagnosticPrinter(llvm::errs(), options));
-        Driver driver(self, llvm::sys::getDefaultTargetTriple(), diagnostics, "tonic");
-        std::unique_ptr<Compilation> compilation(driver.BuildCompilation({cpp ? "clang++" : "clang", "--no-default-config", "--version"}));
-        return !compilation || compilation->containsError();
-    }
-
-    llvm::SmallVector<const char *, 64> expanded(argv, argv + argc);
+    auto fileSystem = llvm::vfs::getRealFileSystem();
+    const char *program = cpp ? "clang++" : "clang";
+    llvm::SmallVector<const char *, 64> expanded{program};
+    expanded.append(argv, argv + argc);
     llvm::BumpPtrAllocator responseAllocator;
-#ifdef _WIN32
-    llvm::cl::ExpansionContext expansion(responseAllocator, llvm::cl::TokenizeWindowsCommandLine);
-#else
-    llvm::cl::ExpansionContext expansion(responseAllocator, llvm::cl::TokenizeGNUCommandLine);
-#endif
-    if (auto error = expansion.expandResponseFiles(expanded)) {
+    bool clMode = IsClangCL(getDriverMode(program, llvm::ArrayRef(expanded).drop_front()));
+    if (auto error = expandResponseFiles(expanded, clMode, responseAllocator, fileSystem.get())) {
         llvm::errs() << "tonic: " << toString(std::move(error)) << '\n';
         return 1;
     }
+    if (expanded.size() > 1 && expanded[1] && llvm::StringRef(expanded[1]).starts_with("-cc1")) {
+        expanded[0] = self.c_str();
+        return runIntegratedTool(expanded, fileSystem);
+    }
+    if (expanded.size() == 2 && expanded[1] && llvm::StringRef(expanded[1]) == "--version") {
+        DiagnosticOptions options;
+        DiagnosticsEngine diagnostics(DiagnosticIDs::create(), options, new TextDiagnosticPrinter(llvm::errs(), options));
+        Driver driver(self, llvm::sys::getDefaultTargetTriple(), diagnostics, "tonic");
+        std::unique_ptr<Compilation> compilation(driver.BuildCompilation({program, "--no-default-config", "--version"}));
+        return !compilation || compilation->containsError();
+    }
 
+    std::vector<size_t> responseLineEnds;
     std::vector<std::string> userArguments;
     std::string targetName;
     bool dynamic = false;
     bool standardIncludes = true;
     bool libcIncludes = true;
     bool cxxIncludes = true;
-    for (size_t i = 0; i < expanded.size(); i++) {
+    for (size_t i = 1; i < expanded.size(); i++) {
+        if (!expanded[i]) {
+            // In clang-cl mode a newline ends the /link argument list.
+            responseLineEnds.push_back(userArguments.size());
+            userArguments.emplace_back();
+            continue;
+        }
         std::string argument = expanded[i];
-        if (argument == "-target" && i + 1 < expanded.size()) {
+        if (argument == "-target" && i + 1 < expanded.size() && expanded[i + 1]) {
             targetName = expanded[++i];
         } else if (argument.rfind("--target=", 0) == 0) {
             targetName = argument.substr(9);
@@ -692,7 +700,7 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     llvm::sys::fs::current_path(workingDirectory);
 
     std::vector<std::string> arguments;
-    arguments.push_back(cpp ? "clang++" : "clang");
+    arguments.push_back(program);
     arguments.push_back("--no-default-config");
     arguments.push_back("-target");
     arguments.push_back(target.clangTriple);
@@ -769,8 +777,10 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
         pointers.push_back(argument.c_str());
     }
 
-    llvm::BumpPtrAllocator allocator;
-    auto fileSystem = llvm::vfs::getRealFileSystem();
+    for (size_t index : responseLineEnds) {
+        pointers[arguments.size() - userArguments.size() + index] = nullptr;
+    }
+
     std::unique_ptr<DiagnosticOptions> diagnosticOptions = CreateAndPopulateDiagOpts(pointers);
     diagnosticOptions->DiagnosticSuppressionMappingsFile.clear();
     TextDiagnosticPrinter *diagnosticClient = new TextDiagnosticPrinter(llvm::errs(), *diagnosticOptions);
@@ -799,11 +809,6 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
         sanitizers.asan = sanitizerArgs.needsAsanRt();
         sanitizers.tsan = sanitizerArgs.needsTsanRt();
         sanitizers.cxx = sanitizerArgs.linkCXXRuntimes();
-    }
-    if (sanitizers.asan && target.isWindows && target.arch == Arch::Aarch64) {
-        llvm::errs() << "tonic: AddressSanitizer is not supported for " << target.name << '\n';
-        compilation->CleanupFileList(compilation->getTempFiles(), true);
-        return 1;
     }
 
     if (compilation->getArgs().hasArg(options::OPT__HASH_HASH_HASH)) {

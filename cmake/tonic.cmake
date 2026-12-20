@@ -56,13 +56,26 @@ endif()
 set(CMAKE_C_COMPILER "${TONIC_EXECUTABLE};cc;-target;${TONIC_TARGET}")
 set(CMAKE_CXX_COMPILER "${TONIC_EXECUTABLE};c++;-target;${TONIC_TARGET}")
 set(CMAKE_ASM_COMPILER "${TONIC_EXECUTABLE};cc;-target;${TONIC_TARGET}")
-set(CMAKE_AR "${TONIC_EXECUTABLE}" CACHE FILEPATH "")
-set(CMAKE_RANLIB "${TONIC_EXECUTABLE}" CACHE FILEPATH "")
+# Custom commands also invoke CMAKE_AR and CMAKE_RANLIB directly.
+foreach(tool ar ranlib)
+    string(TOUPPER "${tool}" name)
+    set(wrapper "${CMAKE_BINARY_DIR}/CMakeFiles/tonic-${tool}")
+    if(CMAKE_HOST_WIN32)
+        string(APPEND wrapper ".cmd")
+        file(WRITE "${wrapper}" "@echo off\r\n\"${TONIC_EXECUTABLE}\" ${tool} %*\r\n")
+    else()
+        string(REPLACE "'" "'\\''" quoted "${TONIC_EXECUTABLE}")
+        file(WRITE "${wrapper}" "#!/bin/sh\nexec '${quoted}' ${tool} \"$@\"\n")
+        file(CHMOD "${wrapper}" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE
+             GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+    endif()
+    set(CMAKE_${name} "${wrapper}" CACHE FILEPATH "tonic ${tool}" FORCE)
+endforeach()
 foreach(lang C CXX ASM)
     set(CMAKE_${lang}_CREATE_STATIC_LIBRARY
         "<CMAKE_COMMAND> -E rm -f <TARGET>"
-        "<CMAKE_AR> ar qc <TARGET> <LINK_FLAGS> <OBJECTS>"
-        "<CMAKE_RANLIB> ranlib <TARGET>")
+        "<CMAKE_AR> qc <TARGET> <LINK_FLAGS> <OBJECTS>"
+        "<CMAKE_RANLIB> <TARGET>")
 endforeach()
 
 if(tonic_system STREQUAL "Darwin")

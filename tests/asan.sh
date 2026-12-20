@@ -37,6 +37,10 @@ check_unsupported() {
     compiler=$2
     source=$3
     log=$output/asan-$name-$target.log
+    "$tonic" "$compiler" -target "$target" -fsanitize=address -c "$source" -o "$output/$name.obj" || return 1
+    test -s "$output/$name.obj" || return 1
+    "$tonic" "$compiler" -target "$target" -fsanitize=address -### "$source" > "$log" 2>&1 || return 1
+    grep -Fq -- '-fsanitize=address' "$log" || return 1
     if "$tonic" "$compiler" -target "$target" -fsanitize=address "$source" -o "$output/asan-$name-$target.exe" > "$log" 2>&1 ||
         ! grep -Fq "AddressSanitizer is not supported for $target" "$log"; then
         printf '%s %s expected an unsupported target error\n' "$target" "$name" >&2

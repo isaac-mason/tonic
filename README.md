@@ -56,7 +56,7 @@ builds a C and a C++ program with `-fsanitize=undefined` for every target and ru
     tests/asan.sh build/stage1/out/tonic [output]
     tests/tsan.sh build/stage1/out/tonic [output]
 
-build a C and a C++ program with `-fsanitize=address` (a heap use after free) or `-fsanitize=thread` (a data race) for each supported target and run them the same way, each printing the runtime's report; `TONIC_ASAN_TARGETS` and `TONIC_TSAN_TARGETS` narrow the run. TSan on x86_64 Linux cannot run under emulation (it needs the kernel's address space layout), so that target is built only on a host that is not x86_64 Linux. Windows ASan supports only the x86_64 target. The test copies `libclang_rt.asan_dynamic-x86_64.dll` beside the program and checks that the driver rejects `-fsanitize=address` for `aarch64-windows-gnu`.
+build a C and a C++ program with `-fsanitize=address` (a heap use after free) or `-fsanitize=thread` (a data race) for each supported target and run them the same way, each printing the runtime's report; `TONIC_ASAN_TARGETS` and `TONIC_TSAN_TARGETS` narrow the run. TSan on x86_64 Linux cannot run under emulation (it needs the kernel's address space layout), so that target is built only on a host that is not x86_64 Linux. Windows ASan supports only the x86_64 target. The test copies `libclang_rt.asan_dynamic-x86_64.dll` beside the program and checks that `aarch64-windows-gnu` accepts compile-only instrumentation and dry runs, then rejects a link that needs the missing ASan runtime.
 
     tests/bar.sh <tonic> <clang> <release archive> <work directory> <results directory>
     tests/bar.sh --summary <directory of results-*> [build run JSON]
