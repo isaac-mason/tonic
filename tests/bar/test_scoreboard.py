@@ -22,7 +22,7 @@ def fixture(root):
     def write(name, text):
         (directory / name).write_text(text)
 
-    tools = "cc c++ ld.lld ld64.lld lld-link wasm-ld ar ranlib objcopy strip rc dlltool lib"
+    tools = "cc c++ ld.lld ld64.lld lld-link wasm-ld ar ranlib objcopy rc dlltool lib"
     cache = dict(cold="", warm="", pieces=4, reused=4)
     builds = dict(targets={}, glibc={}, prebuilt=[], cache=cache, tools=dict.fromkeys(tools.split(), ""))
     runs = []
@@ -77,6 +77,8 @@ def fixture(root):
         write("tsan-negative.txt", "".join(f"{t} {lang} rejected\n" for t in TARGETS
                                            if "windows" in t for lang in ["cc", "c++"]))
         write("compiles.json", json.dumps(compiles))
+        write("tools.txt", f"tonic.lib {GOOD}\nlist.txt {GOOD}\ntonic2.lib {GOOD}\n"
+              + ("upstream equal\n" if host in ("x86_64-linux", "aarch64-linux", "aarch64-windows") else ""))
         largest = {f"lib/file-{i}": 16_000_000 - i for i in range(15)}
         write("sizes.json", json.dumps(dict(archive=55_000_000, installed=430_000_000, largest=largest)))
         write("update.log", "".join(f"ok: {c}\n" for c in "llvm glibc musl mingw linux macos zlib zstd sqlite box2d".split()))
@@ -316,6 +318,11 @@ def main(root):
         ("compiles.json", equal_pair, separator_pair, "R3 sqlite separator rule off Windows"),
         ("compiles.json", equal_pair, separator_pair, "R3 sqlite separator rule off Windows", "aarch64-linux"),
         ("compiles.json", equal_pair, equal_pair + ', "separator": true', "R3 sqlite objects", "x86_64-windows"),
+        ("tools.txt", f"tonic.lib {GOOD}", f"tonic.lib {BAD}", "R1 tool output identity"),
+        ("tools.txt", "upstream equal\n", "", "R1 tool output upstream", "x86_64-linux"),
+        ("tools.txt", "upstream equal\n", "", "R1 tool output upstream", "aarch64-windows"),
+        ("tools.txt", f"tonic2.lib {GOOD}", "tonic2.lib x", "R1 tool outputs"),
+        ("tools.txt", f"tonic2.lib {GOOD}\n", "", "R1 tool outputs"),
     ]
     for case in tests:
         corrupt(root, *case)

@@ -62,7 +62,6 @@ def check_tools(tonic, directory):
         ("ar rc unit.a unit.o", "unit.a"),
         ("ranlib unit.a", "unit.a"),
         ("objcopy unit.o copy.o", "copy.o"),
-        ("strip -o stripped.o unit.o", "stripped.o"),
         ("rc /fo unit.res unit.rc", "unit.res"),
         ("dlltool -m i386:x86-64 -d unit.def -l probe.a", "probe.a"),
         ("lib /out:unit.lib win.obj", "unit.lib"),

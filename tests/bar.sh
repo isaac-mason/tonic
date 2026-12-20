@@ -104,6 +104,12 @@ for target in x86_64-windows-gnu aarch64-windows-gnu; do
 done > "$results/tsan-negative.txt"
 
 "$python" tests/bar/compile.py "$tonic" "$clang" "$work/real/source" "$results" || status=1
+upstream_bin=$(dirname "$clang")
+if [ -e "$upstream_bin/llvm-dlltool" ] || [ -e "$upstream_bin/llvm-dlltool.exe" ]; then
+    tests/tools.sh "$tonic" "$results" "$upstream_bin" || status=1
+else
+    tests/tools.sh "$tonic" "$results" || status=1
+fi
 tests/bar/update.sh "$tonic" "$results"
 "$python" -B tests/bar/report.py "$results" --measure "$archive" "$(dirname "$tonic")" || status=1
 exit "$status"

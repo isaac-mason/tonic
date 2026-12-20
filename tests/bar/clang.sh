@@ -34,7 +34,8 @@ if [ -n "$name" ]; then
             ;;
         *)
             prefix=${name%.tar.zst}
-            zstd -dc --long=30 "$name" | tar xf - "$prefix/bin/clang" "$prefix/bin/clang-${version%%.*}"
+            zstd -dc --long=30 "$name" | tar xf - "$prefix/bin/clang" "$prefix/bin/clang-${version%%.*}" \
+                "$prefix/bin/llvm-ar" "$prefix/bin/llvm-dlltool" "$prefix/bin/llvm-lib"
             clang=$PWD/$prefix/bin/clang
             ;;
     esac

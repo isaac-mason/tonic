@@ -53,4 +53,5 @@ if [ "${3:-}" != "" ]; then
     cmp "$out/list.txt" "$work/upstream.list"
     (cd "$work" && "$lib" /out:upstream2.lib first.obj second.obj)
     cmp "$out/tonic2.lib" "$work/upstream2.lib"
+    echo "upstream equal" >> "$out/tools.txt"
 fi

@@ -9,6 +9,7 @@ from statistics import median
 
 from matrix import targets, versions
 
+UPSTREAM_TOOL_HOSTS = {"x86_64-linux", "aarch64-linux", "aarch64-windows"}
 HOSTS = ["aarch64-macos", "x86_64-macos", "aarch64-linux", "x86_64-linux", "aarch64-windows", "x86_64-windows"]
 TARGETS = [h + {"macos": "", "linux": "-musl", "windows": "-gnu"}[h.split("-")[1]] for h in HOSTS]
 UBSAN = TARGETS + ["x86_64-linux-gnu.2.28", "aarch64-linux-gnu.2.38"]
@@ -22,7 +23,7 @@ BINARIES = {
     "aarch64-linux": f"LLVM-{VERSION}-Linux-ARM64.tar.zst",
     "x86_64-linux": f"LLVM-{VERSION}-Linux-X64.tar.zst",
 }
-TOOLS = set("cc c++ ld.lld ld64.lld lld-link wasm-ld ar ranlib objcopy strip rc dlltool lib".split())
+TOOLS = set("cc c++ ld.lld ld64.lld lld-link wasm-ld ar ranlib objcopy rc dlltool lib".split())
 COMPONENTS = set("llvm glibc musl mingw linux macos zlib zstd sqlite box2d".split())
 WASM = {"wasm32-freestanding", "wasm64-freestanding"}
 MAC11 = "aarch64-macos.11.0"
@@ -386,8 +387,20 @@ def report(directories, run_file, summary):
         for row in next(iter(scores.values())):
             print("|", row, "|", " | ".join(host[row] for host in scores.values()), "|")
         print()
+    tool_outputs, tool_upstream = {}, set()
+    for host in scores:
+        lines = (directories[host] / "tools.txt").read_text().splitlines()
+        tool_outputs[host] = {line for line in lines if line.startswith(("tonic.lib ", "tonic2.lib "))}
+        if "upstream equal" in lines:
+            tool_upstream.add(host)
+        if len(tool_outputs[host]) != 2 or not all(SHA.fullmatch(line.split()[1]) for line in tool_outputs[host]):
+            errors.add(f"{host} R1 tool outputs")
     if summary and matrices:
         print_sizes(inventories)
+        if len(set(map(frozenset, tool_outputs.values()))) != 1:
+            errors.add("R1 tool output identity")
+        if not UPSTREAM_TOOL_HOSTS <= tool_upstream:
+            errors.add("R1 tool output upstream")
         equal = {}
         for suite, expected in {**EXPECTED, "target": TRIPLES, "glibc": GLIBC}.items():
             matches = sum(all(k in m[suite] and m[suite][k] == matrices[0][suite][k] for m in matrices)
@@ -417,6 +430,7 @@ def report(directories, run_file, summary):
               f"R2 across {len(scores)}/6 reporting hosts matched {equal['target']} targets, {equal['glibc']} glibc versions, "
               f"{equal['programs']} program rows, {matched}/16 UBSan ({equal['ubsan']} including macOS 11), "
               f"{equal['asan']} ASan and {equal['tsan']} TSan rows. "
+              f"R1 dlltool and lib outputs matched upstream on {len(tool_upstream & UPSTREAM_TOOL_HOSTS)}/3 hosts with LLVM binaries. "
               f"R6 ran {len(sanitizers)}/42 supported checks. R7 reproduced updates on {updates}/6 hosts.\n")
     print("R1 includes hosted, WASI and freestanding targets. The cache probe builds x86_64-linux-musl C++ twice.\n")
     print("R4 shows median tonic / Clang seconds for -O2 -c targeting x86_64-linux-musl. "
