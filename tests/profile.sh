@@ -54,3 +54,23 @@ EOF
     printf 'training data\n' > "$work/in/clang.profdata"
     echo "$target profile checks passed"
 done
+
+cat > "$work/names" <<'EOF'
+:ir
+llvm-project/lld/ELF/InputSection.cpp;local
+# Func Hash:
+llvm-project/lld/MachO/InputSection.cpp;local
+# Func Hash:
+src/driver.cpp;local
+# Func Hash:
+main
+# Func Hash:
+EOF
+awk -f tools/profile-paths.awk "$work/names"
+for prefix in /home/build D:/a/tonic 'D:\a\tonic' .; do
+    if printf '%s\n' "$prefix/src/driver.cpp;local" '# Func Hash:' |
+        awk -f tools/profile-paths.awk "$work/names" - 2>"$work/log"; then
+        echo "accepted profile path under $prefix" >&2
+        exit 1
+    fi
+done

@@ -224,17 +224,23 @@ elif [ -n "${TONIC_PROFDATA:-}" ] || [ -f "$root/profiles/$target.tar.xz" ] || [
     profile_digest=$(cmake -E sha256sum "$profile" | cut -d' ' -f1)
     llvm_flags="$llvm_flags
 -DLLVM_PROFDATA_FILE=$profile"
-    if [ "$system" = Windows ]; then
-        llvm_flags="$llvm_flags
--DCMAKE_C_FLAGS=-Wno-backend-plugin
--DCMAKE_CXX_FLAGS=-Wno-backend-plugin"
-    else
+    if [ "$system" != Windows ]; then
         llvm_flags="$llvm_flags
 -DLLVM_ENABLE_FATLTO=ON"
     fi
     driver_flags="-DTONIC_PROFDATA=$profile"
 fi
 if [ -n "$driver_flags" ]; then
+    # LLVM names local functions by source path. Strip only the checkout
+    # prefix in both stages, keeping same-named files in different libraries distinct.
+    levels=$(printf '%s\n' "$root" | awk -F/ '{print NF}')
+    profile_flags="-mllvm=-static-func-strip-dirname-prefix=$levels"
+    if [ "$system" = Windows ] && [ -n "$profile" ]; then
+        profile_flags="$profile_flags -Wno-backend-plugin"
+    fi
+    cross_flags="$cross_flags
+-DCMAKE_C_FLAGS=$profile_flags
+-DCMAKE_CXX_FLAGS=$profile_flags"
     # Install the complete library distribution without linking instrumented
     # standalone LLVM tools that are never run by the cross build.
     install_target=install-distribution

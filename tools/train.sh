@@ -60,6 +60,7 @@ else
 fi
 "$profdata" show "$work/clang.profdata" > "$work/counts"
 cat "$work/counts"
+"$profdata" show --all-functions --counts --text "$work/clang.profdata" | awk -f tools/profile-paths.awk
 grep -q '^Instrumentation level: IR' "$work/counts"
 grep -Eq '^Maximum function count: [1-9]' "$work/counts"
 (cd "$work" && cmake -E tar cJf "$out/$target.tar.xz" '--mtime=2000-01-01 00:00:00 UTC' -- clang.profdata)

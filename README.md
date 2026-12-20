@@ -37,6 +37,8 @@ Targets are written as `<arch>-<os>[-<abi>]`: `x86_64-linux-none`, `aarch64-linu
 
 The `profile` workflow builds an instrumented compiler with tonic on each release target. On macOS and Linux it follows Clang’s `clang/cmake/caches/Release.cmake` at the LLVM pin. Both stages use ThinLTO. The instrumented compiler runs the pinned `clang/utils/perf-training` workload, including both C++ frontend invocations and a Release build of LLVMSupport. On Windows the workload follows `llvm/utils/release/build_llvm_release.bat`. It drops CMake probe profiles and builds the `Sema.cpp` object without ThinLTO. Both recipes use IR instrumentation and merge the results with the pinned `llvm-profdata`.
 
+LLVM uses the source filename in the profile key for local functions. Both profile generation and use pass [LLVM’s directory prefix count](https://github.com/llvm/llvm-project/blob/8bd1f7f0e77138b8a5a310dd1d74e74510aa32a3/llvm/lib/ProfileData/InstrProf.cpp#L65-L81) for the current checkout. This keeps paths like `llvm-project/lld/ELF/InputSection.cpp` distinct from `llvm-project/lld/MachO/InputSection.cpp` across different checkout locations. Training checks the merged profile for repository-relative keys.
+
 Keep each generated `build/profiles/<target>.tar.xz` with its `<target>.txt` provenance in `profiles/`. The final cross build checks the LLVM revision, target and SHA-256 before using the same merged profile on every builder. Targets without a pinned profile use the uninstrumented bootstrap configuration. Set `TONIC_PROFDATA` to a merged profile path to test a replacement locally.
 
     ./package <host> <version> [directory]
