@@ -152,21 +152,21 @@ def host_scores(host, directory, errors, run):
         t, c = median(t), median(c)
         times.append(f"{t:.2f}/{c:.2f} ({100*(t/c-1):+.1f}%)")
         check(t <= c * 1.03, f"R4 {corpus} time")
-    startup = []
+    startup, startup_ms = [], {}
     for name in ("tonic", "clang"):
         samples = compiles.get("startup_ms", {}).get(name, [])
         valid = len(samples) == 31 and all(math.isfinite(x) and x > 0 for x in samples)
         check(valid, f"R4 {name} startup samples")
         if valid:
-            value = median(samples)
-            if name == "tonic":
-                check(value < 20, "R4 startup")
-            startup.append(f"{value:.2f}")
+            startup_ms[name] = median(samples)
+            startup.append(f"{startup_ms[name]:.2f}")
         elif name == "tonic" and "version_ms" in compiles:
             # Old artifacts recorded only tonic's median. Keep it visible.
             startup.append(f"{compiles['version_ms']:.2f}")
         else:
             startup.append("invalid" if samples else "missing")
+    if len(startup_ms) == 2:
+        check(startup_ms["tonic"] <= startup_ms["clang"], "R4 startup slower than upstream Clang")
     hashes, native, rejected, support = {}, set(), set(), []
     for suite in ("programs", "asan", "tsan", "ubsan", "tsan-negative"):
         values, passed, negative = suite_results(directory, suite, check)
@@ -417,7 +417,8 @@ def report(directories, run_file, summary):
               f"{equal['asan']} ASan and {equal['tsan']} TSan rows. "
               f"R6 ran {len(sanitizers)}/42 supported checks. R7 reproduced updates on {updates}/6 hosts.\n")
     print("R1 includes hosted, WASI and freestanding targets. The cache probe builds x86_64-linux-musl C++ twice.\n")
-    print("R4 shows median tonic / Clang seconds for -O2 -c targeting x86_64-linux-musl. R5 uses decimal MB. "
+    print("R4 shows median tonic / Clang seconds for -O2 -c targeting x86_64-linux-musl. "
+          "On each host tonic’s median --version time must be no slower than upstream Clang’s. R5 uses decimal MB. "
           "The host artifacts include full hashes, flags, raw samples and baseline provenance.\n")
     if errors:
         print("Failed checks\n")

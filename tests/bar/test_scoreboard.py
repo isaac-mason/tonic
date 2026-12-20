@@ -265,7 +265,8 @@ def main(root):
         ("sizes.json", "55000000", "102000001", "R5 archive", "x86_64-windows"),
         ("compiles.json", '"tonic": [1.0]', '"tonic": [1.031]', "R4 sqlite"),
         ("compiles.json", '"clang": [1.0]', '"clang": [0.0]', "R4 sqlite"),
-        ("compiles.json", json.dumps([10] * 31), json.dumps([20] * 31), "R4 startup"),
+        ("compiles.json", json.dumps([10] * 31), json.dumps([12.001] * 31), "R4 startup"),
+        ("compiles.json", json.dumps([12] * 31), json.dumps([9] * 31), "R4 startup"),
         ("compiles.json", json.dumps([10] * 31), json.dumps([10] * 30), "R4 tonic startup samples"),
         ("compiles.json", json.dumps([12] * 31), json.dumps([12] * 30 + [0]), "R4 clang startup samples"),
         ("compiles.json", json.dumps([12] * 31), "[]", "R4 clang startup samples"),
@@ -299,6 +300,16 @@ def main(root):
         tests.append(("compiles.json", json.dumps(original), json.dumps(slow), f"R4 {key}"))
     for case in tests:
         corrupt(root, *case)
+    samples = root / ("results-" + HOSTS[0]) / "compiles.json"
+    original = samples.read_text()
+    try:
+        data = json.loads(original)
+        # Equality passes even on a host where both medians exceed 20 ms.
+        data["startup_ms"] = {"tonic": [32] * 16 + [33] * 15, "clang": [32] * 31}
+        samples.write_text(json.dumps(data))
+        assert "32.00 / 32.00" in check(root)
+    finally:
+        samples.write_text(original)
     source = root / ("results-" + HOSTS[0]) / "build.json"
     manifest = source.read_text()
     try:
