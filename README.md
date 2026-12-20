@@ -47,7 +47,7 @@ packs the stage 2 build of one host (`build/cross/<target>/out`, or `directory`)
 
 `pins` lists every upstream input. `./update <component> [version]` moves one of LLVM, glibc, musl, mingw, linux, zlib or zstd to a new version and `./update --check` regenerates them all from `pins` and compares with the committed data; see `tools/README.md`.
 
-### Patch origins
+### Patch origins and build workarounds
 
 Paths are relative to [`patches/`](patches). The [update guide](tools/README.md) describes how to refresh the libc sources and compare the runtime changes with Zig.
 
@@ -69,6 +69,8 @@ Paths are relative to [`patches/`](patches). The [update guide](tools/README.md)
 | [`runtimes/libcxx-tzdb-abort.patch`](patches/runtimes/libcxx-tzdb-abort.patch) | Port from Zig | Compile the time zone database fallback on targets without a database path. It aborts if called. |
 | [`runtimes/libcxxabi-respect-ndebug.patch`](patches/runtimes/libcxxabi-respect-ndebug.patch) | Port from Zig | Disable libc++abi assertions in builds with `NDEBUG`. |
 | [`runtimes/ubsan-halt-on-error.patch`](patches/runtimes/ubsan-halt-on-error.patch) | Tonic | Match Zig's default of stopping on the first UBSan error. |
+
+On Windows ARM64 the [LLVM release workflow](https://github.com/llvm/llvm-project/blob/8bd1f7f0e77138b8a5a310dd1d74e74510aa32a3/.github/workflows/release-binaries.yml#L342-L351) passes the runner architecture to [Visual Studio’s build environment](https://github.com/llvm/llvm-project/blob/8bd1f7f0e77138b8a5a310dd1d74e74510aa32a3/llvm/utils/release/build_llvm_release.bat#L295-L301). Tonic explicitly selects `Hostarm64/arm64/cl.exe`. With four concurrent native helper compilations, MSVC 19.52 ran out of heap in the generated AMDGPU instruction printer ([C1002](https://github.com/isaac-mason/tonic/actions/runs/50638267378/job/156252350778)). Following [LLVM’s compile job limits](https://github.com/llvm/llvm-project/blob/8bd1f7f0e77138b8a5a310dd1d74e74510aa32a3/llvm/cmake/modules/HandleLLVMOptions.cmake#L39-L62), the helper build compiles `AMDGPUInstPrinter.cpp` alone at the original `/O2 /Ob2` settings. The remaining files build in parallel.
 
 ## Testing
 

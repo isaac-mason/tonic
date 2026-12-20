@@ -34,14 +34,18 @@ case ${1:-} in
             if [ "$host_os" = windows ]; then library=zlibstatic.lib; fi
             set -- -DLLVM_ENABLE_ZLIB=FORCE_ON "-DZLIB_LIBRARY=$zlib/build/$library" "-DZLIB_INCLUDE_DIR=$zlib/build"
         fi
-        if [ "$host" = aarch64-windows ]; then
-            set -- "$@" "-DCMAKE_PROJECT_LLVM_INCLUDE=$(cygpath -am "$root/cmake/WindowsArm64Tools.cmake")"
-        fi
         cmake -S "$root/llvm-project/llvm" -B "$tools" -G Ninja \
             -DCMAKE_BUILD_TYPE=Release -DLLVM_ENABLE_PROJECTS=clang -DCLANG_ENABLE_CIR=OFF \
             -DLLVM_ENABLE_LIBEDIT=OFF -DLLVM_ENABLE_LIBXML2=OFF -DLLVM_ENABLE_ZSTD=OFF \
             -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF \
             -DLLVM_INCLUDE_DOCS=OFF -DCLANG_INCLUDE_TESTS=OFF -DCLANG_INCLUDE_DOCS=OFF "$@"
+        if [ "$host" = aarch64-windows ]; then
+            # Keep the native MSVC optimizer's peak memory separate from other
+            # compilations. Generate the large tables at normal parallelism.
+            cmake --build "$tools" --target AMDGPUCommonTableGen
+            cmake --build "$tools" --verbose --parallel 1 --target \
+                lib/Target/AMDGPU/MCTargetDesc/CMakeFiles/LLVMAMDGPUDesc.dir/AMDGPUInstPrinter.cpp.obj
+        fi
         set -- llvm-tblgen clang-tblgen llvm-ar llvm-ranlib llvm-rc
         if [ "$mode" = --profile-tools ]; then set -- "$@" llvm-profdata; fi
         if [ "$host_os" = macos ]; then set -- "$@" llvm-libtool-darwin; fi
