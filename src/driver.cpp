@@ -359,8 +359,17 @@ bool linksTemporaryObject(const Compilation &compilation, llvm::ArrayRef<const c
     return false;
 }
 
-bool isSanitizerRuntimePath(const std::string &argument, const std::string &resourceDirectory) {
-    return llvm::StringRef(argument).starts_with(resourceDirectory + "/lib/") && llvm::sys::path::filename(argument).starts_with("libclang_rt.");
+bool isSanitizerRuntimePath(llvm::StringRef argument, llvm::StringRef resourceDirectory) {
+    namespace path = llvm::sys::path;
+    if (!path::filename(argument).starts_with("libclang_rt.")) return false;
+
+    auto component = path::begin(argument);
+    auto end = path::end(argument);
+    for (auto dir = path::begin(resourceDirectory); dir != path::end(resourceDirectory); ++dir) {
+        if (component == end || *component != *dir) return false;
+        ++component;
+    }
+    return component != end && *component == "lib";
 }
 
 int link(const Target &target, const Sysroot &sysroot, const std::string &self, bool dynamic, bool cxx, const SanitizerRuntimes &sanitizers, const std::string &resourceDirectory, bool temporaryObjects, llvm::ArrayRef<const char *> linkerArguments) {

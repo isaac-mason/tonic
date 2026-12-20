@@ -31,6 +31,15 @@ check() {
 }
 
 cd "$here/programs"
+# The Windows driver can spell its compiler-rt resource paths either way.
+# The bundled runtime must replace Clang's implicit archive in both cases.
+if [ "$host_os" = windows ]; then
+    for slash in 0 1; do
+        LLVM_WINDOWS_PREFER_FORWARD_SLASH=$slash "$tonic" cc -target x86_64-linux-musl \
+            -O0 -g -fsanitize=undefined ubsan.c -o "$output/ubsan-slash-$slash"
+    done
+    cmp "$output/ubsan-slash-0" "$output/ubsan-slash-1"
+fi
 failed=0
 for target in $targets; do
     extension=
