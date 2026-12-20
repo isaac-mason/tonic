@@ -82,6 +82,10 @@ jobs:
           tests/response.sh build/stage1/out/tonic
           tests/frontend.sh build/stage1/out/tonic
 
+      - name: Load a Clang frontend plugin
+        if: runner.os == 'macOS'
+        run: tests/plugin.sh build/stage1/out/tonic build/stage1/llvm/include
+
       - name: Package
         run: |
           tar -cf "tonic-${{ matrix.host }}.tar" -C build/stage1/out tonic lib
