@@ -88,9 +88,9 @@ jobs:
           echo "archive=$archive" >> "$GITHUB_OUTPUT"
           echo "tonic=$tonic" >> "$GITHUB_OUTPUT"
 
-      - name: Install the musl loader for sanitizer tests
+      - name: Install the musl loader and Zstandard
         if: runner.os == 'Linux'
-        run: sudo apt-get install -y musl
+        run: sudo apt-get install -y musl zstd
 
       - name: Version
         run: tests/version.sh "${{ steps.fetch.outputs.tonic }}" "${{ matrix.host }}"

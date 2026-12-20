@@ -13,7 +13,7 @@ cd "$directory"
 case $host in
     x86_64-linux) name=LLVM-$version-Linux-X64.tar.zst ;;
     aarch64-linux) name=LLVM-$version-Linux-ARM64.tar.zst ;;
-    aarch64-windows) name=clang+llvm-$version-aarch64-pc-windows-msvc.tar.zst ;;
+    aarch64-windows) name=clang+llvm-$version-aarch64-pc-windows-msvc.tar.xz ;;
     x86_64-macos | aarch64-macos | x86_64-windows) name= ;;
     *) echo "unknown Clang host $host" >&2; exit 2 ;;
 esac
@@ -25,23 +25,26 @@ if [ -n "$name" ]; then
     test -n "$checksum"
     gh release download "$llvm_tag" -R llvm/llvm-project --pattern "$name"
     test "sha256:$(digest "$name")" = "$checksum"
-    cmake -E tar tf "$name" > members
     case $host in
-        *windows) files='/bin/(clang\.exe|[^/]+\.dll)$' ;;
-        *) files='/bin/clang(-[0-9]+)?$|/lib[^/]*/lib[^/]+\.so(\.[^/]*)?$' ;;
+        *windows)
+            cmake -E tar tf "$name" > members
+            tr -d '\r' < members | grep -E '(^|/)bin/(clang\.exe|[^/]+\.dll)$' > files
+            set --
+            while IFS= read -r member; do
+                set -- "$@" "$member"
+            done < files
+            test "$#" -gt 0
+            cmake -E tar xf "$name" -- "$@"
+            clang=$PWD/$(grep -E '(^|/)bin/clang\.exe$' files)
+            ;;
+        *)
+            prefix=${name%.tar.zst}
+            zstd -dc --long=30 "$name" | tar xf - "$prefix/bin/clang" "$prefix/bin/clang-${version%%.*}"
+            clang=$PWD/$prefix/bin/clang
+            ;;
     esac
-    set --
-    while IFS= read -r member; do
-        set -- "$@" "$member"
-    done <<EOF
-$(tr -d '\r' < members | grep -E "$files")
-EOF
-    test "$#" -gt 0
-    cmake -E tar xf "$name" -- "$@"
+    test -f "$clang"
     rm "$name"
-    set -- "$PWD"/*/bin/"$exe"
-    test "$#" -eq 1
-    clang=$1
     echo "LLVM $name ($checksum)" > baseline.txt
 else
     gh run download "$run" -R "$GITHUB_REPOSITORY" --name "clang-$host"
