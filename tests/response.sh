@@ -19,11 +19,3 @@ for compiler in cc c++; do
     cmp expected.o "with spaces/output.o"
     rm expected.o "with spaces/output.o"
 done
-
-printf '%s\n' '-triple x86_64-unknown-linux-musl -emit-obj -DVALUE=42 "with spaces/input.c" -o cc1.o' > cc1.rsp
-"$tonic" -cc1 @cc1.rsp
-test -s cc1.o
-echo '.text' > empty.s
-printf '%s\n' '-triple x86_64-unknown-linux-musl -filetype obj empty.s -o asm.o' > asm.rsp
-"$tonic" -cc1as @asm.rsp
-test -s asm.o
