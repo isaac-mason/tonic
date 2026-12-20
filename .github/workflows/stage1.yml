@@ -13,9 +13,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { host: x86_64-linux, runner: ubuntu-24.04 }
-          - { host: aarch64-linux, runner: ubuntu-24.04-arm }
-          - { host: aarch64-macos, runner: macos-15 }
+          - { host: x86_64-linux, runner: ubuntu-24.04, cross: x86_64-windows, target: x86_64-windows-gnu }
+          - { host: aarch64-linux, runner: ubuntu-24.04-arm, cross: aarch64-windows, target: aarch64-windows-gnu }
+          - { host: aarch64-macos, runner: macos-15, cross: x86_64-macos, target: x86_64-macos }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 360
     defaults:
@@ -39,12 +39,14 @@ jobs:
       - name: Bootstrap
         run: |
           set -o pipefail
-          export TONIC_JOBS=$( (nproc 2> /dev/null || sysctl -n hw.ncpu) )
+          export TONIC_JOBS=$(nproc 2> /dev/null || sysctl -n hw.ncpu)
+          echo "TONIC_JOBS=$TONIC_JOBS" >> "$GITHUB_ENV"
+          df -k . | awk 'NR==2 { print $4 }' > disk.log
           ( while sleep 60; do df -k . | awk 'NR==2 { print $4 }' >> disk.log; done ) &
           sampler=$!
+          trap 'kill "$sampler" || true' EXIT
           start=$(date +%s)
           ./bootstrap 2>&1 | while IFS= read -r line; do printf '%6d %s\n' $(( $(date +%s) - start )) "$line"; done | tee bootstrap.log
-          kill "$sampler" || true
 
       - name: Measure
         if: always()
@@ -66,7 +68,7 @@ jobs:
             echo
             echo 'Lowest free disk (KiB) seen:'
             echo '```'
-            sort -n disk.log | head -n 1
+            sort -n disk.log | sed -n '1p'
             echo '```'
             echo 'Last log lines:'
             echo '```'
@@ -76,10 +78,7 @@ jobs:
 
       - name: Package
         run: |
-          mkdir -p package
-          cp build/stage1/out/tonic package/tonic
-          cp -R build/stage1/out/lib package/lib
-          tar -cf "tonic-${{ matrix.host }}.tar" -C package .
+          tar -cf "tonic-${{ matrix.host }}.tar" -C build/stage1/out tonic lib
 
       - uses: actions/upload-artifact@v4
         with:
@@ -94,6 +93,17 @@ jobs:
           path: |
             bootstrap.log
             disk.log
+
+      - name: Cross-compile for ${{ matrix.cross }}
+        run: |
+          ./cross "${{ matrix.target }}"
+          tar -cf "tonic-${{ matrix.cross }}.tar" -C "build/cross/${{ matrix.target }}/out" .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tonic-${{ matrix.cross }}
+          path: tonic-${{ matrix.cross }}.tar
+          compression-level: 9
 
   test:
     needs: build

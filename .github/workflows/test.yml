@@ -30,6 +30,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { host: x86_64-macos, runner: macos-15-intel, extension: tar.xz }
           - { host: aarch64-macos, runner: macos-15, extension: tar.xz }
           - { host: x86_64-linux, runner: ubuntu-24.04, extension: tar.xz }
           - { host: aarch64-linux, runner: ubuntu-24.04-arm, extension: tar.xz }
@@ -48,23 +49,23 @@ jobs:
 
       - name: Fetch tonic
         id: fetch
+        env:
+          RUN_ID: ${{ inputs.run-id }}
+          RELEASE: ${{ inputs.release }}
         run: |
           mkdir -p dist results
-          if [ -n "${{ inputs.run-id }}" ] || [ -z "${{ inputs.release }}" ]; then
-            gh run download "${{ inputs.run-id || github.run_id }}" --repo "$GITHUB_REPOSITORY" --name "tonic-${{ matrix.host }}" --dir dist || true
+          if [ -n "$RUN_ID" ] || [ -z "$RELEASE" ]; then
+            gh run download "${RUN_ID:-$GITHUB_RUN_ID}" --repo "$GITHUB_REPOSITORY" --name "tonic-${{ matrix.host }}" --dir dist
           else
-            tag="${{ inputs.release }}"
+            tag="$RELEASE"
             name="tonic-${{ matrix.host }}-${tag#v}.${{ matrix.extension }}"
-            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$name" --pattern "$name.sha256" --dir dist || true
-            if [ -f "dist/$name" ]; then
-              (cd dist && sha256sum -c "$name.sha256")
-            fi
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$name" --pattern "$name.sha256" --dir dist
+            (cd dist && if command -v sha256sum >/dev/null; then sha256sum -c "$name.sha256"; else shasum -a 256 -c "$name.sha256"; fi)
           fi
           archive=$(ls dist/*.tar dist/*.tar.xz dist/*.zip 2>/dev/null | head -n 1 || true)
           if [ -z "$archive" ]; then
             echo "no tonic for ${{ matrix.host }}" | tee -a "$GITHUB_STEP_SUMMARY"
-            echo "found=false" >> "$GITHUB_OUTPUT"
-            exit 0
+            exit 1
           fi
           case $archive in
           *.zip) unzip -q "$archive" -d dist/tree ;;
@@ -72,31 +73,29 @@ jobs:
           esac
           tonic=$(find "$PWD/dist/tree" -maxdepth 2 -type f \( -name tonic -o -name tonic.exe \) | head -n 1)
           test -n "$tonic"
-          echo "found=true" >> "$GITHUB_OUTPUT"
           echo "tonic=$tonic" >> "$GITHUB_OUTPUT"
 
+      - name: Install the musl loader for sanitizer tests
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y musl
+
       - name: Programs
-        if: steps.fetch.outputs.found == 'true'
         run: tests/programs.sh "${{ steps.fetch.outputs.tonic }}" "$RUNNER_TEMP/programs" | tee results/programs.txt
 
       - name: UBSan
-        if: steps.fetch.outputs.found == 'true'
         run: tests/ubsan.sh "${{ steps.fetch.outputs.tonic }}" "$RUNNER_TEMP/ubsan" | tee results/ubsan.txt
 
       - name: ASan
-        if: steps.fetch.outputs.found == 'true'
         run: tests/asan.sh "${{ steps.fetch.outputs.tonic }}" "$RUNNER_TEMP/asan" | tee results/asan.txt
 
       - name: TSan
-        if: steps.fetch.outputs.found == 'true'
         run: tests/tsan.sh "${{ steps.fetch.outputs.tonic }}" "$RUNNER_TEMP/tsan" | tee results/tsan.txt
 
       - name: Real projects
-        if: steps.fetch.outputs.found == 'true'
         run: tests/real/run.sh "${{ steps.fetch.outputs.tonic }}" "$RUNNER_TEMP/real" | tee results/real.txt
 
       - name: Report
-        if: always() && steps.fetch.outputs.found == 'true'
+        if: always() && steps.fetch.outcome == 'success'
         run: |
           for name in programs ubsan asan tsan real; do
             [ -f "results/$name.txt" ] || continue
@@ -106,7 +105,7 @@ jobs:
           done
 
       - uses: actions/upload-artifact@v4
-        if: always() && steps.fetch.outputs.found == 'true'
+        if: always() && steps.fetch.outcome == 'success'
         with:
           name: results-${{ matrix.host }}
           path: results
