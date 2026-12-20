@@ -1,0 +1,70 @@
+name: stage2
+on:
+  workflow_dispatch:
+    inputs:
+      run-id:
+        description: Stage 1 run containing all six bootstrap compilers
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  # The identity build already produces the native x86_64 Linux executable.
+  identity:
+    uses: ./.github/workflows/identity.yml
+    with:
+      run-id: ${{ inputs.run-id }}
+      package-linux: true
+
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { host: aarch64-linux, target: aarch64-linux-musl, runner: ubuntu-24.04-arm }
+          - { host: aarch64-macos, target: aarch64-macos, runner: macos-15 }
+          - { host: x86_64-macos, target: x86_64-macos, runner: macos-15-intel }
+          - { host: aarch64-windows, target: aarch64-windows-gnu, runner: windows-11-arm }
+          - { host: x86_64-windows, target: x86_64-windows-gnu, runner: windows-2025 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 360
+    defaults:
+      run:
+        shell: bash
+    env:
+      TONIC_BUILD: ${{ github.workspace }}/build/stage2
+      GIT_CONFIG_COUNT: 2
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: "false"
+      GIT_CONFIG_KEY_1: core.longpaths
+      GIT_CONFIG_VALUE_1: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require the pinned training profile
+        run: |
+          test -s "profiles/${{ matrix.target }}.txt"
+          test -s "profiles/${{ matrix.target }}.tar.xz"
+      - uses: ./.github/actions/seed
+        with:
+          run-id: ${{ inputs.run-id }}
+          host: ${{ matrix.host }}
+      - name: Build native tools at the patched LLVM pin
+        run: tests/identity.sh --tools
+      - name: Cross-compile for ${{ matrix.host }}
+        run: ./cross "${{ matrix.target }}"
+      - name: Package the native release compiler
+        run: |
+          dir="$TONIC_BUILD/cross/${{ matrix.target }}/out"
+          exe=
+          if [ "$RUNNER_OS" = Windows ]; then exe=.exe; fi
+          tests/version.sh "$dir/tonic$exe" "${{ matrix.host }}"
+          tar -cf "tonic-${{ matrix.host }}.tar" -C "$dir" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tonic-${{ matrix.host }}
+          path: tonic-${{ matrix.host }}.tar
+          if-no-files-found: error
+          compression-level: 9

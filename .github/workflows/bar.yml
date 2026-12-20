@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       run-id:
-        description: Stage 1 workflow run with all six tonic artifacts
+        description: Stage 1 or profiled stage 2 workflow run with all six tonic artifacts
         type: string
         required: true
       clang-run-id:

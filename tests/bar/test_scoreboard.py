@@ -216,9 +216,29 @@ def main(root):
     stage.write_text(original.replace("900 12", "100 4"))
     check(root, "R7 stage 2")
     stage.write_text(original)
+    # The native stage2 workflow packages five recorded cross builds. The
+    # sixth compiler comes from identity and must appear exactly once.
+    run_file = root / "run.json"
+    saved_run = run_file.read_text()
+    run = json.loads(saved_run)
+    rows = original.splitlines(True)
+    for job_id, host in enumerate(HOSTS):
+        if host == "x86_64-linux":
+            continue
+        rows.remove(f"{COMMIT} {host} {host} {GOOD} 900 12\n")
+        step = dict(name=f"Cross-compile for {host}", conclusion="success",
+                    startedAt="2026-01-01T12:00:00Z", completedAt="2026-01-01T12:15:00Z")
+        run["jobs"].append(dict(name=f"build ({host}, target, runner)", databaseId=job_id, steps=[step]))
+        (root / f"cores-{job_id}").write_text("12\n")
+    run_file.write_text(json.dumps(run))
+    stage.write_text("".join(rows))
+    check(root)
+    corrupt(root, "tonic.sha256", GOOD, BAD, "R2 stage 2", "aarch64-macos")
+    run_file.write_text(saved_run)
+    stage.write_text(original)
     (root / ("results-" + HOSTS[0]) / "sizes.json").unlink()
     check(root, "missing scoreboard")
-    print(f"Passed the complete scoreboard and {len(tests)+4} corrupted fixtures")
+    print(f"Passed the complete scoreboard and {len(tests)+5} corrupted fixtures")
 
 
 if __name__ == "__main__":

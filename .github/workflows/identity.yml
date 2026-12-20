@@ -6,6 +6,9 @@ on:
       run-id:
         type: string
         required: true
+      package-linux:
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       run-id:
@@ -43,6 +46,11 @@ jobs:
       GIT_CONFIG_VALUE_1: "true"
     steps:
       - uses: actions/checkout@v4
+      - name: Require the pinned training profile
+        if: inputs.package-linux
+        run: |
+          test -s profiles/x86_64-linux-musl.txt
+          test -s profiles/x86_64-linux-musl.tar.xz
       - uses: ./.github/actions/seed
         with:
           run-id: ${{ inputs.run-id }}
@@ -56,6 +64,22 @@ jobs:
           name: identity-${{ matrix.host }}
           path: build/identity/results/*.txt
           if-no-files-found: error
+
+      - name: Package the native Linux release compiler
+        if: inputs.package-linux && matrix.host == 'x86_64-linux'
+        run: |
+          dir="$TONIC_BUILD/cross/x86_64-linux-musl/out"
+          read -r revision builder target sha rest < "$TONIC_BUILD/results/x86_64-linux.txt"
+          echo "$sha  $dir/tonic" | sha256sum --check -
+          tests/version.sh "$dir/tonic" x86_64-linux
+          tar -cf tonic-x86_64-linux.tar -C "$dir" .
+      - uses: actions/upload-artifact@v4
+        if: inputs.package-linux && matrix.host == 'x86_64-linux'
+        with:
+          name: tonic-x86_64-linux
+          path: tonic-x86_64-linux.tar
+          if-no-files-found: error
+          compression-level: 9
 
   compare:
     needs: build
