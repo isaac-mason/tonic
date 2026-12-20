@@ -19,6 +19,7 @@ set package_version={version}
 set build_dir=%cd%
 set llvm_src={source}
 set arch=amd64
+set force-msvc=true
 set PYTHONHOME={sys.base_prefix}
 """
     script += section("set libxml_version=2.9.12", "set common_lldb_flags=")
