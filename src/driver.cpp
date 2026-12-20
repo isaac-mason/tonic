@@ -677,6 +677,7 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     arguments.push_back("-fno-ident");
     arguments.push_back("-no-canonical-prefixes");
     arguments.push_back("-ffile-prefix-map=" + std::string(workingDirectory) + "=.");
+    arguments.push_back("-ffile-prefix-map=" + sysroot.library + "=lib");
     arguments.push_back("-Wno-builtin-macro-redefined");
     arguments.push_back("-D__DATE__=\"Jan  1 1970\"");
     arguments.push_back("-D__TIME__=\"00:00:00\"");
