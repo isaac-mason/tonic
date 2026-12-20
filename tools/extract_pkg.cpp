@@ -107,13 +107,30 @@ public:
     bool finished() const { return finished_; }
 
     void finish() {
+        // A framework's Headers can precede Versions/Current in the payload.
+        auto make_link = [](const auto &entry) {
+            const auto &[link, target] = entry;
+            fs::path resolved = link.parent_path() / target;
+            std::error_code error;
+            if (!fs::exists(resolved, error)) return false;
+            if (fs::is_directory(resolved, error)) {
+                fs::create_directory_symlink(target, link, error);
+                if (error) fs::copy(resolved, link, fs::copy_options::recursive, error);
+            } else {
+                fs::create_symlink(target, link, error);
+                if (error) fs::copy_file(resolved, link, fs::copy_options::overwrite_existing, error);
+            }
+            if (error) warn("unable to link '" + link.string() + "' to '" + target + "'");
+            return true;
+        };
+        while (!links_.empty()) {
+            auto end = std::remove_if(links_.begin(), links_.end(), make_link);
+            if (end == links_.end()) break;
+            links_.erase(end, links_.end());
+        }
         for (const auto &[link, target] : links_) {
             std::error_code error;
             fs::create_symlink(target, link, error);
-            if (!error) continue;
-            fs::path resolved = link.parent_path() / target;
-            if (fs::is_directory(resolved, error)) fs::copy(resolved, link, fs::copy_options::recursive, error);
-            else fs::copy_file(resolved, link, fs::copy_options::overwrite_existing, error);
             if (error) warn("unable to link '" + link.string() + "' to '" + target + "'");
         }
     }

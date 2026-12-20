@@ -76,7 +76,7 @@ fetch_source() {
 
 build_tools() {
     cmake -S "$root/tools" -B "$build/tools" -DCMAKE_BUILD_TYPE=Release > /dev/null
-    cmake --build "$build/tools" > /dev/null
+    cmake --build "$build/tools" --target "$@" > /dev/null
 }
 
 apply_patch() {
@@ -116,7 +116,7 @@ generate_glibc() {
     commit=$3
     patch=$4
     fetch_source glibc https://sourceware.org/git/glibc.git "refs/tags/glibc-$version" "$commit"
-    build_tools
+    build_tools update_glibc
     "$build/tools/update_glibc" "$source_dir" "$dest" 2>&1 | grep -v '^warning: same contents' || true
     apply_patch "$patch" "$dest"
 }
@@ -195,7 +195,7 @@ generate_mingw() {
     commit=$2
     patch=$3
     fetch_source mingw-w64 https://github.com/mingw-w64/mingw-w64.git "$commit" "$commit"
-    build_tools
+    build_tools update_mingw
     "$build/tools/update_mingw" "$dest" "$source_dir" 2>&1 | tail -n 5 || true
     apply_patch "$patch" "$dest"
 }
@@ -336,9 +336,9 @@ generate_macos() {
     dest=$1
     file=macos-sdk-$macos_sdk.pkg
     fetch_archive "$file" "$macos_sdk_sha256" "$macos_sdk_url" || fail "$file is not the pinned package"
-    build_tools
+    build_tools extract_pkg fetch_macos_headers
     sdk=$upstream/macos-sdk-$macos_sdk
-    if [ ! -f "$sdk.done" ]; then
+    if [ ! -f "$sdk.done" ] || [ ! -f "$sdk/System/Library/Frameworks/CoreFoundation.framework/Headers/CFBase.h" ]; then
         rm -rf "$sdk"
         "$build/tools/extract_pkg" "$upstream/$file" "$sdk" "Library/Developer/CommandLineTools/SDKs/MacOSX$macos_sdk.sdk" \
             --only usr/include --only usr/lib/libSystem.B.tbd --only SDKSettings.json \
