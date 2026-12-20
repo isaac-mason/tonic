@@ -32,15 +32,34 @@ check() {
     printf '%s %s passed %s\n' "$target" "$name" "$(digest "$program")"
 }
 
+check_unsupported() {
+    name=$1
+    compiler=$2
+    source=$3
+    log=$output/asan-$name-$target.log
+    if "$tonic" "$compiler" -target "$target" -fsanitize=address "$source" -o "$output/asan-$name-$target.exe" > "$log" 2>&1 ||
+        ! grep -Fq "AddressSanitizer is not supported for $target" "$log"; then
+        printf '%s %s expected an unsupported target error\n' "$target" "$name" >&2
+        cat "$log" >&2
+        return 1
+    fi
+    printf '%s %s rejected -\n' "$target" "$name"
+}
+
 cd "$here/programs"
 failed=0
 for target in $targets; do
     extension=
     case $target in
-    *windows*) extension=.exe ;;
-    esac
-    case $target in
-    *windows*) cp "$(dirname "$tonic")/lib/$target/libclang_rt.asan_dynamic-${target%%-*}.dll" "$output/" ;;
+    aarch64-windows-gnu)
+        check_unsupported c cc asan.c || failed=1
+        check_unsupported cxx c++ asan.cpp || failed=1
+        continue
+        ;;
+    x86_64-windows-gnu)
+        extension=.exe
+        cp "$(dirname "$tonic")/lib/$target/libclang_rt.asan_dynamic-x86_64.dll" "$output/"
+        ;;
     esac
     "$tonic" cc -target "$target" -O0 -g -fsanitize=address asan.c -o "$output/asan-c-$target$extension"
     check "$target" c "$output/asan-c-$target$extension" || failed=1

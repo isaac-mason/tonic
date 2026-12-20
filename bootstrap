@@ -113,6 +113,7 @@ nice -n 10 cmake --build "$stage1/tonic-build" --target build_pieces -j "$jobs"
 
 pieces_scratch=$stage1/pieces-build
 for target in x86_64-linux-none x86_64-linux-musl x86_64-linux-gnu aarch64-linux-none aarch64-linux-musl aarch64-linux-gnu x86_64-macos aarch64-macos x86_64-windows-gnu aarch64-windows-gnu wasm32-freestanding wasm64-freestanding; do
+    rm -rf "$output/lib/$target"
     nice -n 10 "$stage1/tonic-build/build_pieces" \
         --tonic "$output/tonic" \
         --repo "$root" \

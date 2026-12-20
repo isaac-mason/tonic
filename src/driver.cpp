@@ -752,11 +752,6 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
         return 1;
     }
 
-    if (compilation->getArgs().hasArg(options::OPT__HASH_HASH_HASH)) {
-        llvm::SmallVector<std::pair<int, const Command *>, 4> printed;
-        return driver.ExecuteCompilation(*compilation, printed);
-    }
-
     SanitizerRuntimes sanitizers;
     {
         SanitizerArgs sanitizerArgs = compilation->getDefaultToolChain().getSanitizerArgs(compilation->getArgs());
@@ -765,6 +760,16 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
         sanitizers.asan = sanitizerArgs.needsAsanRt();
         sanitizers.tsan = sanitizerArgs.needsTsanRt();
         sanitizers.cxx = sanitizerArgs.linkCXXRuntimes();
+    }
+    if (sanitizers.asan && target.isWindows && target.arch == Arch::Aarch64) {
+        llvm::errs() << "tonic: AddressSanitizer is not supported for " << target.name << '\n';
+        compilation->CleanupFileList(compilation->getTempFiles(), true);
+        return 1;
+    }
+
+    if (compilation->getArgs().hasArg(options::OPT__HASH_HASH_HASH)) {
+        llvm::SmallVector<std::pair<int, const Command *>, 4> printed;
+        return driver.ExecuteCompilation(*compilation, printed);
     }
 
     std::unique_ptr<Command> linker;

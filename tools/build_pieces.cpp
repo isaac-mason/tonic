@@ -944,7 +944,7 @@ int main(int argc, char **argv) {
         return 0;
     }
     bool tsan_supported = (platform.os == "linux" && (platform.abi == "musl" || platform.abi == "gnu") && (platform.arch == "x86_64" || platform.arch == "aarch64")) || platform.os == "macos";
-    bool asan_supported = (platform.os == "linux" && (platform.abi == "musl" || platform.abi == "gnu")) || platform.os == "macos" || platform.os == "windows";
+    bool asan_supported = with_libc || platform.os == "macos" || (platform.os == "windows" && platform.arch == "x86_64");
     if (only_tsan) {
         if (!tsan_supported) {
             fatal("no TSan runtime for " + options.target);
