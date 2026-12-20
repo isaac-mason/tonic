@@ -87,7 +87,5 @@ for target in x86_64-windows-gnu aarch64-windows-gnu; do
 done > "$results/tsan-negative.txt"
 
 "$python" tests/bar/compile.py "$tonic" "$clang" "$work/real/source" "$results"
-update=0
-TONIC_EXECUTABLE=$tonic ./update --check > "$results/update.log" 2>&1 || update=$?
-echo "$update" > "$results/update.exit"
+tests/bar/update.sh "$tonic" "$results"
 "$python" tests/bar/report.py "$results" --measure "$archive" "$(dirname "$tonic")"

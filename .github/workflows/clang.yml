@@ -40,13 +40,7 @@ jobs:
       - name: Set Windows build environment
         if: runner.os == 'Windows'
         shell: pwsh
-        run: |
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-          if (!$vs) { throw "Visual Studio C++ tools not found" }
-          cmd /c "call `"$vs\Common7\Tools\VsDevCmd.bat`" -no_logo -arch=x64 -host_arch=x64 >nul && set" |
-            Where-Object { $_ -match '^(PATH|INCLUDE|LIB|LIBPATH|WindowsSdkDir|WindowsSDKVersion|VCToolsInstallDir)=' } |
-            Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+        run: ./.github/windows.ps1
       - name: Build the pinned Clang release
         run: |
           . ./pins

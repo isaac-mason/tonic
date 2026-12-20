@@ -53,9 +53,11 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       TONIC_REAL_SECONDS: 20
-      GIT_CONFIG_COUNT: 1
+      GIT_CONFIG_COUNT: 2
       GIT_CONFIG_KEY_0: core.autocrlf
       GIT_CONFIG_VALUE_0: "false"
+      GIT_CONFIG_KEY_1: core.longpaths
+      GIT_CONFIG_VALUE_1: "true"
     steps:
       - uses: actions/checkout@v4
 
@@ -122,12 +124,18 @@ jobs:
         with:
           node-version: '24'
 
+      - name: Set Windows build environment for the update tools
+        if: ${{ !cancelled() && inputs.clang-run-id != '' && runner.os == 'Windows' }}
+        shell: pwsh
+        run: ./.github/windows.ps1
+
       - name: Measure R1 through R7
         if: ${{ !cancelled() && inputs.clang-run-id != '' && steps.fetch.outcome == 'success' }}
         env:
           CLANG_RUN_ID: ${{ inputs.clang-run-id }}
           TONIC_BAR_HOST: ${{ matrix.host }}
           TONIC_BAR_REUSE: "1"
+          CMAKE_GENERATOR: Ninja
         run: |
           tests/bar/clang.sh "$TONIC_BAR_HOST" "$CLANG_RUN_ID" "$RUNNER_TEMP/reference"
           cp "$RUNNER_TEMP/reference/baseline.txt" "$RUNNER_TEMP/reference/version.txt" results/

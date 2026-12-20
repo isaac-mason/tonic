@@ -206,6 +206,8 @@ def report(directories, run_file):
           "The cache probe builds x86_64-linux-musl C++ twice using a fresh global cache.\n")
     print("R4 shows median tonic / Clang seconds and relative difference for -O2 -c targeting x86_64-linux-musl. "
           "R5 uses decimal MB. Full hashes, flags, raw samples and baseline provenance are in the host artifacts.\n")
+    print("R7 reports the exit code of ./update --check. After an early exit, "
+          "the component count includes individual checks for any missing results.\n")
 
 
 if __name__ == "__main__":
