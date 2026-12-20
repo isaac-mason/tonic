@@ -185,6 +185,15 @@ llvm_flags="
 -DLLD_BUILD_TOOLS=OFF
 "
 
+# Clang's Darwin bootstrap selects the same LLVM version for both bitcode
+# generation and indexing (clang/CMakeLists.txt:706).
+if [ "$system" = Darwin ] && [ "$(uname -s)" = Darwin ]; then
+    libtool=$host_install/bin/llvm-libtool-darwin
+    [ -x "$libtool" ] || { echo "cross: $libtool is missing; run ./bootstrap first" >&2; exit 1; }
+    llvm_flags="$llvm_flags
+-DCMAKE_LIBTOOL=$libtool"
+fi
+
 llvm_digest=$(printf '%s\n%s\n' "$llvm_commit" "$llvm_flags$cross_flags$zstd_sha256$zlib_sha256"; cat "$root"/patches/*.patch "$root"/patches/cross/*.patch)
 if command -v sha256sum > /dev/null 2>&1; then
     llvm_digest=$(printf '%s' "$llvm_digest" | sha256sum | cut -d' ' -f1)
