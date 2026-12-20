@@ -33,6 +33,9 @@ endif()
 if(APPLE)
     # As in Zig build.zig:955, keep out-of-line Clang symbols available to plugins.
     target_compile_options(tonic PRIVATE -fvisibility-inlines-hidden)
+elseif(MINGW)
+    # Match llvm/cmake/modules/HandleLLVMOptions.cmake for recursive templates.
+    target_link_options(tonic PRIVATE "LINKER:--stack,16777216")
 endif()
 
 llvm_map_components_to_libnames(LLVM_LIBRARIES all dlltooldriver libdriver windowsdriver)

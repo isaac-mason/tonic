@@ -39,3 +39,17 @@ for mode in --rsp-quoting=windows --rsp-quoting=posix --driver-mode=cl --driver-
         *) grep -Fq 'FLAG=abcd' trace ;;
     esac
 done
+
+# clang/test/SemaTemplate/instantiation-depth-default.cpp. Reaching Clang's
+# template depth limit must produce a diagnostic before the host stack runs out.
+cat > deep.cpp <<'EOF'
+template<int N, typename T> struct X : X<N+1, T*> {};
+X<0, int> x;
+EOF
+code=0
+"$tonic" c++ -target x86_64-windows-gnu -fsyntax-only -ftemplate-backtrace-limit=2 deep.cpp 2> deep.log || code=$?
+if [ "$code" -ne 1 ] || ! grep -Fq 'recursive template instantiation exceeded maximum depth of 1024' deep.log; then
+    echo "expected a template depth diagnostic, compiler exited $code" >&2
+    cat deep.log >&2
+    exit 1
+fi
