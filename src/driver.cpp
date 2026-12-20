@@ -771,6 +771,10 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
         llvm::SmallVector<std::pair<int, const Command *>, 4> printed;
         return driver.ExecuteCompilation(*compilation, printed);
     }
+    if (diagnostics.hasErrorOccurred()) {
+        compilation->CleanupFileList(compilation->getTempFiles(), true);
+        return 1;
+    }
 
     std::unique_ptr<Command> linker;
     JobList::list_type jobs = compilation->getJobs().takeJobs();
