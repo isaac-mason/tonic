@@ -390,10 +390,10 @@ def report(directories, run_file, summary):
     tool_outputs, tool_upstream = {}, set()
     for host in scores:
         lines = (directories[host] / "tools.txt").read_text().splitlines()
-        tool_outputs[host] = {line for line in lines if line.startswith(("tonic.lib ", "tonic2.lib "))}
+        tool_outputs[host] = {line for line in lines if line.startswith(("tonic.lib ", "tonic2.lib ", "objcopy.o "))}
         if "upstream equal" in lines:
             tool_upstream.add(host)
-        if len(tool_outputs[host]) != 2 or not all(SHA.fullmatch(line.split()[1]) for line in tool_outputs[host]):
+        if len(tool_outputs[host]) != 3 or not all(SHA.fullmatch(line.split()[1]) for line in tool_outputs[host]):
             errors.add(f"{host} R1 tool outputs")
     if summary and matrices:
         print_sizes(inventories)
@@ -430,7 +430,7 @@ def report(directories, run_file, summary):
               f"R2 across {len(scores)}/6 reporting hosts matched {equal['target']} targets, {equal['glibc']} glibc versions, "
               f"{equal['programs']} program rows, {matched}/16 UBSan ({equal['ubsan']} including macOS 11), "
               f"{equal['asan']} ASan and {equal['tsan']} TSan rows. "
-              f"R1 dlltool and lib outputs matched upstream on {len(tool_upstream & UPSTREAM_TOOL_HOSTS)}/3 hosts with LLVM binaries. "
+              f"R1 dlltool, lib and objcopy outputs matched upstream on {len(tool_upstream & UPSTREAM_TOOL_HOSTS)}/3 hosts with LLVM binaries. "
               f"R6 ran {len(sanitizers)}/42 supported checks. R7 reproduced updates on {updates}/6 hosts.\n")
     print("R1 includes hosted, WASI and freestanding targets. The cache probe builds x86_64-linux-musl C++ twice.\n")
     print("R4 shows median tonic / Clang seconds for -O2 -c targeting x86_64-linux-musl. "

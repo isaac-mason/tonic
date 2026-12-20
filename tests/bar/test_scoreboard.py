@@ -77,7 +77,7 @@ def fixture(root):
         write("tsan-negative.txt", "".join(f"{t} {lang} rejected\n" for t in TARGETS
                                            if "windows" in t for lang in ["cc", "c++"]))
         write("compiles.json", json.dumps(compiles))
-        write("tools.txt", f"tonic.lib {GOOD}\nlist.txt {GOOD}\ntonic2.lib {GOOD}\n"
+        write("tools.txt", f"tonic.lib {GOOD}\nlist.txt {GOOD}\ntonic2.lib {GOOD}\nobjcopy.o {GOOD}\n"
               + ("upstream equal\n" if host in ("x86_64-linux", "aarch64-linux", "aarch64-windows") else ""))
         largest = {f"lib/file-{i}": 16_000_000 - i for i in range(15)}
         write("sizes.json", json.dumps(dict(archive=55_000_000, installed=430_000_000, largest=largest)))
@@ -323,6 +323,7 @@ def main(root):
         ("tools.txt", "upstream equal\n", "", "R1 tool output upstream", "aarch64-windows"),
         ("tools.txt", f"tonic2.lib {GOOD}", "tonic2.lib x", "R1 tool outputs"),
         ("tools.txt", f"tonic2.lib {GOOD}\n", "", "R1 tool outputs"),
+        ("tools.txt", f"objcopy.o {GOOD}", f"objcopy.o {BAD}", "R1 tool output identity", "aarch64-windows"),
     ]
     for case in tests:
         corrupt(root, *case)
