@@ -4,7 +4,7 @@ set -euo pipefail
 case "$1" in
     collect)
         gh run view "$BUILD_RUN_ID" -R "$GITHUB_REPOSITORY" \
-          --json jobs,createdAt,updatedAt,conclusion,headSha,databaseId > run.tmp
+          --json jobs,createdAt,updatedAt,conclusion,headSha,databaseId,workflowName > run.tmp
         mv run.tmp run.json
         status=0
         printf '%s\n' "$EXTRA" > stage2.txt

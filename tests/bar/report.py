@@ -106,7 +106,30 @@ def baseline(host, text, check):
     return "Source, " + recipe.split("/")[-1] if recipe in text else text
 
 
-def host_scores(host, directory, errors):
+def package_source(host, directory, digest, run, check):
+    metadata = directory / "build.json"
+    source = json.loads(metadata.read_text()) if metadata.exists() else {}
+    workflow = source.get("path")
+    check(workflow == ".github/workflows/stage2.yml", "R4/R5 stage 2 release required")
+    if run:
+        check(run.get("workflowName") == "stage2" and source.get("id") == run["databaseId"]
+              and source.get("head_sha") == run["headSha"], "R4/R5 package source")
+    if not source:
+        if run and run.get("workflowName") == "stage1":
+            return "Stage 1 workflow (unverified)"
+        return "Unverified"
+    check(source.get("host") == host, "R4/R5 package host")
+    check(source.get("compiler") == digest, "R4/R5 compiler digest")
+    archive = (directory / "archive.sha256").read_text().strip()
+    check(SHA.fullmatch(archive) and source.get("archive") == archive, "R4/R5 archive digest")
+    if workflow == ".github/workflows/stage1.yml":
+        return "Stage 1 workflow (diagnostic)"
+    if workflow != ".github/workflows/stage2.yml":
+        return "Unknown workflow"
+    return "Stage 2, IR PGO" + ("" if host.endswith("windows") else " + ThinLTO")
+
+
+def host_scores(host, directory, errors, run):
     def check(ok, message):
         if not ok:
             errors.add(f"{host} {message}")
@@ -211,6 +234,7 @@ def host_scores(host, directory, errors):
         "R2 program rows built": f"{len(hashes['programs'].keys() & EXPECTED['programs'])}/50",
         "R2 UBSan rows built (incl. macOS 11)": f"{len(hashes['ubsan'].keys() & EXPECTED['ubsan'])}/18",
         "R3 equal objects, SQLite / C++ / real": " · ".join(counts),
+        "R4/R5 package": package_source(host, directory, digest, run, check),
         "R4 SQLite (s)": times[0],
         "R4 C++ tools (s)": times[1],
         "R4 real (s)": times[2],
@@ -230,8 +254,7 @@ def minutes(start, end):
     return (parse(end) - parse(start)).total_seconds() / 60
 
 
-def build_scores(run_file, directories, scores, errors):
-    run = json.loads(run_file.read_text())
+def build_scores(run_file, run, directories, scores, errors):
     builds = {host: {} for host in HOSTS}
     durations, twelve = [], []
 
@@ -283,6 +306,10 @@ def build_scores(run_file, directories, scores, errors):
             add(builder, target, digest, *map(int, timing))
     for host in directories:
         hashes = builds[host]
+        if run.get("workflowName") == "stage2" and host in hashes:
+            package = (directories[host] / "tonic.sha256").read_text().strip()
+            if package != hashes[host]:
+                errors.add(f"{host} R2 stage 2 package differs from the native build")
         distinct = len(set(hashes.values()))
         scores[host]["R2 stage 2 distinct hashes and builders"] = f"{distinct} from {len(hashes)}/6"
         if distinct != 1 or len(hashes) != len(HOSTS):
@@ -296,8 +323,9 @@ def build_scores(run_file, directories, scores, errors):
           f"({run['conclusion'] or 'running'}).\n")
     if durations:
         print("R7 stage 2 times for uninterrupted builds were " + ", ".join(durations) + ".\n")
-    print("R2 counts only stage 2 binaries. Other CI binaries are native bootstrap builds. "
-          "Stage 1 workflow timings include tar creation.\n")
+    if run.get("workflowName") == "stage1":
+        print("Stage 1 workflow diagnostics include native bootstrap and cross-built compilers. "
+              "Cross-build timings include tar creation.\n")
 
 
 def measure_sizes(archive, tree):
@@ -330,9 +358,10 @@ def report(directories, run_file, summary):
     scores, matrices, inventories = {}, [], {}
     executed, sanitizers = set(), set()
     updates = 0
+    run = json.loads(run_file.read_text()) if run_file else None
     for host, directory in directories.items():
         try:
-            scores[host], runs, native, updated, hashes, inventories[host] = host_scores(host, directory, errors)
+            scores[host], runs, native, updated, hashes, inventories[host] = host_scores(host, directory, errors, run)
         except (OSError, KeyError, ValueError, TypeError) as exc:
             errors.add(f"{host} invalid measurement ({exc})")
             continue
@@ -346,7 +375,7 @@ def report(directories, run_file, summary):
         if missing:
             errors.add("missing scoreboard results for " + ", ".join(sorted(missing)))
         if run_file:
-            build_scores(run_file, {h: directories[h] for h in scores}, scores, errors)
+            build_scores(run_file, run, {h: directories[h] for h in scores}, scores, errors)
         else:
             errors.add("R2/R7 missing stage 2 and CI measurements")
     if scores:

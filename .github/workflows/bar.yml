@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       run-id:
-        description: Stage 1 or profiled stage 2 workflow run with all six tonic artifacts
+        description: Profiled stage 2 run with all six artifacts (stage 1 is diagnostic only)
         type: string
         required: true
       clang-run-id:
@@ -32,7 +32,19 @@ jobs:
         host: [aarch64-macos, x86_64-macos, aarch64-linux, x86_64-linux, aarch64-windows, x86_64-windows]
     runs-on: ubuntu-24.04
     steps:
+      - name: Identify the compiler build
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run-id }}
+        run: |
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq '{id, path, head_sha}' > "$RUNNER_TEMP/build.json"
+          jq -e '.path == ".github/workflows/stage2.yml" or .path == ".github/workflows/stage1.yml"' "$RUNNER_TEMP/build.json"
+          echo "revision=$(jq -r .head_sha "$RUNNER_TEMP/build.json")" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.build.outputs.revision }}
       - uses: actions/download-artifact@v4
         with:
           name: tonic-${{ matrix.host }}
@@ -43,7 +55,14 @@ jobs:
         run: |
           mkdir dist/tree
           tar -xf "dist/tonic-${{ matrix.host }}.tar" -C dist/tree
-          ./package "${{ matrix.host }}" 0.0.1 dist/tree
+          host="${{ matrix.host }}"
+          ./package "$host" 0.0.1 dist/tree
+          exe=tonic
+          if [[ $host == *-windows ]]; then exe=tonic.exe; fi
+          jq --arg host "$host" --arg compiler "$(sha256sum "dist/tree/$exe" | cut -d' ' -f1)" \
+            --arg archive "$(cut -d' ' -f1 build/package/*.sha256)" \
+            '. + {host: $host, compiler: $compiler, archive: $archive}' "$RUNNER_TEMP/build.json" \
+            > "build/package/tonic-$host.build.json"
       - uses: actions/upload-artifact@v4
         with:
           name: tonic-${{ matrix.host }}

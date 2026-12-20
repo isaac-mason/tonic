@@ -60,6 +60,9 @@ def fixture(root):
         directory.mkdir()
         write("host", host)
         write("tonic.sha256", GOOD)
+        write("archive.sha256", GOOD)
+        write("build.json", json.dumps(dict(id=123, head_sha=COMMIT, path=".github/workflows/stage2.yml",
+                                            host=host, compiler=GOOD, archive=GOOD)))
         write("matrix.json", json.dumps(builds))
         write("runs.txt", "".join(runs))
         write("programs.txt", "".join(programs))
@@ -91,7 +94,8 @@ def fixture(root):
             }
             label = f"LLVM {binary[host]} (sha256:{GOOD})"
         write("baseline.txt", label)
-    (root / "run.json").write_text(json.dumps(dict(databaseId=123, headSha=COMMIT, jobs=[], conclusion="success",
+    (root / "run.json").write_text(json.dumps(dict(databaseId=123, headSha=COMMIT, workflowName="stage2",
+                                                  jobs=[], conclusion="success",
                                                   createdAt="2026-01-01T12:00:00Z", updatedAt="2026-01-01T13:00:00Z")))
     (root / "stage2.txt").write_text("".join(f"{COMMIT} {b} {t} {GOOD} 900 12\n" for b in HOSTS for t in HOSTS))
 
@@ -103,10 +107,13 @@ def check(root, reason=None):
     if reason is None:
         assert proc.returncode == 0, proc.stderr
         assert "`lib/file-14`" in proc.stdout and "15,999,986" in proc.stdout
+        assert proc.stdout.count("Stage 2, IR PGO") == 6
+        assert proc.stdout.count("Stage 2, IR PGO + ThinLTO") == 4
         assert "10.00 / 12.00" in proc.stdout
         assert "746/746" in proc.stdout and "Sema.cpp IR PGO, no ThinLTO" in proc.stdout
     elif not proc.returncode or reason not in proc.stderr:
         raise AssertionError(f"{reason} returned {proc.returncode}\n{proc.stderr[:1000]}")
+    return proc.stdout
 
 
 def corrupt(root, name, old, new, reason, host=HOSTS[0]):
@@ -216,6 +223,15 @@ def main(root):
     fixture(root)
     check(root)
     tests = [
+        ("build.json", "stage2.yml", "stage1.yml", "R4/R5 stage 2 release"),
+        ("build.json", "stage2.yml", "test.yml", "R4/R5 stage 2 release"),
+        ("build.json", '"id": 123', '"id": 124', "R4/R5 package source"),
+        ("build.json", COMMIT, "0" * 40, "R4/R5 package source"),
+        ("build.json", HOSTS[0], HOSTS[1], "R4/R5 package host"),
+        ("build.json", '"compiler": "' + GOOD, '"compiler": "' + BAD, "R4/R5 compiler"),
+        ("build.json", '"archive": "' + GOOD, '"archive": "' + BAD, "R4/R5 archive"),
+        ("archive.sha256", GOOD, "bad", "R4/R5 archive"),
+        ("run.json", "stage2", "stage1", "R4/R5 package source", None),
         ("compiles.json", '"clang": "' + GOOD, '"clang": "' + BAD, "R3 sqlite"),
         ("compiles.json", '"0": {', '"0": {"mismatch": true,', "R3 sqlite"),
         ("matrix.json", GOOD, BAD, "R2 target"),
@@ -283,6 +299,15 @@ def main(root):
         tests.append(("compiles.json", json.dumps(original), json.dumps(slow), f"R4 {key}"))
     for case in tests:
         corrupt(root, *case)
+    source = root / ("results-" + HOSTS[0]) / "build.json"
+    manifest = source.read_text()
+    try:
+        source.write_text(manifest.replace("stage2.yml", "stage1.yml"))
+        assert "Stage 1 workflow (diagnostic)" in check(root, "R4/R5 stage 2 release")
+        source.unlink()
+        assert "Unverified" in check(root, "R4/R5 stage 2 release")
+    finally:
+        source.write_text(manifest)
     for name, reason in [("runs.txt", "R1 runtime coverage"), ("tsan.txt", "R6 runtime coverage")]:
         for host in HOSTS:
             path = root / ("results-" + host) / name
@@ -316,11 +341,14 @@ def main(root):
     check(root)
     corrupt(root, "tonic.sha256", GOOD, BAD, "R2 stage 2", "aarch64-macos")
     corrupt(root, "cores-0", "12", "", "R7 missing compile job count", None)
+    # Six identical Linux hashes can still describe a different binary.
+    stage.write_text("".join(row.replace(GOOD, BAD) if row.split()[2] == "x86_64-linux" else row for row in rows))
+    check(root, "R2 stage 2 package")
     run_file.write_text(saved_run)
     stage.write_text(original)
     (root / ("results-" + HOSTS[0]) / "sizes.json").unlink()
     check(root, "missing scoreboard")
-    print(f"Passed the complete scoreboard and {len(tests)+7} corrupted fixtures")
+    print(f"Passed the complete scoreboard and {len(tests)+9} corrupted fixtures")
 
 
 if __name__ == "__main__":

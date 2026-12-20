@@ -28,6 +28,10 @@ test "$host" = "${TONIC_BAR_HOST:-$host}"
 "$tonic" --version | grep -Fq "clang version ${llvm_tag#llvmorg-}"
 echo "$host" > "$results/host"
 digest "$tonic" > "$results/tonic.sha256"
+digest "$archive" > "$results/archive.sha256"
+source_file=$(dirname "$archive")/tonic-$host.build.json
+rm -f "$results/build.json"
+if [ -f "$source_file" ]; then cp "$source_file" "$results/build.json"; fi
 status=0
 if [ ! -f "$results/baseline.txt" ]; then
     "$clang" --version | head -1 > "$results/baseline.txt"
