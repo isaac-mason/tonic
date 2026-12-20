@@ -1,0 +1,9 @@
+diff --git a/lld/MachO/UnwindInfoSection.cpp b/lld/MachO/UnwindInfoSection.cpp
+index 9775a723a92f..4da58a877794 100644
+--- a/lld/MachO/UnwindInfoSection.cpp
++++ b/lld/MachO/UnwindInfoSection.cpp
+@@ -467,3 +467,3 @@ void UnwindInfoSectionImpl::finalize() {
+   // Sort the entries by address.
+-  llvm::sort(cuEntries, [&](auto &a, auto &b) {
++  llvm::stable_sort(cuEntries, [&](auto &a, auto &b) {
+     return a.functionAddress < b.functionAddress;
