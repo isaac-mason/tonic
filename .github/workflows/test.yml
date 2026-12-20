@@ -67,10 +67,8 @@ jobs:
             echo "no tonic for ${{ matrix.host }}" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
-          case $archive in
-          *.zip) unzip -q "$archive" -d dist/tree ;;
-          *) mkdir -p dist/tree && tar -xf "$archive" -C dist/tree ;;
-          esac
+          mkdir -p dist/tree
+          (cd dist/tree && cmake -E tar xf "../../$archive")
           tonic=$(find "$PWD/dist/tree" -maxdepth 2 -type f \( -name tonic -o -name tonic.exe \) | head -n 1)
           test -n "$tonic"
           echo "tonic=$tonic" >> "$GITHUB_OUTPUT"

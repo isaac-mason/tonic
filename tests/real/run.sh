@@ -16,16 +16,12 @@ jobs=${TONIC_REAL_JOBS:-4}
 
 fetch_source() {
     source_name=$1
-    source_file=$2
     fetch_archive "$2" "$3" "$4"
     source_directory=$output/source/$source_name
     if [ ! -f "$source_directory.done" ]; then
         rm -rf "$source_directory"
         mkdir -p "$source_directory"
-        case $source_file in
-        *.zip) unzip -q "${TONIC_BUILD:-$root/build}/upstream/$source_file" -d "$source_directory" ;;
-        *) tar -xzf "${TONIC_BUILD:-$root/build}/upstream/$source_file" -C "$source_directory" ;;
-        esac
+        (cd "$source_directory" && cmake -E tar xf "$archive")
         : > "$source_directory.done"
     fi
     sources=$source_directory/$(ls "$source_directory")
@@ -146,22 +142,8 @@ box2d_target() {
     work=$output/box2d/$target
     rm -rf "$work"
     mkdir -p "$work"
-    bin=$output/tools/$target
-    system=Linux
-    case $target in
-    *macos*) system=Darwin ;;
-    *windows*) system=Windows ;;
-    esac
-    processor=${target%%-*}
-    cat > "$work/toolchain.cmake" <<TOOLCHAIN
-set(CMAKE_SYSTEM_NAME $system)
-set(CMAKE_SYSTEM_PROCESSOR $processor)
-set(CMAKE_C_COMPILER $bin/cc)
-set(CMAKE_AR $bin/ar)
-set(CMAKE_RANLIB $bin/ranlib)
-set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
-TOOLCHAIN
-    if ! cmake -S "$sources" -B "$work/build" -G Ninja -DCMAKE_TOOLCHAIN_FILE="$work/toolchain.cmake" -DCMAKE_BUILD_TYPE=Release \
+    if ! cmake -S "$sources" -B "$work/build" -G Ninja -DCMAKE_TOOLCHAIN_FILE="$root/cmake/tonic.cmake" \
+        -DTONIC_EXECUTABLE="$tonic" -DTONIC_TARGET="$target" -DCMAKE_BUILD_TYPE=Release \
         -DBOX2D_UNIT_TESTS=ON -DBOX2D_SAMPLES=OFF -DBOX2D_BENCHMARKS=OFF -DBOX2D_DOCS=OFF > "$work/build.log" 2>&1 ||
         ! cmake --build "$work/build" --target test -j "$jobs" >> "$work/build.log" 2>&1; then
         report box2d "$target" 1
@@ -189,7 +171,7 @@ for project in $projects; do
         ;;
     esac
     for target in $targets; do
-        make_tools "$target"
+        if [ "$project" != box2d ]; then make_tools "$target"; fi
         "${project}_target" "$target"
     done
 done

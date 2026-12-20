@@ -53,22 +53,17 @@ if(NOT tonic_system STREQUAL CMAKE_HOST_SYSTEM_NAME OR NOT tonic_processor STREQ
     set(CMAKE_SYSTEM_PROCESSOR "${tonic_processor}")
 endif()
 
-set(tonic_tools "${CMAKE_BINARY_DIR}/tonic")
-file(MAKE_DIRECTORY "${tonic_tools}")
-function(tonic_wrapper name)
-    file(WRITE "${tonic_tools}/${name}" "#!/bin/sh\n${ARGN}\n")
-    file(CHMOD "${tonic_tools}/${name}" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
-endfunction()
-tonic_wrapper(cc "exec '${TONIC_EXECUTABLE}' cc -target ${TONIC_TARGET} \"$@\"")
-tonic_wrapper(c++ "exec '${TONIC_EXECUTABLE}' c++ -target ${TONIC_TARGET} \"$@\"")
-tonic_wrapper(ar "exec '${TONIC_EXECUTABLE}' ar \"$@\"")
-tonic_wrapper(ranlib "exec '${TONIC_EXECUTABLE}' ranlib \"$@\"")
-
-set(CMAKE_C_COMPILER "${tonic_tools}/cc")
-set(CMAKE_CXX_COMPILER "${tonic_tools}/c++")
-set(CMAKE_ASM_COMPILER "${tonic_tools}/cc")
-set(CMAKE_AR "${tonic_tools}/ar" CACHE FILEPATH "")
-set(CMAKE_RANLIB "${tonic_tools}/ranlib" CACHE FILEPATH "")
+set(CMAKE_C_COMPILER "${TONIC_EXECUTABLE};cc;-target;${TONIC_TARGET}")
+set(CMAKE_CXX_COMPILER "${TONIC_EXECUTABLE};c++;-target;${TONIC_TARGET}")
+set(CMAKE_ASM_COMPILER "${TONIC_EXECUTABLE};cc;-target;${TONIC_TARGET}")
+set(CMAKE_AR "${TONIC_EXECUTABLE}" CACHE FILEPATH "")
+set(CMAKE_RANLIB "${TONIC_EXECUTABLE}" CACHE FILEPATH "")
+foreach(lang C CXX ASM)
+    set(CMAKE_${lang}_CREATE_STATIC_LIBRARY
+        "<CMAKE_COMMAND> -E rm -f <TARGET>"
+        "<CMAKE_AR> ar qc <TARGET> <LINK_FLAGS> <OBJECTS>"
+        "<CMAKE_RANLIB> ranlib <TARGET>")
+endforeach()
 
 if(tonic_system STREQUAL "Darwin")
     set(CMAKE_OSX_SYSROOT "" CACHE STRING "")
