@@ -1,6 +1,7 @@
 """Exercise the public scoreboard command with one corrupted measurement per run."""
 
 import json
+import os
 import runpy
 import subprocess
 import sys
@@ -135,7 +136,48 @@ def compile_fixture(root, bad):
     entry()
 
 
+def identity_fixture(root, missing):
+    # Exercise both CI steps offline. Only the GitHub artifact service is fake.
+    results = root / "results"
+    results.mkdir()
+    fixture(results)
+    run_file = results / "run.json"
+    run = json.loads(run_file.read_text())
+    run["jobs"] = [dict(name="identity / compare", steps=[])]
+    run_file.write_text(json.dumps(run))
+    if missing:
+        (results / "stage2.txt").unlink()
+    gh = root / "gh"
+    gh.write_text("""#!/bin/sh
+case "$1 $2" in
+    "run view") cat results/run.json ;;
+    "run download")
+        test -f results/stage2.txt || exit 1
+        mkdir identity && cp results/stage2.txt identity/builds.txt ;;
+    *) exit 2 ;;
+esac
+""")
+    gh.chmod(0o755)
+    summary = root / "summary.md"
+    env = dict(os.environ, PATH=f"{root}{os.pathsep}{os.environ['PATH']}", GITHUB_STEP_SUMMARY=str(summary),
+               GITHUB_REPOSITORY="fixture", BUILD_RUN_ID="123", EXTRA="")
+
+    def step(name):
+        return subprocess.run([HERE / "ci.sh", name], cwd=root, env=env, capture_output=True, text=True)
+
+    return step("collect"), step("publish")
+
+
 def main(root):
+    for missing in (False, True):
+        with tempfile.TemporaryDirectory() as workspace:
+            case = Path(workspace)
+            collect, publish = identity_fixture(case, missing)
+            assert collect.returncode == int(missing), collect.stderr
+            assert publish.returncode == int(missing), publish.stderr
+            assert (case / "summary.md").read_text() == publish.stdout == (case / "scoreboard.md").read_text()
+            assert publish.stdout.count("0 from 0/6" if missing else "1 from 6/6") == len(HOSTS)
+            assert publish.stderr.count("R2 stage 2 identity") == (len(HOSTS) if missing else 0)
     for mode in ("good", "bad"):
         proc = subprocess.run([sys.executable, "-B", __file__, mode, root], capture_output=True, text=True)
         assert proc.returncode == (mode == "bad"), proc.stderr
@@ -242,11 +284,18 @@ def main(root):
     stage.write_text(original)
     (root / ("results-" + HOSTS[0]) / "sizes.json").unlink()
     check(root, "missing scoreboard")
-    print(f"Passed the complete scoreboard and {len(tests)+6} corrupted fixtures")
+    print(f"Passed the complete scoreboard and {len(tests)+7} corrupted fixtures")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 1:
+    if sys.argv[1:] == ["--missing-stage2"]:
+        with tempfile.TemporaryDirectory() as workspace:
+            collect, publish = identity_fixture(Path(workspace), True)
+            print(f"collect exited {collect.returncode}, publish exited {publish.returncode}", file=sys.stderr)
+            sys.stdout.write(publish.stdout)
+            sys.stderr.write(collect.stderr + publish.stderr)
+            sys.exit(publish.returncode)
+    elif len(sys.argv) > 1:
         compile_fixture(Path(sys.argv[2]), sys.argv[1] == "bad")
     else:
         with tempfile.TemporaryDirectory() as workspace:
