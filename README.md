@@ -47,7 +47,7 @@ packs the stage 2 build of one host (`build/cross/<target>/out`, or `directory`)
 
 ## Updating
 
-`pins` lists every upstream input. `./update <component> [version]` moves one of LLVM, glibc, musl, mingw, linux, zlib or zstd to a new version and `./update --check` regenerates them all from `pins` and compares with the committed data; see `tools/README.md`.
+`pins` lists every upstream input. `./update <component> [version]` moves one of LLVM, glibc, musl, mingw, linux, zlib or zstd to a new version and `./update --check` regenerates them all from `pins` and compares with the committed data, reproducing the Linux kernel headers with `make headers_install` on Linux and verifying the committed headers against a pinned digest on macOS and Windows; see `tools/README.md`.
 
 ### Patch origins and build workarounds
 

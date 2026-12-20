@@ -68,14 +68,14 @@ Edits not ported: the aligned-allocation define that the compiler sets in some c
 
 ## Updating
 
-`pins` lists every upstream input with its version and checksum or commit: the LLVM tag, glibc, musl, the mingw-w64 commit, the Linux kernel, zlib, zstd, SQLite, Box2D and the macOS SDK the headers came from. `bootstrap` reads the LLVM tag from it. One command per component fetches the pinned upstream, checks it, runs the tool that rewrites the data, and updates `pins`:
+`pins` lists every upstream input with its version and checksum or commit: the LLVM tag, glibc, musl, the mingw-w64 commit, the Linux kernel tag, commit and header digest, zlib, zstd, SQLite, Box2D and the macOS SDK the headers came from. `bootstrap` reads the LLVM tag from it. One command per component fetches the pinned upstream, checks it, runs the tool that rewrites the data, and updates `pins`:
 
 | Command | Fetches | Checks | Writes |
 |---|---|---|---|
 | `./update glibc 2.44` | tag `glibc-2.44` of sourceware's glibc | the commit the tag names | `lib/libc/glibc` through `update_glibc` |
 | `./update musl 1.2.6` | `musl-1.2.6.tar.gz` from musl.libc.org | the signature against the musl key in `pins` (needs `gpg`); a pinned version is checked by sha256 | `lib/libc/musl` |
 | `./update mingw <commit>` | that mingw-w64 commit | the commit | `lib/libc/mingw` through `update_mingw` |
-| `./update linux v7.4` | the tag of the stable kernel tree | the commit the tag names | the `*-linux-any` directories of `lib/libc/include`, on Linux or in a Docker container |
+| `./update linux v7.4` | the tag of the stable kernel tree | the commit the tag names | the `*-linux-any` directories of `lib/libc/include`, on Linux or in a Docker container, and `linux_version`, `linux_commit` and `linux_headers_sha256` in `pins` |
 | `./update zlib 1.3.2` | the release archive of zlib | the same checksum from github.com and zlib.net | `zlib_version` and `zlib_sha256` in `pins` |
 | `./update zstd 1.5.7` | the release archive of zstd | the checksum zstd publishes beside it | `zstd_version` and `zstd_sha256` in `pins` |
 | `./update sqlite 3550000 2026` | the source and amalgamation archives of SQLite | their checksums, recorded | `sqlite_version`, `sqlite_year`, `sqlite_sha256`, `sqlite_amalgamation_version` and `sqlite_amalgamation_sha256` in `pins` |
@@ -85,7 +85,7 @@ Edits not ported: the aligned-allocation define that the compiler sets in some c
 
 Without a version the pinned one is fetched again. Review the result with `git diff`. Files the data keeps from Zig's tree and that no upstream produces are the differences recorded in `patches/libc/glibc.patch`, `musl.patch` and `mingw.patch`; each is applied after the tool runs, per file, skipping a file the new upstream already matches and stopping on one that no longer applies. `./update --record glibc|musl|mingw` rewrites a patch from the current tree.
 
-`./update --check [component]` regenerates every component from `pins` in a scratch folder and compares it with the committed data, so a hand edit or a stale pin shows. It compares the LLVM source by applying the patches. These stay outside it and are refreshed by hand: `glibc/abilists`, `musl/libc.S` (`gen_stubs`) and the header trees `process_headers` writes.
+`./update --check [component]` regenerates every component from `pins` in a scratch folder and compares it with the committed data, so a hand edit or a stale pin shows. It compares the LLVM source by applying the patches. On Linux it reproduces the kernel headers with `make headers_install` for every architecture and compares them with the committed `*-linux-any` directories; on macOS and Windows it verifies the committed headers, their names, the kernel tag and commit against `linux_headers_sha256` in `pins`. These stay outside it and are refreshed by hand: `glibc/abilists`, `musl/libc.S` (`gen_stubs`) and the header trees `process_headers` writes.
 
 If a pinned musl download fails, `./update` retries through [Buildroot’s source mirror](https://sources.buildroot.net/musl/) and requires the same SHA-256. A checksum mismatch stops the update. New versions require the upstream release and signature.
 

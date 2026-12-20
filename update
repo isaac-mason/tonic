@@ -224,34 +224,45 @@ generate_mingw() {
     apply_patch "$patch" "$dest"
 }
 
-generate_linux() {
+generate_linux() (
     dest=$1
     version=$2
     commit=$3
-    out=$upstream/linux-headers-$commit
-    if [ ! -d "$out" ]; then
-        mkdir -p "$upstream"
-        partial=$out.partial
-        rm -rf "$partial"
-        mkdir -p "$partial"
-        url=https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git
-        if [ "$(uname -s)" = Linux ]; then
-            sh "$root/tools/linux_headers.sh" "$url" "$version" "$commit" "$partial"
-        else
-            command -v docker > /dev/null || fail "kernel headers are built on Linux; start Docker or run this on Linux"
-            docker run --rm -v "$root/tools:/tools:ro" -v "$partial:/out" ubuntu:22.04 sh -c "apt-get update -qq > /dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq make gcc g++ git rsync ca-certificates > /dev/null && sh /tools/linux_headers.sh $url $version $commit /out"
-        fi
-        mv "$partial" "$out"
+    out=$(mktemp -d)
+    trap 'rm -rf "$out"' EXIT
+    url=https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git
+    if [ "$(uname -s)" = Linux ]; then
+        sh "$root/tools/linux_headers.sh" "$url" "$version" "$commit" "$out"
+    else
+        command -v docker > /dev/null || fail "kernel headers are built on Linux; start Docker or run this on Linux"
+        docker run --rm -v "$root/tools:/tools:ro" -v "$out:/out" ubuntu:22.04 sh -c "apt-get update -qq > /dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq make gcc g++ git rsync ca-certificates > /dev/null && sh /tools/linux_headers.sh $url $version $commit /out"
     fi
     for directory in "$dest/$libc/include"/*-linux-any; do
         [ ! -d "$directory" ] || rm -rf "$directory"
     done
     cp -R "$out"/. "$dest/$libc/include/"
-}
+)
 
-linux_entries() {
-    (cd "$root/$libc/include" && ls -d ./*-linux-any | sed 's#^\./#include/#')
-}
+# Bind the kernel tag and commit to each relative filename and its exact bytes.
+linux_headers_digest() (
+    set -e
+    export LC_ALL=C
+    cd "$root/$libc/include"
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' EXIT
+    printf '%s\n' "$1" "$2" > "$work/manifest"
+    if command -v sha256sum > /dev/null; then
+        set -- sha256sum -b
+    else
+        set -- shasum -a 256 -b
+    fi
+    find ./*-linux-any ! -type d ! -type f -print > "$work/invalid"
+    [ ! -s "$work/invalid" ] || fail "unexpected file type in Linux headers: $(cat "$work/invalid")"
+    find ./*-linux-any -type f -exec "$@" {} + > "$work/files"
+    [ -s "$work/files" ] || fail "no Linux headers found"
+    sort "$work/files" >> "$work/manifest"
+    archive_sha256 "$work/manifest"
+)
 
 differences() {
     status=0
@@ -336,24 +347,33 @@ component_linux() {
     mode=$1
     version=${2:-$linux_version}
     if [ "$mode" = check ]; then
-        scratch=$(mktemp -d)
-        mkdir -p "$scratch/$libc/include"
-        generate_linux "$scratch" "$linux_version" "$linux_commit"
-        result=0
-        differences "$root" "$scratch" "$(linux_entries | tr '\n' ' ')" || result=1
-        for directory in "$scratch/$libc/include"/*-linux-any; do
-            [ -d "$root/$libc/include/$(basename "$directory")" ] || { echo "extra: $libc/include/$(basename "$directory")"; result=1; }
-        done
-        rm -rf "$scratch"
-        return $result
+        if [ "$(uname -s)" = Linux ]; then
+            scratch=$(mktemp -d)
+            mkdir -p "$scratch/$libc/include"
+            generate_linux "$scratch" "$linux_version" "$linux_commit"
+            result=0
+            for directory in "$root/$libc/include"/*-linux-any; do
+                differences "$root" "$scratch" "include/${directory##*/}" || result=1
+            done
+            for directory in "$scratch/$libc/include"/*-linux-any; do
+                [ -d "$root/$libc/include/${directory##*/}" ] || fail "extra: $libc/include/${directory##*/}"
+            done
+            rm -rf "$scratch"
+            [ "$result" = 0 ] || return 1
+        fi
+        actual=$(linux_headers_digest "$linux_version" "$linux_commit")
+        [ "$actual" = "$linux_headers_sha256" ] || fail "Linux headers are $actual, pinned $linux_headers_sha256"
+        return
     fi
     commit=$linux_commit
     if [ "$version" != "$linux_version" ]; then
         commit=$(resolve_tag https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git "$version")
     fi
     generate_linux "$root" "$version" "$commit"
+    digest=$(linux_headers_digest "$version" "$commit")
     set_pin linux_version "$version"
     set_pin linux_commit "$commit"
+    set_pin linux_headers_sha256 "$digest"
 }
 
 generate_macos() {

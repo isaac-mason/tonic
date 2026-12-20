@@ -25,6 +25,66 @@ if [ "$(uname -s)" = Linux ]; then
     )
 fi
 export PATH="$work/bin:$PATH" TONIC_BUILD="$work/build"
+# Linux must run the generator even with matching output left by an older
+# build. On the other hosts the committed names and bytes are the inputs.
+(
+    mkdir -p kernel/bin kernel/headers/any-linux-any/linux kernel/headers/x86-linux-any/asm
+    export PATH="$work/kernel/bin:$PATH"
+    printf '#!/bin/sh\necho "$system"\n' > kernel/bin/uname
+    printf '#!/bin/sh\nexit 29\n' > kernel/bin/docker
+    chmod +x kernel/bin/*
+    cat > tools/linux_headers.sh <<'EOF'
+set -eu
+test "$system" = Linux
+echo "$2 $3" >> kernel/generated
+cp -R kernel/headers/. "$4/"
+EOF
+    header=any-linux-any/linux/version.h
+    arch=x86-linux-any/asm/test.h
+    echo shared > "kernel/headers/$header"
+    echo specific > "kernel/headers/$arch"
+    mkdir -p lib/libc/include
+    export system=Linux
+    ./update linux
+    cp pins kernel/pins
+    cp -R kernel/headers "build/upstream/linux-headers-$linux_commit"
+    : > kernel/generated
+    ./update --check linux
+    grep -Fxq "$linux_version $linux_commit" kernel/generated
+
+    reject_linux() {
+        if ./update --check linux > log 2>&1 || grep -q '^ok:' log; then
+            echo "$system accepted $1" >&2
+            exit 1
+        fi
+    }
+    echo stale > "kernel/headers/$header"
+    reject_linux "changed generator output"
+    grep -q '^differs: lib/libc/include/any-linux-any' log
+    : > kernel/generated
+    for system in Darwin MINGW64_NT-10.0; do
+        ./update --check linux
+        echo changed > "lib/libc/include/$header"
+        reject_linux "changed header"
+        echo shared > "lib/libc/include/$header"
+        mv "lib/libc/include/$arch" "lib/libc/include/$arch.moved"
+        reject_linux "renamed header"
+        rm "lib/libc/include/$arch.moved"
+        reject_linux "missing header"
+        cp "kernel/headers/$arch" "lib/libc/include/$arch"
+        touch "lib/libc/include/$arch.extra"
+        reject_linux "extra header"
+        rm "lib/libc/include/$arch.extra"
+        for key in linux_version linux_commit linux_headers_sha256; do
+            echo "$key=stale" >> pins
+            reject_linux "stale $key"
+            cp kernel/pins pins
+        done
+        ./update --check linux
+    done
+    test ! -s kernel/generated
+)
+
 # A source mirror is eligible only after a failed transfer with a known pin.
 (
     . ./tools/fetch.sh
