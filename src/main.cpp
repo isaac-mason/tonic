@@ -8,7 +8,7 @@ extern "C" int tonic_ar_main(int, char **);
 namespace {
 
 int usage() {
-    fprintf(stderr, "usage: tonic <--version|cc|c++|ar|ranlib|ld.lld|ld64.lld|lld-link|wasm-ld> [arguments]\n");
+    fprintf(stderr, "usage: tonic <--version|cc|c++|ar|ranlib|dlltool|lib|ld.lld|ld64.lld|lld-link|wasm-ld> [arguments]\n");
     return 1;
 }
 
@@ -29,7 +29,8 @@ int main(int argc, char **argv) {
     if (strcmp(command, "c++") == 0) {
         return ccMain(argv[0], argc - 2, argv + 2, true);
     }
-    if (strcmp(command, "ar") == 0 || strcmp(command, "ranlib") == 0) {
+    if (strcmp(command, "ar") == 0 || strcmp(command, "ranlib") == 0 ||
+        strcmp(command, "dlltool") == 0 || strcmp(command, "lib") == 0) {
         argv[1] = const_cast<char *>(command);
         return tonic_ar_main(argc - 1, argv + 1);
     }
