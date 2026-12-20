@@ -605,16 +605,28 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
         return !compilation || compilation->containsError();
     }
 
+    llvm::SmallVector<const char *, 64> expanded(argv, argv + argc);
+    llvm::BumpPtrAllocator responseAllocator;
+#ifdef _WIN32
+    llvm::cl::ExpansionContext expansion(responseAllocator, llvm::cl::TokenizeWindowsCommandLine);
+#else
+    llvm::cl::ExpansionContext expansion(responseAllocator, llvm::cl::TokenizeGNUCommandLine);
+#endif
+    if (auto error = expansion.expandResponseFiles(expanded)) {
+        llvm::errs() << "tonic: " << toString(std::move(error)) << '\n';
+        return 1;
+    }
+
     std::vector<std::string> userArguments;
     std::string targetName;
     bool dynamic = false;
     bool standardIncludes = true;
     bool libcIncludes = true;
     bool cxxIncludes = true;
-    for (int i = 0; i < argc; i++) {
-        std::string argument = argv[i];
-        if (argument == "-target" && i + 1 < argc) {
-            targetName = argv[++i];
+    for (size_t i = 0; i < expanded.size(); i++) {
+        std::string argument = expanded[i];
+        if (argument == "-target" && i + 1 < expanded.size()) {
+            targetName = expanded[++i];
         } else if (argument.rfind("--target=", 0) == 0) {
             targetName = argument.substr(9);
         } else if (argument == "-dynamic") {
