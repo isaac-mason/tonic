@@ -1,9 +1,81 @@
 diff --git a/lld/MachO/UnwindInfoSection.cpp b/lld/MachO/UnwindInfoSection.cpp
-index 9775a723a92f..4da58a877794 100644
 --- a/lld/MachO/UnwindInfoSection.cpp
 +++ b/lld/MachO/UnwindInfoSection.cpp
-@@ -467,3 +467,3 @@ void UnwindInfoSectionImpl::finalize() {
-   // Sort the entries by address.
+@@ -114,4 +114,5 @@
+   uint64_t functionAddress;
+   uint32_t functionLength;
++  int fileId;
+   compact_unwind_encoding_t encoding;
+   Symbol *personality;
+@@ -351,4 +352,5 @@
+     const Defined *d = symbolsVec[i].second;
+     cu.functionAddress = d->getVA();
++    cu.fileId = d->getFile() ? d->getFile()->id : -1;
+     if (!d->unwindEntry())
+       return;
+@@ -465,7 +467,12 @@
+   relocateCompactUnwind(cuEntries);
+
+-  // Sort the entries by address.
 -  llvm::sort(cuEntries, [&](auto &a, auto &b) {
-+  llvm::stable_sort(cuEntries, [&](auto &a, auto &b) {
-     return a.functionAddress < b.functionAddress;
+-    return a.functionAddress < b.functionAddress;
++  // A label at the end of one section can share an address with a
++  // function in another. Put shorter ranges first so the last entry covers
++  // the full function, including when an order file rearranges sections.
++  // Break remaining ties by input file, since scanSymbols visits external
++  // symbols before local symbols.
++  llvm::stable_sort(cuEntries, [](const auto &a, const auto &b) {
++    return std::tie(a.functionAddress, a.functionLength, a.fileId) <
++           std::tie(b.functionAddress, b.functionLength, b.fileId);
+   });
+
+diff --git a/lld/test/MachO/compact-unwind-equal-address.s b/lld/test/MachO/compact-unwind-equal-address.s
+new file mode 100644
+--- /dev/null
++++ b/lld/test/MachO/compact-unwind-equal-address.s
+@@ -0,0 +1,45 @@
++# REQUIRES: x86
++# RUN: rm -rf %t && split-file %s %t && cd %t
++# RUN: llvm-mc -filetype=obj -triple=x86_64-apple-macos11 end.s -o end.o
++# RUN: llvm-mc -filetype=obj -triple=x86_64-apple-macos11 next.s -o next.o
++# RUN: %lld -arch x86_64 -dylib end.o next.o -o test.dylib
++# RUN: llvm-objdump --macho --syms --unwind-info test.dylib | FileCheck %s
++# RUN: %lld -arch x86_64 -dylib next.o end.o -order_file order -o reversed.dylib
++# RUN: llvm-objdump --macho --syms --unwind-info reversed.dylib | FileCheck %s
++
++## A local symbol at the end of the first input shares the address of the
++## external function in the second input. The empty entry must precede the
++## function's unwind record. The sentinel must cover all six bytes of _next.
++# CHECK: [[#%x,NEXT:]] g F __TEXT,__text _next
++# CHECK: Top level indices:
++# CHECK: [1]: function offset=0x[[#%.8x,NEXT+6]], 2nd level page offset=0x00000000
++# CHECK: Second level indices:
++# CHECK: [1]: function offset=0x[[#%.8x,NEXT]], encoding[{{[0-9]+}}]=0x00000000
++# CHECK-NEXT: [2]: function offset=0x[[#%.8x,NEXT]], encoding[{{[0-9]+}}]=0x01000000
++
++#--- order
++_main
++_next
++
++#--- end.s
++.text
++.globl _main
++_main:
++  .cfi_startproc
++  retq
++  .cfi_endproc
++local_end:
++
++#--- next.s
++.text
++.globl _next
++_next:
++  .cfi_startproc
++  pushq %rbp
++  .cfi_def_cfa_offset 16
++  .cfi_offset %rbp, -16
++  movq %rsp, %rbp
++  .cfi_def_cfa_register %rbp
++  popq %rbp
++  retq
++  .cfi_endproc
