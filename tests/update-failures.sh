@@ -1,0 +1,72 @@
+#!/bin/sh
+# A generator can fail before touching any of the seeded files.
+set -eu
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cp update pins "$work"
+mkdir -p "$work/tools" "$work/bin" "$work/build/tools" "$work/build/upstream"
+cp tools/fetch.sh tools/llvm_source.sh tools/update_glibc.cpp tools/tool_support.h "$work/tools"
+cd "$work"
+. ./pins
+export PATH="$work/bin:$PATH" TONIC_BUILD="$work/build"
+mkdir -p lib/libc/glibc lib/libc/include/generic-glibc lib/libc/mingw
+touch "build/upstream/glibc-$glibc_commit.done" "build/upstream/mingw-w64-$mingw_commit.done"
+cat > bin/cmake <<'EOF'
+#!/bin/sh
+if [ "$1" = --build ] && [ "$failure" = build ]; then
+    echo "fixture build failed" >&2
+    exit 17
+fi
+EOF
+chmod +x bin/cmake
+
+failed=0
+for component in glibc mingw; do
+    echo original > "lib/libc/$component/header.h"
+    cat > "build/tools/update_$component" <<'EOF'
+#!/bin/sh
+if [ "$failure" = generator ]; then
+    echo "fixture generator failed" >&2
+    exit 23
+fi
+EOF
+    chmod +x "build/tools/update_$component"
+    failure=none ./update --check "$component" > log
+    grep -Fx "ok: $component" log
+    for failure in generator build; do
+        if failure="$failure" ./update --check "$component" > log 2>&1 ||
+            grep -q "^ok:" log || ! grep -q "fixture $failure failed" log; then
+            echo "$component: $failure failure was lost" >&2
+            cat log >&2
+            failed=1
+        fi
+    done
+    mkdir -p patches/libc
+    echo corrupt > "patches/libc/$component.patch"
+    if failure=none ./update --check "$component" > log 2>&1 ||
+        grep -q "^ok:" log; then
+        echo "$component: invalid patch was accepted" >&2
+        cat log >&2
+        failed=1
+    fi
+done
+# A failed diff must not truncate the previous patch.
+printf '#!/bin/sh\necho "fixture diff failed" >&2\nexit 23\n' > bin/git
+chmod +x bin/git
+echo saved > patches/libc/glibc.patch
+if failure=none ./update --record glibc > log 2>&1 ||
+    ! grep -q "fixture diff failed" log || ! grep -Fxq saved patches/libc/glibc.patch; then
+    echo "record: failed diff lost the previous patch" >&2
+    cat log >&2
+    failed=1
+fi
+
+# A source that exists but cannot be copied must not preserve a stale header.
+c++ -std=c++17 tools/update_glibc.cpp -o build/tools/update_glibc
+mkdir -p source/header.h lib/libc/glibc/include
+if build/tools/update_glibc source . > log 2>&1 || ! grep -q "unable to copy" log; then
+    echo "glibc: copy failure was lost" >&2
+    cat log >&2
+    failed=1
+fi
+exit "$failed"

@@ -51,9 +51,14 @@ int main(int argc, char **argv) {
         if (extension_exempt) continue;
 
         if (!copy_file_over(glibc_source / relative, destination / relative)) {
-            warn("unable to copy '" + (glibc_source / relative).string() + "' to '" + (destination / relative).string() + "'");
+            // Deleted upstream files must disappear from the seeded tree.
+            // A failed read or copy must never leave a stale file in place.
             std::error_code error;
-            if (!fs::exists(glibc_source / relative, error)) fs::remove(destination / relative, error);
+            if (fs::exists(glibc_source / relative, error) || error)
+                fatal("unable to copy '" + (glibc_source / relative).string() + "' to '" + (destination / relative).string() + "'");
+            if (!fs::remove(destination / relative, error))
+                fatal("unable to remove '" + (destination / relative).string() + "'");
+            warn("deleting " + path);
         }
     }
 

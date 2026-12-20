@@ -84,7 +84,8 @@ apply_patch() {
     tree=$2
     [ -f "$patch" ] || return 0
     failed=
-    for path in $(git apply --numstat "$patch" | awk '{ print $3 }'); do
+    stats=$(git apply --numstat "$patch") || fail "invalid patch: $patch"
+    for path in $(printf '%s\n' "$stats" | awk '{ print $3 }'); do
         if git -C "$tree" apply --check --include="$path" "$patch" 2> /dev/null; then
             git -C "$tree" apply --whitespace=nowarn --include="$path" "$patch"
         elif ! git -C "$tree" apply --check --reverse --include="$path" "$patch" 2> /dev/null; then
@@ -110,6 +111,19 @@ replace_in() {
     done
 }
 
+# Filter routine warnings only after the generator has succeeded.
+run_generator() {
+    generator_log=$(mktemp)
+    if "$@" > "$generator_log" 2>&1; then
+        return 0
+    else
+        code=$?
+        cat "$generator_log" >&2
+        rm -f "$generator_log"
+        fail "$1 exited with status $code"
+    fi
+}
+
 generate_glibc() {
     dest=$1
     version=$2
@@ -117,7 +131,9 @@ generate_glibc() {
     patch=$4
     fetch_source glibc https://sourceware.org/git/glibc.git "refs/tags/glibc-$version" "$commit"
     build_tools update_glibc
-    "$build/tools/update_glibc" "$source_dir" "$dest" 2>&1 | grep -v '^warning: same contents' || true
+    run_generator "$build/tools/update_glibc" "$source_dir" "$dest"
+    sed '/^warning: same contents/d' "$generator_log"
+    rm -f "$generator_log"
     apply_patch "$patch" "$dest"
 }
 
@@ -196,7 +212,9 @@ generate_mingw() {
     patch=$3
     fetch_source mingw-w64 https://github.com/mingw-w64/mingw-w64.git "$commit" "$commit"
     build_tools update_mingw
-    "$build/tools/update_mingw" "$dest" "$source_dir" 2>&1 | tail -n 5 || true
+    run_generator "$build/tools/update_mingw" "$dest" "$source_dir"
+    tail -n 5 "$generator_log"
+    rm -f "$generator_log"
     apply_patch "$patch" "$dest"
 }
 
@@ -480,22 +498,36 @@ component_record() {
         mingw) generate_mingw "$scratch/before" "$mingw_commit" "$scratch/none.patch" ;;
     esac
     mkdir -p "$root/patches/libc"
-    (cd "$scratch" && git diff --no-index --no-color --src-prefix=a/ --dst-prefix=b/ before after || true) | sed -e 's#\([ab]\)/before/#\1/#g' -e 's#\([ab]\)/after/#\1/#g' > "$root/patches/libc/$component.patch"
+    target=$root/patches/libc/$component.patch
+    code=0
+    git -C "$scratch" diff --no-index --no-color --src-prefix=a/ --dst-prefix=b/ before after > "$scratch/diff" || code=$?
+    case $code in
+        0) rm -f "$target" ;;
+        1)
+            sed -e 's#\([ab]\)/before/#\1/#g' -e 's#\([ab]\)/after/#\1/#g' "$scratch/diff" > "$scratch/patch"
+            mv "$scratch/patch" "$target"
+            ;;
+        *) fail "git diff failed for $component with status $code" ;;
+    esac
     rm -rf "$scratch"
-    echo "update: wrote patches/libc/$component.patch"
+    if [ "$code" = 0 ]; then
+        echo "update: $component has no local changes"
+    else
+        echo "update: wrote patches/libc/$component.patch"
+    fi
 }
 
 check_all() {
+    # Calling a shell function in an if condition disables errexit throughout
+    # that function. Each component must fail independently before comparison.
     status=0
-    for component in ${1:-llvm glibc musl mingw linux macos zlib zstd sqlite box2d}; do
-        if "component_$component" check; then
-            echo "ok: $component"
-        else
-            echo "differs: $component"
+    for component in llvm glibc musl mingw linux macos zlib zstd sqlite box2d; do
+        if ! "$root/update" --check "$component"; then
+            echo "failed: $component"
             status=1
         fi
     done
-    return $status
+    return "$status"
 }
 
 [ $# -ge 1 ] || usage
@@ -503,7 +535,19 @@ case $1 in
     --check)
         shift
         [ $# -le 1 ] || usage
-        check_all "${1:-}"
+        if [ $# -eq 0 ]; then
+            check_all
+        else
+            case $1 in
+                llvm | glibc | musl | mingw | linux | macos | zlib | zstd | sqlite | box2d) ;;
+                *) usage ;;
+            esac
+            check_tmp=$(mktemp -d)
+            trap 'rm -rf "$check_tmp"' EXIT
+            export TMPDIR=$check_tmp
+            "component_$1" check
+            echo "ok: $1"
+        fi
         ;;
     sqlite)
         [ $# -le 3 ] || usage
