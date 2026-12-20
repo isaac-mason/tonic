@@ -122,7 +122,7 @@ def minutes(start, end):
 
 def build_scores(run_file, directories, scores):
     run = json.loads(run_file.read_text())
-    builds = {host: {} for host in directories}
+    builds = {host: {} for host in HOSTS}
     durations = []
     for job in run["jobs"]:
         for step in job["steps"]:
@@ -141,19 +141,28 @@ def build_scores(run_file, directories, scores):
         for line in extra.read_text().splitlines():
             if not line.strip():
                 continue
-            commit, builder, target, digest, seconds, cores = line.split()
-            if commit != run["headSha"] or not SHA.fullmatch(digest) or builder not in HOSTS:
+            commit, builder, target, digest, *timing = line.split()
+            if (commit != run["headSha"] or not SHA.fullmatch(digest) or builder not in HOSTS
+                    or target not in HOSTS or len(timing) not in (0, 2)):
                 raise ValueError(f"invalid stage 2 result {line}")
             if builder in builds[target]:
                 raise ValueError(f"duplicate stage 2 build {builder} → {target}")
             builds[target][builder] = digest
-            durations.append(f"{builder} → {target} {int(seconds)/60:.1f} min ({int(cores)} cores, external)")
-    for host, hashes in builds.items():
+            if timing:
+                seconds, jobs = map(int, timing)
+                if seconds < 0 or jobs < 1:
+                    raise ValueError(f"invalid stage 2 timing {line}")
+                durations.append(f"{builder} → {target} {seconds/60:.1f} min ({jobs} jobs)")
+    for host in directories:
+        hashes = builds[host]
         scores[host]["R2 stage 2 distinct hashes and builders"] = f"{len(set(hashes.values()))} from {len(hashes)}/6"
     duration = minutes(run["createdAt"], run["updatedAt"])
     print(f"Build {run['databaseId']} at {run['headSha'][:12]} took {duration:.1f} min "
-          f"({run['conclusion'] or 'running'}). R7 stage 2 including tar creation was " + ", ".join(durations) + ".\n")
-    print("R2 counts only stage 2 binaries. The other CI binaries are native bootstrap builds.\n")
+          f"({run['conclusion'] or 'running'}).\n")
+    if durations:
+        print("R7 stage 2 times for uninterrupted builds were " + ", ".join(durations) + ".\n")
+    print("R2 counts only stage 2 binaries. The other CI binaries are native bootstrap builds. "
+          "Stage 1 workflow timings include tar creation.\n")
 
 
 def report(directories, run_file):

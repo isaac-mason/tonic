@@ -12,7 +12,7 @@ on:
         type: string
         required: true
       stage2:
-        description: Additional stage 2 measurements, one line per commit, builder, host, SHA-256, seconds and cores
+        description: One stage 2 result per line with commit, builder, target and SHA-256. Append seconds and jobs for uninterrupted builds.
         type: string
         default: ""
 
