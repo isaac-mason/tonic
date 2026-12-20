@@ -1,0 +1,41 @@
+diff --git a/llvm/utils/TableGen/Basic/RuntimeLibcallsEmitter.cpp b/llvm/utils/TableGen/Basic/RuntimeLibcallsEmitter.cpp
+index 9f986aa9069c..e8603463b27b 100644
+--- a/llvm/utils/TableGen/Basic/RuntimeLibcallsEmitter.cpp
++++ b/llvm/utils/TableGen/Basic/RuntimeLibcallsEmitter.cpp
+@@ -443,11 +443,13 @@ void RuntimeLibcallEmitter::emitSystemRuntimeLibrarySetCalls(
+     SmallVector<PredicateWithCC, 0> SortedPredicates =
+         PredicateSorter.takeVector();
+
+-    llvm::sort(SortedPredicates, [](PredicateWithCC A, PredicateWithCC B) {
+-      StringRef AName = A.Predicate ? A.Predicate->getName() : "";
+-      StringRef BName = B.Predicate ? B.Predicate->getName() : "";
+-      return AName < BName;
+-    });
++    // Keep calling conventions in insertion order for each predicate.
++    llvm::stable_sort(
++        SortedPredicates, [](PredicateWithCC A, PredicateWithCC B) {
++          StringRef AName = A.Predicate ? A.Predicate->getName() : "";
++          StringRef BName = B.Predicate ? B.Predicate->getName() : "";
++          return AName < BName;
++        });
+
+     for (PredicateWithCC Entry : SortedPredicates) {
+       AvailabilityPredicate SubsetPredicate(Entry.Predicate);
+diff --git a/llvm/utils/TableGen/DAGISelMatcherEmitter.cpp b/llvm/utils/TableGen/DAGISelMatcherEmitter.cpp
+index 3d69c96ebd90..3e1a1295e769 100644
+--- a/llvm/utils/TableGen/DAGISelMatcherEmitter.cpp
++++ b/llvm/utils/TableGen/DAGISelMatcherEmitter.cpp
+@@ -235,9 +235,10 @@ private:
+     for (auto &[VT, IdxAndCount] : ValueTypeMap)
+       Entries.push_back(&IdxAndCount);
+
+-    // Sort by count descending.
+-    llvm::sort(Entries,
+-               [](EntryPtr A, EntryPtr B) { return A->second > B->second; });
++    // Preserve ValueTypeMap order for equally frequent types so their indices
++    // do not depend on the host's sort implementation.
++    llvm::stable_sort(
++        Entries, [](EntryPtr A, EntryPtr B) { return A->second > B->second; });
+
+     // Assign new indices (1-based) in frequency order.
+     for (unsigned NewIdx = 0; NewIdx < Entries.size(); ++NewIdx)
