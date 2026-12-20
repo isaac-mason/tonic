@@ -1,0 +1,245 @@
+aarch64-freebsd
+aarch64-freestanding
+aarch64-linux-gnu 2.17.0
+aarch64-linux-musl
+aarch64-maccatalyst
+aarch64-macos
+aarch64-netbsd
+aarch64-openbsd
+aarch64-windows-gnu
+aarch64be-freestanding
+aarch64be-linux-gnu 2.17.0
+aarch64be-linux-musl
+aarch64be-netbsd
+amdgcn-freestanding
+arc-freestanding
+arc-linux-gnu 2.32.0
+arm-freebsd
+arm-freestanding
+arm-linux-gnu 2.2.5
+arm-linux-gnusf 2.2.5
+arm-linux-musl
+arm-linux-muslsf
+arm-netbsd
+arm-netbsd-sf
+arm-openbsd-sf
+armeb-freestanding
+armeb-linux-gnu 2.2.5
+armeb-linux-gnusf 2.2.5
+armeb-linux-musl
+armeb-linux-muslsf
+armeb-netbsd
+armeb-netbsd-sf
+avr-freestanding
+bpfeb-freestanding
+bpfel-freestanding
+csky-freestanding
+csky-linux-gnu 2.29.0
+csky-linux-gnusf 2.29.0
+hexagon-freestanding
+hexagon-linux-musl
+lanai-freestanding
+loongarch32-freestanding
+loongarch32-linux-gnu 2.44.0
+loongarch32-linux-gnusf 2.44.0
+loongarch64-freestanding
+loongarch64-linux-gnu 2.36.0
+loongarch64-linux-gnusf 2.36.0
+loongarch64-linux-musl
+loongarch64-linux-muslf32
+loongarch64-linux-muslsf
+m68k-freestanding
+m68k-linux-gnu 2.2.5
+m68k-linux-musl
+m68k-netbsd
+mips-freestanding
+mips-linux-gnu 2.2.5
+mips-linux-gnusf 2.2.5
+mips-linux-musl
+mips-linux-muslsf
+mips-netbsd
+mips-netbsd-sf
+mips64-freestanding
+mips64-linux-gnu 2.2.5
+mips64-linux-gnun32 2.2.5
+mips64-linux-gnun32sf 2.2.5
+mips64-linux-gnusf 2.2.5
+mips64-linux-musl
+mips64-linux-musln32
+mips64-linux-musln32sf
+mips64-linux-muslsf
+mips64-netbsd-n32sf
+mips64-netbsd-sf
+mips64-openbsd
+mips64el-freestanding
+mips64el-linux-gnu 2.2.5
+mips64el-linux-gnun32 2.2.5
+mips64el-linux-gnun32sf 2.2.5
+mips64el-linux-gnusf 2.2.5
+mips64el-linux-musl
+mips64el-linux-musln32
+mips64el-linux-musln32sf
+mips64el-linux-muslsf
+mips64el-netbsd-n32sf
+mips64el-netbsd-sf
+mips64n8-freestanding
+mips64n8-linux-gnu 2.23.0
+mips64n8-linux-gnun32 2.23.0
+mips64n8-linux-gnun32sf 2.23.0
+mips64n8-linux-gnusf 2.23.0
+mips64n8-linux-musl
+mips64n8-linux-musln32
+mips64n8-linux-musln32sf
+mips64n8-linux-muslsf
+mips64n8el-freestanding
+mips64n8el-linux-gnu 2.23.0
+mips64n8el-linux-gnun32 2.23.0
+mips64n8el-linux-gnun32sf 2.23.0
+mips64n8el-linux-gnusf 2.23.0
+mips64n8el-linux-musl
+mips64n8el-linux-musln32
+mips64n8el-linux-musln32sf
+mips64n8el-linux-muslsf
+mips64r6-freestanding
+mips64r6-linux-gnu 2.23.0
+mips64r6-linux-gnun32 2.23.0
+mips64r6-linux-gnun32sf 2.23.0
+mips64r6-linux-gnusf 2.23.0
+mips64r6-linux-musl
+mips64r6-linux-musln32
+mips64r6-linux-musln32sf
+mips64r6-linux-muslsf
+mips64r6el-freestanding
+mips64r6el-linux-gnu 2.23.0
+mips64r6el-linux-gnun32 2.23.0
+mips64r6el-linux-gnun32sf 2.23.0
+mips64r6el-linux-gnusf 2.23.0
+mips64r6el-linux-musl
+mips64r6el-linux-musln32
+mips64r6el-linux-musln32sf
+mips64r6el-linux-muslsf
+mipsel-freestanding
+mipsel-linux-gnu 2.2.5
+mipsel-linux-gnusf 2.2.5
+mipsel-linux-musl
+mipsel-linux-muslsf
+mipsel-netbsd
+mipsel-netbsd-sf
+mipsf32-freestanding
+mipsf32-linux-gnu 2.2.5
+mipsf32-linux-musl
+mipsf32-netbsd
+mipsf32el-freestanding
+mipsf32el-linux-gnu 2.2.5
+mipsf32el-linux-musl
+mipsf32el-netbsd
+mipsf64-freestanding
+mipsf64-linux-gnu 2.21.0
+mipsf64-linux-musl
+mipsf64el-freestanding
+mipsf64el-linux-gnu 2.21.0
+mipsf64el-linux-musl
+mipsf64n8-freestanding
+mipsf64n8-linux-gnu 2.23.0
+mipsf64n8-linux-musl
+mipsf64n8el-freestanding
+mipsf64n8el-linux-gnu 2.23.0
+mipsf64n8el-linux-musl
+mipsn8-freestanding
+mipsn8-linux-gnu 2.23.0
+mipsn8-linux-gnusf 2.23.0
+mipsn8-linux-musl
+mipsn8-linux-muslsf
+mipsn8el-freestanding
+mipsn8el-linux-gnu 2.23.0
+mipsn8el-linux-gnusf 2.23.0
+mipsn8el-linux-musl
+mipsn8el-linux-muslsf
+mipsr6-freestanding
+mipsr6-linux-gnu 2.23.0
+mipsr6-linux-gnusf 2.23.0
+mipsr6-linux-musl
+mipsr6-linux-muslsf
+mipsr6el-freestanding
+mipsr6el-linux-gnu 2.23.0
+mipsr6el-linux-gnusf 2.23.0
+mipsr6el-linux-musl
+mipsr6el-linux-muslsf
+msp430-freestanding
+nvptx-freestanding
+nvptx64-freestanding
+powerpc-freestanding
+powerpc-linux-musl
+powerpc-linux-muslsf
+powerpc-netbsd
+powerpc-openbsd
+powerpc64-freebsd
+powerpc64-freestanding
+powerpc64-linux-musl
+powerpc64-openbsd
+powerpc64le-freebsd
+powerpc64le-freestanding
+powerpc64le-linux-gnu 2.19.0
+powerpc64le-linux-musl
+powerpcle-freestanding
+riscv32-freestanding
+riscv32-linux-gnu 2.33.0
+riscv32-linux-gnusf 2.33.0
+riscv32-linux-musl
+riscv32-linux-muslf32
+riscv32-linux-muslsf
+riscv32-netbsd
+riscv32be-freestanding
+riscv64-freebsd
+riscv64-freestanding
+riscv64-linux-gnu 2.27.0
+riscv64-linux-gnusf 2.27.0
+riscv64-linux-musl
+riscv64-linux-muslf32
+riscv64-linux-muslsf
+riscv64-netbsd
+riscv64-openbsd
+riscv64be-freestanding
+s390x-freestanding
+s390x-linux-gnu 2.2.5
+s390x-linux-musl
+sparc-freestanding
+sparc-linux-gnu 2.2.5
+sparc-netbsd
+sparc64-freestanding
+sparc64-linux-gnu 2.2.5
+sparc64-netbsd
+sparc64-openbsd
+spirv32-freestanding
+spirv64-freestanding
+thumb-freestanding
+thumb-linux-musl
+thumb-linux-muslsf
+thumb-windows-gnu
+thumbeb-freestanding
+thumbeb-linux-musl
+thumbeb-linux-muslsf
+ve-freestanding
+wasm32-freestanding
+wasm32-wasi-musl
+wasm64-freestanding
+x86-freestanding
+x86-linux-gnu 2.2.5
+x86-linux-musl
+x86-netbsd
+x86-openbsd
+x86-windows-gnu
+x86_64-freebsd
+x86_64-freestanding
+x86_64-linux-gnu 2.2.5
+x86_64-linux-gnux32 2.2.5
+x86_64-linux-musl
+x86_64-linux-muslx32
+x86_64-maccatalyst
+x86_64-macos
+x86_64-netbsd
+x86_64-openbsd
+x86_64-windows-gnu
+x86c16-freestanding
+xcore-freestanding
+xtensa-freestanding

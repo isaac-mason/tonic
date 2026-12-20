@@ -58,6 +58,13 @@ builds a C and a C++ program with `-fsanitize=undefined` for every target and ru
 
 build a C and a C++ program with `-fsanitize=address` (a heap use after free) or `-fsanitize=thread` (a data race) for each supported target and run them the same way, each printing the runtime's report; `TONIC_ASAN_TARGETS` and `TONIC_TSAN_TARGETS` narrow the run. TSan on x86_64 Linux cannot run under emulation (it needs the kernel's address space layout), so that target is built only on a host that is not x86_64 Linux. Windows ASan supports only the x86_64 target. The test copies `libclang_rt.asan_dynamic-x86_64.dll` beside the program and checks that the driver rejects `-fsanitize=address` for `aarch64-windows-gnu`.
 
+    tests/bar.sh <tonic> <clang> <release archive> <work directory> <results directory>
+    tests/bar.sh --summary <directory of results-*> [build run JSON]
+
+The `bar` workflow packages the six hosts from a `stage1` run, runs the scoreboard on each host, and publishes one table and the raw results. The `clang` workflow builds reference compilers for both Macs and x86_64 Windows from the unmodified LLVM pin with `clang/cmake/caches/Release.cmake` (ThinLTO and profile-guided optimization). The Linux hosts and aarch64 Windows use the matching binaries published by LLVM. The compiler comparison uses the same target, sysroot, macros, prefix maps and optimization for both drivers, alternating the order per file and trial. It compares object bytes and reports median times across three trials.
+
+`tests/bar/targets.txt` records the libc targets and glibc minimums from Zig's `std.zig.target.available_libcs` and the freestanding architectures from `hasLlvmSupport` at `9e21007069c1ec4f42d50cd220f72c43be411601`, plus `wasm32-wasi-musl` from Zig 0.14.1. The scoreboard reads glibc versions from `lib/libc/glibc/abilists`. It checks linked programs for hosted targets, C and C++ objects for freestanding targets and linked WebAssembly programs on Node 24. The tool probes exercise a command on actual input. The cache probe links a C++ program twice and counts the target files created on the first build and left unchanged on the second.
+
 ## License
 
 Apache-2.0 with LLVM exceptions.

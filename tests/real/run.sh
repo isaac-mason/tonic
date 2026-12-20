@@ -170,6 +170,7 @@ for project in $projects; do
         fetch_source box2d "box2d-$box2d_version.tar.gz" "$box2d_sha256" "$(archive_url box2d "$box2d_version")"
         ;;
     esac
+    if [ "${TONIC_REAL_FETCH_ONLY:-0}" = 1 ]; then continue; fi
     for target in $targets; do
         if [ "$project" != box2d ]; then make_tools "$target"; fi
         "${project}_target" "$target"

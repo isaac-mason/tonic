@@ -9,6 +9,15 @@ on:
       release:
         type: string
         default: ""
+      build-run-id:
+        type: string
+        default: ""
+      clang-run-id:
+        type: string
+        default: ""
+      stage2:
+        type: string
+        default: ""
   workflow_dispatch:
     inputs:
       run-id:
@@ -44,6 +53,9 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       TONIC_REAL_SECONDS: 20
+      GIT_CONFIG_COUNT: 1
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: "false"
     steps:
       - uses: actions/checkout@v4
 
@@ -71,6 +83,7 @@ jobs:
           (cd dist/tree && cmake -E tar xf "../../$archive")
           tonic=$(find "$PWD/dist/tree" -maxdepth 2 -type f \( -name tonic -o -name tonic.exe \) | head -n 1)
           test -n "$tonic"
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
           echo "tonic=$tonic" >> "$GITHUB_OUTPUT"
 
       - name: Install the musl loader for sanitizer tests
@@ -104,6 +117,23 @@ jobs:
         if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
         run: tests/real/run.sh "${{ steps.fetch.outputs.tonic }}" "$RUNNER_TEMP/real" | tee results/real.txt
 
+      - uses: actions/setup-node@v4
+        if: ${{ !cancelled() && inputs.clang-run-id != '' && steps.fetch.outcome == 'success' }}
+        with:
+          node-version: '24'
+
+      - name: Measure R1 through R7
+        if: ${{ !cancelled() && inputs.clang-run-id != '' && steps.fetch.outcome == 'success' }}
+        env:
+          CLANG_RUN_ID: ${{ inputs.clang-run-id }}
+          TONIC_BAR_HOST: ${{ matrix.host }}
+          TONIC_BAR_REUSE: "1"
+        run: |
+          tests/bar/clang.sh "$TONIC_BAR_HOST" "$CLANG_RUN_ID" "$RUNNER_TEMP/reference"
+          cp "$RUNNER_TEMP/reference/baseline.txt" "$RUNNER_TEMP/reference/version.txt" results/
+          tests/bar.sh "${{ steps.fetch.outputs.tonic }}" "$(cat "$RUNNER_TEMP/reference/path")" \
+            "${{ steps.fetch.outputs.archive }}" "$RUNNER_TEMP" results
+
       - name: Report
         if: always() && steps.fetch.outcome == 'success'
         run: |
@@ -126,12 +156,44 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@v4
+        if: inputs.clang-run-id != ''
       - uses: actions/download-artifact@v4
         with:
           pattern: results-*
           path: results
 
+      - name: Publish the scoreboard
+        if: ${{ !cancelled() && inputs.clang-run-id != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN_ID: ${{ inputs.build-run-id }}
+          EXTRA: ${{ inputs.stage2 }}
+        run: |
+          gh run view "$BUILD_RUN_ID" -R "$GITHUB_REPOSITORY" \
+            --json jobs,createdAt,updatedAt,conclusion,headSha,databaseId > run.json
+          for id in $(jq -r '.jobs[] | select(.name | startswith("build (")) | .databaseId' run.json); do
+            gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$id/logs" \
+              | sed -n 's/.*TONIC_JOBS: \([0-9]*\).*/\1/p' | awk 'NR==1 {print}' > "cores-$id"
+            test -s "cores-$id"
+          done
+          printf '%s\n' "$EXTRA" > stage2.txt
+          set -o pipefail
+          tests/bar.sh --summary results run.json | tee -a scoreboard.md "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && inputs.clang-run-id != '' }}
+        with:
+          name: scoreboard
+          path: |
+            scoreboard.md
+            run.json
+            cores-*
+            stage2.txt
+          if-no-files-found: error
+
       - name: Compare digests across hosts
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           set -u

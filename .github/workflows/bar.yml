@@ -1,0 +1,57 @@
+name: bar
+
+on:
+  workflow_dispatch:
+    inputs:
+      run-id:
+        description: Stage 1 workflow run with all six tonic artifacts
+        type: string
+        required: true
+      clang-run-id:
+        description: Clang release cache workflow run for macOS and Windows x64
+        type: string
+        required: true
+      stage2:
+        description: Additional stage 2 measurements, one line per commit, builder, host, SHA-256, seconds and cores
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [aarch64-macos, x86_64-macos, aarch64-linux, x86_64-linux, aarch64-windows, x86_64-windows]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: tonic-${{ matrix.host }}
+          run-id: ${{ inputs.run-id }}
+          github-token: ${{ github.token }}
+          path: dist
+      - name: Package for ${{ matrix.host }}
+        run: |
+          mkdir dist/tree
+          tar -xf "dist/tonic-${{ matrix.host }}.tar" -C dist/tree
+          ./package "${{ matrix.host }}" 0.0.1 dist/tree
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tonic-${{ matrix.host }}
+          path: build/package/tonic-*
+          if-no-files-found: error
+          compression-level: 0
+
+  test:
+    needs: package
+    uses: ./.github/workflows/test.yml
+    with:
+      run-id: ${{ github.run_id }}
+      build-run-id: ${{ inputs.run-id }}
+      clang-run-id: ${{ inputs.clang-run-id }}
+      stage2: ${{ inputs.stage2 }}
