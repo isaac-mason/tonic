@@ -72,7 +72,7 @@ jobs:
           dir="$TONIC_BUILD/cross/${{ matrix.target }}/out"
           exe=
           if [ "$RUNNER_OS" = Windows ]; then exe=.exe; fi
-          tests/version.sh "$dir/tonic$exe" "${{ matrix.host }}"
+          tests/version.sh "$dir/tonic$exe" "${{ matrix.host }}" stage2
           tar -cf "tonic-${{ matrix.host }}.tar" -C "$dir" .
       - uses: actions/upload-artifact@v4
         with:

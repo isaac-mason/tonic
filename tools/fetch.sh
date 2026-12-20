@@ -46,6 +46,7 @@ archive_url() {
     case $1 in
         zlib) printf 'https://github.com/madler/zlib/releases/download/v%s/zlib-%s.tar.gz\n' "$2" "$2" ;;
         zstd) printf 'https://github.com/facebook/zstd/releases/download/v%s/zstd-%s.tar.gz\n' "$2" "$2" ;;
+        mimalloc) printf 'https://codeload.github.com/microsoft/mimalloc/tar.gz/%s\n' "$2" ;;
         sqlite) printf 'https://sqlite.org/%s/sqlite-src-%s.zip\n' "${sqlite_year:?}" "$2" ;;
         sqlite_amalgamation) printf 'https://sqlite.org/%s/sqlite-amalgamation-%s.zip\n' "${sqlite_year:?}" "$2" ;;
         box2d) printf 'https://github.com/erincatto/box2d/archive/refs/tags/v%s.tar.gz\n' "$2" ;;

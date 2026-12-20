@@ -76,7 +76,7 @@ jobs:
           dir="$TONIC_BUILD/cross/x86_64-linux-musl/out"
           read -r revision builder target sha rest < "$TONIC_BUILD/results/x86_64-linux.txt"
           echo "$sha  $dir/tonic" | sha256sum --check -
-          tests/version.sh "$dir/tonic" x86_64-linux
+          tests/version.sh "$dir/tonic" x86_64-linux stage2
           tar -cf tonic-x86_64-linux.tar -C "$dir" .
       - uses: actions/upload-artifact@v4
         if: inputs.package-linux && matrix.host == 'x86_64-linux'

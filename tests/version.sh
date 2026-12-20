@@ -25,3 +25,12 @@ printf '%s\n' "$version" | grep -q '^Thread model: .'
 printf '%s\n' "$version" | grep -q '^InstalledDir: .'
 "$tonic" cc -target x86_64-linux-musl --version | grep -q '^Target: x86_64-unknown-linux-musl'
 "$tonic" c++ -target aarch64-windows-gnu --version | grep -q '^Target: aarch64-unknown-windows-gnu'
+
+if [ "${3:-}" = stage2 ] && [ "$os" = linux ]; then
+    # mimalloc readme.md:498 and src/heap/process.c:830.
+    startup=$(MIMALLOC_VERBOSE=1 "$tonic" --version 2>&1 >/dev/null)
+    printf '%s\n' "$startup" | grep -q '^mimalloc: process init:' || {
+        echo 'missing mimalloc in the Linux release compiler' >&2
+        exit 1
+    }
+fi

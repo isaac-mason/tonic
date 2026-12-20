@@ -12,7 +12,10 @@ find_package(LLD REQUIRED CONFIG)
 include_directories(${LLVM_INCLUDE_DIRS} ${CLANG_INCLUDE_DIRS} ${LLD_INCLUDE_DIRS})
 add_definitions(${LLVM_DEFINITIONS})
 
+# mimalloc readme.md:569-580. Its malloc definitions must precede libc.
+set(TONIC_MIMALLOC_OBJECT "" CACHE FILEPATH "Static malloc override built by ./cross for Linux")
 add_executable(tonic
+    ${TONIC_MIMALLOC_OBJECT}
     src/main.cpp
     src/driver.cpp
     src/linkers.cpp

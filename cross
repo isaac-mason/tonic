@@ -115,6 +115,14 @@ FLAGS
 extract_archive zlib "$zlib_version" "$zlib_sha256"
 extract_archive zstd "$zstd_version" "$zstd_sha256"
 
+# mimalloc's static override is a single object in the Linux compiler.
+# Keep it separate from the target runtimes and the instrumented compiler.
+mimalloc=
+if [ "$system" = Linux ] && [ "${TONIC_INSTRUMENT:-0}" != 1 ]; then
+    extract_archive mimalloc "$mimalloc_commit" "$mimalloc_sha256"
+    mimalloc=$sources/mimalloc-$mimalloc_commit
+fi
+
 if [ ! -f "$prefix/lib/libz.a" ] || [ "$(cat "$prefix/.zlib" 2>/dev/null || true)" != "$zlib_sha256" ]; then
     rm -rf "$work/zlib-build"
     cmake_configure "$sources/zlib-$zlib_version" "$work/zlib-build"
@@ -296,6 +304,11 @@ if [ -n "$driver_flags" ]; then
     if [ "$system" != Windows ] && [ -n "${CMAKE_BUILD_PARALLEL_LEVEL:-}" ]; then
         link_flags="$link_flags,--thinlto-jobs=$CMAKE_BUILD_PARALLEL_LEVEL"
     fi
+fi
+if [ -n "$mimalloc" ]; then
+    "$work/cc" -O3 -DNDEBUG -DMI_MALLOC_OVERRIDE -I"$mimalloc/include" \
+        -ffunction-sections -fdata-sections -c "$mimalloc/src/static.c" -o "$work/mimalloc.o"
+    set -- "$@" "-DTONIC_MIMALLOC_OBJECT=$work/mimalloc.o"
 fi
 cmake_configure "$root" "$work/tonic-build" "-DCMAKE_EXE_LINKER_FLAGS=$link_flags" "$@"
 nice -n 10 cmake --build "$work/tonic-build" --target tonic
