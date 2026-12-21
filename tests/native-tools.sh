@@ -12,6 +12,9 @@ host=$host_arch-$host_os
 tools=$build/stage1/llvm
 
 case ${1:-} in
+    --source-only)
+        llvm_checkout "$root/llvm-project" "$llvm_tag" "$llvm_commit" "$root/patches"
+        ;;
     --tools | --profile-tools)
         llvm_checkout "$root/llvm-project" "$llvm_tag" "$llvm_commit" "$root/patches"
         mode=$1
@@ -50,7 +53,7 @@ case ${1:-} in
         cmake --build "$tools" --target "$@"
         ;;
     *)
-        echo "usage: tests/native-tools.sh --tools | --profile-tools" >&2
+        echo "usage: tests/native-tools.sh --source-only | --tools | --profile-tools" >&2
         exit 2
         ;;
 esac
