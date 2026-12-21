@@ -301,6 +301,8 @@ def main(root):
         original = json.loads((root / ("results-" + HOSTS[0]) / "compiles.json").read_text())[key]
         slow = dict(original, times=dict(tonic=[1.04], clang=[1.0]))
         tests.append(("compiles.json", json.dumps(original), json.dumps(slow), f"R4 {key}"))
+        slow_pairs = dict(original, times=dict(tonic=[1.04, 1.05, 1.0], clang=[1.0, 1.0, 1.0]))
+        tests.append(("compiles.json", json.dumps(original), json.dumps(slow_pairs), f"R4 {key}"))
     equal_pair = '"0": {"tonic": "' + GOOD + '", "clang": "' + GOOD + '"'
     separator_pair = '"0": {"tonic": "' + GOOD + '", "clang": "' + BAD + '", "separator": true'
     tests += [

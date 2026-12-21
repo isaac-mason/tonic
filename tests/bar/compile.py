@@ -89,12 +89,16 @@ def compare(tonic, clang, windows):
     return "mismatch"
 
 
-def compile_corpus(tonic, clang, source, results, repeats):
+TRIALS = {"sqlite": 10, "cxx": 10, "real": 5}
+
+
+def compile_corpus(tonic, clang, source, results, override):
     windows = (results / "host").read_text().strip().endswith("-windows")
-    if repeats < 1:
+    if override is not None and override < 1:
         raise ValueError("TONIC_BAR_TRIALS must be positive")
     report = {}
     for name, files in source_files(source).items():
+        repeats = override or TRIALS[name]
         compilers = drivers(tonic, clang, name == "cxx")
         times = {"tonic": [], "clang": []}
         hashes = {}
@@ -142,7 +146,8 @@ def measure_startup(tonic, clang):
 def main():
     tonic, clang, source, results = [Path(arg).absolute() for arg in sys.argv[1:]]
     report = {"startup_ms": measure_startup(tonic, clang)}
-    report.update(compile_corpus(tonic, clang, source, results, int(os.getenv("TONIC_BAR_TRIALS", "3"))))
+    trials = os.getenv("TONIC_BAR_TRIALS")
+    report.update(compile_corpus(tonic, clang, source, results, int(trials) if trials else None))
     (results / "compiles.json").write_text(json.dumps(report, default=str, indent=2))
     if any(pair.get("mismatch") for name in ("sqlite", "cxx", "real")
            for pair in report[name]["hashes"].values()):

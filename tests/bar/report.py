@@ -152,9 +152,10 @@ def host_scores(host, directory, errors, run):
             check(False, f"R4 {corpus} samples")
             times.append("invalid samples")
             continue
+        ratio = median([a / b for a, b in zip(t, c)])
         t, c = median(t), median(c)
-        times.append(f"{t:.2f}/{c:.2f} ({100*(t/c-1):+.1f}%)")
-        check(t <= c * 1.03, f"R4 {corpus} time")
+        times.append(f"{t:.2f}/{c:.2f} ({100*(ratio-1):+.1f}%)")
+        check(ratio <= 1.03, f"R4 {corpus} time")
     startup, startup_ms = [], {}
     for name in ("tonic", "clang"):
         samples = compiles.get("startup_ms", {}).get(name, [])
@@ -408,7 +409,7 @@ def report(directories, run_file, summary):
               f"R1 dlltool, lib and objcopy outputs matched upstream on {len(tool_upstream & UPSTREAM_TOOL_HOSTS)}/3 hosts with LLVM binaries. "
               f"R6 ran {len(sanitizers)}/42 supported checks. R7 reproduced updates on {updates}/6 hosts.\n")
     print("R1 includes hosted, WASI and freestanding targets. The cache probe builds x86_64-linux-musl C++ twice.\n")
-    print("R4 shows median tonic / Clang seconds for -O2 -c targeting x86_64-linux-musl. "
+    print("R4 shows median tonic / Clang seconds for -O2 -c targeting x86_64-linux-musl and the median of the paired tonic / Clang ratios over alternating trials (10 for SQLite and C++, 5 for real projects). "
           "On each host tonic’s median --version time must be no slower than upstream Clang’s. R5 uses decimal MB. "
           "The host artifacts include full hashes, flags, raw samples and baseline provenance.\n")
     if errors:
