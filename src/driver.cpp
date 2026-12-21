@@ -607,7 +607,7 @@ int link(const Target &target, const Sysroot &sysroot, const std::string &self, 
         }
         std::vector<std::string> stubs;
         std::string error;
-        if (!generateGlibcStubs(target, sysroot, self, temporary.directory, stubs, error)) {
+        if (!generateGlibcStubs(session, target, sysroot, self, temporary.directory, stubs, error)) {
             llvm::errs() << "tonic: " << error << "\n";
             return 1;
         }
@@ -665,7 +665,7 @@ int link(const Target &target, const Sysroot &sysroot, const std::string &self, 
         for (const std::string &name : names) {
             std::vector<std::string> paths;
             std::string error;
-            if (!generateMingwImportLibrary(target, sysroot, self, temporary.directory, name, paths, error)) {
+            if (!generateMingwImportLibrary(session, target, sysroot, self, temporary.directory, name, paths, error)) {
                 llvm::errs() << "tonic: " << error << "\n";
                 return 1;
             }

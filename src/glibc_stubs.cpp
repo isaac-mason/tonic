@@ -229,7 +229,7 @@ bool generateAssembly(const std::string &contents, const Metadata &metadata, uns
 
 }
 
-bool generateGlibcStubs(const Target &target, const Sysroot &sysroot, const std::string &compiler, const std::string &directory, std::vector<std::string> &outputs, std::string &error) {
+bool generateGlibcStubs(PieceSession &, const Target &target, const Sysroot &sysroot, const std::string &compiler, const std::string &directory, std::vector<std::string> &outputs, std::string &error) {
     auto buffer = llvm::MemoryBuffer::getFile(sysroot.libc + "/glibc/abilists");
     if (!buffer) {
         error = "unable to read " + sysroot.libc + "/glibc/abilists";

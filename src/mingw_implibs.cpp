@@ -104,7 +104,7 @@ bool mingwImportLibraryAvailable(const Target &target, const Sysroot &sysroot, c
     return true;
 }
 
-bool generateMingwImportLibrary(const Target &target, const Sysroot &sysroot, const std::string &compiler, const std::string &directory, const std::string &name, std::vector<std::string> &paths, std::string &error) {
+bool generateMingwImportLibrary(PieceSession &, const Target &target, const Sysroot &sysroot, const std::string &compiler, const std::string &directory, const std::string &name, std::vector<std::string> &paths, std::string &error) {
     using namespace llvm;
     using namespace llvm::object;
 
