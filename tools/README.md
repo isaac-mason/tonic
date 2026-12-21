@@ -59,9 +59,10 @@ The libc++ files Zig edits in its copy (`lib/libcxx`, `lib/libcxxabi`) were comp
 
 | Zig edit | Where in Zig | Here |
 |---|---|---|
-| `__config_site` dropped, its settings given as `-D` flags | `lib/libcxx/include/__config:13`, `__configuration/*.h:12-13` | `libcxx-no-config-site.patch`, defines in `cxxDefines` |
-| `tzdb.cpp` aborts where the upstream has an `#error` | `lib/libcxx/src/experimental/tzdb.cpp:61` | `libcxx-tzdb-abort.patch` |
-| `__assertion_handler`, the default handler | `lib/libcxx/include/__assertion_handler` | `libcxx-assertion-handler.patch` |
+| `__config_site` dropped, its settings given as `-D` flags | `lib/libcxx/include/__config:13`, `__configuration/*.h:12-13` | `bootstrap` generates `__config_site` from upstream's `.in`; defines in `cxxDefines` |
+| `tzdb.cpp` aborts where the upstream has an `#error` | `lib/libcxx/src/experimental/tzdb.cpp:61` | `experimental/tzdb.cpp` is not in `libcxx-sources.txt` |
+| `_LIBCXXABI_ASSERT` respects `NDEBUG` | `lib/libcxxabi/src/abort_message.h:18` | `-D_LIBCXXABI_ASSERT(expr,msg)=((void)0)` on the libc++abi compile line in `build_pieces.cpp` |
+| `__assertion_handler`, the default handler | `lib/libcxx/include/__assertion_handler` | `bootstrap` copies upstream's `default_assertion_handler.in` to `__assertion_handler` |
 
 Edits not ported: the aligned-allocation define that the compiler sets in some cases (`__config:178`), which tonic leaves to the pinned header, and the Haiku and Serenity support (`__config:241`, `:242`, `:320`, `__locale:457` with the `__locale_dir` files, `cxxabi.h:182-183`, `cxa_thread_atexit.cpp:109-110`, `config_elast.h:36`), since tonic has no such targets. Other differences from Zig: one `-fPIC` archive instead of a pic and a non-pic pair, `-O3`, the hardening mode fixed to Zig's fast mode, and `-I llvm-project/libc` in place of the copy of its headers.
 
