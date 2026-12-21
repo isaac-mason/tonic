@@ -40,6 +40,21 @@ tablegen(LLVM ExtractBundleEntryOpts.inc -gen-opt-parser-defs EXTRA_INCLUDES ${L
 
 add_custom_target(ObjcopyOptsTableGen DEPENDS ${TABLEGEN_OUTPUT})
 
+file(GLOB PIECE_RECIPE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/pieces/*.cpp")
+set(TONIC_PIECE_IDENTITY_INPUTS
+    ${PIECE_RECIPE_SOURCES}
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/pieces.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/cache.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tools/pieces/musl.inputs")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${TONIC_PIECE_IDENTITY_INPUTS})
+set(TONIC_PIECE_IDENTITY_CONTENTS "")
+foreach(input IN LISTS TONIC_PIECE_IDENTITY_INPUTS)
+    file(READ "${input}" contents)
+    string(APPEND TONIC_PIECE_IDENTITY_CONTENTS "${contents}")
+endforeach()
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/tonic-piece-identity" "${TONIC_PIECE_IDENTITY_CONTENTS}")
+file(SHA256 "${CMAKE_CURRENT_BINARY_DIR}/tonic-piece-identity" TONIC_PIECE_IDENTITY)
+
 # mimalloc readme.md:569-580. Its malloc definitions must precede libc.
 set(TONIC_MIMALLOC_OBJECT "" CACHE FILEPATH "Static malloc override built by ./cross for Linux")
 add_executable(tonic
@@ -47,6 +62,9 @@ add_executable(tonic
     src/main.cpp
     src/driver.cpp
     src/linkers.cpp
+    src/cache.cpp
+    src/pieces.cpp
+    src/pieces/musl.cpp
     src/target.cpp
     src/sysroot.cpp
     src/glibc_stubs.cpp
@@ -81,6 +99,8 @@ add_executable(tonic
     ${LLVM_OBJCOPY_DIR}/ObjcopyOptions.cpp)
 
 add_dependencies(tonic ObjcopyOptsTableGen)
+target_compile_definitions(tonic PRIVATE TONIC_PIECE_IDENTITY="${TONIC_PIECE_IDENTITY}")
+target_include_directories(tonic PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/llvm-project/third-party/siphash/include)
 
 if(NOT LLVM_ENABLE_RTTI)
     target_compile_options(tonic PRIVATE -fno-rtti)

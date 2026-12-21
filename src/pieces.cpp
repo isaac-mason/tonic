@@ -285,9 +285,12 @@ bool buildRecipe(const PieceRecipe &recipe, const PieceRunnerOptions &options, c
         arguments.push_back(source);
         arguments.push_back("-o");
         arguments.push_back(objectPath);
-        arguments.push_back("-MD");
-        arguments.push_back("-MF");
-        arguments.push_back(depPath);
+        std::string extension = llvm::sys::path::extension(source).str();
+        if (extension != ".s" && extension != ".S") {
+            arguments.push_back("-MD");
+            arguments.push_back("-MF");
+            arguments.push_back(depPath);
+        }
         return executeCommand(options, workDirectory, environment, responseCounter, arguments, compileError);
     };
 
@@ -351,8 +354,12 @@ bool buildRecipe(const PieceRecipe &recipe, const PieceRunnerOptions &options, c
 
     result.outputs = recipe.outputs;
     result.depfiles.clear();
-    for (size_t index = 0; index < recipe.compiles.size(); ++index)
-        result.depfiles.push_back("deps/" + std::to_string(index) + ".d");
+    for (size_t index = 0; index < recipe.compiles.size(); ++index) {
+        std::string source = expandPlaceholders(recipe.compiles[index].source, recipe.sourceRoot, workDirectory);
+        std::string extension = llvm::sys::path::extension(source).str();
+        if (extension != ".s" && extension != ".S")
+            result.depfiles.push_back("deps/" + std::to_string(index) + ".d");
+    }
     return true;
 }
 

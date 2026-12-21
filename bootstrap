@@ -213,8 +213,8 @@ done
 cp "$libc_source/darwin/libSystem.tbd" "$libc_output/darwin/libSystem.tbd"
 cp "$libc_source/glibc/abilists" "$libc_output/glibc/abilists"
 mkdir -p "$libc_output/musl"
+sh "$root/tools/stage-pieces.sh" "$root" "$output/lib"
 cp "$libc_source/ZIG-LICENSE" "$libc_output/ZIG-LICENSE"
-cp "$libc_source/musl/COPYRIGHT" "$libc_output/musl/COPYRIGHT"
 cp "$libc_source/glibc/LICENSES" "$libc_output/glibc/LICENSES"
 cp "$libc_source/mingw/COPYING" "$libc_output/mingw/COPYING"
 cp "$root/LICENSE" "$root/NOTICES" "$output/"
@@ -239,6 +239,9 @@ for target in x86_64-linux-none x86_64-linux-musl x86_64-linux-gnu aarch64-linux
         --out "$output/lib" \
         --scratch "$pieces_scratch" \
         --jobs "$jobs"
+    if [ "$target" = x86_64-linux-musl ]; then
+        rm -f "$output/lib/x86_64-linux-musl/libc.a"
+    fi
 done
 
 if [ "${TONIC_KEEP_BUILD:-0}" != 1 ]; then

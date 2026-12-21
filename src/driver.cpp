@@ -30,6 +30,7 @@
 #include "llvm/Support/Signals.h"
 #include "llvm/Support/StringSaver.h"
 #include "llvm/Support/TargetSelect.h"
+#include "llvm/Support/Threading.h"
 #include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/Support/VirtualOutputBackend.h"
 #include "llvm/Support/VirtualOutputFile.h"
@@ -40,6 +41,7 @@
 #include "llvm/Support/Windows/WindowsSupport.h"
 #endif
 #include "glibc_stubs.h"
+#include "pieces/musl.h"
 #include "mingw_implibs.h"
 #include "rc/preprocess.h"
 #include "sysroot.h"
@@ -449,6 +451,7 @@ int link(const Target &target, const Sysroot &sysroot, const std::string &self, 
     std::vector<std::string> leading;
     std::vector<std::string> trailing;
     Temporary temporary;
+    CacheEntry muslLibc;
 
     std::string compilerRuntime = pieceIn(sysroot.pieces, "libcompiler_rt.a");
 
@@ -572,6 +575,18 @@ int link(const Target &target, const Sysroot &sysroot, const std::string &self, 
                 return 1;
             }
             trailing.push_back(stub);
+        } else if (target.name == "x86_64-linux-musl" && !request.pie) {
+            Cache cache;
+            std::string error;
+            bool opened = cache.open("", error);
+            if (!opened ||
+                !muslStaticLibc(cache, sysroot, target, self,
+                                static_cast<int>(llvm::hardware_concurrency().compute_thread_count()), muslLibc,
+                                error)) {
+                llvm::errs() << "tonic: " << target.name << ": failed to build libc.a: " << error << "\n";
+                return 1;
+            }
+            trailing.push_back(muslLibc.path("libc.a"));
         } else {
             std::string archive = pieceIn(sysroot.pieces, request.pie ? "libc_pic.a" : "libc.a");
             if (!requirePiece(archive)) {
