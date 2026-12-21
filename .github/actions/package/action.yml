@@ -1,0 +1,131 @@
+name: Package a release
+description: Unpack a raw target tree, run ./package on Ubuntu and record provenance metadata
+inputs:
+  host:
+    description: Package host (aarch64-macos, x86_64-macos, aarch64-linux, x86_64-linux, aarch64-windows, x86_64-windows)
+    required: true
+  builder:
+    description: Machine that executed ./cross for the host
+    required: true
+  raw:
+    description: Path to the raw target tar
+    required: true
+  metadata:
+    description: Path to the raw target metadata JSON
+    required: true
+  version:
+    description: Release version passed to ./package
+    required: false
+    default: "0.0.1"
+runs:
+  using: composite
+  steps:
+    - name: Package ${{ inputs.host }}
+      shell: bash
+      env:
+        HOST: ${{ inputs.host }}
+        BUILDER: ${{ inputs.builder }}
+        RAW: ${{ inputs.raw }}
+        RAW_METADATA: ${{ inputs.metadata }}
+        VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        host=$HOST
+        builder=$BUILDER
+        raw=$RAW
+        metadata=$RAW_METADATA
+        version=${VERSION:-0.0.1}
+        case "$host:$builder" in
+          aarch64-macos:aarch64-macos|x86_64-macos:aarch64-macos|aarch64-linux:aarch64-linux|x86_64-linux:x86_64-linux|aarch64-windows:aarch64-windows|x86_64-windows:x86_64-windows) ;;
+          *) echo "package: invalid builder $builder for host $host" >&2; exit 1 ;;
+        esac
+        case "$host" in
+          aarch64-macos|x86_64-macos) target=$host ;;
+          aarch64-linux|x86_64-linux) target=$host-musl ;;
+          aarch64-windows|x86_64-windows) target=$host-gnu ;;
+        esac
+        test -f "$raw" || { echo "package: missing raw tar $raw" >&2; exit 1; }
+        test -f "$metadata" || { echo "package: missing raw metadata $metadata" >&2; exit 1; }
+        python3 -B - "$metadata" "$host" "$builder" "$target" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" <<'PY'
+        import json, re, sys
+        path, host, builder, target, run_id, attempt, sha = sys.argv[1:8]
+        try:
+            data = json.load(open(path, encoding="utf-8"))
+        except Exception as error:
+            raise SystemExit(f"package: invalid raw metadata: {error}")
+        if not isinstance(data, dict):
+            raise SystemExit("package: raw metadata is not an object")
+        expected = {
+            "id": (int(run_id), int),
+            "path": (".github/workflows/stage2.yml", str),
+            "head_sha": (sha, str),
+            "attempt": (int(attempt), int),
+            "builder": (builder, str),
+            "host": (host, str),
+            "target": (target, str),
+        }
+        for key, (value, kind) in expected.items():
+            actual = data.get(key)
+            if type(actual) is not kind or actual != value:
+                raise SystemExit(f"package: raw metadata {key} {actual!r} does not match {value!r}")
+        if not re.fullmatch(r"[0-9a-f]{40}", sha):
+            raise SystemExit("package: invalid head SHA")
+        seed = data.get("seed")
+        if not isinstance(seed, dict):
+            raise SystemExit("package: raw metadata seed is missing")
+        if type(seed.get("run_id")) is not int or seed["run_id"] <= 0:
+            raise SystemExit("package: raw metadata seed run id is invalid")
+        if seed.get("artifact") != f"tonic-{builder}":
+            raise SystemExit("package: raw metadata seed artifact is invalid")
+        if not isinstance(seed.get("digest"), str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", seed["digest"]):
+            raise SystemExit("package: raw metadata seed digest is invalid")
+        PY
+        rm -rf dist/tree
+        mkdir -p dist/tree
+        tar -xf "$raw" -C dist/tree
+        ./package "$host" "$version" dist/tree
+        out=${TONIC_BUILD:-$PWD/build}/package
+        exe=tonic
+        case "$host" in *-windows) exe=tonic.exe ;; esac
+        test -f "dist/tree/$exe" || { echo "package: missing $exe in dist/tree" >&2; exit 1; }
+        archive=
+        for candidate in "$out/tonic-$host-$version.tar.xz" "$out/tonic-$host-$version.zip"; do
+            [ -f "$candidate" ] || continue
+            [ -z "$archive" ] || { echo "package: multiple release archives for $host" >&2; exit 1; }
+            archive=$candidate
+        done
+        test -n "$archive" || { echo "package: no release archive for $host" >&2; exit 1; }
+        test -s "$archive.sha256" || { echo "package: missing checksum for $host" >&2; exit 1; }
+        checksum=$(awk 'NF == 2 { print $1 }' "$archive.sha256")
+        if command -v sha256sum > /dev/null 2>&1; then
+            digest_file() { sha256sum "$1" | cut -d' ' -f1; }
+        else
+            digest_file() { shasum -a 256 "$1" | cut -d' ' -f1; }
+        fi
+        compiler=$(digest_file "dist/tree/$exe")
+        actual_archive=$(digest_file "$archive")
+        test "$checksum" = "$actual_archive" || { echo "package: archive checksum mismatch for $host" >&2; exit 1; }
+        python3 -B - "$out/tonic-$host.build.json" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" "$builder" "$host" "$compiler" "$actual_archive" <<'PY'
+        import json, re, sys
+        path, run_id, attempt, sha, builder, host, compiler, archive = sys.argv[1:9]
+        if not re.fullmatch(r"[0-9a-f]{40}", sha):
+            raise SystemExit("package: invalid head SHA")
+        for label, value in (("compiler", compiler), ("archive", archive)):
+            if not re.fullmatch(r"[0-9a-f]{64}", value):
+                raise SystemExit(f"package: invalid {label} digest {value!r}")
+        if not run_id.isdigit() or not attempt.isdigit():
+            raise SystemExit("package: run id and attempt must be numeric")
+        data = {
+            "id": int(run_id),
+            "path": ".github/workflows/stage2.yml",
+            "head_sha": sha,
+            "attempt": int(attempt),
+            "builder": builder,
+            "host": host,
+            "compiler": compiler,
+            "archive": archive,
+        }
+        with open(path, "w", encoding="utf-8") as sink:
+            json.dump(data, sink, indent=2, sort_keys=True)
+            sink.write("\n")
+        PY

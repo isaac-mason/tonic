@@ -9,15 +9,6 @@ on:
       release:
         type: string
         default: ""
-      build-run-id:
-        type: string
-        default: ""
-      clang-run-id:
-        type: string
-        default: ""
-      windows-clang-run-id:
-        type: string
-        default: ""
   workflow_dispatch:
     inputs:
       run-id:
@@ -60,6 +51,8 @@ jobs:
       GIT_CONFIG_VALUE_1: "true"
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
 
       - name: Fetch tonic
         id: fetch
@@ -137,29 +130,6 @@ jobs:
         if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
         run: tests/real/run.sh "${{ steps.fetch.outputs.tonic }}" "$RUNNER_TEMP/real" | tee results/real.txt
 
-      - uses: actions/setup-node@v4
-        if: ${{ !cancelled() && inputs.clang-run-id != '' && steps.fetch.outcome == 'success' }}
-        with:
-          node-version: '24'
-
-      - name: Set Windows build environment for the update tools
-        if: ${{ !cancelled() && inputs.clang-run-id != '' && runner.os == 'Windows' }}
-        shell: pwsh
-        run: ./.github/windows.ps1
-
-      - name: Measure R1 through R7
-        if: ${{ !cancelled() && inputs.clang-run-id != '' && steps.fetch.outcome == 'success' }}
-        env:
-          CLANG_RUN_ID: ${{ matrix.host == 'x86_64-windows' && inputs.windows-clang-run-id || inputs.clang-run-id }}
-          TONIC_BAR_HOST: ${{ matrix.host }}
-          TONIC_BAR_REUSE: "1"
-          CMAKE_GENERATOR: Ninja
-        run: |
-          tests/bar/clang.sh "$TONIC_BAR_HOST" "$CLANG_RUN_ID" "$RUNNER_TEMP/reference"
-          cp "$RUNNER_TEMP/reference/baseline.txt" "$RUNNER_TEMP/reference/version.txt" results/
-          tests/bar.sh "${{ steps.fetch.outputs.tonic }}" "$(cat "$RUNNER_TEMP/reference/path")" \
-            "${{ steps.fetch.outputs.archive }}" "$RUNNER_TEMP" results
-
       - name: Report
         if: always() && steps.fetch.outcome == 'success'
         run: |
@@ -183,6 +153,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
       - name: Reject failed source generators
         run: tests/update-failures.sh
       - name: Reject corrupted measurements
@@ -192,27 +164,6 @@ jobs:
         with:
           pattern: results-*
           path: results
-
-      - name: Collect build measurements
-        if: ${{ !cancelled() && inputs.clang-run-id != '' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BUILD_RUN_ID: ${{ inputs.build-run-id }}
-        run: tests/bar/ci.sh collect
-
-      - name: Publish the scoreboard
-        if: ${{ !cancelled() && inputs.clang-run-id != '' }}
-        run: tests/bar/ci.sh publish
-
-      - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() && inputs.clang-run-id != '' }}
-        with:
-          name: scoreboard
-          path: |
-            scoreboard.md
-            run.json
-            cores-*
-          if-no-files-found: error
 
       - name: Compare digests across hosts
         if: ${{ !cancelled() }}
