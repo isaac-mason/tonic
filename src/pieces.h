@@ -26,11 +26,17 @@ struct PieceCommand {
     std::vector<std::string> arguments; // run as <tonic> <arguments...>
 };
 
+struct PieceDependency {
+    std::string name; // command arguments refer to it as @name@
+    std::string path;
+};
+
 struct PieceRecipe {
     std::string kind; // mixed into the key
     std::string target; // the exact string given to -target
     std::string identity; // the caller's compiler and recipe identity, mixed into the key as is
     std::string sourceRoot; // registered as cache prefix 1
+    std::vector<PieceDependency> dependencies; // resolved before the key is computed
     std::vector<PieceCompile> compiles; // run first, in parallel
     std::vector<PieceArchive> archives; // then in order
     std::vector<PieceCommand> commands; // then in order

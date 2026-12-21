@@ -38,7 +38,7 @@ bool resolvePiece(PieceSession &session, const Sysroot &sysroot, const PieceRequ
         }
         session.cacheOpened = true;
     }
-    PieceContext context{session.cache, sysroot, session.self, session.jobs};
+    PieceContext context{session.cache, sysroot, session.self, session.jobs, session};
     CacheEntry entry;
     std::string buildError;
     if (!provider->build(context, request, entry, buildError)) {

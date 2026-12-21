@@ -30,20 +30,32 @@ std::string joinPath(const std::string &directory, const std::string &name) {
     return directory + "/" + name;
 }
 
-std::string expandPlaceholders(const std::string &text, const std::string &sourceRoot, const std::string &work) {
+std::string expandPlaceholders(const std::string &text, const PieceRecipe &recipe, const std::string &work) {
     std::string result;
     result.reserve(text.size());
     size_t index = 0;
     while (index < text.size()) {
         if (text.compare(index, 6, "@root@") == 0) {
-            result += sourceRoot;
+            result += recipe.sourceRoot;
             index += 6;
         } else if (text.compare(index, 6, "@work@") == 0) {
             result += work;
             index += 6;
         } else {
-            result.push_back(text[index]);
-            ++index;
+            bool expanded = false;
+            for (const PieceDependency &dependency : recipe.dependencies) {
+                std::string token = "@" + dependency.name + "@";
+                if (text.compare(index, token.size(), token) == 0) {
+                    result += dependency.path;
+                    index += token.size();
+                    expanded = true;
+                    break;
+                }
+            }
+            if (!expanded) {
+                result.push_back(text[index]);
+                ++index;
+            }
         }
     }
     return result;
@@ -301,8 +313,8 @@ bool buildRecipe(const PieceRecipe &recipe, const PieceRunnerOptions &options, c
 
     auto compileOne = [&](size_t index, std::string &compileError) -> bool {
         const PieceCompile &compile = recipe.compiles[index];
-        std::string source = expandPlaceholders(compile.source, recipe.sourceRoot, workDirectory);
-        std::string object = expandPlaceholders(compile.object, recipe.sourceRoot, workDirectory);
+        std::string source = expandPlaceholders(compile.source, recipe, workDirectory);
+        std::string object = expandPlaceholders(compile.object, recipe, workDirectory);
         std::string objectPath = llvm::sys::path::is_absolute(object) ? object : joinPath(objectDirectory, object);
         std::error_code directoryError = llvm::sys::fs::create_directories(llvm::sys::path::parent_path(objectPath));
         if (directoryError) {
@@ -317,7 +329,7 @@ bool buildRecipe(const PieceRecipe &recipe, const PieceRunnerOptions &options, c
         arguments.push_back(recipe.target);
         arguments.push_back("-c");
         for (const std::string &flag : compile.flags)
-            arguments.push_back(expandPlaceholders(flag, recipe.sourceRoot, workDirectory));
+            arguments.push_back(expandPlaceholders(flag, recipe, workDirectory));
         arguments.push_back(source);
         arguments.push_back("-o");
         arguments.push_back(objectPath);
@@ -359,7 +371,7 @@ bool buildRecipe(const PieceRecipe &recipe, const PieceRunnerOptions &options, c
     }
 
     for (const PieceArchive &archive : recipe.archives) {
-        std::string archiveName = expandPlaceholders(archive.name, recipe.sourceRoot, workDirectory);
+        std::string archiveName = expandPlaceholders(archive.name, recipe, workDirectory);
         std::string archivePath = resolveWorkPath(workDirectory, archiveName);
         ec = llvm::sys::fs::create_directories(llvm::sys::path::parent_path(archivePath));
         if (ec) {
@@ -371,7 +383,7 @@ bool buildRecipe(const PieceRecipe &recipe, const PieceRunnerOptions &options, c
         arguments.push_back("crsD");
         arguments.push_back(archivePath);
         for (const std::string &member : archive.objects) {
-            std::string expanded = expandPlaceholders(member, recipe.sourceRoot, workDirectory);
+            std::string expanded = expandPlaceholders(member, recipe, workDirectory);
             arguments.push_back(llvm::sys::path::is_absolute(expanded) ? expanded : joinPath(objectDirectory, expanded));
         }
         if (!executeCommand(options, workDirectory, environment, responseCounter, arguments, error))
@@ -382,7 +394,7 @@ bool buildRecipe(const PieceRecipe &recipe, const PieceRunnerOptions &options, c
         std::vector<std::string> arguments;
         arguments.reserve(pieceCommand.arguments.size());
         for (const std::string &argument : pieceCommand.arguments)
-            arguments.push_back(expandPlaceholders(argument, recipe.sourceRoot, workDirectory));
+            arguments.push_back(expandPlaceholders(argument, recipe, workDirectory));
         if (!executeCommand(options, workDirectory, environment, responseCounter, arguments, error))
             return false;
     }
@@ -396,7 +408,7 @@ bool buildRecipe(const PieceRecipe &recipe, const PieceRunnerOptions &options, c
     result.outputs = recipe.outputs;
     result.depfiles.clear();
     for (size_t index = 0; index < recipe.compiles.size(); ++index) {
-        std::string source = expandPlaceholders(recipe.compiles[index].source, recipe.sourceRoot, workDirectory);
+        std::string source = expandPlaceholders(recipe.compiles[index].source, recipe, workDirectory);
         std::string extension = llvm::sys::path::extension(source).str();
         if (extension != ".s")
             result.depfiles.push_back("deps/" + std::to_string(index) + ".d");
@@ -447,8 +459,22 @@ bool runPiece(Cache &cache, const PieceRecipe &recipe, const PieceRunnerOptions 
     inputs.push_back(CacheInput::string(recipe.kind));
     inputs.push_back(CacheInput::string(recipe.target));
     inputs.push_back(CacheInput::string(recipe.identity));
+    for (const PieceDependency &dependency : recipe.dependencies) {
+        uint8_t prefix = 0;
+        std::string normalized;
+        std::string ignored;
+        if (!cache.prefixRoots[1].empty() && normalizeRoot(dependency.path, normalized, ignored)) {
+            const std::string &root = cache.prefixRoots[1];
+            if (normalized.size() > root.size() && normalized.compare(0, root.size(), root) == 0 &&
+                normalized[root.size()] == '/')
+                prefix = 1;
+        }
+        inputs.push_back(CacheInput::string("dependency"));
+        inputs.push_back(CacheInput::string(dependency.name));
+        inputs.push_back(CacheInput::file(dependency.path, prefix, false));
+    }
     for (const PieceCompile &compile : recipe.compiles) {
-        std::string source = expandPlaceholders(compile.source, recipe.sourceRoot, "");
+        std::string source = expandPlaceholders(compile.source, recipe, "");
         inputs.push_back(CacheInput::file(source, 1, false));
         inputs.push_back(CacheInput::stringsList(compile.flags));
         inputs.push_back(CacheInput::string(compile.object));

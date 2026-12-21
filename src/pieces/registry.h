@@ -8,6 +8,7 @@
 
 struct Target;
 struct Sysroot;
+struct PieceSession;
 
 struct PieceRequest {
     std::string name;
@@ -22,6 +23,7 @@ struct PieceContext {
     const Sysroot &sysroot;
     const std::string &self;
     int jobs;
+    PieceSession &session;
 };
 
 struct PieceFamily {
