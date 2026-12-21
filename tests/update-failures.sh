@@ -152,6 +152,55 @@ EOF
     printf 'glibc_commit=%s\n' "$glibc_commit" >> pins
 )
 
+# Musl's generated bits headers must match the pinned upstream arch templates.
+(
+    targets="arm-linux-musl:arm aarch64-linux-musl:aarch64 loongarch64-linux-musl:loongarch64 m68k-linux-musl:m68k mips-linux-musl:mips mips64-linux-musl:mips64 mips64-linux-musln32:mipsn32 powerpc-linux-musl:powerpc powerpc64-linux-musl:powerpc64 riscv32-linux-musl:riscv32 riscv64-linux-musl:riscv64 s390x-linux-musl:s390x x86-linux-musl:i386 x86_64-linux-musl:x86_64 x86_64-linux-muslx32:x32"
+    source=build/upstream/musl-$musl_commit
+    mkdir -p "$source/arch" "$source/compat" "$source/include" "$source/src" "$source/crt" "$source/ldso" "$source/tools"
+    : > "$source.done"
+    printf 'fixture\n' > "$source/COPYRIGHT"
+    printf '\n' > "$source/crt/crt1.c"
+    printf '\n' > "$source/crt/rcrt1.c"
+    printf '\n' > "$source/crt/Scrt1.c"
+    printf '\n' > "$source/ldso/dlstart.c"
+    : > "$source/tools/mkalltypes.sed"
+    printf 'typedef int fixture_t;\n' > "$source/include/alltypes.h.in"
+    for entry in $targets; do
+        arch=${entry##*:}
+        mkdir -p "$source/arch/$arch/bits"
+        printf '#define __ARCH\n' > "$source/arch/$arch/bits/alltypes.h.in"
+        printf '__NR_fixture 1\n' > "$source/arch/$arch/bits/syscall.h.in"
+    done
+    mkdir -p lib/libc/musl lib/libc/musl/crt lib/libc/musl/ldso
+    cp -R "$source/arch" "$source/compat" "$source/include" "$source/src" lib/libc/musl/
+    cp "$source/COPYRIGHT" lib/libc/musl/COPYRIGHT
+    cp "$source/crt/crt1.c" "$source/crt/rcrt1.c" "$source/crt/Scrt1.c" lib/libc/musl/crt/
+    cp "$source/ldso/dlstart.c" lib/libc/musl/ldso/
+    mkdir -p lib/libc/musl/src/internal lib/libc/musl/src/fenv/loongarch64 lib/libc/musl/src/time/x32 lib/libc/musl/arch/hexagon lib/libc/musl/src/fenv/hexagon lib/libc/musl/src/setjmp/hexagon lib/libc/musl/src/signal/hexagon lib/libc/musl/src/thread/hexagon
+    printf '\n' > lib/libc/musl/src/internal/version.h
+    printf '\n' > lib/libc/musl/src/fenv/loongarch64/fenv-sf.c
+    printf '\n' > lib/libc/musl/libc.S
+    find lib/libc/musl \( -name '*.h.in' -o -name arch.mak \) -delete
+    mkdir -p lib/libc/include/generic-musl/bits
+    printf '#define __ARCH\ntypedef int fixture_t;' > lib/libc/include/generic-musl/bits/alltypes.h
+    printf '__NR_fixture 1\nSYS_fixture 1' > lib/libc/include/generic-musl/bits/syscall.h
+    ./update --check musl > log
+    grep -Fx "ok: musl" log
+    for file in alltypes.h syscall.h; do
+        cp "lib/libc/include/generic-musl/bits/$file" bits.before
+        echo changed >> "lib/libc/include/generic-musl/bits/$file"
+        if ./update --check musl > log 2>&1 || grep -q '^ok:' log ||
+            ! grep -q "^differs: lib/libc/include/generic-musl/bits/$file" log; then
+            echo "musl: stale bits/$file was accepted" >&2
+            cat log >&2
+            exit 1
+        fi
+        mv bits.before "lib/libc/include/generic-musl/bits/$file"
+    done
+    ./update --check musl > log
+    grep -Fx "ok: musl" log
+)
+
 failed=0
 for component in glibc mingw; do
     echo original > "lib/libc/$component/header.h"

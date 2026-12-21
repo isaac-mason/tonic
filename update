@@ -264,6 +264,62 @@ component_glibc() {
     set_pin glibc_commit "$commit"
 }
 
+check_musl_bits() {
+    bits_root=$1
+    bits_scratch=$2
+    bits_source=$3
+    bits_status=0
+    for bits_entry in \
+        arm-linux-musl:arm \
+        aarch64-linux-musl:aarch64 \
+        loongarch64-linux-musl:loongarch64 \
+        m68k-linux-musl:m68k \
+        mips-linux-musl:mips \
+        mips64-linux-musl:mips64 \
+        mips64-linux-musln32:mipsn32 \
+        powerpc-linux-musl:powerpc \
+        powerpc64-linux-musl:powerpc64 \
+        riscv32-linux-musl:riscv32 \
+        riscv64-linux-musl:riscv64 \
+        s390x-linux-musl:s390x \
+        x86-linux-musl:i386 \
+        x86_64-linux-musl:x86_64 \
+        x86_64-linux-muslx32:x32
+    do
+        bits_target=${bits_entry%%:*}
+        bits_arch=${bits_entry##*:}
+        bits_dir=$bits_scratch/musl-bits/$bits_target
+        mkdir -p "$bits_dir"
+        sed -f "$bits_source/tools/mkalltypes.sed" \
+            "$bits_source/arch/$bits_arch/bits/alltypes.h.in" \
+            "$bits_source/include/alltypes.h.in" > "$bits_dir/alltypes.raw"
+        cp "$bits_source/arch/$bits_arch/bits/syscall.h.in" "$bits_dir/syscall.raw"
+        sed -n -e s/__NR_/SYS_/p < "$bits_source/arch/$bits_arch/bits/syscall.h.in" >> "$bits_dir/syscall.raw"
+        for bits_file in alltypes syscall; do
+            awk '
+                { lines[NR] = $0 }
+                END {
+                    text = ""
+                    for (i = 1; i <= NR; i++) text = text (i > 1 ? "\n" : "") lines[i]
+                    sub(/^[[:space:]]+/, "", text)
+                    sub(/[[:space:]]+$/, "", text)
+                    printf "%s", text
+                }' "$bits_dir/$bits_file.raw" > "$bits_dir/$bits_file.h"
+        done
+        for bits_file in alltypes.h syscall.h; do
+            bits_relative=$libc/include/$bits_target/bits/$bits_file
+            if [ ! -f "$bits_root/$bits_relative" ]; then
+                bits_relative=$libc/include/generic-musl/bits/$bits_file
+            fi
+            if ! cmp -s "$bits_dir/$bits_file" "$bits_root/$bits_relative"; then
+                echo "differs: $bits_relative"
+                bits_status=1
+            fi
+        done
+    done
+    return $bits_status
+}
+
 component_musl() {
     mode=$1
     commit=${2:-$musl_commit}
@@ -273,6 +329,7 @@ component_musl() {
         generate_musl "$scratch" "$musl_commit" 1
         result=0
         differences "$root" "$scratch" musl || result=1
+        check_musl_bits "$root" "$scratch" "$source_dir" || result=1
         rm -rf "$scratch"
         return $result
     fi
