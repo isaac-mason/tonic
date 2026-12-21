@@ -3,14 +3,20 @@ import json
 import math
 import re
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from statistics import median
 
 from matrix import targets, versions
+from update import (COMPONENTS, expected_evidence, validate_evidence,
+                    validate_logs)
 
 UPSTREAM_TOOL_HOSTS = {"x86_64-linux", "aarch64-linux", "aarch64-windows"}
 HOSTS = ["aarch64-macos", "x86_64-macos", "aarch64-linux", "x86_64-linux", "aarch64-windows", "x86_64-windows"]
+BUILDERS = {"aarch64-macos": "aarch64-macos", "x86_64-macos": "aarch64-macos",
+            "aarch64-linux": "aarch64-linux", "x86_64-linux": "x86_64-linux",
+            "aarch64-windows": "aarch64-windows", "x86_64-windows": "x86_64-windows"}
+ALLOWED_BUILDERS = {(builder, host) for host, builder in BUILDERS.items()}
 TARGETS = [h + {"macos": "", "linux": "-musl", "windows": "-gnu"}[h.split("-")[1]] for h in HOSTS]
 UBSAN = TARGETS + ["x86_64-linux-gnu.2.28", "aarch64-linux-gnu.2.38"]
 PROGRAMS = ["hello", "threads", "cxx", "debug"]
@@ -24,7 +30,6 @@ BINARIES = {
     "x86_64-linux": f"LLVM-{VERSION}-Linux-X64.tar.zst",
 }
 TOOLS = set("cc c++ ld.lld ld64.lld lld-link wasm-ld ar ranlib objcopy rc dlltool lib".split())
-COMPONENTS = set("llvm glibc musl mingw linux macos zlib zstd sqlite box2d".split())
 WASM = {"wasm32-freestanding", "wasm64-freestanding"}
 MAC11 = "aarch64-macos.11.0"
 LIBRARIES = ["x86_64-linux-musl", "aarch64-linux-musl", "x86_64-linux-gnu", "aarch64-linux-gnu"]
@@ -115,6 +120,8 @@ def package_source(host, directory, digest, run, check):
     if run:
         check(run.get("workflowName") == "stage2" and source.get("id") == run["databaseId"]
               and source.get("head_sha") == run["headSha"], "R4/R5 package source")
+        check(type(source.get("attempt")) is int and source.get("attempt") == run.get("attempt"),
+              "R4/R5 package attempt")
     if not source:
         if run and run.get("workflowName") == "stage1":
             return "Stage 1 workflow (unverified)"
@@ -203,13 +210,11 @@ def host_scores(host, directory, errors, run):
                    and all(type(size) is int and size > 0 for size in largest.values())
                    and sum(largest.values()) <= sizes["installed"])
     check(valid_sizes, "R5 largest files")
-    update = (directory / "update.log").read_text(errors="replace")
-    components = re.findall(r"^ok: (\w+)$", update, re.M)
-    complete = set(components) == COMPONENTS and len(components) == len(COMPONENTS)
-    complete &= not re.search(r"^(differs|failed):", update, re.M)
-    code = int((directory / "update.exit").read_text())
-    check(complete, "R7 components")
-    check(code == 0, "R7 update")
+    components, complete, code, update_errors = validate_logs(directory)
+    expected, context_errors = expected_evidence(directory)
+    evidence_errors = context_errors + validate_evidence(directory, expected)
+    for message in update_errors + evidence_errors:
+        check(False, message)
 
     matrix = json.loads((directory / "matrix.json").read_text())
     values = matrix["targets"]
@@ -247,58 +252,159 @@ def host_scores(host, directory, errors, run):
         "R7 update checks": f"{len(COMPONENTS & set(components))}/10, exit {code}",
         "R3/R4 upstream": baseline(host, (directory / "baseline.txt").read_text().strip(), check),
     }
-    return rows, runs, native, complete and code == 0, hashes, largest if valid_sizes else {}
+    updated = complete and code == 0 and not evidence_errors
+    return rows, runs, native, updated, hashes, largest if valid_sizes else {}
+
+
+def parse_utc(text):
+    if not isinstance(text, str):
+        raise ValueError("missing timestamp")
+    return datetime.fromisoformat(text.replace("Z", "+00:00"))
 
 
 def minutes(start, end):
-    def parse(s):
-        return datetime.fromisoformat(s.replace("Z", "+00:00"))
-    return (parse(end) - parse(start)).total_seconds() / 60
+    return (parse_utc(end) - parse_utc(start)).total_seconds() / 60
 
 
-def build_scores(run_file, run, directories, scores, errors):
+def build_scores(run_file, run, directories, scores, errors, live=False):
     builds = {host: {} for host in HOSTS}
     durations, twelve = [], []
+    pairs = set()
 
-    def add(builder, target, digest, seconds=None, jobs=None):
-        if builder not in HOSTS or target not in HOSTS or not SHA.fullmatch(digest):
+    attempt = run.get("attempt")
+    run_id = run.get("databaseId")
+    head_sha = run.get("headSha")
+    if type(attempt) is not int or attempt < 1:
+        errors.add("R7 build run attempt")
+    if type(run_id) is not int or not isinstance(head_sha, str) or not re.fullmatch("[0-9a-f]{40}", head_sha):
+        errors.add("R7 build run identity")
+
+    for job in run.get("jobs", []):
+        if not isinstance(job, dict):
+            errors.add("R7 malformed build job")
+            continue
+        name = job.get("name")
+        if not isinstance(name, str):
+            errors.add("R7 malformed build job")
+            continue
+        if not name.startswith("build ("):
+            continue
+        match = re.fullmatch(r"build \(([^,]+), ([^,]+), ([^)]+)\)", name)
+        if not match:
+            errors.add("R7 malformed build job")
+            continue
+        builder, target, runner = [part.strip() for part in match.groups()]
+        if (builder, target) not in ALLOWED_BUILDERS or not runner:
             errors.add(f"invalid stage 2 result {builder} → {target}")
-            return
-        if builder in builds[target]:
+            continue
+        if (builder, target) in pairs:
             errors.add(f"duplicate stage 2 build {builder} → {target}")
-            return
-        builds[target][builder] = digest
-        if seconds is not None:
-            if seconds <= 0 or jobs < 1:
-                errors.add(f"invalid stage 2 timing {builder} → {target}")
-            if jobs == 12:
-                twelve.append(seconds)
-            durations.append(f"{builder} → {target} {seconds/60:.1f} min ({jobs} jobs)")
-
-    for job in run["jobs"]:
-        for step in job["steps"]:
-            if not step["name"].startswith("Cross-compile for ") or step["conclusion"] != "success":
-                continue
-            builder = job["name"].split("(")[1].split(",")[0]
-            target = step["name"].split()[-1]
-            if target not in directories:
-                continue
-            digest = (directories[target] / "tonic.sha256").read_text().strip()
+            continue
+        pairs.add((builder, target))
+        if job.get("status") != "completed" or job.get("conclusion") != "success":
+            errors.add(f"R7 incomplete build {builder} → {target}")
+        directory = directories.get(target)
+        if directory is None or not directory.is_dir():
+            errors.add(f"missing stage 2 result {builder} → {target}")
+            continue
+        try:
+            digest = (directory / "tonic.sha256").read_text().strip()
+        except OSError:
+            digest = ""
+        if not SHA.fullmatch(digest):
+            errors.add(f"invalid stage 2 result {builder} → {target}")
+            digest = ""
+        try:
+            manifest = json.loads((directory / "build.json").read_text())
+            archive = (directory / "archive.sha256").read_text().strip()
+            manifest_ok = (isinstance(manifest, dict)
+                           and manifest.get("path") == ".github/workflows/stage2.yml"
+                           and manifest.get("id") == run_id
+                           and manifest.get("head_sha") == head_sha
+                           and manifest.get("attempt") == attempt
+                           and manifest.get("host") == target
+                           and manifest.get("builder") == builder
+                           and manifest.get("compiler") == digest
+                           and manifest.get("archive") == archive and SHA.fullmatch(archive))
+        except (OSError, ValueError, TypeError):
+            manifest_ok = False
+        if not manifest_ok:
+            errors.add(f"R7 build manifest {builder} → {target}")
+        steps = [step for step in job.get("steps", [])
+                 if isinstance(step, dict) and step.get("name") == f"Cross-compile for {target}"]
+        if len(steps) != 1:
+            errors.add(f"R7 cross step {builder} → {target}")
+            continue
+        step = steps[0]
+        if step.get("conclusion") != "success":
+            errors.add(f"R7 cross step {builder} → {target}")
+        try:
             seconds = minutes(step["startedAt"], step["completedAt"]) * 60
+            if not math.isfinite(seconds) or seconds <= 0:
+                raise ValueError
+        except (KeyError, TypeError, ValueError):
+            errors.add(f"invalid stage 2 timing {builder} → {target}")
+            continue
+        job_id = job.get("databaseId")
+        count = None
+        if type(job_id) is int:
             try:
-                cores = int((run_file.parent / f"cores-{job['databaseId']}").read_text())
-            except (OSError, ValueError):
-                errors.add(f"R7 missing compile job count for {builder}")
-                add(builder, target, digest)
-            else:
-                add(builder, target, digest, seconds, cores)
-    duration = minutes(run["createdAt"], run["updatedAt"])
-    if not 0 < duration <= 60 or run["conclusion"] != "success":
-        errors.add("R7 CI time or conclusion")
+                text = (run_file.parent / f"cores-{job_id}").read_text().strip()
+            except OSError:
+                text = ""
+            if re.fullmatch(r"[1-9][0-9]*", text):
+                count = int(text)
+        if count is None:
+            errors.add(f"R7 missing compile job count for {builder}")
+        else:
+            if count == 12:
+                twelve.append(seconds)
+            durations.append(f"{builder} → {target} {seconds/60:.1f} min ({count} jobs)")
+        builds[target][builder] = digest
+    for builder, target in sorted(ALLOWED_BUILDERS - pairs):
+        errors.add(f"R7 missing build {builder} → {target}")
     if not twelve or max(twelve) > 900:
-        errors.add("R7 stage 2 time on 12 cores")
-    print(f"Build {run['databaseId']} at {run['headSha'][:12]} took {duration:.1f} min "
-          f"({run['conclusion'] or 'running'}).\n")
+        errors.add("R7 stage 2 time on 12 jobs")
+    try:
+        created = parse_utc(run.get("createdAt"))
+    except (TypeError, ValueError):
+        created = None
+        errors.add("R7 CI time or conclusion")
+    if live:
+        now = datetime.now(timezone.utc)
+        if run.get("conclusion") is not None:
+            errors.add("R7 live conclusion")
+        elapsed = None
+        if created is not None:
+            elapsed = (now - created).total_seconds() / 60
+            if not 0 < elapsed <= 60:
+                errors.add("R7 live CI time")
+        outcomes = []
+        for job in run.get("jobs", []):
+            if not isinstance(job, dict):
+                continue
+            conclusion = job.get("conclusion")
+            status = job.get("status") or ("completed" if conclusion else "unknown")
+            outcomes.append(f"{job.get('name', 'unknown')}={conclusion or status}")
+            if conclusion is not None and conclusion != "success":
+                errors.add(f"R7 live failed dependency {job.get('name', 'unknown')}")
+        elapsed_text = f"{elapsed:.1f}" if elapsed is not None else "unknown"
+        print(f"Live check at {now.strftime('%Y-%m-%dT%H:%M:%SZ')} of build {run_id} at "
+              f"{str(head_sha)[:12]} elapsed {elapsed_text} min since {run.get('createdAt')} "
+              f"(conclusion null; final CI time pending).\n")
+        if outcomes:
+            print("Predecessor outcomes: " + "; ".join(outcomes) + ".\n")
+    else:
+        try:
+            duration = minutes(run.get("createdAt"), run.get("updatedAt"))
+        except (TypeError, ValueError):
+            duration = None
+            errors.add("R7 CI time or conclusion")
+        if duration is None or not 0 < duration <= 60 or run.get("conclusion") != "success":
+            errors.add("R7 CI time or conclusion")
+        if duration is not None:
+            print(f"Build {run_id} at {str(head_sha)[:12]} took {duration:.1f} min "
+                  f"({run.get('conclusion') or 'running'}).\n")
     if durations:
         print("R7 stage 2 times for uninterrupted builds were " + ", ".join(durations) + ".\n")
     if run.get("workflowName") == "stage1":
@@ -331,12 +437,17 @@ def print_sizes(inventories):
     print("\n</details>\n")
 
 
-def report(directories, run_file, summary):
+def report(directories, run_file, summary, live=False):
     errors = set()
     scores, matrices, inventories = {}, [], {}
     executed, sanitizers = set(), set()
     updates = 0
-    run = json.loads(run_file.read_text()) if run_file else None
+    run = None
+    if run_file:
+        try:
+            run = json.loads(run_file.read_text())
+        except (OSError, ValueError):
+            errors.add("R2/R7 invalid build run")
     for host, directory in directories.items():
         try:
             scores[host], runs, native, updated, hashes, inventories[host] = host_scores(host, directory, errors, run)
@@ -352,9 +463,9 @@ def report(directories, run_file, summary):
         missing = set(HOSTS) - scores.keys()
         if missing:
             errors.add("missing scoreboard results for " + ", ".join(sorted(missing)))
-        if run_file:
-            build_scores(run_file, run, {h: directories[h] for h in scores}, scores, errors)
-        else:
+        if run_file and run is not None:
+            build_scores(run_file, run, {h: directories[h] for h in scores}, scores, errors, live)
+        elif not run_file:
             errors.add("R2/R7 missing stage 2 and CI measurements")
     if scores:
         print("| Measure |", " | ".join(scores), "|")
@@ -426,6 +537,7 @@ if __name__ == "__main__":
     parser.add_argument("directory", type=Path)
     parser.add_argument("run", type=Path, nargs="?")
     parser.add_argument("--measure", nargs=2, type=Path)
+    parser.add_argument("--live", action="store_true")
     args = parser.parse_args()
     if args.measure:
         archive, tree = args.measure
@@ -435,4 +547,4 @@ if __name__ == "__main__":
     else:
         paths = {h: args.directory / ("results-" + h) for h in HOSTS}
         paths = {h: d for h, d in paths.items() if (d / "sizes.json").is_file()}
-    sys.exit(report(paths, args.run, not args.measure))
+    sys.exit(report(paths, args.run, not args.measure, args.live))

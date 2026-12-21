@@ -33,6 +33,9 @@ source_file=$(dirname "$archive")/tonic-$host.build.json
 rm -f "$results/build.json"
 if [ -f "$source_file" ]; then cp "$source_file" "$results/build.json"; fi
 status=0
+if [ "${TONIC_BAR_EARLY_UPDATE:-0}" = 1 ]; then
+    "$python" -B tests/bar/update.py "$results" --evidence
+fi
 if [ ! -f "$results/baseline.txt" ]; then
     "$clang" --version | head -1 > "$results/baseline.txt"
 fi
@@ -103,13 +106,20 @@ for target in x86_64-windows-gnu aarch64-windows-gnu; do
     done
 done > "$results/tsan-negative.txt"
 
+compile_start=$("$python" -B -c 'import time; print(time.monotonic())')
 "$python" tests/bar/compile.py "$tonic" "$clang" "$work/real/source" "$results" || status=1
+"$python" -B -c 'import sys, time; print(f"{time.monotonic() - float(sys.argv[1]):.3f}")' \
+    "$compile_start" > "$results/compile.time"
 upstream_bin=$(dirname "$clang")
 if [ -e "$upstream_bin/llvm-dlltool" ] || [ -e "$upstream_bin/llvm-dlltool.exe" ]; then
     tests/tools.sh "$tonic" "$results" "$upstream_bin" || status=1
 else
     tests/tools.sh "$tonic" "$results" || status=1
 fi
-tests/bar/update.sh "$tonic" "$results"
+if [ "${TONIC_BAR_EARLY_UPDATE:-0}" = 1 ]; then
+    "$python" -B tests/bar/update.py "$results" --evidence || status=1
+else
+    tests/bar/update.sh "$tonic" "$results" || status=1
+fi
 "$python" -B tests/bar/report.py "$results" --measure "$archive" "$(dirname "$tonic")" || status=1
 exit "$status"

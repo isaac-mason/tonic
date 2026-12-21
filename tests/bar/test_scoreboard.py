@@ -1,15 +1,18 @@
 """Exercise the public scoreboard command with one corrupted measurement per run."""
 
+import copy
 import json
 import os
 import runpy
+import shutil
 import subprocess
 import sys
 import tempfile
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import matrix
-from report import HOSTS, TARGETS, UBSAN, measure_sizes
+from report import BUILDERS, HOSTS, TARGETS, UBSAN, measure_sizes
 
 HERE = Path(__file__).resolve().parent
 GOOD, BAD = "a" * 64, "b" * 64
@@ -62,7 +65,8 @@ def fixture(root):
         write("tonic.sha256", GOOD)
         write("archive.sha256", GOOD)
         write("build.json", json.dumps(dict(id=123, head_sha=COMMIT, path=".github/workflows/stage2.yml",
-                                            host=host, compiler=GOOD, archive=GOOD)))
+                                            attempt=1, host=host, builder=BUILDERS[host],
+                                            compiler=GOOD, archive=GOOD)))
         write("matrix.json", json.dumps(builds))
         write("runs.txt", "".join(runs))
         write("programs.txt", "".join(programs))
@@ -83,6 +87,7 @@ def fixture(root):
         write("sizes.json", json.dumps(dict(archive=55_000_000, installed=430_000_000, largest=largest)))
         write("update.log", "".join(f"ok: {c}\n" for c in "llvm glibc musl mingw linux macos zlib zstd sqlite box2d".split()))
         write("update.exit", "0")
+        write("update.json", json.dumps(dict(run="123", attempt="1", sha=COMMIT, host=host, compiler=GOOD)))
         if host.endswith("macos"):
             label = f"Source {PIN['llvm_commit']}, clang/cmake/caches/Release.cmake, ThinLTO + PGO, build 1"
         elif host == "x86_64-windows":
@@ -98,19 +103,28 @@ def fixture(root):
         write("baseline.txt", label)
     jobs = []
     for job_id, host in enumerate(HOSTS):
+        builder = BUILDERS[host]
         step = dict(name=f"Cross-compile for {host}", conclusion="success",
                     startedAt="2026-01-01T12:00:00Z", completedAt="2026-01-01T12:15:00Z")
-        jobs.append(dict(name=f"build ({host}, target, runner)", databaseId=job_id, steps=[step]))
+        runner = "macos-15" if host.endswith("-macos") else "runner"
+        jobs.append(dict(name=f"build ({builder}, {host}, {runner})", status="completed",
+                         conclusion="success", databaseId=job_id, steps=[step]))
         (root / f"cores-{job_id}").write_text("12\n")
     (root / "run.json").write_text(json.dumps(dict(databaseId=123, headSha=COMMIT, workflowName="stage2",
-                                                  conclusion="success",
+                                                  attempt=1, conclusion="success",
                                                   createdAt="2026-01-01T12:00:00Z", updatedAt="2026-01-01T13:00:00Z",
                                                   jobs=jobs)))
 
 
-def check(root, reason=None):
-    proc = subprocess.run([HERE.parent / "bar.sh", "--summary", root, root / "run.json"],
-                          capture_output=True, text=True)
+def check(root, reason=None, live=False, env=None):
+    command = [HERE.parent / "bar.sh", "--summary"]
+    if live:
+        command.append("--live")
+    command += [root, root / "run.json"]
+    context = dict(os.environ, GITHUB_RUN_ID="123", GITHUB_RUN_ATTEMPT="1", GITHUB_SHA=COMMIT)
+    if env:
+        context.update(env)
+    proc = subprocess.run(command, capture_output=True, text=True, env=context)
     assert "| Measure |" in proc.stdout and "R1 built " in proc.stdout, proc.stderr[:1000]
     if reason is None:
         assert proc.returncode == 0, proc.stderr
@@ -119,6 +133,7 @@ def check(root, reason=None):
         assert proc.stdout.count("Stage 2, IR PGO + ThinLTO") == 4
         assert "10.00 / 12.00" in proc.stdout
         assert "746/746" in proc.stdout and "Sema.cpp IR PGO, no ThinLTO" in proc.stdout
+        assert "aarch64-macos → x86_64-macos" in proc.stdout
     elif not proc.returncode or reason not in proc.stderr:
         raise AssertionError(f"{reason} returned {proc.returncode}\n{proc.stderr[:1000]}")
     return proc.stdout
@@ -172,18 +187,20 @@ def identity_fixture(root):
     fixture(results)
     run_file = results / "run.json"
     run = json.loads(run_file.read_text())
-    run["jobs"] = [dict(name="build (aarch64-linux, ubuntu-24.04-arm)", databaseId=1234,
-                        steps=[dict(name="Cross-compile for aarch64-linux", conclusion="success",
-                                    startedAt="2026-01-01T12:00:00Z", completedAt="2026-01-01T12:15:00Z")])]
-    run_file.write_text(json.dumps(run))
+    mac_builders = {job["name"].split("(")[1].split(",")[1].strip(): job["name"].split("(")[1].split(",")[0].strip()
+                    for job in run["jobs"] if "-macos," in job["name"]}
+    assert mac_builders == {"aarch64-macos": "aarch64-macos", "x86_64-macos": "aarch64-macos"}
     gh = root / "gh"
     gh.write_text(r"""#!/bin/sh
 case "$1 $2" in
     "api --help") echo "--allow-escape-sequences" ;;
     "api --allow-escape-sequences")
-        test "$3" = repos/fixture/actions/jobs/1234/logs || exit 2
+        case "$3" in
+            repos/fixture/actions/jobs/*/logs) ;;
+            *) exit 2 ;;
+        esac
         printf '\033[36;1mstep\033[0m\n  TONIC_JOBS: 12\n' ;;
-    "api repos/fixture/actions/jobs/1234/logs")
+    "api repos/fixture/actions/jobs/"*)
         echo "the response contains terminal escape sequences" >&2
         exit 1 ;;
     "run view") cat results/run.json ;;
@@ -193,7 +210,8 @@ esac
     gh.chmod(0o755)
     summary = root / "summary.md"
     env = dict(os.environ, PATH=f"{root}{os.pathsep}{os.environ['PATH']}", GITHUB_STEP_SUMMARY=str(summary),
-               GITHUB_REPOSITORY="fixture", BUILD_RUN_ID="123")
+               GITHUB_REPOSITORY="fixture", BUILD_RUN_ID="123", GITHUB_RUN_ID="123",
+               GITHUB_RUN_ATTEMPT="1", GITHUB_SHA=COMMIT)
 
     def step(name):
         return subprocess.run([HERE / "ci.sh", name], cwd=root, env=env, capture_output=True, text=True)
@@ -211,8 +229,89 @@ def separator_rule():
     assert compare(plain, slashed + b"\0", True) == "mismatch"
 
 
+
+def early_update_fixture(root):
+    repo = root / "repo"
+    (repo / "tests/bar").mkdir(parents=True)
+    (repo / "tests/real").mkdir(parents=True)
+    (repo / "bin").mkdir()
+    shutil.copy2(HERE.parent / "bar.sh", repo / "tests/bar.sh")
+    shutil.copy2(HERE / "update.py", repo / "tests/bar/update.py")
+    shutil.copy2(HERE / "update.sh", repo / "tests/bar/update.sh")
+    shutil.copy2(HERE.parent / "host.sh", repo / "tests/host.sh")
+    shutil.copy2(HERE.parents[1] / "pins", repo / "pins")
+    (repo / "tests/bar/targets.txt").write_text("")
+
+    def script(path, text):
+        path.write_text(text)
+        path.chmod(0o755)
+
+    for name in ["programs.sh", "asan.sh", "tsan.sh", "ubsan.sh", "tools.sh", "real/run.sh"]:
+        script(repo / "tests" / name, "#!/bin/sh\nexit 0\n")
+    for name in ["matrix.py", "compile.py", "report.py"]:
+        (repo / "tests/bar" / name).write_text("pass\n")
+    version = PIN["llvm_tag"].removeprefix("llvmorg-")
+    for name in ["tonic", "clang"]:
+        script(repo / "bin" / name, f"#!/bin/sh\necho 'clang version {version}'\n")
+    script(repo / "bin/node", "#!/bin/sh\nexit 0\n")
+    (repo / "archive").write_bytes(b"archive")
+    script(repo / "update", """#!/bin/sh
+echo "$@" >> update.calls
+if [ -n "${UPDATE_FAIL:-}" ]; then
+    echo "failed: llvm"
+    exit 1
+fi
+for component in llvm glibc musl mingw linux macos zlib zstd sqlite box2d; do
+    if [ "$component" = "${UPDATE_DROP:-}" ]; then continue; fi
+    echo "ok: $component"
+done
+""")
+    results = repo / "results"
+    env = dict(os.environ, PATH=f"{repo / 'bin'}{os.pathsep}{os.environ['PATH']}",
+               GITHUB_RUN_ID="123", GITHUB_RUN_ATTEMPT="1", GITHUB_SHA=COMMIT)
+
+    def update(arguments, extra=None):
+        context = dict(env)
+        if extra:
+            context.update(extra)
+        return subprocess.run([repo / "tests/bar/update.sh", repo / "bin/tonic", results, *arguments],
+                              cwd=repo, env=context, capture_output=True, text=True)
+
+    stale = results / "update.json"
+    results.mkdir()
+    stale.write_text("{}")
+    proc = update(["--strict"], {"UPDATE_FAIL": "1"})
+    assert proc.returncode and "R7 update" in proc.stderr and not stale.exists(), proc.stderr
+    proc = update(["--strict"], {"UPDATE_DROP": "llvm"})
+    assert proc.returncode and "R7 components" in proc.stderr and not stale.exists(), proc.stderr
+    proc = update(["--strict"])
+    assert proc.returncode == 0, proc.stderr
+    evidence = json.loads(stale.read_text())
+    assert evidence == dict(run="123", attempt="1", sha=COMMIT,
+                            host=(results / "host").read_text().strip(),
+                            compiler=(results / "tonic.sha256").read_text().strip())
+    assert (results / "update.exit").read_text().strip() == "0"
+    (repo / "update.calls").write_text("")
+    early = dict(env, TONIC_BAR_EARLY_UPDATE="1", TONIC_BAR_REUSE="1")
+
+    def bar():
+        return subprocess.run([repo / "tests/bar.sh", repo / "bin/tonic", repo / "bin/clang",
+                               repo / "archive", repo / "work", results],
+                              cwd=repo, env=early, capture_output=True, text=True)
+
+    proc = bar()
+    assert proc.returncode == 0, proc.stderr[-1000:]
+    assert (repo / "update.calls").read_text() == ""
+    assert json.loads((results / "compile.time").read_text()) >= 0
+    script(repo / "bin/tonic", f"#!/bin/sh\necho 'clang version {version} '\n")
+    proc = bar()
+    assert proc.returncode and "R7 update evidence" in proc.stderr, proc.stderr[-1000:]
+
+
 def main(root):
     separator_rule()
+    with tempfile.TemporaryDirectory() as workspace:
+        early_update_fixture(Path(workspace))
     archive = root / "archive"
     archive.write_bytes(b"test")
     tree = root / "tree"
@@ -226,7 +325,8 @@ def main(root):
         case = Path(workspace)
         collect, publish = identity_fixture(case)
         assert collect.returncode == 0, collect.stderr
-        assert (case / "cores-1234").read_text() == "12\n"
+        for job_id in range(6):
+            assert (case / f"cores-{job_id}").read_text() == "12\n"
         assert publish.returncode == 0, publish.stderr
         assert (case / "summary.md").read_text() == publish.stdout == (case / "scoreboard.md").read_text()
     for mode in ("good", "bad"):
@@ -243,8 +343,11 @@ def main(root):
         ("build.json", HOSTS[0], HOSTS[1], "R4/R5 package host"),
         ("build.json", '"compiler": "' + GOOD, '"compiler": "' + BAD, "R4/R5 compiler"),
         ("build.json", '"archive": "' + GOOD, '"archive": "' + BAD, "R4/R5 archive"),
+        ("build.json", '"attempt": 1', '"attempt": 2', "R4/R5 package attempt"),
+        ("build.json", '"builder": "aarch64-macos"', '"builder": "x86_64-macos"', "R7 build manifest"),
         ("archive.sha256", GOOD, "bad", "R4/R5 archive"),
         ("run.json", "stage2", "stage1", "R4/R5 package source", None),
+        ("run.json", '"attempt": 1', '"attempt": 2', "R4/R5 package attempt", None),
         ("compiles.json", '"clang": "' + GOOD, '"clang": "' + BAD, "R3 sqlite"),
         ("compiles.json", '"0": {', '"0": {"mismatch": true,', "R3 sqlite"),
         ("matrix.json", GOOD, BAD, "R2 target"),
@@ -292,7 +395,16 @@ def main(root):
         ("asan.txt", "rejected", "accepted", "R6 ASan rejection"),
         ("tsan-negative.txt", "rejected", "accepted", "R6 TSan rejection"),
         ("update.log", "ok: llvm", "ok: unrelated", "R7 components"),
+        ("update.log", "ok: llvm\n", "", "R7 components"),
+        ("update.log", "ok: llvm", "differs: llvm", "R7 components"),
         ("update.exit", "0", "1", "R7 update"),
+        ("update.json", '"run": "123"', '"run": "124"', "R7 update evidence"),
+        ("update.json", '"attempt": "1"', '"attempt": "2"', "R7 update evidence"),
+        ("update.json", COMMIT, "0" * 40, "R7 update evidence"),
+        ("update.json", HOSTS[0], HOSTS[1], "R7 update evidence"),
+        ("update.json", GOOD, BAD, "R7 update evidence"),
+        ("cores-0", "12", "abc", "R7 missing compile job count", None),
+        ("cores-0", "12", "0", "R7 missing compile job count", None),
         ("run.json", "success", "failure", "R7 CI", None),
         ("run.json", "13:00:00", "13:00:01", "R7 CI", None),
         ("baseline.txt", "Sema.cpp", "untrained", "R3/R4 baseline", "x86_64-windows"),
@@ -318,6 +430,57 @@ def main(root):
     ]
     for case in tests:
         corrupt(root, *case)
+    evidence = root / ("results-" + HOSTS[0]) / "update.json"
+    saved_evidence = evidence.read_text()
+    try:
+        evidence.unlink()
+        check(root, "R7 update evidence")
+    finally:
+        evidence.write_text(saved_evidence)
+    run_file = root / "run.json"
+    saved_run = run_file.read_text()
+    try:
+        run_file.write_text("{")
+        check(root, "R2/R7 invalid build run")
+    finally:
+        run_file.write_text(saved_run)
+
+    def mutate_run(reason, mutate, live=False):
+        data = json.loads(saved_run)
+        mutate(data)
+        run_file.write_text(json.dumps(data))
+        try:
+            check(root, reason, live)
+        finally:
+            run_file.write_text(saved_run)
+
+    mutate_run("duplicate stage 2 build", lambda data: data["jobs"].append(copy.deepcopy(data["jobs"][0])))
+    mutate_run("R7 missing build", lambda data: data["jobs"].pop(0))
+    mutate_run("R7 malformed build job", lambda data: data["jobs"][0].update(name="build (aarch64-macos, aarch64-macos)"))
+    mutate_run("invalid stage 2 result",
+               lambda data: data["jobs"][0].update(name="build (x86_64-macos, aarch64-macos, macos-15)"))
+    mutate_run("R7 cross step",
+               lambda data: data["jobs"][0]["steps"][0].update(name="Cross-compile for x86_64-macos"))
+    mutate_run("R7 incomplete build",
+               lambda data: data["jobs"][0].update(status="in_progress", conclusion=None))
+    cores = [root / f"cores-{job_id}" for job_id in range(6)]
+    saved_cores = [path.read_text() for path in cores]
+    try:
+        for path in cores:
+            path.write_text("4\n")
+        check(root, "R7 stage 2")
+    finally:
+        for path, text in zip(cores, saved_cores):
+            path.write_text(text)
+    paths = [root / "cores-1", root / "cores-4"]
+    texts = [path.read_text() for path in paths]
+    try:
+        paths[0].unlink()
+        paths[1].write_text("0\n")
+        check(root, "R7 missing compile job count")
+    finally:
+        for path, text in zip(paths, texts):
+            path.write_text(text)
     windows = root / "results-x86_64-windows" / "compiles.json"
     original = windows.read_text()
     try:
@@ -355,6 +518,57 @@ def main(root):
     check(root)
     run_file = root / "run.json"
     saved_run = run_file.read_text()
+    now = datetime.now(timezone.utc)
+
+    def stamp(moment):
+        return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    live_run = json.loads(saved_run)
+    live_run["conclusion"] = None
+    live_run["createdAt"] = stamp(now - timedelta(minutes=5))
+    live_run["updatedAt"] = stamp(now)
+    live_run["jobs"].append(dict(name="compare", status="in_progress", conclusion=None,
+                                 databaseId=99, steps=[]))
+    try:
+        run_file.write_text(json.dumps(live_run))
+        output = check(root, live=True)
+        assert "conclusion null; final CI time pending" in output
+        assert "Predecessor outcomes:" in output and "compare=in_progress" in output
+        assert "took" not in output
+        check(root, "R7 CI")
+    finally:
+        run_file.write_text(saved_run)
+    live_bad = json.loads(json.dumps(live_run))
+    live_bad["jobs"][-1].update(status="completed", conclusion="failure")
+    try:
+        run_file.write_text(json.dumps(live_bad))
+        check(root, "R7 live failed dependency", live=True)
+    finally:
+        run_file.write_text(saved_run)
+    live_old = json.loads(json.dumps(live_run))
+    live_old["createdAt"] = stamp(now - timedelta(minutes=61))
+    try:
+        run_file.write_text(json.dumps(live_old))
+        check(root, "R7 live CI time", live=True)
+    finally:
+        run_file.write_text(saved_run)
+    live_done = json.loads(json.dumps(live_run))
+    live_done["conclusion"] = "success"
+    try:
+        run_file.write_text(json.dumps(live_done))
+        check(root, "R7 live conclusion", live=True)
+    finally:
+        run_file.write_text(saved_run)
+    saved_cores = [path.read_text() for path in cores]
+    try:
+        for path in cores:
+            path.write_text("4\n")
+        run_file.write_text(json.dumps(live_run))
+        check(root, "R7 stage 2", live=True)
+    finally:
+        for path, text in zip(cores, saved_cores):
+            path.write_text(text)
+        run_file.write_text(saved_run)
     run = json.loads(saved_run)
     run["jobs"][0]["steps"][0]["completedAt"] = "2026-01-01T12:31:00Z"
     run_file.write_text(json.dumps(run))

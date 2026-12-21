@@ -3,6 +3,7 @@
 set -eu
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+source_root=$(cd "$(dirname "$0")/.." && pwd)
 cp update pins "$work"
 mkdir -p "$work/tools" "$work/bin" "$work/build/tools" "$work/build/upstream"
 cp tools/fetch.sh tools/llvm_source.sh tools/update_glibc.cpp tools/tool_support.h "$work/tools"
@@ -200,4 +201,60 @@ if build/tools/update_glibc source . > log 2>&1 || ! grep -q "unable to copy" lo
     cat log >&2
     failed=1
 fi
+
+# The Linux reference archive keeps llvm-dlltool and llvm-lib as links to llvm-ar,
+# and tools.sh also invokes llvm-objcopy, so the extraction must carry every target.
+(
+    mkdir -p tests/bar
+    cp "$source_root/tests/bar/clang.sh" tests/bar/clang.sh
+    cp "$source_root/tests/host.sh" tests/host.sh
+    version=${llvm_tag#llvmorg-}
+    prefix=LLVM-$version-Linux-X64
+    mkdir -p "clang-archive/$prefix/bin"
+    bin="clang-archive/$prefix/bin"
+    printf '#!/bin/sh\necho "clang version %s"\n' "$version" > "$bin/clang-${version%%.*}"
+    chmod +x "$bin/clang-${version%%.*}"
+    ln -s "clang-${version%%.*}" "$bin/clang"
+    printf '#!/bin/sh\nexit 0\n' > "$bin/llvm-ar"
+    chmod +x "$bin/llvm-ar"
+    ln -s llvm-ar "$bin/llvm-dlltool"
+    ln -s llvm-ar "$bin/llvm-lib"
+    printf '#!/bin/sh\nexit 0\n' > "$bin/llvm-objcopy"
+    chmod +x "$bin/llvm-objcopy"
+    ln -s llvm-objcopy "$bin/objcopy"
+    ln -s llvm-objcopy "$bin/llvm-strip"
+    tar -cf "$work/llvm.tar" -C clang-archive "$prefix"
+    cat > bin/gh <<'EOF'
+#!/bin/sh
+archive=$CLANG_FIXTURE_ARCHIVE
+if command -v sha256sum >/dev/null 2>&1; then
+    digest=$(sha256sum < "$archive" | cut -d' ' -f1)
+else
+    digest=$(shasum -a 256 < "$archive" | cut -d' ' -f1)
+fi
+case "$1 $2" in
+    "release view") printf 'sha256:%s\n' "$digest" ;;
+    "release download")
+        while [ "$#" -gt 0 ]; do
+            if [ "$1" = --pattern ]; then name=$2; shift; fi
+            shift
+        done
+        cp "$archive" "$name" ;;
+    *) exit 2 ;;
+esac
+EOF
+    cat > bin/zstd <<'EOF'
+#!/bin/sh
+cat "$CLANG_FIXTURE_ARCHIVE"
+EOF
+    chmod +x bin/gh bin/zstd
+    mkdir -p clang-out
+    if ! CLANG_FIXTURE_ARCHIVE="$work/llvm.tar" tests/bar/clang.sh x86_64-linux 0 clang-out > clang.log 2>&1 ||
+        ! test -x "clang-out/$prefix/bin/llvm-objcopy" ||
+        ! grep -Fq "clang version $version" clang-out/version.txt; then
+        echo "clang: Linux reference extraction lost a tool or link target" >&2
+        cat clang.log >&2
+        exit 1
+    fi
+)
 exit "$failed"
