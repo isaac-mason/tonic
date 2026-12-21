@@ -439,6 +439,10 @@ void build_glibc_variant(const Platform &platform, const std::string &variant, i
     std::string start_directory = platform.arch == "x86_64" ? "x86_64" : "aarch64";
 
     std::vector<std::string> includes = glibc_include_flags(platform);
+    if (minor <= 32) {
+        // 2.32-era io/*-2.32.c call this macro that upstream 2.44 removed.
+        includes.push_back("-Dweak_hidden_alias(name,aliasname)=extern __typeof (name) aliasname __attribute__ ((weak, alias (#name), __visibility__(\"hidden\"))) __attribute_copy__ (name);");
+    }
 
     std::vector<std::string> start_flags = common_flags(platform, true);
     start_flags.insert(start_flags.end(), includes.begin(), includes.end());

@@ -16,6 +16,11 @@ static const char *const exempt_files[] = {
     "sysdeps/pthread/pthread_atfork.c",
 };
 
+static const char *const added_files[] = {
+    "sysdeps/x86_64/x86-lp_size.h",
+    "sysdeps/x86_64/x32/x86-lp_size.h",
+};
+
 static const char *const exempt_extensions[] = {
     "-2.33.S",
     "-2.33.c",
@@ -60,6 +65,11 @@ int main(int argc, char **argv) {
                 fatal("unable to remove '" + (destination / relative).string() + "'");
             warn("deleting " + path);
         }
+    }
+
+    for (const char *relative : added_files) {
+        if (!copy_file_over(glibc_source / relative, destination / relative))
+            fatal("unable to copy added file '" + std::string(relative) + "'");
     }
 
     for (const fs::path &relative : list_files(destination / "include")) {

@@ -173,6 +173,9 @@ EOF
             failed=1
         fi
     done
+    if [ "$component" != mingw ]; then
+        continue
+    fi
     mkdir -p patches/libc
     echo corrupt > "patches/libc/$component.patch"
     if failure=none ./update --check "$component" > log 2>&1 ||

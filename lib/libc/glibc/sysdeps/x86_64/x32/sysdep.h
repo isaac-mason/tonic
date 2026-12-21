@@ -16,15 +16,8 @@
    License along with the GNU C Library; if not, see
    <https://www.gnu.org/licenses/>.  */
 
-/* zig patch: inline x86-lp_size.h */
-
 #include <sysdeps/x86_64/sysdep.h>
-#undef LP_SIZE
-#ifdef __ASSEMBLER__
-# define LP_SIZE 4
-#else
-# define LP_SIZE "4"
-#endif
+#include <x86-lp_size.h>
 
 #undef LP_OP
 #undef ASM_ADDR

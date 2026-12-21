@@ -130,7 +130,6 @@ generate_glibc() {
     dest=$1
     version=$2
     commit=$3
-    patch=$4
     # update_glibc reads only paths seeded in lib/libc/glibc. The unrelated
     # benchtests tree has a forward symlink that Git Bash tar cannot create.
     fetch_source glibc https://sourceware.org/git/glibc.git "refs/tags/glibc-$version" "$commit" ':(exclude)benchtests'
@@ -138,7 +137,6 @@ generate_glibc() {
     run_generator "$build/tools/update_glibc" "$source_dir" "$dest"
     sed '/^warning: same contents/d' "$generator_log"
     rm -f "$generator_log"
-    apply_patch "$patch" "$dest"
 }
 
 generate_musl() {
@@ -279,11 +277,10 @@ differences() {
 component_glibc() {
     mode=$1
     version=${2:-$glibc_version}
-    patch=$root/patches/libc/glibc.patch
     if [ "$mode" = check ]; then
         scratch=$(mktemp -d)
         copy_into "$root" "$scratch" "glibc include/generic-glibc"
-        generate_glibc "$scratch" "$glibc_version" "$glibc_commit" "$patch"
+        generate_glibc "$scratch" "$glibc_version" "$glibc_commit"
         result=0
         differences "$root" "$scratch" "glibc include/generic-glibc" || result=1
         rm -rf "$scratch"
@@ -293,7 +290,7 @@ component_glibc() {
     if [ "$version" != "$glibc_version" ]; then
         commit=$(resolve_tag https://sourceware.org/git/glibc.git "glibc-$version")
     fi
-    generate_glibc "$root" "$version" "$commit" "$patch"
+    generate_glibc "$root" "$version" "$commit"
     set_pin glibc_version "$version"
     set_pin glibc_commit "$commit"
 }
@@ -519,7 +516,7 @@ component_record() {
     copy_into "$root" "$scratch/before" "$paths"
     copy_into "$root" "$scratch/after" "$paths"
     case $component in
-        glibc) generate_glibc "$scratch/before" "$glibc_version" "$glibc_commit" "$scratch/none.patch" ;;
+        glibc) generate_glibc "$scratch/before" "$glibc_version" "$glibc_commit" ;;
         musl) generate_musl "$scratch/before" "$musl_version" "$musl_sha256" 1 "$scratch/none.patch" ;;
         mingw) generate_mingw "$scratch/before" "$mingw_commit" "$scratch/none.patch" ;;
     esac

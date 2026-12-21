@@ -263,12 +263,18 @@
 
 /* The mseal system call was introduced across all architectures in Linux 6.10
    (although only supported on 64-bit CPUs).  */
-/* zig patch: don't assume kernel version */
-#define __ASSUME_MSEAL 0
+#if __LINUX_KERNEL_VERSION >= 0x060A00
+# define __ASSUME_MSEAL 1
+#else
+# define __ASSUME_MSEAL 0
+#endif
 
 /* The PIDFD_GET_INFO ioctl was introduced across all architectures in Linux
    6.13.  */
-/* zig patch: don't assume kernel version */
-#define __ASSUME_PIDFD_GET_INFO 0
+#if __LINUX_KERNEL_VERSION >= 0x060D00
+# define __ASSUME_PIDFD_GET_INFO 1
+#else
+# define __ASSUME_PIDFD_GET_INFO 0
+#endif
 
 #endif /* kernel-features.h */
