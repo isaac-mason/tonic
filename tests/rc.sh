@@ -1,0 +1,19 @@
+#!/bin/sh
+set -eu
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+tonic=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
+. "$root/tests/host.sh"
+host=$host_arch-$host_os
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+if [ ! -d "$(dirname "$tonic")/lib" ] && [ -d "$(dirname "$tonic")/out/lib" ]; then
+    ln "$tonic" "$work/tonic" 2>/dev/null || cp "$tonic" "$work/tonic"
+    ln -s "$(cd "$(dirname "$tonic")/out/lib" && pwd)" "$work/lib"
+    tonic="$work/tonic"
+fi
+
+"$tonic" c++ -target "$host" -std=c++17 -O1 -I"$root/src" \
+    "$root"/src/rc/*.cpp "$root"/tests/rc/*_test.cpp -o "$work/rc_tests"
+"$work/rc_tests"
