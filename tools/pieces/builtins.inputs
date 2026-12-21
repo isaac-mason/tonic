@@ -1,0 +1,14 @@
+llvm:compiler-rt/lib/builtins llvm/compiler-rt/lib/builtins
+llvm:third-party/siphash/include llvm/third-party/siphash/include
+tools/pieces/builtins-x86_64-linux-none.txt pieces/builtins-x86_64-linux-none.txt
+tools/pieces/builtins-aarch64-linux-none.txt pieces/builtins-aarch64-linux-none.txt
+tools/pieces/builtins-x86_64-linux-musl.txt pieces/builtins-x86_64-linux-musl.txt
+tools/pieces/builtins-aarch64-linux-musl.txt pieces/builtins-aarch64-linux-musl.txt
+tools/pieces/builtins-x86_64-linux-gnu.txt pieces/builtins-x86_64-linux-gnu.txt
+tools/pieces/builtins-aarch64-linux-gnu.txt pieces/builtins-aarch64-linux-gnu.txt
+tools/pieces/builtins-x86_64-macos.txt pieces/builtins-x86_64-macos.txt
+tools/pieces/builtins-aarch64-macos.txt pieces/builtins-aarch64-macos.txt
+tools/pieces/builtins-x86_64-windows-gnu.txt pieces/builtins-x86_64-windows-gnu.txt
+tools/pieces/builtins-aarch64-windows-gnu.txt pieces/builtins-aarch64-windows-gnu.txt
+tools/pieces/builtins-wasm32-freestanding.txt pieces/builtins-wasm32-freestanding.txt
+tools/pieces/builtins-wasm64-freestanding.txt pieces/builtins-wasm64-freestanding.txt
