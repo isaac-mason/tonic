@@ -42,6 +42,35 @@ count_hits() {
     grep -c ' hit ' "$1" 2>/dev/null || true
 }
 
+count_action_of() {
+    _cao_action=$1
+    _cao_trace=$2
+    shift 2
+    _cao_total=0
+    while IFS=' ' read -r _cao_digest _cao_action_got _cao_dir _cao_rest || [ -n "${_cao_digest:-}" ]; do
+        [ "$_cao_action_got" = "$_cao_action" ] || continue
+        for _cao_name in "$@"; do
+            if [ -f "$_cao_dir/$_cao_name" ]; then
+                _cao_total=$((_cao_total + 1))
+                break
+            fi
+        done
+    done <"$_cao_trace"
+    printf '%s\n' "$_cao_total"
+}
+
+count_builds_of() {
+    _cbo_trace=$1
+    shift
+    count_action_of build "$_cbo_trace" "$@"
+}
+
+count_hits_of() {
+    _cho_trace=$1
+    shift
+    count_action_of hit "$_cho_trace" "$@"
+}
+
 expect_count() {
     if [ "$2" -ne "$3" ]; then
         echo "cache: $1: expected $3 lines of '$4', got $2" >&2

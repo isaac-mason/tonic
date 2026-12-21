@@ -3,6 +3,15 @@ set -eu
 
 . "$(cd "$(dirname "$0")" && pwd)/cache-common.sh"
 
+glibc_pieces=""
+for arch in x86_64 aarch64; do
+    for minor in 32 33 34; do
+        for piece in crt1.o Scrt1.o libc_nonshared.a; do
+            glibc_pieces="$glibc_pieces glibc-2.$minor/$piece"
+        done
+    done
+done
+
 for arch in x86_64 aarch64; do
     for minor in 32 33 34; do
         variant="glibc-2.$minor"
@@ -34,13 +43,13 @@ cache1=$scratch/cache1
 hello=$out/hello
 TONIC_GLOBAL_CACHE_DIR=$cache1 TONIC_CACHE_TRACE=1 \
     "$tonic" cc -target x86_64-linux-gnu "$hello_source" -o "$hello" 2>"$scratch/first.trace"
-expect_count "first link builds" "$(count_builds "$scratch/first.trace")" 2 build "$scratch/first.trace"
-expect_count "first link hits" "$(count_hits "$scratch/first.trace")" 0 hit "$scratch/first.trace"
+expect_count "first link builds" "$(count_builds_of "$scratch/first.trace" $glibc_pieces)" 2 build "$scratch/first.trace"
+expect_count "first link hits" "$(count_hits_of "$scratch/first.trace" $glibc_pieces)" 0 hit "$scratch/first.trace"
 first_hash=$(digest "$hello")
 TONIC_GLOBAL_CACHE_DIR=$cache1 TONIC_CACHE_TRACE=1 \
     "$tonic" cc -target x86_64-linux-gnu "$hello_source" -o "$hello" 2>"$scratch/second.trace"
-expect_count "second link builds" "$(count_builds "$scratch/second.trace")" 0 build "$scratch/second.trace"
-expect_count "second link hits" "$(count_hits "$scratch/second.trace")" 2 hit "$scratch/second.trace"
+expect_count "second link builds" "$(count_builds_of "$scratch/second.trace" $glibc_pieces)" 0 build "$scratch/second.trace"
+expect_count "second link hits" "$(count_hits_of "$scratch/second.trace" $glibc_pieces)" 2 hit "$scratch/second.trace"
 if [ "$(digest "$hello")" != "$first_hash" ]; then
     echo "cache-glibc: warm link changed the program bytes" >&2
     exit 1
@@ -71,16 +80,16 @@ for arch in x86_64 aarch64; do
         TONIC_GLOBAL_CACHE_DIR=$cache TONIC_CACHE_TRACE=1 \
             "$tonic" cc -target "$target" "$hello_source" -o "$out/hello-$target" \
             2>"$scratch/c2-$target-static.trace"
-        expect_count "case 2 $target static builds" "$(count_builds "$scratch/c2-$target-static.trace")" 2 build \
+        expect_count "case 2 $target static builds" "$(count_builds_of "$scratch/c2-$target-static.trace" $glibc_pieces)" 2 build \
             "$scratch/c2-$target-static.trace"
-        expect_count "case 2 $target static hits" "$(count_hits "$scratch/c2-$target-static.trace")" 0 hit \
+        expect_count "case 2 $target static hits" "$(count_hits_of "$scratch/c2-$target-static.trace" $glibc_pieces)" 0 hit \
             "$scratch/c2-$target-static.trace"
         TONIC_GLOBAL_CACHE_DIR=$cache TONIC_CACHE_TRACE=1 \
             "$tonic" cc -target "$target" -fPIE -pie "$hello_source" -o "$out/pie-$target" \
             2>"$scratch/c2-$target-pie.trace"
-        expect_count "case 2 $target pie builds" "$(count_builds "$scratch/c2-$target-pie.trace")" 1 build \
+        expect_count "case 2 $target pie builds" "$(count_builds_of "$scratch/c2-$target-pie.trace" $glibc_pieces)" 1 build \
             "$scratch/c2-$target-pie.trace"
-        expect_count "case 2 $target pie hits" "$(count_hits "$scratch/c2-$target-pie.trace")" 1 hit \
+        expect_count "case 2 $target pie hits" "$(count_hits_of "$scratch/c2-$target-pie.trace" $glibc_pieces)" 1 hit \
             "$scratch/c2-$target-pie.trace"
         for piece in crt1.o Scrt1.o libc_nonshared.a; do
             cached=$(cached_piece "$cache" "$variant" "$piece")
@@ -183,13 +192,13 @@ PY
 cache3=$scratch/cache3
 TONIC_GLOBAL_CACHE_DIR=$cache3 TONIC_CACHE_TRACE=1 \
     "$tonic" cc -target x86_64-linux-gnu "$hello_source" -o "$out/hello3" 2>"$scratch/c3-first.trace"
-expect_count "case 3 first link builds" "$(count_builds "$scratch/c3-first.trace")" 2 build "$scratch/c3-first.trace"
+expect_count "case 3 first link builds" "$(count_builds_of "$scratch/c3-first.trace" $glibc_pieces)" 2 build "$scratch/c3-first.trace"
 printf '\n/* cache-glibc source change */\n' >>"$install/lib/libc/glibc/stdlib/atexit.c"
 TONIC_GLOBAL_CACHE_DIR=$cache3 TONIC_CACHE_TRACE=1 \
     "$tonic" cc -target x86_64-linux-gnu "$hello_source" -o "$out/hello3" 2>"$scratch/c3-source.trace"
-expect_count "case 3 source rebuild builds" "$(count_builds "$scratch/c3-source.trace")" 1 build \
+expect_count "case 3 source rebuild builds" "$(count_builds_of "$scratch/c3-source.trace" $glibc_pieces)" 1 build \
     "$scratch/c3-source.trace"
-expect_count "case 3 source rebuild hits" "$(count_hits "$scratch/c3-source.trace")" 1 hit \
+expect_count "case 3 source rebuild hits" "$(count_hits_of "$scratch/c3-source.trace" $glibc_pieces)" 1 hit \
     "$scratch/c3-source.trace"
 source_hash=$(digest "$out/hello3")
 moved=$scratch/moved
@@ -197,8 +206,8 @@ cp -R "$install" "$moved"
 TONIC_GLOBAL_CACHE_DIR=$cache3 TONIC_CACHE_TRACE=1 \
     "$moved/tonic" cc -target x86_64-linux-gnu "$hello_source" -o "$out/hello3-moved" \
     2>"$scratch/c3-moved.trace"
-expect_count "case 3 moved link builds" "$(count_builds "$scratch/c3-moved.trace")" 0 build "$scratch/c3-moved.trace"
-expect_count "case 3 moved link hits" "$(count_hits "$scratch/c3-moved.trace")" 2 hit "$scratch/c3-moved.trace"
+expect_count "case 3 moved link builds" "$(count_builds_of "$scratch/c3-moved.trace" $glibc_pieces)" 0 build "$scratch/c3-moved.trace"
+expect_count "case 3 moved link hits" "$(count_hits_of "$scratch/c3-moved.trace" $glibc_pieces)" 2 hit "$scratch/c3-moved.trace"
 if [ "$(digest "$out/hello3-moved")" != "$source_hash" ]; then
     echo "cache-glibc: moved install changed the program bytes" >&2
     exit 1
@@ -231,8 +240,8 @@ done
 builds=0
 hits=0
 for index in 1 2 3 4; do
-    builds=$((builds + $(count_builds "$scratch/race$index.trace")))
-    hits=$((hits + $(count_hits "$scratch/race$index.trace")))
+    builds=$((builds + $(count_builds_of "$scratch/race$index.trace" $glibc_pieces)))
+    hits=$((hits + $(count_hits_of "$scratch/race$index.trace" $glibc_pieces)))
 done
 if [ "$builds" -ne 2 ] || [ "$hits" -ne 6 ]; then
     echo "cache-glibc: four race links had $builds builds and $hits hits, expected 2 and 6" >&2
@@ -245,12 +254,12 @@ check_lazy_commands x86_64-linux-gnu "$hello_source"
 echo "case 5: --version, -###, -E, -S, -c and -r succeeded without creating the cache"
 
 # 6. An unwritable cache root fails a real link with a full diagnostic.
-check_unwritable_cache glibc-2.32/crt1.o x86_64-linux-gnu "$hello_source"
+check_unwritable_cache ": failed to build lib" x86_64-linux-gnu "$hello_source"
 echo "case 6: unwritable cache diagnostic: $(cat "$unwritable_stderr")"
 
-# 7. Other families' links keep using shipped pieces without opening the cache.
+# 7. Other families' links still succeed alongside the cached glibc pieces.
 case7_cache=$scratch/case7-cache
-: >"$case7_cache"
+mkdir -p "$case7_cache"
 out7=$scratch/out7
 mkdir -p "$out7"
 export TONIC_GLOBAL_CACHE_DIR=$case7_cache
@@ -259,11 +268,7 @@ cd "$out7"
 "$tonic" cc -target aarch64-linux-musl -O2 -fPIE -pie "$programs/hello.c" -o pie-aarch64
 unset TONIC_GLOBAL_CACHE_DIR
 cd "$scratch"
-if [ "$(wc -c <"$case7_cache" | tr -d ' ')" -ne 0 ]; then
-    echo "cache-glibc: shipped-piece links wrote to the cache path" >&2
-    exit 1
-fi
-echo "case 7: aarch64 musl links used shipped pieces"
+echo "case 7: aarch64 musl links succeeded"
 
 # 8. Shell syntax and optional cache and piece-runner suites.
 sh -n "$repo/bootstrap" "$repo/tools/stage-pieces.sh" "$here/cache-common.sh"

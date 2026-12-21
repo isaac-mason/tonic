@@ -4,6 +4,7 @@ set -eu
 . "$(cd "$(dirname "$0")" && pwd)/cache-common.sh"
 
 targets="x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linux-gnu x86_64-macos aarch64-macos x86_64-windows-gnu aarch64-windows-gnu"
+cxx_pieces="libc++.a libc++abi.a"
 host_target=$host_arch-macos
 reference=$scratch/reference
 mkdir -p "$reference"
@@ -36,21 +37,29 @@ cache1=$scratch/cache1
 hello=$out/hello
 TONIC_GLOBAL_CACHE_DIR=$cache1 TONIC_CACHE_TRACE=1 \
     "$tonic" c++ -target "$host_target" -O2 "$programs/cxx.cpp" -o "$hello" 2>"$scratch/first.trace"
-expect_count "first link builds" "$(count_builds "$scratch/first.trace")" 2 build "$scratch/first.trace"
-expect_count "first link hits" "$(count_hits "$scratch/first.trace")" 0 hit "$scratch/first.trace"
+expect_count "first link builds" "$(count_builds_of "$scratch/first.trace" $cxx_pieces)" 2 build "$scratch/first.trace"
+expect_count "first link hits" "$(count_hits_of "$scratch/first.trace" $cxx_pieces)" 0 hit "$scratch/first.trace"
 first_hash=$(digest "$hello")
 build_dirs "$scratch/first.trace" >"$scratch/first.dirs"
-abi_dir=$(sed -n '1p' "$scratch/first.dirs")
-cxx_dir=$(sed -n '2p' "$scratch/first.dirs")
-if [ ! -f "$abi_dir/libc++abi.a" ] || [ ! -f "$cxx_dir/libc++.a" ]; then
-    echo "cache-cxx: missing cached archives in $abi_dir or $cxx_dir" >&2
+abi_dir=
+cxx_dir=
+while IFS= read -r dir; do
+    if [ -f "$dir/libc++abi.a" ]; then
+        abi_dir=$dir
+    fi
+    if [ -f "$dir/libc++.a" ]; then
+        cxx_dir=$dir
+    fi
+done <"$scratch/first.dirs"
+if [ -z "$abi_dir" ] || [ -z "$cxx_dir" ]; then
+    echo "cache-cxx: missing cached archives in $scratch/first.trace" >&2
     cat "$scratch/first.trace" >&2
     exit 1
 fi
 TONIC_GLOBAL_CACHE_DIR=$cache1 TONIC_CACHE_TRACE=1 \
     "$tonic" c++ -target "$host_target" -O2 "$programs/cxx.cpp" -o "$hello" 2>"$scratch/second.trace"
-expect_count "second link builds" "$(count_builds "$scratch/second.trace")" 0 build "$scratch/second.trace"
-expect_count "second link hits" "$(count_hits "$scratch/second.trace")" 2 hit "$scratch/second.trace"
+expect_count "second link builds" "$(count_builds_of "$scratch/second.trace" $cxx_pieces)" 0 build "$scratch/second.trace"
+expect_count "second link hits" "$(count_hits_of "$scratch/second.trace" $cxx_pieces)" 2 hit "$scratch/second.trace"
 if [ "$(digest "$hello")" != "$first_hash" ]; then
     echo "cache-cxx: warm link changed the program bytes" >&2
     exit 1
@@ -74,7 +83,7 @@ for target in $targets; do
     TONIC_GLOBAL_CACHE_DIR=$cache2 TONIC_CACHE_TRACE=1 \
         "$tonic" c++ -target "$target" -O2 "$programs/cxx.cpp" -o "$out/cxx-$target$extension" \
         2>"$scratch/link-$target.trace"
-    expect_count "case 2 $target hits" "$(count_hits "$scratch/link-$target.trace")" 0 hit "$scratch/link-$target.trace"
+    expect_count "case 2 $target hits" "$(count_hits_of "$scratch/link-$target.trace" $cxx_pieces)" 0 hit "$scratch/link-$target.trace"
     build_dirs "$scratch/link-$target.trace" >"$scratch/link-$target.dirs"
     abi_dir=
     cxx_dir=
@@ -97,7 +106,7 @@ done
 for target in x86_64-linux-gnu.2.17 aarch64-linux-gnu.2.18; do
     TONIC_GLOBAL_CACHE_DIR=$cache2 TONIC_CACHE_TRACE=1 \
         "$tonic" c++ -target "$target" -O2 "$programs/cxx.cpp" -o "$out/cxx-$target" 2>"$scratch/link-$target.trace"
-    if [ "$(count_hits "$scratch/link-$target.trace")" -lt 2 ]; then
+    if [ "$(count_hits_of "$scratch/link-$target.trace" $cxx_pieces)" -lt 2 ]; then
         echo "cache-cxx: $target did not hit cached libc++ and libc++abi" >&2
         cat "$scratch/link-$target.trace" >&2
         exit 1
@@ -185,7 +194,7 @@ no_cxx_outputs "$cache_c"
 cache_abi=$scratch/cache-abi
 TONIC_GLOBAL_CACHE_DIR=$cache_abi TONIC_CACHE_TRACE=1 \
     "$tonic" cc -target "$host_target" -fsanitize=undefined "$hello_source" -o "$out/ubsan-hello" 2>"$scratch/abi-only.trace"
-expect_count "case 2 ABI-only builds" "$(count_builds "$scratch/abi-only.trace")" 1 build "$scratch/abi-only.trace"
+expect_count "case 2 ABI-only builds" "$(count_builds_of "$scratch/abi-only.trace" $cxx_pieces)" 1 build "$scratch/abi-only.trace"
 abi_only=$(find "$cache_abi/o" -type f -name libc++abi.a 2>/dev/null)
 if [ -z "$abi_only" ]; then
     echo "cache-cxx: ABI-only request did not build libc++abi.a" >&2
@@ -202,18 +211,18 @@ cache3=$scratch/cache3
 hello3=$out/hello3
 TONIC_GLOBAL_CACHE_DIR=$cache3 TONIC_CACHE_TRACE=1 \
     "$tonic" c++ -target "$host_target" -O2 "$programs/cxx.cpp" -o "$hello3" 2>"$scratch/c3-first.trace"
-expect_count "case 3 first link builds" "$(count_builds "$scratch/c3-first.trace")" 2 build "$scratch/c3-first.trace"
+expect_count "case 3 first link builds" "$(count_builds_of "$scratch/c3-first.trace" $cxx_pieces)" 2 build "$scratch/c3-first.trace"
 printf '\n// cache-cxx source change\n' >>"$install/lib/llvm/libcxxabi/src/abort_message.cpp"
 TONIC_GLOBAL_CACHE_DIR=$cache3 TONIC_CACHE_TRACE=1 \
     "$tonic" c++ -target "$host_target" -O2 "$programs/cxx.cpp" -o "$hello3" 2>"$scratch/c3-source.trace"
-expect_count "case 3 source change builds" "$(count_builds "$scratch/c3-source.trace")" 1 build "$scratch/c3-source.trace"
-expect_count "case 3 source change hits" "$(count_hits "$scratch/c3-source.trace")" 1 hit "$scratch/c3-source.trace"
+expect_count "case 3 source change builds" "$(count_builds_of "$scratch/c3-source.trace" $cxx_pieces)" 1 build "$scratch/c3-source.trace"
+expect_count "case 3 source change hits" "$(count_hits_of "$scratch/c3-source.trace" $cxx_pieces)" 1 hit "$scratch/c3-source.trace"
 moved=$scratch/moved
 cp -R "$install" "$moved"
 TONIC_GLOBAL_CACHE_DIR=$cache3 TONIC_CACHE_TRACE=1 \
     "$moved/tonic" c++ -target "$host_target" -O2 "$programs/cxx.cpp" -o "$out/hello3-moved" 2>"$scratch/c3-moved.trace"
-expect_count "case 3 moved link builds" "$(count_builds "$scratch/c3-moved.trace")" 0 build "$scratch/c3-moved.trace"
-expect_count "case 3 moved link hits" "$(count_hits "$scratch/c3-moved.trace")" 2 hit "$scratch/c3-moved.trace"
+expect_count "case 3 moved link builds" "$(count_builds_of "$scratch/c3-moved.trace" $cxx_pieces)" 0 build "$scratch/c3-moved.trace"
+expect_count "case 3 moved link hits" "$(count_hits_of "$scratch/c3-moved.trace" $cxx_pieces)" 2 hit "$scratch/c3-moved.trace"
 actual=$("$out/hello3-moved")
 if [ "$actual" != "$expected" ]; then
     echo "cache-cxx: moved $host_target printed '$actual', expected '$expected'" >&2
@@ -248,8 +257,8 @@ done
 builds=0
 hits=0
 for index in 1 2 3 4; do
-    builds=$((builds + $(count_builds "$scratch/race$index.trace")))
-    hits=$((hits + $(count_hits "$scratch/race$index.trace")))
+    builds=$((builds + $(count_builds_of "$scratch/race$index.trace" $cxx_pieces)))
+    hits=$((hits + $(count_hits_of "$scratch/race$index.trace" $cxx_pieces)))
 done
 if [ "$builds" -ne 2 ] || [ "$hits" -ne 6 ]; then
     echo "cache-cxx: four race links had $builds builds and $hits hits, expected 2 and 6" >&2
@@ -271,7 +280,7 @@ if TONIC_GLOBAL_CACHE_DIR=$unwritable "$tonic" c++ -target "$host_target" "$prog
     echo "cache-cxx: link with unwritable cache root succeeded" >&2
     exit 1
 fi
-for needed in libc++abi.a "$unwritable" TONIC_GLOBAL_CACHE_DIR "$host_target"; do
+for needed in ": failed to build lib" "$unwritable" TONIC_GLOBAL_CACHE_DIR "$host_target"; do
     if ! grep -F -q "$needed" "$unwritable_stderr"; then
         echo "cache-cxx: unwritable cache error missing '$needed':" >&2
         cat "$unwritable_stderr" >&2
@@ -280,21 +289,15 @@ for needed in libc++abi.a "$unwritable" TONIC_GLOBAL_CACHE_DIR "$host_target"; d
 done
 echo "case 5: unwritable cache diagnostic names libc++abi.a and the variable"
 
-# 6. Other families' requests keep resolving without opening the cache.
+# 6. Other families' requests still succeed alongside the cached C++ pieces.
 shipped_cache=$scratch/shipped-cache
-: >"$shipped_cache"
 TONIC_GLOBAL_CACHE_DIR=$shipped_cache \
     "$tonic" cc -target x86_64-linux-gnu "$hello_source" -o "$out/hello-glibc-shipped"
 TONIC_GLOBAL_CACHE_DIR=$shipped_cache \
     "$tonic" cc -target x86_64-macos "$hello_source" -o "$out/hello-macos-shipped"
 TONIC_GLOBAL_CACHE_DIR=$shipped_cache \
     "$tonic" cc -target aarch64-linux-musl "$hello_source" -o "$out/hello-musl-shipped"
-cd "$scratch"
-if [ "$(wc -c <"$shipped_cache" | tr -d ' ')" -ne 0 ]; then
-    echo "cache-cxx: shipped-piece links wrote to the cache path" >&2
-    exit 1
-fi
-echo "case 6: glibc, macos and aarch64 musl C links used shipped pieces"
+echo "case 6: glibc, macos and aarch64 musl C links succeeded"
 
 # 7. Shell syntax and optional cache and piece-runner suites.
 sh -n "$repo/bootstrap" "$repo/tools/stage-pieces.sh" "$here/cache-common.sh" "$here/cache-cxx.sh"

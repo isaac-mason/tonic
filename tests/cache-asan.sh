@@ -62,22 +62,6 @@ cache_root() {
     fi
 }
 
-family_lines() {
-    _fl_action=$1
-    _fl_trace=$2
-    _fl_total=0
-    while read -r _fl_digest _fl_got _fl_dir _fl_rest || [ -n "$_fl_got" ]; do
-        [ "$_fl_got" = "$_fl_action" ] || continue
-        for _fl_name in $asan_names; do
-            if [ -f "$_fl_dir/$_fl_name" ]; then
-                _fl_total=$((_fl_total + 1))
-                break
-            fi
-        done
-    done < "$_fl_trace"
-    printf '%s\n' "$_fl_total"
-}
-
 build_seconds() {
     _bs_trace=$1
     _bs_name=$2
@@ -114,12 +98,12 @@ link_cxx() {
 cache1=$scratch/cache-x86_64-linux-musl
 hello1=$out/asan-c-x86_64-linux-musl
 link_c x86_64-linux-musl "$cache1" "$hello1" "$scratch/first.trace"
-expect_count "first link builds" "$(family_lines build "$scratch/first.trace")" 2 build "$scratch/first.trace"
-expect_count "first link hits" "$(family_lines hit "$scratch/first.trace")" 0 hit "$scratch/first.trace"
+expect_count "first link builds" "$(count_builds_of "$scratch/first.trace" $asan_names)" 2 build "$scratch/first.trace"
+expect_count "first link hits" "$(count_hits_of "$scratch/first.trace" $asan_names)" 0 hit "$scratch/first.trace"
 first_hash=$(digest "$hello1")
 link_c x86_64-linux-musl "$cache1" "$hello1" "$scratch/second.trace"
-expect_count "second link builds" "$(family_lines build "$scratch/second.trace")" 0 build "$scratch/second.trace"
-expect_count "second link hits" "$(family_lines hit "$scratch/second.trace")" 2 hit "$scratch/second.trace"
+expect_count "second link builds" "$(count_builds_of "$scratch/second.trace" $asan_names)" 0 build "$scratch/second.trace"
+expect_count "second link hits" "$(count_hits_of "$scratch/second.trace" $asan_names)" 2 hit "$scratch/second.trace"
 if [ "$(digest "$hello1")" != "$first_hash" ]; then
     echo "cache-asan: warm link changed the program bytes" >&2
     exit 1
@@ -173,10 +157,10 @@ for target in $targets; do
         cxx_hits=2
         ;;
     esac
-    expect_count "case 2 $target C builds" "$(family_lines build "$c_trace")" "$c_builds" build "$c_trace"
-    expect_count "case 2 $target C hits" "$(family_lines hit "$c_trace")" "$c_hits" hit "$c_trace"
-    expect_count "case 2 $target C++ builds" "$(family_lines build "$cxx_trace")" "$cxx_builds" build "$cxx_trace"
-    expect_count "case 2 $target C++ hits" "$(family_lines hit "$cxx_trace")" "$cxx_hits" hit "$cxx_trace"
+    expect_count "case 2 $target C builds" "$(count_builds_of "$c_trace" $asan_names)" "$c_builds" build "$c_trace"
+    expect_count "case 2 $target C hits" "$(count_hits_of "$c_trace" $asan_names)" "$c_hits" hit "$c_trace"
+    expect_count "case 2 $target C++ builds" "$(count_builds_of "$cxx_trace" $asan_names)" "$cxx_builds" build "$cxx_trace"
+    expect_count "case 2 $target C++ hits" "$(count_hits_of "$cxx_trace" $asan_names)" "$cxx_hits" hit "$cxx_trace"
     cat "$c_trace" "$cxx_trace" >"$scratch/all-$target.trace"
     timing=
     for name in $(pieces_for "$target"); do
@@ -282,22 +266,27 @@ cp -R "$install" "$moved"
 TONIC_GLOBAL_CACHE_DIR=$scratch/cache-aarch64-macos TONIC_CACHE_TRACE=1 \
     "$moved/tonic" cc -target aarch64-macos -O0 -g -fsanitize=address \
     "$programs/asan.c" -o "$out/asan-c-moved" 2>"$scratch/moved.trace"
-expect_count "moved install builds" "$(family_lines build "$scratch/moved.trace")" 0 build "$scratch/moved.trace"
-expect_count "moved install hits" "$(family_lines hit "$scratch/moved.trace")" 1 hit "$scratch/moved.trace"
+expect_count "moved install builds" "$(count_builds_of "$scratch/moved.trace" $asan_names)" 0 build "$scratch/moved.trace"
+expect_count "moved install hits" "$(count_hits_of "$scratch/moved.trace" $asan_names)" 1 hit "$scratch/moved.trace"
 echo "case 2 moved: Darwin dylib dependency hit from a moved install"
 
 # 3. Editing one staged source rebuilds only the affected archive; the static archive stays hit.
 cache3=$scratch/cache3
 link_c x86_64-linux-musl "$cache3" "$out/edit-before" "$scratch/c3-first.trace"
-expect_count "case 3 first link builds" "$(family_lines build "$scratch/c3-first.trace")" 2 build "$scratch/c3-first.trace"
+expect_count "case 3 first link builds" "$(count_builds_of "$scratch/c3-first.trace" $asan_names)" 2 build "$scratch/c3-first.trace"
 static_before=$(cache_file "$cache3" libclang_rt.asan_static.a)
 main_before=$(cache_file "$cache3" libclang_rt.asan.a)
 printf '\n// cache-asan source change\n' >>"$install/lib/llvm/compiler-rt/lib/asan/asan_rtl.cpp"
 link_c x86_64-linux-musl "$cache3" "$out/edit-after" "$scratch/c3-source.trace"
-expect_count "case 3 source edit builds" "$(family_lines build "$scratch/c3-source.trace")" 1 build "$scratch/c3-source.trace"
-expect_count "case 3 source edit hits" "$(family_lines hit "$scratch/c3-source.trace")" 1 hit "$scratch/c3-source.trace"
-main_after=$(awk '$2 == "build" {print $3}' "$scratch/c3-source.trace" | head -n 1)/libclang_rt.asan.a
-if [ ! -f "$main_after" ]; then
+expect_count "case 3 source edit builds" "$(count_builds_of "$scratch/c3-source.trace" $asan_names)" 1 build "$scratch/c3-source.trace"
+expect_count "case 3 source edit hits" "$(count_hits_of "$scratch/c3-source.trace" $asan_names)" 1 hit "$scratch/c3-source.trace"
+main_after=
+while IFS=' ' read -r _as_digest _as_action _as_dir _as_rest || [ -n "${_as_digest:-}" ]; do
+    if [ "$_as_action" = build ] && [ -f "$_as_dir/libclang_rt.asan.a" ]; then
+        main_after="$_as_dir/libclang_rt.asan.a"
+    fi
+done <"$scratch/c3-source.trace"
+if [ -z "$main_after" ] || [ ! -f "$main_after" ]; then
     echo "cache-asan: source edit did not build libclang_rt.asan.a" >&2
     exit 1
 fi
@@ -318,8 +307,8 @@ cp -R "$install" "$moved3"
 TONIC_GLOBAL_CACHE_DIR=$cache3 TONIC_CACHE_TRACE=1 \
     "$moved3/tonic" cc -target x86_64-linux-musl -O0 -g -fsanitize=address \
     "$programs/asan.c" -o "$out/edit-moved" 2>"$scratch/c3-moved.trace"
-expect_count "case 3 moved link builds" "$(family_lines build "$scratch/c3-moved.trace")" 0 build "$scratch/c3-moved.trace"
-expect_count "case 3 moved link hits" "$(family_lines hit "$scratch/c3-moved.trace")" 2 hit "$scratch/c3-moved.trace"
+expect_count "case 3 moved link builds" "$(count_builds_of "$scratch/c3-moved.trace" $asan_names)" 0 build "$scratch/c3-moved.trace"
+expect_count "case 3 moved link hits" "$(count_hits_of "$scratch/c3-moved.trace" $asan_names)" 2 hit "$scratch/c3-moved.trace"
 echo "case 3: source edit rebuilt libclang_rt.asan.a once, kept the static archive hit and moved install hit"
 
 # 4. A four-process race on a cold cache builds the Darwin dylib once.
@@ -344,8 +333,8 @@ done
 builds=0
 hits=0
 for index in 1 2 3 4; do
-    builds=$((builds + $(family_lines build "$scratch/race$index.trace")))
-    hits=$((hits + $(family_lines hit "$scratch/race$index.trace")))
+    builds=$((builds + $(count_builds_of "$scratch/race$index.trace" $asan_names)))
+    hits=$((hits + $(count_hits_of "$scratch/race$index.trace" $asan_names)))
 done
 if [ "$builds" -ne 1 ] || [ "$hits" -ne 3 ]; then
     echo "cache-asan: four race links had $builds builds and $hits hits, expected 1 and 3" >&2
@@ -377,7 +366,7 @@ for needed in "$unwritable" TONIC_GLOBAL_CACHE_DIR aarch64-macos ": failed to bu
 done
 echo "case 6: unwritable cache diagnostic: $(cat "$unwritable_stderr")"
 
-# 6. Other families still resolve; the existing sanitizer suite passes through the cache.
+# 6. Other links succeed; the existing sanitizer suite passes through the cache.
 case7_cache=$scratch/case7-cache
 TONIC_GLOBAL_CACHE_DIR=$case7_cache "$tonic" cc -target aarch64-macos -O2 "$programs/hello.c" -o "$out/case7-hello"
 TONIC_GLOBAL_CACHE_DIR=$case7_cache "$tonic" c++ -target aarch64-macos -O2 "$programs/cxx.cpp" -o "$out/case7-cxx"
@@ -388,7 +377,7 @@ for target in $targets; do
     done
 done
 TONIC_GLOBAL_CACHE_DIR=$scratch/asan-suite-cache sh "$repo/tests/asan.sh" "$tonic" "$scratch/asan-suite"
-echo "case 7: other families resolved and tests/asan.sh passed with the cached runtime"
+echo "case 7: other links succeeded and tests/asan.sh passed with the cached runtime"
 
 # 7. Shell syntax and optional cache and piece-runner suites.
 sh -n "$here/cache-asan.sh" "$repo/tools/stage-pieces.sh" "$here/cache-common.sh"

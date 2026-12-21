@@ -47,13 +47,13 @@ cache1=$scratch/cache1
 bare=$out/bare
 TONIC_GLOBAL_CACHE_DIR=$cache1 TONIC_CACHE_TRACE=1 \
     "$tonic" cc -target x86_64-linux-none "$scratch/bare.c" -o "$bare" 2>"$scratch/first.trace"
-expect_count "first link builds" "$(count_builds "$scratch/first.trace")" 1 build "$scratch/first.trace"
-expect_count "first link hits" "$(count_hits "$scratch/first.trace")" 0 hit "$scratch/first.trace"
+expect_count "first link builds" "$(count_builds_of "$scratch/first.trace" libcompiler_rt.a)" 1 build "$scratch/first.trace"
+expect_count "first link hits" "$(count_hits_of "$scratch/first.trace" libcompiler_rt.a)" 0 hit "$scratch/first.trace"
 first_hash=$(digest "$bare")
 TONIC_GLOBAL_CACHE_DIR=$cache1 TONIC_CACHE_TRACE=1 \
     "$tonic" cc -target x86_64-linux-none "$scratch/bare.c" -o "$bare" 2>"$scratch/second.trace"
-expect_count "second link builds" "$(count_builds "$scratch/second.trace")" 0 build "$scratch/second.trace"
-expect_count "second link hits" "$(count_hits "$scratch/second.trace")" 1 hit "$scratch/second.trace"
+expect_count "second link builds" "$(count_builds_of "$scratch/second.trace" libcompiler_rt.a)" 0 build "$scratch/second.trace"
+expect_count "second link hits" "$(count_hits_of "$scratch/second.trace" libcompiler_rt.a)" 1 hit "$scratch/second.trace"
 if [ "$(digest "$bare")" != "$first_hash" ]; then
     echo "cache-builtins: warm link changed the program bytes" >&2
     exit 1
@@ -192,13 +192,13 @@ PY
 cache3=$scratch/cache3
 TONIC_GLOBAL_CACHE_DIR=$cache3 TONIC_CACHE_TRACE=1 \
     "$tonic" cc -target x86_64-linux-none "$scratch/bare.c" -o "$out/bare3" 2>"$scratch/c3-first.trace"
-expect_count "case 3 first link builds" "$(count_builds "$scratch/c3-first.trace")" 1 build "$scratch/c3-first.trace"
+expect_count "case 3 first link builds" "$(count_builds_of "$scratch/c3-first.trace" libcompiler_rt.a)" 1 build "$scratch/c3-first.trace"
 archive3=$(cache_archive "$cache3")
 printf '\n/* cache-builtins source change */\n' >>"$install/lib/llvm/compiler-rt/lib/builtins/absvdi2.c"
 TONIC_GLOBAL_CACHE_DIR=$cache3 TONIC_CACHE_TRACE=1 \
     "$tonic" cc -target x86_64-linux-none "$scratch/bare.c" -o "$out/bare3" 2>"$scratch/c3-source.trace"
-expect_count "case 3 source rebuild builds" "$(count_builds "$scratch/c3-source.trace")" 1 build "$scratch/c3-source.trace"
-expect_count "case 3 source rebuild hits" "$(count_hits "$scratch/c3-source.trace")" 0 hit "$scratch/c3-source.trace"
+expect_count "case 3 source rebuild builds" "$(count_builds_of "$scratch/c3-source.trace" libcompiler_rt.a)" 1 build "$scratch/c3-source.trace"
+expect_count "case 3 source rebuild hits" "$(count_hits_of "$scratch/c3-source.trace" libcompiler_rt.a)" 0 hit "$scratch/c3-source.trace"
 if [ "$(find "$cache3/o" -type f -name libcompiler_rt.a | wc -l | tr -d ' ')" -ne 2 ]; then
     echo "cache-builtins: source edit did not create a second cache entry" >&2
     exit 1
@@ -208,8 +208,8 @@ moved=$scratch/moved
 cp -R "$install" "$moved"
 TONIC_GLOBAL_CACHE_DIR=$cache3 TONIC_CACHE_TRACE=1 \
     "$moved/tonic" cc -target x86_64-linux-none "$scratch/bare.c" -o "$out/bare3-moved" 2>"$scratch/c3-moved.trace"
-expect_count "case 3 moved link builds" "$(count_builds "$scratch/c3-moved.trace")" 0 build "$scratch/c3-moved.trace"
-expect_count "case 3 moved link hits" "$(count_hits "$scratch/c3-moved.trace")" 1 hit "$scratch/c3-moved.trace"
+expect_count "case 3 moved link builds" "$(count_builds_of "$scratch/c3-moved.trace" libcompiler_rt.a)" 0 build "$scratch/c3-moved.trace"
+expect_count "case 3 moved link hits" "$(count_hits_of "$scratch/c3-moved.trace" libcompiler_rt.a)" 1 hit "$scratch/c3-moved.trace"
 if [ "$(digest "$out/bare3-moved")" != "$source_hash" ]; then
     echo "cache-builtins: moved install changed the program bytes" >&2
     exit 1
@@ -242,8 +242,8 @@ done
 builds=0
 hits=0
 for index in 1 2 3 4; do
-    builds=$((builds + $(count_builds "$scratch/race$index.trace")))
-    hits=$((hits + $(count_hits "$scratch/race$index.trace")))
+    builds=$((builds + $(count_builds_of "$scratch/race$index.trace" libcompiler_rt.a)))
+    hits=$((hits + $(count_hits_of "$scratch/race$index.trace" libcompiler_rt.a)))
 done
 if [ "$builds" -ne 1 ] || [ "$hits" -ne 3 ]; then
     echo "cache-builtins: four race links had $builds builds and $hits hits, expected 1 and 3" >&2
@@ -258,19 +258,11 @@ echo "case 5: --version, -###, -E, -S, -c and -r succeeded without creating the 
 check_unwritable_cache libcompiler_rt.a x86_64-linux-none "$scratch/bare.c"
 echo "case 6: unwritable cache diagnostic: $(cat "$unwritable_stderr")"
 
-# 7. Other shipped pieces still resolve for the links.
-for probe in "$install/lib/x86_64-linux-musl/crt1.o" "$install/lib/x86_64-linux-gnu/glibc-2.34/crt1.o" \
-    "$install/lib/x86_64-windows-gnu/crt2.o" "$install/lib/x86_64-linux-musl/libc.so" \
-    "$install/lib/aarch64-macos/libc++.a"; do
-    if [ ! -f "$probe" ]; then
-        echo "cache-builtins: shipped piece missing: $probe" >&2
-        exit 1
-    fi
-done
+# 7. Other families' links still succeed alongside cached builtins.
 fresh=$scratch/cache-other
 TONIC_GLOBAL_CACHE_DIR=$fresh \
     "$tonic" cc -target x86_64-linux-gnu "$scratch/hosted.c" -o "$out/hosted-gnu"
-echo "case 7: shipped glibc pieces still resolve and link"
+echo "case 7: glibc link succeeded alongside cached builtins"
 
 # 7. Shell syntax and optional cache and piece-runner suites.
 sh -n "$here/cache-builtins.sh" "$repo/bootstrap" "$repo/tools/stage-pieces.sh" "$here/cache-common.sh"

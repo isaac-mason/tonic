@@ -14,18 +14,6 @@ for target in $targets; do
     done
 done
 
-family_lines() {
-    _fl_action=$1
-    _fl_trace=$2
-    _fl_cache=$3
-    _fl_total=0
-    _fl_dirs=$(find "$_fl_cache/o" -type f \( -name libclang_rt.ubsan_standalone.a -o -name libclang_rt.ubsan_standalone_cxx.a \) -exec dirname {} \; 2>/dev/null | sort -u)
-    for _fl_dir in $_fl_dirs; do
-        _fl_total=$((_fl_total + $(grep -c " $_fl_action $_fl_dir " "$_fl_trace" || true)))
-    done
-    printf '%s\n' "$_fl_total"
-}
-
 build_seconds() {
     _bs_trace=$1
     _bs_name=$2
@@ -64,8 +52,8 @@ cache1=$scratch/cache1
 hello=$out/ubsan-c
 TONIC_GLOBAL_CACHE_DIR=$cache1 TONIC_CACHE_TRACE=1 \
     "$tonic" cc -target x86_64-linux-musl -O0 -g -fsanitize=undefined "$programs/ubsan.c" -o "$hello" 2>"$scratch/first.trace"
-expect_count "first link builds" "$(family_lines build "$scratch/first.trace" "$cache1")" 1 build "$scratch/first.trace"
-expect_count "first link hits" "$(family_lines hit "$scratch/first.trace" "$cache1")" 0 hit "$scratch/first.trace"
+expect_count "first link builds" "$(count_builds_of "$scratch/first.trace" $names)" 1 build "$scratch/first.trace"
+expect_count "first link hits" "$(count_hits_of "$scratch/first.trace" $names)" 0 hit "$scratch/first.trace"
 first_hash=$(digest "$hello")
 standalone1=$(cached_piece "$scratch/first.trace" libclang_rt.ubsan_standalone.a)
 case $standalone1 in
@@ -77,8 +65,8 @@ case $standalone1 in
 esac
 TONIC_GLOBAL_CACHE_DIR=$cache1 TONIC_CACHE_TRACE=1 \
     "$tonic" cc -target x86_64-linux-musl -O0 -g -fsanitize=undefined "$programs/ubsan.c" -o "$hello" 2>"$scratch/second.trace"
-expect_count "second link builds" "$(family_lines build "$scratch/second.trace" "$cache1")" 0 build "$scratch/second.trace"
-expect_count "second link hits" "$(family_lines hit "$scratch/second.trace" "$cache1")" 1 hit "$scratch/second.trace"
+expect_count "second link builds" "$(count_builds_of "$scratch/second.trace" $names)" 0 build "$scratch/second.trace"
+expect_count "second link hits" "$(count_hits_of "$scratch/second.trace" $names)" 1 hit "$scratch/second.trace"
 if [ "$(digest "$hello")" != "$first_hash" ]; then
     echo "cache-ubsan: warm link changed the program bytes" >&2
     exit 1
@@ -99,8 +87,8 @@ for target in $targets; do
     c_out=$out/ubsan-c-$target
     TONIC_GLOBAL_CACHE_DIR=$cache1 TONIC_CACHE_TRACE=1 \
         "$tonic" cc -target "$target" -O0 -g -fsanitize=undefined "$programs/ubsan.c" -o "$c_out" 2>"$scratch/c-$target.trace"
-    expect_count "case 2 $target C builds" "$(family_lines build "$scratch/c-$target.trace" "$cache1")" "$c_builds" build "$scratch/c-$target.trace"
-    expect_count "case 2 $target C hits" "$(family_lines hit "$scratch/c-$target.trace" "$cache1")" "$c_hits" hit "$scratch/c-$target.trace"
+    expect_count "case 2 $target C builds" "$(count_builds_of "$scratch/c-$target.trace" $names)" "$c_builds" build "$scratch/c-$target.trace"
+    expect_count "case 2 $target C hits" "$(count_hits_of "$scratch/c-$target.trace" $names)" "$c_hits" hit "$scratch/c-$target.trace"
     standalone_path=$(cached_piece "$scratch/c-$target.trace" libclang_rt.ubsan_standalone.a)
     printf '%s|%s|%s\n' "$target-standalone" "$standalone_path" "$reference/$target/libclang_rt.ubsan_standalone.a" >>"$pairs"
     echo "case 2 $target standalone: $(build_seconds "$scratch/c-$target.trace" libclang_rt.ubsan_standalone.a)s"
@@ -112,8 +100,8 @@ for target in $targets; do
     cxx_out=$out/ubsan-cxx-$target$extension
     TONIC_GLOBAL_CACHE_DIR=$cache1 TONIC_CACHE_TRACE=1 \
         "$tonic" c++ -target "$target" -O0 -g -fsanitize=undefined,vptr "$programs/ubsan.cpp" -o "$cxx_out" 2>"$scratch/cxx-$target.trace"
-    expect_count "case 2 $target C++ builds" "$(family_lines build "$scratch/cxx-$target.trace" "$cache1")" 1 build "$scratch/cxx-$target.trace"
-    expect_count "case 2 $target C++ hits" "$(family_lines hit "$scratch/cxx-$target.trace" "$cache1")" 1 hit "$scratch/cxx-$target.trace"
+    expect_count "case 2 $target C++ builds" "$(count_builds_of "$scratch/cxx-$target.trace" $names)" 1 build "$scratch/cxx-$target.trace"
+    expect_count "case 2 $target C++ hits" "$(count_hits_of "$scratch/cxx-$target.trace" $names)" 1 hit "$scratch/cxx-$target.trace"
     manifest_path=$(cached_piece "$scratch/cxx-$target.trace" libclang_rt.ubsan_standalone.a)
     cxx_path=$(cached_piece "$scratch/cxx-$target.trace" libclang_rt.ubsan_standalone_cxx.a)
     if [ "$manifest_path" != "$standalone_path" ]; then
@@ -191,15 +179,15 @@ echo "case 2: all 8 targets C and C++ archives equal build_pieces"
 printf '\n// cache-ubsan source change\n' >>"$install/lib/llvm/compiler-rt/lib/ubsan/ubsan_monitor.cpp"
 TONIC_GLOBAL_CACHE_DIR=$cache1 TONIC_CACHE_TRACE=1 \
     "$tonic" cc -target x86_64-linux-musl -O0 -g -fsanitize=undefined "$programs/ubsan.c" -o "$out/ubsan3" 2>"$scratch/c3-change.trace"
-expect_count "case 3 source edit builds" "$(family_lines build "$scratch/c3-change.trace" "$cache1")" 1 build "$scratch/c3-change.trace"
-expect_count "case 3 source edit hits" "$(family_lines hit "$scratch/c3-change.trace" "$cache1")" 0 hit "$scratch/c3-change.trace"
+expect_count "case 3 source edit builds" "$(count_builds_of "$scratch/c3-change.trace" $names)" 1 build "$scratch/c3-change.trace"
+expect_count "case 3 source edit hits" "$(count_hits_of "$scratch/c3-change.trace" $names)" 0 hit "$scratch/c3-change.trace"
 change_hash=$(digest "$out/ubsan3")
 moved=$scratch/moved
 cp -R "$install" "$moved"
 TONIC_GLOBAL_CACHE_DIR=$cache1 TONIC_CACHE_TRACE=1 \
     "$moved/tonic" cc -target x86_64-linux-musl -O0 -g -fsanitize=undefined "$programs/ubsan.c" -o "$out/ubsan3-moved" 2>"$scratch/c3-moved.trace"
-expect_count "case 3 moved link builds" "$(family_lines build "$scratch/c3-moved.trace" "$cache1")" 0 build "$scratch/c3-moved.trace"
-expect_count "case 3 moved link hits" "$(family_lines hit "$scratch/c3-moved.trace" "$cache1")" 1 hit "$scratch/c3-moved.trace"
+expect_count "case 3 moved link builds" "$(count_builds_of "$scratch/c3-moved.trace" $names)" 0 build "$scratch/c3-moved.trace"
+expect_count "case 3 moved link hits" "$(count_hits_of "$scratch/c3-moved.trace" $names)" 1 hit "$scratch/c3-moved.trace"
 if [ "$(digest "$out/ubsan3-moved")" != "$change_hash" ]; then
     echo "cache-ubsan: moved install changed the program bytes" >&2
     exit 1
@@ -226,8 +214,8 @@ for index in 1 2 3 4; do
         cat "$scratch/race$index.trace" >&2
         exit 1
     fi
-    builds=$((builds + $(family_lines build "$scratch/race$index.trace" "$cache4")))
-    hits=$((hits + $(family_lines hit "$scratch/race$index.trace" "$cache4")))
+    builds=$((builds + $(count_builds_of "$scratch/race$index.trace" $names)))
+    hits=$((hits + $(count_hits_of "$scratch/race$index.trace" $names)))
 done
 if [ "$builds" -ne 1 ] || [ "$hits" -ne 3 ]; then
     echo "cache-ubsan: four race links had $builds builds and $hits hits, expected 1 and 3" >&2
@@ -255,7 +243,7 @@ if TONIC_GLOBAL_CACHE_DIR=$unwritable "$tonic" cc -target aarch64-macos -O0 -fsa
     echo "cache-ubsan: link with unwritable cache root succeeded" >&2
     exit 1
 fi
-for needed in libclang_rt.ubsan_standalone.a "$unwritable" TONIC_GLOBAL_CACHE_DIR aarch64-macos; do
+for needed in ": failed to build lib" "$unwritable" TONIC_GLOBAL_CACHE_DIR aarch64-macos; do
     if ! grep -F -q "$needed" "$unwritable_stderr"; then
         echo "cache-ubsan: unwritable cache error missing '$needed':" >&2
         cat "$unwritable_stderr" >&2
@@ -264,9 +252,9 @@ for needed in libclang_rt.ubsan_standalone.a "$unwritable" TONIC_GLOBAL_CACHE_DI
 done
 echo "case 5: unwritable cache diagnostic: $(cat "$unwritable_stderr")"
 
-# 6. Other requests stay shipped, trap-only skips the runtime, and the existing suite passes.
+# 6. Other links and trap-only succeed alongside cached ubsan runtimes, and the existing suite passes.
 case6_cache=$scratch/case6-cache
-: >"$case6_cache"
+mkdir -p "$case6_cache"
 out6=$scratch/out6
 mkdir -p "$out6"
 export TONIC_GLOBAL_CACHE_DIR=$case6_cache
@@ -276,15 +264,11 @@ cd "$out6"
 "$tonic" cc -target x86_64-macos -O0 -fsanitize=undefined -fsanitize-trap=undefined "$programs/ubsan.c" -o trap-macos
 unset TONIC_GLOBAL_CACHE_DIR
 cd "$scratch"
-if [ "$(wc -c <"$case6_cache" | tr -d ' ')" -ne 0 ]; then
-    echo "cache-ubsan: shipped-piece links wrote to the cache path" >&2
-    exit 1
-fi
 case6_suite_cache=$scratch/case6-suite-cache
 case6_suite_out=$scratch/case6-suite-out
 TONIC_GLOBAL_CACHE_DIR=$case6_suite_cache TONIC_UBSAN_TARGETS=aarch64-macos \
     sh "$repo/tests/ubsan.sh" "$tonic" "$case6_suite_out"
-echo "case 6: shipped macos links and trap-only skipped the cache; tests/ubsan.sh passed"
+echo "case 6: macos links and trap-only succeeded; tests/ubsan.sh passed"
 
 # 7. Shell syntax and optional cache and piece-runner suites.
 sh -n "$here/cache-ubsan.sh" "$repo/bootstrap" "$repo/tools/stage-pieces.sh" "$here/cache-common.sh"

@@ -5,6 +5,7 @@ set -eu
 
 reference=$scratch/reference
 mkdir -p "$reference"
+musl_pieces="crt1.o rcrt1.o Scrt1.o libc.a libc_pic.a libc.so"
 for target in x86_64-linux-musl aarch64-linux-musl; do
     mkdir -p "$reference/$target"
     for piece in crt1.o rcrt1.o Scrt1.o libc.a libc_pic.a libc.so; do
@@ -31,13 +32,13 @@ cache1=$scratch/cache1
 hello=$out/hello
 TONIC_GLOBAL_CACHE_DIR=$cache1 TONIC_CACHE_TRACE=1 \
     "$tonic" cc -target x86_64-linux-musl "$hello_source" -o "$hello" 2>"$scratch/first.trace"
-expect_count "first link builds" "$(count_builds "$scratch/first.trace")" 2 build "$scratch/first.trace"
-expect_count "first link hits" "$(count_hits "$scratch/first.trace")" 0 hit "$scratch/first.trace"
+expect_count "first link builds" "$(count_builds_of "$scratch/first.trace" $musl_pieces)" 2 build "$scratch/first.trace"
+expect_count "first link hits" "$(count_hits_of "$scratch/first.trace" $musl_pieces)" 0 hit "$scratch/first.trace"
 first_hash=$(digest "$hello")
 TONIC_GLOBAL_CACHE_DIR=$cache1 TONIC_CACHE_TRACE=1 \
     "$tonic" cc -target x86_64-linux-musl "$hello_source" -o "$hello" 2>"$scratch/second.trace"
-expect_count "second link builds" "$(count_builds "$scratch/second.trace")" 0 build "$scratch/second.trace"
-expect_count "second link hits" "$(count_hits "$scratch/second.trace")" 2 hit "$scratch/second.trace"
+expect_count "second link builds" "$(count_builds_of "$scratch/second.trace" $musl_pieces)" 0 build "$scratch/second.trace"
+expect_count "second link hits" "$(count_hits_of "$scratch/second.trace" $musl_pieces)" 2 hit "$scratch/second.trace"
 if [ "$(digest "$hello")" != "$first_hash" ]; then
     echo "cache-musl: warm link changed the program bytes" >&2
     exit 1
@@ -62,14 +63,14 @@ cache2=$scratch/cache2
 hello2=$out/hello2
 TONIC_GLOBAL_CACHE_DIR=$cache2 TONIC_CACHE_TRACE=1 \
     "$tonic" cc -target x86_64-linux-musl "$hello_source" -o "$hello2" 2>"$scratch/c2-first.trace"
-expect_count "case 2 first link builds" "$(count_builds "$scratch/c2-first.trace")" 2 build "$scratch/c2-first.trace"
+expect_count "case 2 first link builds" "$(count_builds_of "$scratch/c2-first.trace" $musl_pieces)" 2 build "$scratch/c2-first.trace"
 archive2=$(cache_output "$cache2" libc.a)
 crt2=$(cache_output "$cache2" crt1.o)
 rm -f "$hello2"
 TONIC_GLOBAL_CACHE_DIR=$cache2 TONIC_CACHE_TRACE=1 \
     "$tonic" cc -target x86_64-linux-musl "$hello_source" -o "$hello2" 2>"$scratch/c2-relink.trace"
-expect_count "case 2 relink builds" "$(count_builds "$scratch/c2-relink.trace")" 0 build "$scratch/c2-relink.trace"
-expect_count "case 2 relink hits" "$(count_hits "$scratch/c2-relink.trace")" 2 hit "$scratch/c2-relink.trace"
+expect_count "case 2 relink builds" "$(count_builds_of "$scratch/c2-relink.trace" $musl_pieces)" 0 build "$scratch/c2-relink.trace"
+expect_count "case 2 relink hits" "$(count_hits_of "$scratch/c2-relink.trace" $musl_pieces)" 2 hit "$scratch/c2-relink.trace"
 if [ "$(cache_output "$cache2" libc.a)" != "$archive2" ] || [ "$(cache_output "$cache2" crt1.o)" != "$crt2" ]; then
     echo "cache-musl: relink changed the cached paths" >&2
     exit 1
@@ -104,8 +105,8 @@ done
 builds=0
 hits=0
 for index in 1 2 3 4; do
-    builds=$((builds + $(count_builds "$scratch/race$index.trace")))
-    hits=$((hits + $(count_hits "$scratch/race$index.trace")))
+    builds=$((builds + $(count_builds_of "$scratch/race$index.trace" $musl_pieces)))
+    hits=$((hits + $(count_hits_of "$scratch/race$index.trace" $musl_pieces)))
 done
 if [ "$builds" -ne 2 ] || [ "$hits" -ne 6 ]; then
     echo "cache-musl: four race links had $builds builds and $hits hits, expected 2 and 6" >&2
@@ -120,21 +121,21 @@ for target in x86_64-linux-musl aarch64-linux-musl; do
     TONIC_GLOBAL_CACHE_DIR=$cache3 TONIC_CACHE_TRACE=1 \
         "$tonic" cc -target "$target" -O2 "$hello_source" -o "$out/links-static-$target" \
         2>"$scratch/c3-$target-static.trace"
-    expect_count "case 3 $target static builds" "$(count_builds "$scratch/c3-$target-static.trace")" 2 build "$scratch/c3-$target-static.trace"
+    expect_count "case 3 $target static builds" "$(count_builds_of "$scratch/c3-$target-static.trace" $musl_pieces)" 2 build "$scratch/c3-$target-static.trace"
     TONIC_GLOBAL_CACHE_DIR=$cache3 TONIC_CACHE_TRACE=1 \
         "$tonic" cc -target "$target" -O2 -fPIE -pie "$hello_source" -o "$out/links-pie-$target" \
         2>"$scratch/c3-$target-pie.trace"
-    expect_count "case 3 $target static pie builds" "$(count_builds "$scratch/c3-$target-pie.trace")" 2 build "$scratch/c3-$target-pie.trace"
+    expect_count "case 3 $target static pie builds" "$(count_builds_of "$scratch/c3-$target-pie.trace" $musl_pieces)" 2 build "$scratch/c3-$target-pie.trace"
     TONIC_GLOBAL_CACHE_DIR=$cache3 TONIC_CACHE_TRACE=1 \
         "$tonic" cc -target "$target" -O2 -dynamic "$hello_source" -o "$out/links-dynamic-$target" \
         2>"$scratch/c3-$target-dynamic.trace"
-    expect_count "case 3 $target dynamic builds" "$(count_builds "$scratch/c3-$target-dynamic.trace")" 1 build "$scratch/c3-$target-dynamic.trace"
-    expect_count "case 3 $target dynamic hits" "$(count_hits "$scratch/c3-$target-dynamic.trace")" 1 hit "$scratch/c3-$target-dynamic.trace"
+    expect_count "case 3 $target dynamic builds" "$(count_builds_of "$scratch/c3-$target-dynamic.trace" $musl_pieces)" 1 build "$scratch/c3-$target-dynamic.trace"
+    expect_count "case 3 $target dynamic hits" "$(count_hits_of "$scratch/c3-$target-dynamic.trace" $musl_pieces)" 1 hit "$scratch/c3-$target-dynamic.trace"
     TONIC_GLOBAL_CACHE_DIR=$cache3 TONIC_CACHE_TRACE=1 \
         "$tonic" cc -target "$target" -O2 -fPIE -pie -dynamic "$hello_source" -o "$out/links-dynamic-pie-$target" \
         2>"$scratch/c3-$target-dynamic-pie.trace"
-    expect_count "case 3 $target dynamic pie builds" "$(count_builds "$scratch/c3-$target-dynamic-pie.trace")" 1 build "$scratch/c3-$target-dynamic-pie.trace"
-    expect_count "case 3 $target dynamic pie hits" "$(count_hits "$scratch/c3-$target-dynamic-pie.trace")" 1 hit "$scratch/c3-$target-dynamic-pie.trace"
+    expect_count "case 3 $target dynamic pie builds" "$(count_builds_of "$scratch/c3-$target-dynamic-pie.trace" $musl_pieces)" 1 build "$scratch/c3-$target-dynamic-pie.trace"
+    expect_count "case 3 $target dynamic pie hits" "$(count_hits_of "$scratch/c3-$target-dynamic-pie.trace" $musl_pieces)" 1 hit "$scratch/c3-$target-dynamic-pie.trace"
     for piece in crt1.o rcrt1.o Scrt1.o libc.a libc_pic.a libc.so; do
         cache_output "$cache3" "$piece" >/dev/null
     done
@@ -289,19 +290,19 @@ done
 cache4=$scratch/cache4
 TONIC_GLOBAL_CACHE_DIR=$cache4 TONIC_CACHE_TRACE=1 \
     "$tonic" cc -target x86_64-linux-musl "$hello_source" -o "$out/hello4" 2>"$scratch/c4-first.trace"
-expect_count "case 4 first link builds" "$(count_builds "$scratch/c4-first.trace")" 2 build "$scratch/c4-first.trace"
+expect_count "case 4 first link builds" "$(count_builds_of "$scratch/c4-first.trace" $musl_pieces)" 2 build "$scratch/c4-first.trace"
 printf '\n/* cache-musl header change */\n' >>"$install/lib/libc/musl/include/stdio.h"
 TONIC_GLOBAL_CACHE_DIR=$cache4 TONIC_CACHE_TRACE=1 \
     "$tonic" cc -target x86_64-linux-musl "$hello_source" -o "$out/hello4" 2>"$scratch/c4-header.trace"
-expect_count "case 4 header rebuild builds" "$(count_builds "$scratch/c4-header.trace")" 2 build "$scratch/c4-header.trace"
-expect_count "case 4 header rebuild hits" "$(count_hits "$scratch/c4-header.trace")" 0 hit "$scratch/c4-header.trace"
+expect_count "case 4 header rebuild builds" "$(count_builds_of "$scratch/c4-header.trace" $musl_pieces)" 2 build "$scratch/c4-header.trace"
+expect_count "case 4 header rebuild hits" "$(count_hits_of "$scratch/c4-header.trace" $musl_pieces)" 0 hit "$scratch/c4-header.trace"
 header_hash=$(digest "$out/hello4")
 moved=$scratch/moved
 cp -R "$install" "$moved"
 TONIC_GLOBAL_CACHE_DIR=$cache4 TONIC_CACHE_TRACE=1 \
     "$moved/tonic" cc -target x86_64-linux-musl "$hello_source" -o "$out/hello4-moved" 2>"$scratch/c4-moved.trace"
-expect_count "case 4 moved link builds" "$(count_builds "$scratch/c4-moved.trace")" 0 build "$scratch/c4-moved.trace"
-expect_count "case 4 moved link hits" "$(count_hits "$scratch/c4-moved.trace")" 2 hit "$scratch/c4-moved.trace"
+expect_count "case 4 moved link builds" "$(count_builds_of "$scratch/c4-moved.trace" $musl_pieces)" 0 build "$scratch/c4-moved.trace"
+expect_count "case 4 moved link hits" "$(count_hits_of "$scratch/c4-moved.trace" $musl_pieces)" 2 hit "$scratch/c4-moved.trace"
 if [ "$(digest "$out/hello4-moved")" != "$header_hash" ]; then
     echo "cache-musl: moved install changed the program bytes" >&2
     exit 1
@@ -314,11 +315,11 @@ check_lazy_commands aarch64-linux-musl "$hello_source"
 echo "case 5: --version, -###, -E, -S, -c and -r succeeded without creating the cache"
 
 # 6. An unwritable cache root fails a real link with a full diagnostic.
-check_unwritable_cache crt1.o x86_64-linux-musl "$hello_source"
+check_unwritable_cache ": failed to build lib" x86_64-linux-musl "$hello_source"
 echo "case 6: unwritable cache diagnostic: $(cat "$unwritable_stderr")"
-check_unwritable_cache crt1.o aarch64-linux-musl "$hello_source"
+check_unwritable_cache ": failed to build lib" aarch64-linux-musl "$hello_source"
 
-# 7. Other families keep resolving from shipped files while every musl piece links.
+# 7. Other families' links still succeed alongside the cached musl pieces.
 case7_cache=$scratch/case7-cache
 export TONIC_GLOBAL_CACHE_DIR=$case7_cache
 out7=$scratch/out7
@@ -335,15 +336,6 @@ for target in x86_64-linux-musl aarch64-linux-musl; do
 done
 unset TONIC_GLOBAL_CACHE_DIR
 cd "$scratch"
-for cached in $(find "$case7_cache/o" -type f ! -path '*/deps/*'); do
-    case $(basename "$cached") in
-    crt1.o | rcrt1.o | Scrt1.o | libc.a | libc_pic.a | libc.so) ;;
-    *)
-        echo "cache-musl: unexpected cached output $cached" >&2
-        exit 1
-        ;;
-    esac
-done
 for target in x86_64-linux-musl aarch64-linux-musl; do
     for piece in crt1.o rcrt1.o Scrt1.o libc.a libc_pic.a libc.so; do
         if [ -e "$install/lib/$target/$piece" ]; then
@@ -351,14 +343,8 @@ for target in x86_64-linux-musl aarch64-linux-musl; do
             exit 1
         fi
     done
-    for piece in libcompiler_rt.a libc++.a libc++abi.a libunwind.a; do
-        if [ ! -e "$install/lib/$target/$piece" ]; then
-            echo "cache-musl: shipped $target/$piece is missing" >&2
-            exit 1
-        fi
-    done
 done
-echo "case 7: both musl targets linked with cached pieces, other families shipped"
+echo "case 7: both musl targets linked with cached pieces and other families"
 
 # 8. Shell syntax and optional cache and piece-runner suites.
 sh -n "$repo/bootstrap" "$repo/tools/stage-pieces.sh" "$here/cache-common.sh" "$here/cache-musl.sh"

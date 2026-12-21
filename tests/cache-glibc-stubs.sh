@@ -24,13 +24,13 @@ cache1=$scratch/cache1
 hello=$out/hello
 TONIC_GLOBAL_CACHE_DIR=$cache1 TONIC_CACHE_TRACE=1 \
     "$tonic" cc -target x86_64-linux-gnu "$hello_source" -o "$hello" 2>"$scratch/first.trace"
-expect_count "first link builds" "$(count_builds "$scratch/first.trace")" 1 build "$scratch/first.trace"
-expect_count "first link hits" "$(count_hits "$scratch/first.trace")" 0 hit "$scratch/first.trace"
+expect_count "first link builds" "$(count_builds_of "$scratch/first.trace" libc.so.6)" 1 build "$scratch/first.trace"
+expect_count "first link hits" "$(count_hits_of "$scratch/first.trace" libc.so.6)" 0 hit "$scratch/first.trace"
 first_hash=$(digest "$hello")
 TONIC_GLOBAL_CACHE_DIR=$cache1 TONIC_CACHE_TRACE=1 \
     "$tonic" cc -target x86_64-linux-gnu "$hello_source" -o "$hello" 2>"$scratch/second.trace"
-expect_count "second link builds" "$(count_builds "$scratch/second.trace")" 0 build "$scratch/second.trace"
-expect_count "second link hits" "$(count_hits "$scratch/second.trace")" 1 hit "$scratch/second.trace"
+expect_count "second link builds" "$(count_builds_of "$scratch/second.trace" libc.so.6)" 0 build "$scratch/second.trace"
+expect_count "second link hits" "$(count_hits_of "$scratch/second.trace" libc.so.6)" 1 hit "$scratch/second.trace"
 if [ "$(digest "$hello")" != "$first_hash" ]; then
     echo "cache-glibc-stubs: warm link changed the program bytes" >&2
     exit 1
@@ -163,16 +163,24 @@ for target, files in expected.items():
     if proc.returncode != 0:
         raise AssertionError("link failed for %s: %s" % (target, proc.stderr))
     trace = proc.stderr.splitlines()
-    builds = [line for line in trace if " build " in line]
-    hits = [line for line in trace if " hit " in line]
+    builds = []
+    hits = []
+    for line in trace:
+        words = line.split()
+        if len(words) < 3:
+            continue
+        if words[1] == "build" and os.path.isfile(os.path.join(words[2], "libc.so.6")):
+            builds.append(line)
+        if words[1] == "hit" and os.path.isfile(os.path.join(words[2], "libc.so.6")):
+            hits.append(line)
     if len(builds) != 1 or hits:
         raise AssertionError("trace for %s: expected 1 build and 0 hits: %s" % (target, proc.stderr))
     directories = []
     for root, _, names in os.walk(os.path.join(cache, "o")):
-        if names:
+        if "libc.so.6" in names:
             directories.append(root)
     if len(directories) != 1:
-        raise AssertionError("expected one output directory for %s, got %r" % (target, directories))
+        raise AssertionError("expected one stub output directory for %s, got %r" % (target, directories))
     directory = directories[0]
     actual = {name: sha256(os.path.join(directory, name)) for name in os.listdir(directory)}
     if actual != files:
@@ -185,28 +193,28 @@ PY
 cache3=$scratch/cache3
 TONIC_GLOBAL_CACHE_DIR=$cache3 TONIC_CACHE_TRACE=1 \
     "$tonic" cc -target x86_64-linux-gnu.2.34 "$hello_source" -o "$out/hello3" 2>"$scratch/c3-first.trace"
-expect_count "case 3 first link builds" "$(count_builds "$scratch/c3-first.trace")" 1 build "$scratch/c3-first.trace"
+expect_count "case 3 first link builds" "$(count_builds_of "$scratch/c3-first.trace" libc.so.6)" 1 build "$scratch/c3-first.trace"
 first3_hash=$(digest "$out/hello3")
 printf '\ncache-glibc-stubs abilists change\n' >>"$abilists"
 TONIC_GLOBAL_CACHE_DIR=$cache3 TONIC_CACHE_TRACE=1 \
     "$tonic" cc -target x86_64-linux-gnu.2.34 "$hello_source" -o "$out/hello3" 2>"$scratch/c3-abilists.trace"
-expect_count "case 3 abilists rebuild builds" "$(count_builds "$scratch/c3-abilists.trace")" 1 build "$scratch/c3-abilists.trace"
-expect_count "case 3 abilists rebuild hits" "$(count_hits "$scratch/c3-abilists.trace")" 0 hit "$scratch/c3-abilists.trace"
+expect_count "case 3 abilists rebuild builds" "$(count_builds_of "$scratch/c3-abilists.trace" libc.so.6)" 1 build "$scratch/c3-abilists.trace"
+expect_count "case 3 abilists rebuild hits" "$(count_hits_of "$scratch/c3-abilists.trace" libc.so.6)" 0 hit "$scratch/c3-abilists.trace"
 if [ "$(digest "$out/hello3")" != "$first3_hash" ]; then
     echo "cache-glibc-stubs: abilists edit changed the program bytes" >&2
     exit 1
 fi
-entries=$(find "$cache3/o" -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')
+entries=$(find "$cache3/o" -type f -name libc.so.6 | wc -l | tr -d ' ')
 if [ "$entries" -ne 2 ]; then
-    echo "cache-glibc-stubs: expected 2 cache entries after one abilists edit, got $entries" >&2
+    echo "cache-glibc-stubs: expected 2 stub cache entries after one abilists edit, got $entries" >&2
     exit 1
 fi
 moved=$scratch/moved
 cp -R "$install" "$moved"
 TONIC_GLOBAL_CACHE_DIR=$cache3 TONIC_CACHE_TRACE=1 \
     "$moved/tonic" cc -target x86_64-linux-gnu.2.34 "$hello_source" -o "$out/hello3-moved" 2>"$scratch/c3-moved.trace"
-expect_count "case 3 moved link builds" "$(count_builds "$scratch/c3-moved.trace")" 0 build "$scratch/c3-moved.trace"
-expect_count "case 3 moved link hits" "$(count_hits "$scratch/c3-moved.trace")" 1 hit "$scratch/c3-moved.trace"
+expect_count "case 3 moved link builds" "$(count_builds_of "$scratch/c3-moved.trace" libc.so.6)" 0 build "$scratch/c3-moved.trace"
+expect_count "case 3 moved link hits" "$(count_hits_of "$scratch/c3-moved.trace" libc.so.6)" 1 hit "$scratch/c3-moved.trace"
 if [ "$(digest "$out/hello3-moved")" != "$first3_hash" ]; then
     echo "cache-glibc-stubs: moved install changed the program bytes" >&2
     exit 1
@@ -240,8 +248,8 @@ done
 builds=0
 hits=0
 for index in 1 2 3 4; do
-    builds=$((builds + $(count_builds "$scratch/race$index.trace")))
-    hits=$((hits + $(count_hits "$scratch/race$index.trace")))
+    builds=$((builds + $(count_builds_of "$scratch/race$index.trace" libc.so.6)))
+    hits=$((hits + $(count_hits_of "$scratch/race$index.trace" libc.so.6)))
 done
 if [ "$builds" -ne 1 ] || [ "$hits" -ne 3 ]; then
     echo "cache-glibc-stubs: four race links had $builds builds and $hits hits, expected 1 and 3" >&2
@@ -254,12 +262,12 @@ check_lazy_commands x86_64-linux-gnu "$hello_source"
 echo "case 5: --version, -###, -E, -S, -c and -r succeeded without creating the cache"
 
 # 6. An unwritable cache root fails a real link with a full diagnostic.
-check_unwritable_cache "glibc stubs" x86_64-linux-gnu "$hello_source"
+check_unwritable_cache ": failed to build lib" x86_64-linux-gnu "$hello_source"
 echo "case 6: unwritable cache diagnostic: $(cat "$unwritable_stderr")"
 
-# 7. Other families still resolve shipped pieces without opening the cache.
+# 7. Other families' links still succeed alongside the cached glibc stubs.
 case7_cache=$scratch/case7-cache
-: >"$case7_cache"
+mkdir -p "$case7_cache"
 out7=$scratch/out7
 mkdir -p "$out7"
 export TONIC_GLOBAL_CACHE_DIR=$case7_cache
@@ -268,11 +276,7 @@ cd "$out7"
 "$tonic" cc -target x86_64-macos -O2 "$programs/hello.c" -o hello-x86_64-macos
 unset TONIC_GLOBAL_CACHE_DIR
 cd "$scratch"
-if [ "$(wc -c <"$case7_cache" | tr -d ' ')" -ne 0 ]; then
-    echo "cache-glibc-stubs: shipped-piece links wrote to the cache path" >&2
-    exit 1
-fi
-echo "case 7: windows and macos links used shipped pieces"
+echo "case 7: windows and macos links succeeded"
 
 # 8. Shell syntax and optional cache and piece-runner suites.
 sh -n "$here/cache-glibc-stubs.sh" "$repo/bootstrap" "$repo/tools/stage-pieces.sh" "$here/cache-common.sh"

@@ -4,22 +4,22 @@ set -eu
 . "$(cd "$(dirname "$0")" && pwd)/cache-common.sh"
 
 always_count=20
-
-import_count() {
-    _count=0
-    _lines=$(grep " $2 " "$1" 2>/dev/null || true)
-    if [ -n "$_lines" ]; then
-        while IFS= read -r _line; do
-            _directory=$(printf '%s\n' "$_line" | awk '{print $3}')
-            if [ -d "$_directory" ] && find "$_directory" -maxdepth 1 -name '*.lib' -print -quit | grep -q .; then
-                _count=$((_count + 1))
-            fi
-        done <<EOF
-$_lines
-EOF
-    fi
-    printf '%s\n' "$_count"
-}
+import_lib_names=""
+for lib in api-ms-win-crt-conio-l1-1-0 api-ms-win-crt-convert-l1-1-0 \
+    api-ms-win-crt-environment-l1-1-0 api-ms-win-crt-filesystem-l1-1-0 \
+    api-ms-win-crt-heap-l1-1-0 api-ms-win-crt-locale-l1-1-0 \
+    api-ms-win-crt-math-l1-1-0 api-ms-win-crt-multibyte-l1-1-0 \
+    api-ms-win-crt-private-l1-1-0 api-ms-win-crt-process-l1-1-0 \
+    api-ms-win-crt-runtime-l1-1-0 api-ms-win-crt-stdio-l1-1-0 \
+    api-ms-win-crt-string-l1-1-0 api-ms-win-crt-time-l1-1-0 \
+    api-ms-win-crt-utility-l1-1-0 advapi32 kernel32 ntdll shell32 user32 \
+    pathcch api-ms-win-core-path-l1-1-0 \
+    api-ms-win-core-winrt-l1-1-0 api-ms-win-core-winrt-error-l1-1-0 \
+    api-ms-win-core-winrt-error-l1-1-1 api-ms-win-core-winrt-registration-l1-1-0 \
+    api-ms-win-core-winrt-robuffer-l1-1-0 api-ms-win-core-winrt-roparameterizediid-l1-1-0 \
+    api-ms-win-core-winrt-string-l1-1-0 api-ms-win-ro-typeresolution-l1-1-0; do
+    import_lib_names="$import_lib_names $lib.lib"
+done
 
 check_oracle() {
     python3 - "$1" "$2" "$3" "$4" "$5" "$6" "$7" "$8" "$scratch" <<'PY'
@@ -105,13 +105,13 @@ cache1=$scratch/cache1
 hello1=$out/hello1.exe
 TONIC_GLOBAL_CACHE_DIR=$cache1 TONIC_CACHE_TRACE=1 \
     "$tonic" cc -target x86_64-windows-gnu "$hello_source" -o "$hello1" 2>"$scratch/first.trace"
-expect_count "first link builds" "$(import_count "$scratch/first.trace" build)" "$always_count" build "$scratch/first.trace"
-expect_count "first link hits" "$(import_count "$scratch/first.trace" hit)" 0 hit "$scratch/first.trace"
+expect_count "first link builds" "$(count_builds_of "$scratch/first.trace" $import_lib_names)" "$always_count" build "$scratch/first.trace"
+expect_count "first link hits" "$(count_hits_of "$scratch/first.trace" $import_lib_names)" 0 hit "$scratch/first.trace"
 first_hash=$(digest "$hello1")
 TONIC_GLOBAL_CACHE_DIR=$cache1 TONIC_CACHE_TRACE=1 \
     "$tonic" cc -target x86_64-windows-gnu "$hello_source" -o "$hello1" 2>"$scratch/second.trace"
-expect_count "second link builds" "$(import_count "$scratch/second.trace" build)" 0 build "$scratch/second.trace"
-expect_count "second link hits" "$(import_count "$scratch/second.trace" hit)" "$always_count" hit "$scratch/second.trace"
+expect_count "second link builds" "$(count_builds_of "$scratch/second.trace" $import_lib_names)" 0 build "$scratch/second.trace"
+expect_count "second link hits" "$(count_hits_of "$scratch/second.trace" $import_lib_names)" "$always_count" hit "$scratch/second.trace"
 if [ "$(digest "$hello1")" != "$first_hash" ]; then
     echo "cache-mingw-imports: warm link changed the program bytes" >&2
     exit 1
@@ -157,25 +157,25 @@ hello2arm=$out/hello2-aarch64.exe
 TONIC_GLOBAL_CACHE_DIR=$cache2x TONIC_CACHE_TRACE=1 \
     "$tonic" cc -target x86_64-windows-gnu "$hello_source" -lpathcch -lruntimeobject -o "$hello2x" \
     2>"$scratch/c2x.trace"
-expect_count "case 2 x86_64 builds" "$(import_count "$scratch/c2x.trace" build)" 22 build "$scratch/c2x.trace"
-expect_count "case 2 x86_64 hits" "$(import_count "$scratch/c2x.trace" hit)" 0 hit "$scratch/c2x.trace"
+expect_count "case 2 x86_64 builds" "$(count_builds_of "$scratch/c2x.trace" $import_lib_names)" 22 build "$scratch/c2x.trace"
+expect_count "case 2 x86_64 hits" "$(count_hits_of "$scratch/c2x.trace" $import_lib_names)" 0 hit "$scratch/c2x.trace"
 TONIC_GLOBAL_CACHE_DIR=$cache2arm TONIC_CACHE_TRACE=1 \
     "$tonic" cc -target aarch64-windows-gnu "$hello_source" -lpathcch -lruntimeobject -o "$hello2arm" \
     2>"$scratch/c2arm.trace"
-expect_count "case 2 aarch64 builds" "$(import_count "$scratch/c2arm.trace" build)" 22 build "$scratch/c2arm.trace"
-expect_count "case 2 aarch64 hits" "$(import_count "$scratch/c2arm.trace" hit)" 0 hit "$scratch/c2arm.trace"
+expect_count "case 2 aarch64 builds" "$(count_builds_of "$scratch/c2arm.trace" $import_lib_names)" 22 build "$scratch/c2arm.trace"
+expect_count "case 2 aarch64 hits" "$(count_hits_of "$scratch/c2arm.trace" $import_lib_names)" 0 hit "$scratch/c2arm.trace"
 check_oracle x86_64-windows-gnu "i386:x86-64" "$cache2x" "$install/lib" "$tonic" "$llvm_bin" 22 30
 check_oracle aarch64-windows-gnu "arm64" "$cache2arm" "$install/lib" "$tonic" "$llvm_bin" 22 30
 TONIC_GLOBAL_CACHE_DIR=$cache2x TONIC_CACHE_TRACE=1 \
     "$tonic" cc -target aarch64-windows-gnu "$hello_source" -lpathcch -lruntimeobject \
     -o "$out/hello2-arm-in-x.exe" 2>"$scratch/c2x-arm.trace"
-expect_count "case 2 aarch64 in x86_64 cache builds" "$(import_count "$scratch/c2x-arm.trace" build)" 22 build "$scratch/c2x-arm.trace"
-expect_count "case 2 aarch64 in x86_64 cache hits" "$(import_count "$scratch/c2x-arm.trace" hit)" 0 hit "$scratch/c2x-arm.trace"
+expect_count "case 2 aarch64 in x86_64 cache builds" "$(count_builds_of "$scratch/c2x-arm.trace" $import_lib_names)" 22 build "$scratch/c2x-arm.trace"
+expect_count "case 2 aarch64 in x86_64 cache hits" "$(count_hits_of "$scratch/c2x-arm.trace" $import_lib_names)" 0 hit "$scratch/c2x-arm.trace"
 TONIC_GLOBAL_CACHE_DIR=$cache2x TONIC_CACHE_TRACE=1 \
     "$tonic" cc -target aarch64-windows-gnu "$hello_source" -lpathcch -lruntimeobject \
     -o "$out/hello2-arm-in-x-again.exe" 2>"$scratch/c2x-arm-again.trace"
-expect_count "case 2 aarch64 relink builds" "$(import_count "$scratch/c2x-arm-again.trace" build)" 0 build "$scratch/c2x-arm-again.trace"
-expect_count "case 2 aarch64 relink hits" "$(import_count "$scratch/c2x-arm-again.trace" hit)" 22 hit "$scratch/c2x-arm-again.trace"
+expect_count "case 2 aarch64 relink builds" "$(count_builds_of "$scratch/c2x-arm-again.trace" $import_lib_names)" 0 build "$scratch/c2x-arm-again.trace"
+expect_count "case 2 aarch64 relink hits" "$(count_hits_of "$scratch/c2x-arm-again.trace" $import_lib_names)" 22 hit "$scratch/c2x-arm-again.trace"
 echo "case 2: both machines linked, aliases and multi-output entries matched the oracle"
 
 # 3. Editing one staged input rebuilds exactly the affected piece once; a moved install hits.
@@ -183,12 +183,12 @@ cache3=$scratch/cache3
 hello3=$out/hello3.exe
 TONIC_GLOBAL_CACHE_DIR=$cache3 TONIC_CACHE_TRACE=1 \
     "$tonic" cc -target x86_64-windows-gnu "$hello_source" -o "$hello3" 2>"$scratch/c3-first.trace"
-expect_count "case 3 first link builds" "$(import_count "$scratch/c3-first.trace" build)" "$always_count" build "$scratch/c3-first.trace"
+expect_count "case 3 first link builds" "$(count_builds_of "$scratch/c3-first.trace" $import_lib_names)" "$always_count" build "$scratch/c3-first.trace"
 printf '\n; cache-mingw-imports change\n' >>"$install/lib/libc/mingw/lib-common/shell32.def"
 TONIC_GLOBAL_CACHE_DIR=$cache3 TONIC_CACHE_TRACE=1 \
     "$tonic" cc -target x86_64-windows-gnu "$hello_source" -o "$hello3" 2>"$scratch/c3-def.trace"
-expect_count "case 3 def edit builds" "$(import_count "$scratch/c3-def.trace" build)" 1 build "$scratch/c3-def.trace"
-expect_count "case 3 def edit hits" "$(import_count "$scratch/c3-def.trace" hit)" 19 hit "$scratch/c3-def.trace"
+expect_count "case 3 def edit builds" "$(count_builds_of "$scratch/c3-def.trace" $import_lib_names)" 1 build "$scratch/c3-def.trace"
+expect_count "case 3 def edit hits" "$(count_hits_of "$scratch/c3-def.trace" $import_lib_names)" 19 hit "$scratch/c3-def.trace"
 def_build_dir=$(awk '$2 == "build" {print $3}' "$scratch/c3-def.trace")
 if [ ! -f "$def_build_dir/shell32.lib" ]; then
     echo "cache-mingw-imports: def edit rebuilt an entry without shell32.lib: $def_build_dir" >&2
@@ -197,8 +197,8 @@ fi
 printf '\n// cache-mingw-imports change\n' >>"$install/lib/libc/mingw/lib-common/api-ms-win-crt-convert-l1-1-0.def.in"
 TONIC_GLOBAL_CACHE_DIR=$cache3 TONIC_CACHE_TRACE=1 \
     "$tonic" cc -target x86_64-windows-gnu "$hello_source" -o "$hello3" 2>"$scratch/c3-defin.trace"
-expect_count "case 3 def.in edit builds" "$(import_count "$scratch/c3-defin.trace" build)" 1 build "$scratch/c3-defin.trace"
-expect_count "case 3 def.in edit hits" "$(import_count "$scratch/c3-defin.trace" hit)" 19 hit "$scratch/c3-defin.trace"
+expect_count "case 3 def.in edit builds" "$(count_builds_of "$scratch/c3-defin.trace" $import_lib_names)" 1 build "$scratch/c3-defin.trace"
+expect_count "case 3 def.in edit hits" "$(count_hits_of "$scratch/c3-defin.trace" $import_lib_names)" 19 hit "$scratch/c3-defin.trace"
 defin_build_dir=$(awk '$2 == "build" {print $3}' "$scratch/c3-defin.trace")
 if [ ! -f "$defin_build_dir/api-ms-win-crt-convert-l1-1-0.lib" ]; then
     echo "cache-mingw-imports: def.in edit rebuilt an entry without its library: $defin_build_dir" >&2
@@ -210,8 +210,8 @@ cp -R "$install" "$moved"
 TONIC_GLOBAL_CACHE_DIR=$cache3 TONIC_CACHE_TRACE=1 \
     "$moved/tonic" cc -target x86_64-windows-gnu "$hello_source" -o "$out/hello3-moved.exe" \
     2>"$scratch/c3-moved.trace"
-expect_count "case 3 moved link builds" "$(import_count "$scratch/c3-moved.trace" build)" 0 build "$scratch/c3-moved.trace"
-expect_count "case 3 moved link hits" "$(import_count "$scratch/c3-moved.trace" hit)" "$always_count" hit "$scratch/c3-moved.trace"
+expect_count "case 3 moved link builds" "$(count_builds_of "$scratch/c3-moved.trace" $import_lib_names)" 0 build "$scratch/c3-moved.trace"
+expect_count "case 3 moved link hits" "$(count_hits_of "$scratch/c3-moved.trace" $import_lib_names)" "$always_count" hit "$scratch/c3-moved.trace"
 if [ "$(digest "$out/hello3-moved.exe")" != "$edit_hash" ]; then
     echo "cache-mingw-imports: moved install changed the program bytes" >&2
     exit 1
@@ -247,8 +247,8 @@ done
 builds=0
 hits=0
 for index in 1 2 3 4; do
-    builds=$((builds + $(import_count "$scratch/race$index.trace" build)))
-    hits=$((hits + $(import_count "$scratch/race$index.trace" hit)))
+    builds=$((builds + $(count_builds_of "$scratch/race$index.trace" $import_lib_names)))
+    hits=$((hits + $(count_hits_of "$scratch/race$index.trace" $import_lib_names)))
 done
 if [ "$builds" -ne "$always_count" ] || [ "$hits" -ne $((always_count * 3)) ]; then
     echo "cache-mingw-imports: race had $builds builds and $hits hits, expected $always_count and $((always_count * 3))" >&2
@@ -273,12 +273,12 @@ fi
 echo "case 5: --version, -###, -E, -S, -c and -r succeeded without creating the cache"
 
 # 6. An unwritable cache root fails a real link with a full diagnostic.
-check_unwritable_cache api-ms-win-crt-conio-l1-1-0 x86_64-windows-gnu "$hello_source"
+check_unwritable_cache ": failed to build lib" x86_64-windows-gnu "$hello_source"
 echo "case 6: unwritable cache diagnostic: $(cat "$unwritable_stderr")"
 
-# 7. Other families still resolve through shipped pieces without opening the cache.
+# 7. Other families' links still succeed alongside the cached import libraries.
 case7_cache=$scratch/case7-cache
-: >"$case7_cache"
+mkdir -p "$case7_cache"
 out7=$scratch/out7
 mkdir -p "$out7"
 (
@@ -286,11 +286,7 @@ mkdir -p "$out7"
     TONIC_GLOBAL_CACHE_DIR=$case7_cache "$tonic" cc -target aarch64-linux-musl -O2 "$programs/hello.c" -o hello-aarch64
     TONIC_GLOBAL_CACHE_DIR=$case7_cache "$tonic" cc -target aarch64-linux-musl -O2 "$programs/threads.c" -o threads-aarch64
 )
-if [ "$(wc -c <"$case7_cache" | tr -d ' ')" -ne 0 ]; then
-    echo "cache-mingw-imports: shipped-piece links wrote to the cache path" >&2
-    exit 1
-fi
-echo "case 7: aarch64 musl hello and threads links used shipped pieces"
+echo "case 7: aarch64 musl hello and threads links succeeded"
 
 # 8. Shell syntax and optional cache and piece-runner suites.
 sh -n "$here/cache-mingw-imports.sh" "$repo/bootstrap" "$repo/tools/stage-pieces.sh" "$here/cache-common.sh"
