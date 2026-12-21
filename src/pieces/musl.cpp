@@ -3,6 +3,7 @@
 #include "llvm/Support/Path.h"
 
 #include "pieces.h"
+#include "pieces/common.h"
 #include "pieces/registry.h"
 #include "sysroot.h"
 #include "target.h"
@@ -13,52 +14,6 @@
 #include <vector>
 
 namespace {
-
-bool endsWith(llvm::StringRef text, llvm::StringRef suffix) {
-    return text.ends_with(suffix);
-}
-
-bool startsWith(llvm::StringRef text, llvm::StringRef prefix) {
-    return text.starts_with(prefix);
-}
-
-std::string fileNameOf(const std::string &path) {
-    return llvm::sys::path::filename(path).str();
-}
-
-bool readDirectory(const std::string &path, std::vector<std::string> &names, std::string &error) {
-    std::error_code ec;
-    llvm::sys::fs::directory_iterator iterator(path, ec, false);
-    if (ec) {
-        error = "read directory '" + path + "': " + ec.message();
-        return false;
-    }
-    llvm::sys::fs::directory_iterator end;
-    for (; iterator != end; iterator.increment(ec)) {
-        if (ec) {
-            error = "read directory '" + path + "': " + ec.message();
-            return false;
-        }
-        names.push_back(iterator->path());
-    }
-    return true;
-}
-
-std::vector<std::string> commonFlags(const Target &target) {
-    std::vector<std::string> flags;
-    flags.push_back("-fno-PIE");
-    flags.push_back("-fno-PIC");
-    flags.push_back("-O2");
-    if (target.arch == Arch::X86_64)
-        flags.push_back("-mred-zone");
-    flags.push_back("-fomit-frame-pointer");
-    flags.push_back("-fno-stack-protector");
-    flags.push_back("-ffunction-sections");
-    flags.push_back("-fdata-sections");
-    flags.push_back("-fasynchronous-unwind-tables");
-    flags.push_back("-ffile-prefix-map=@root@=.");
-    return flags;
-}
 
 std::vector<std::string> muslFlags(const Target &target, bool optimizeThree) {
     std::string arch = archName(target.arch);
@@ -179,7 +134,7 @@ bool buildMusl(const PieceContext &context, const PieceRequest &request, CacheEn
         PieceCompile compile;
         compile.source = "@root@/libc/musl/" + source;
         compile.object = pieceObjectName(source, used);
-        compile.flags = commonFlags(target);
+        compile.flags = commonFlags(target, false);
         compile.flags.push_back("-fno-builtin");
         std::vector<std::string> flags = muslFlags(target, optimizeThree);
         compile.flags.insert(compile.flags.end(), flags.begin(), flags.end());
