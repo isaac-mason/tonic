@@ -65,6 +65,7 @@ for target in $targets; do
         cp "$(dirname "$tonic")/lib/$target/libclang_rt.asan_dynamic-x86_64.dll" "$output/"
         ;;
     *-macos*)
+        rm -f "$output/libclang_rt.asan_osx_dynamic.dylib"
         cp "$(dirname "$tonic")/lib/$target/libclang_rt.asan_osx_dynamic.dylib" "$output/"
         ;;
     esac
