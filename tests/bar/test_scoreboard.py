@@ -359,9 +359,14 @@ def main(root):
     check(root, "R7 stage 2")
     run_file.write_text(saved_run)
     corrupt(root, "cores-0", "12", "", "R7 missing compile job count", None)
+    tools = root / ("results-" + HOSTS[0]) / "tools.txt"
+    saved_tools = tools.read_text()
+    tools.unlink()
+    check(root, "R1 tool outputs")
+    tools.write_text(saved_tools)
     (root / ("results-" + HOSTS[0]) / "sizes.json").unlink()
     check(root, "missing scoreboard")
-    print(f"Passed the separator rule, the complete scoreboard and {len(tests)+9} corrupted fixtures")
+    print(f"Passed the separator rule, the complete scoreboard and {len(tests)+10} corrupted fixtures")
 
 
 if __name__ == "__main__":

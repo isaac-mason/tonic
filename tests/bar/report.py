@@ -363,7 +363,8 @@ def report(directories, run_file, summary):
         print()
     tool_outputs, tool_upstream = {}, set()
     for host in scores:
-        lines = (directories[host] / "tools.txt").read_text().splitlines()
+        tools = directories[host] / "tools.txt"
+        lines = tools.read_text().splitlines() if tools.exists() else []
         tool_outputs[host] = {line for line in lines if line.startswith(("tonic.lib ", "tonic2.lib ", "objcopy.o "))}
         if "upstream equal" in lines:
             tool_upstream.add(host)
