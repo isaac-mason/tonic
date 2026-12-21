@@ -242,6 +242,21 @@ std::vector<std::string> common_flags(const Platform &platform, bool pic, bool f
     return flags;
 }
 
+std::string cxx_generated_include() {
+    return options.scratch + "/" + options.target + "/cxx-include";
+}
+
+void prepare_cxx_generated_include() {
+    std::string directory = cxx_generated_include();
+    fs::create_directories(directory);
+    for (const char *name : {"__assertion_handler", "__config_site"}) {
+        std::string source = options.out + "/libcxx/include/" + name;
+        if (fs::exists(source)) {
+            fs::copy_file(source, directory + "/" + name, fs::copy_options::overwrite_existing);
+        }
+    }
+}
+
 std::string musl_arch_headers(const Platform &platform) {
     return platform.arch;
 }
@@ -592,7 +607,7 @@ std::vector<std::string> cxx_flags(const Platform &platform) {
     }
     std::string cxx = options.llvmSource + "/libcxx";
     std::string cxxabi = options.llvmSource + "/libcxxabi";
-    for (const std::string &directory : {cxx + "/include", cxxabi + "/include", cxx + "/src"}) {
+    for (const std::string &directory : {cxx + "/include", cxxabi + "/include", cxx + "/src", cxx_generated_include()}) {
         flags.push_back("-I");
         flags.push_back(directory);
     }
@@ -603,6 +618,7 @@ void build_cxx(const Platform &platform) {
     std::string out = options.out + "/" + options.target;
     fs::create_directories(out);
     std::string work = work_directory("cxx");
+    prepare_cxx_generated_include();
     std::vector<Compile> library;
     std::vector<Compile> abi;
     std::set<std::string> used;
@@ -684,6 +700,7 @@ void build_ubsan(const Platform &platform) {
     std::string out = options.out + "/" + options.target;
     fs::create_directories(out);
     std::string work = work_directory("ubsan");
+    prepare_cxx_generated_include();
     std::vector<Compile> standalone;
     std::vector<Compile> cxx;
     std::set<std::string> used;
