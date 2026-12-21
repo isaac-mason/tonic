@@ -41,7 +41,7 @@
 #include "llvm/Support/Windows/WindowsSupport.h"
 #endif
 #include "glibc_stubs.h"
-#include "pieces/musl.h"
+#include "pieces/registry.h"
 #include "mingw_implibs.h"
 #include "rc/preprocess.h"
 #include "sysroot.h"
@@ -357,18 +357,6 @@ struct Temporary {
     }
 };
 
-std::string pieceIn(const std::string &directory, const char *name) {
-    return directory + "/" + name;
-}
-
-bool requirePiece(const std::string &path) {
-    if (exists(path)) {
-        return true;
-    }
-    llvm::errs() << "tonic: missing " << path << "\n";
-    return false;
-}
-
 struct SanitizerRuntimes {
     bool ubsan = false;
     bool ubsanCxx = false;
@@ -451,9 +439,31 @@ int link(const Target &target, const Sysroot &sysroot, const std::string &self, 
     std::vector<std::string> leading;
     std::vector<std::string> trailing;
     Temporary temporary;
-    CacheEntry muslLibc;
+    PieceSession session;
+    session.self = self;
+    session.jobs = static_cast<int>(llvm::hardware_concurrency().compute_thread_count());
+    bool linkDynamically = dynamic || request.shared;
+    bool pic = request.shared || request.pie;
+    bool pieceDynamic = linkDynamically;
 
-    std::string compilerRuntime = pieceIn(sysroot.pieces, "libcompiler_rt.a");
+    auto resolve = [&](const std::string &name, std::string &path) -> bool {
+        PieceRequest pieceRequest{name, target, pic, request.pie, pieceDynamic};
+        std::string error;
+        if (!resolvePiece(session, sysroot, pieceRequest, path, error)) {
+            llvm::errs() << error << "\n";
+            return false;
+        }
+        return true;
+    };
+
+    std::string compilerRuntime;
+    std::string compilerRuntimeError;
+    PieceRequest compilerRuntimeRequest{"libcompiler_rt.a", target, pic, request.pie, pieceDynamic};
+    if (!resolvePiece(session, sysroot, compilerRuntimeRequest, compilerRuntime, compilerRuntimeError) &&
+        compilerRuntimeError.rfind("tonic: missing ", 0) != 0) {
+        llvm::errs() << compilerRuntimeError << "\n";
+        return 1;
+    }
 
     std::vector<std::string> runtimes;
     std::vector<std::string> dynamicRuntimes;
@@ -479,9 +489,8 @@ int link(const Target &target, const Sysroot &sysroot, const std::string &self, 
                 return 1;
             }
             std::string suffix = std::string("-") + archName(target.arch);
-            asanLibrary = pieceIn(sysroot.pieces, ("libclang_rt.asan_dynamic" + suffix + ".dll.a").c_str());
-            asanThunk = pieceIn(sysroot.pieces, ("libclang_rt.asan_dynamic_runtime_thunk" + suffix + ".a").c_str());
-            if (!requirePiece(asanLibrary) || !requirePiece(asanThunk)) {
+            if (!resolve("libclang_rt.asan_dynamic" + suffix + ".dll.a", asanLibrary) ||
+                !resolve("libclang_rt.asan_dynamic_runtime_thunk" + suffix + ".a", asanThunk)) {
                 return 1;
             }
             leading.push_back(asanLibrary);
@@ -507,8 +516,8 @@ int link(const Target &target, const Sysroot &sysroot, const std::string &self, 
         }
     }
     for (const std::string &name : runtimes) {
-        std::string piece = pieceIn(sysroot.pieces, name.c_str());
-        if (!requirePiece(piece)) {
+        std::string piece;
+        if (!resolve(name, piece)) {
             return 1;
         }
         std::string wholeArchive = target.flavor == LinkerFlavor::MachO ? "-force_load" : "--whole-archive";
@@ -519,8 +528,8 @@ int link(const Target &target, const Sysroot &sysroot, const std::string &self, 
         }
     }
     for (const std::string &name : dynamicRuntimes) {
-        std::string piece = pieceIn(sysroot.pieces, name.c_str());
-        if (!requirePiece(piece)) {
+        std::string piece;
+        if (!resolve(name, piece)) {
             return 1;
         }
         trailing.push_back(piece);
@@ -535,8 +544,8 @@ int link(const Target &target, const Sysroot &sysroot, const std::string &self, 
             dependency = "libc++abi.a";
         }
         if (dependency) {
-            std::string piece = pieceIn(sysroot.pieces, dependency);
-            if (!requirePiece(piece)) {
+            std::string piece;
+            if (!resolve(dependency, piece)) {
                 return 1;
             }
             trailing.push_back(piece);
@@ -549,8 +558,8 @@ int link(const Target &target, const Sysroot &sysroot, const std::string &self, 
             names.push_back("libunwind.a");
         }
         for (const std::string &name : names) {
-            std::string piece = pieceIn(sysroot.pieces, name.c_str());
-            if (!requirePiece(piece)) {
+            std::string piece;
+            if (!resolve(name, piece)) {
                 return 1;
             }
             trailing.push_back(piece);
@@ -561,35 +570,22 @@ int link(const Target &target, const Sysroot &sysroot, const std::string &self, 
     case Libc::None:
         break;
     case Libc::Musl: {
-        bool linkDynamically = dynamic || request.shared;
         if (!request.shared) {
-            std::string crt = pieceIn(sysroot.pieces, request.pie ? (linkDynamically ? "Scrt1.o" : "rcrt1.o") : "crt1.o");
-            if (!requirePiece(crt)) {
+            std::string crt;
+            if (!resolve(request.pie ? (linkDynamically ? "Scrt1.o" : "rcrt1.o") : "crt1.o", crt)) {
                 return 1;
             }
             leading.push_back(crt);
         }
         if (linkDynamically) {
-            std::string stub = pieceIn(sysroot.pieces, "libc.so");
-            if (!requirePiece(stub)) {
+            std::string stub;
+            if (!resolve("libc.so", stub)) {
                 return 1;
             }
             trailing.push_back(stub);
-        } else if (target.name == "x86_64-linux-musl" && !request.pie) {
-            Cache cache;
-            std::string error;
-            bool opened = cache.open("", error);
-            if (!opened ||
-                !muslStaticLibc(cache, sysroot, target, self,
-                                static_cast<int>(llvm::hardware_concurrency().compute_thread_count()), muslLibc,
-                                error)) {
-                llvm::errs() << "tonic: " << target.name << ": failed to build libc.a: " << error << "\n";
-                return 1;
-            }
-            trailing.push_back(muslLibc.path("libc.a"));
         } else {
-            std::string archive = pieceIn(sysroot.pieces, request.pie ? "libc_pic.a" : "libc.a");
-            if (!requirePiece(archive)) {
+            std::string archive;
+            if (!resolve(request.pie ? "libc_pic.a" : "libc.a", archive)) {
                 return 1;
             }
             trailing.push_back(archive);
@@ -597,10 +593,10 @@ int link(const Target &target, const Sysroot &sysroot, const std::string &self, 
         break;
     }
     case Libc::Glibc: {
-        std::string pieces = sysroot.pieces + "/" + glibcVariant(target.glibc);
+        std::string pieces = glibcVariant(target.glibc) + "/";
         if (!request.shared) {
-            std::string crt = pieceIn(pieces, request.pie ? "Scrt1.o" : "crt1.o");
-            if (!requirePiece(crt)) {
+            std::string crt;
+            if (!resolve(pieces + (request.pie ? "Scrt1.o" : "crt1.o"), crt)) {
                 return 1;
             }
             leading.push_back(crt);
@@ -618,17 +614,17 @@ int link(const Target &target, const Sysroot &sysroot, const std::string &self, 
         trailing.push_back("--as-needed");
         trailing.insert(trailing.end(), stubs.begin(), stubs.end());
         trailing.push_back("--no-as-needed");
-        std::string nonshared = pieceIn(pieces, "libc_nonshared.a");
-        if (!requirePiece(nonshared)) {
+        std::string nonshared;
+        if (!resolve(pieces + "libc_nonshared.a", nonshared)) {
             return 1;
         }
         trailing.push_back(nonshared);
         break;
     }
     case Libc::Mingw: {
-        std::string crt = pieceIn(sysroot.pieces, request.shared ? "dllcrt2.o" : "crt2.o");
-        std::string mingw = pieceIn(sysroot.pieces, "libmingw32.a");
-        if (!requirePiece(crt) || !requirePiece(mingw)) {
+        std::string crt;
+        std::string mingw;
+        if (!resolve(request.shared ? "dllcrt2.o" : "crt2.o", crt) || !resolve("libmingw32.a", mingw)) {
             return 1;
         }
         leading.push_back(crt);

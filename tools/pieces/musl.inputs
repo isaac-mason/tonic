@@ -1,6 +1,6 @@
-src
-arch/generic
-arch/x86_64
-arch/aarch64
-include
-COPYRIGHT
+lib/libc/musl/src libc/musl/src
+lib/libc/musl/arch/generic libc/musl/arch/generic
+lib/libc/musl/arch/x86_64 libc/musl/arch/x86_64
+lib/libc/musl/arch/aarch64 libc/musl/arch/aarch64
+lib/libc/musl/include libc/musl/include
+lib/libc/musl/COPYRIGHT libc/musl/COPYRIGHT

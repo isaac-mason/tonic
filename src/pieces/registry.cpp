@@ -1,0 +1,46 @@
+#include "pieces/registry.h"
+
+#include "llvm/Support/FileSystem.h"
+
+#include "sysroot.h"
+#include "target.h"
+
+bool resolvePiece(PieceSession &session, const Sysroot &sysroot, const PieceRequest &request, std::string &path,
+                  std::string &error) {
+    const PieceFamily *provider = nullptr;
+    for (size_t index = 0; index < kPieceFamilyCount; ++index) {
+        const PieceFamily *family = kPieceFamilies[index];
+        if (!family->provides(request))
+            continue;
+        if (provider != nullptr) {
+            error = "tonic: " + request.name + " is provided by both " + provider->name + " and " + family->name;
+            return false;
+        }
+        provider = family;
+    }
+    if (provider == nullptr) {
+        path = sysroot.pieces + "/" + request.name;
+        if (!llvm::sys::fs::exists(path)) {
+            error = "tonic: missing " + path;
+            return false;
+        }
+        return true;
+    }
+    if (!session.cacheOpened) {
+        if (!session.cache.open("", error)) {
+            error = "tonic: " + request.target.name + ": failed to build " + request.name + ": " + error;
+            return false;
+        }
+        session.cacheOpened = true;
+    }
+    PieceContext context{session.cache, sysroot, session.self, session.jobs};
+    CacheEntry entry;
+    std::string buildError;
+    if (!provider->build(context, request, entry, buildError)) {
+        error = "tonic: " + request.target.name + ": failed to build " + request.name + ": " + buildError;
+        return false;
+    }
+    session.entries.push_back(std::move(entry));
+    path = session.entries.back().path(request.name);
+    return true;
+}

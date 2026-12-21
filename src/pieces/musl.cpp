@@ -1,10 +1,9 @@
-#include "pieces/musl.h"
-
 #include "clang/Basic/Version.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Path.h"
 
 #include "pieces.h"
+#include "pieces/registry.h"
 #include "sysroot.h"
 #include "target.h"
 
@@ -153,9 +152,14 @@ bool selectSources(const std::string &muslRoot, const Target &target, std::vecto
 
 } // namespace
 
-bool muslStaticLibc(Cache &cache, const Sysroot &sysroot, const Target &target, const std::string &self,
-                    int jobs, CacheEntry &entry, std::string &error) {
-    std::string muslRoot = sysroot.library + "/libc/musl";
+bool providesMusl(const PieceRequest &request) {
+    return request.target.name == "x86_64-linux-musl" && request.name == "libc.a" && !request.pic && !request.pie &&
+           !request.dynamic;
+}
+
+bool buildMusl(const PieceContext &context, const PieceRequest &request, CacheEntry &entry, std::string &error) {
+    const Target &target = request.target;
+    std::string muslRoot = context.sysroot.library + "/libc/musl";
     std::vector<std::string> selected;
     if (!selectSources(muslRoot, target, selected, error))
         return false;
@@ -163,7 +167,7 @@ bool muslStaticLibc(Cache &cache, const Sysroot &sysroot, const Target &target, 
     PieceRecipe recipe;
     recipe.kind = "musl-libc-static";
     recipe.target = target.name;
-    recipe.sourceRoot = sysroot.library;
+    recipe.sourceRoot = context.sysroot.library;
     recipe.identity = "tonic " + clang::getClangFullVersion() + " " + TONIC_PIECE_IDENTITY;
 
     std::set<std::string> used;
@@ -190,7 +194,13 @@ bool muslStaticLibc(Cache &cache, const Sysroot &sysroot, const Target &target, 
     recipe.outputs.push_back("libc.a");
 
     PieceRunnerOptions options;
-    options.tonic = self;
-    options.jobs = jobs < 1 ? 1 : jobs;
-    return runPiece(cache, recipe, options, entry, error);
+    options.tonic = context.self;
+    options.jobs = context.jobs < 1 ? 1 : context.jobs;
+    return runPiece(context.cache, recipe, options, entry, error);
 }
+
+extern const PieceFamily pieceFamily_musl = {
+    "musl",
+    &providesMusl,
+    &buildMusl,
+};

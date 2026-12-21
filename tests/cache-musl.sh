@@ -1,49 +1,11 @@
 #!/bin/sh
 set -eu
 
-if [ "$#" -ne 2 ]; then
-    echo "usage: $0 <tonic> <install lib dir>" >&2
-    exit 2
-fi
+. "$(cd "$(dirname "$0")" && pwd)/cache-common.sh"
 
-here=$(cd "$(dirname "$0")" && pwd)
-repo=$(cd "$here/.." && pwd)
-. "$here/host.sh"
-
-tonic_source=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
-install_source=$(cd "$2" && pwd)
-scratch=$(mktemp -d "${TMPDIR%/}/tonic-cache-musl.XXXXXX")
-scratch=$(cd "$scratch" && pwd)
-trap 'rm -rf "$scratch"' EXIT HUP INT TERM
-
-install=$scratch/install
-mkdir -p "$install"
-cp "$tonic_source" "$install/tonic"
-cp -R "$install_source" "$install/lib"
-tonic=$install/tonic
-sh "$repo/tools/stage-pieces.sh" "$repo" "$install/lib"
 reference=$scratch/reference-libc.a
 cp "$install/lib/x86_64-linux-musl/libc.a" "$reference"
 rm -f "$install/lib/x86_64-linux-musl/libc.a"
-hello_source=$repo/tests/programs/hello.c
-programs=$here/programs
-llvm_bin=${TONIC_LLVM_BIN:-$repo/build/stage1/llvm/bin}
-
-count_builds() {
-    grep -c ' build ' "$1" 2>/dev/null || true
-}
-
-count_hits() {
-    grep -c ' hit ' "$1" 2>/dev/null || true
-}
-
-expect_count() {
-    if [ "$2" -ne "$3" ]; then
-        echo "cache-musl: $1: expected $3 lines of '$4', got $2" >&2
-        cat "$5" >&2
-        exit 1
-    fi
-}
 
 cache_archive() {
     found=$(find "$1/o" -type f -name libc.a 2>/dev/null)
@@ -57,9 +19,6 @@ cache_archive() {
     fi
     printf '%s\n' "$found"
 }
-
-out=$scratch/out
-mkdir -p "$out"
 
 # 1. Cold build, then a warm hit with identical bytes.
 cache1=$scratch/cache1
@@ -233,43 +192,12 @@ fi
 echo "case 4: header edit rebuilt once, moved install hit"
 
 # 5. Commands that never link with libc succeed with an unusable cache root.
-bad=/nonexistent/x
-if [ -e "$bad" ]; then
-    echo "cache-musl: $bad unexpectedly exists" >&2
-    exit 1
-fi
-out5=$scratch/out5
-mkdir -p "$out5"
-TONIC_GLOBAL_CACHE_DIR=$bad "$tonic" --version >/dev/null
-TONIC_GLOBAL_CACHE_DIR=$bad "$tonic" cc -target x86_64-linux-musl -### "$hello_source" >/dev/null 2>"$out5/hash.txt"
-TONIC_GLOBAL_CACHE_DIR=$bad "$tonic" cc -target x86_64-linux-musl -E "$hello_source" -o "$out5/hello.i"
-TONIC_GLOBAL_CACHE_DIR=$bad "$tonic" cc -target x86_64-linux-musl -S "$hello_source" -o "$out5/hello.s"
-TONIC_GLOBAL_CACHE_DIR=$bad "$tonic" cc -target x86_64-linux-musl -c "$hello_source" -o "$out5/hello.o"
-TONIC_GLOBAL_CACHE_DIR=$bad "$tonic" cc -target x86_64-linux-musl -r "$out5/hello.o" -o "$out5/hello.r"
-if [ -e "$bad" ]; then
-    echo "cache-musl: cache path $bad was created" >&2
-    exit 1
-fi
+check_lazy_commands x86_64-linux-musl "$hello_source"
 echo "case 5: --version, -###, -E, -S, -c and -r succeeded without creating the cache"
 
 # 6. An unwritable cache root fails a real link with a full diagnostic.
-unwritable=$scratch/unwritable-cache
-: >"$unwritable"
-out6=$scratch/out6
-mkdir -p "$out6"
-if TONIC_GLOBAL_CACHE_DIR=$unwritable "$tonic" cc -target x86_64-linux-musl "$hello_source" \
-    -o "$out6/hello" >"$out6/stdout" 2>"$out6/stderr"; then
-    echo "cache-musl: link with unwritable cache root succeeded" >&2
-    exit 1
-fi
-for needed in libc.a "$unwritable" TONIC_GLOBAL_CACHE_DIR x86_64-linux-musl; do
-    if ! grep -F -q "$needed" "$out6/stderr"; then
-        echo "cache-musl: unwritable cache error missing '$needed':" >&2
-        cat "$out6/stderr" >&2
-        exit 1
-    fi
-done
-echo "case 6: unwritable cache diagnostic: $(cat "$out6/stderr")"
+check_unwritable_cache libc.a x86_64-linux-musl "$hello_source"
+echo "case 6: unwritable cache diagnostic: $(cat "$unwritable_stderr")"
 
 # 7. Other musl links keep using shipped pieces without opening the cache.
 case7_cache=$scratch/case7-cache
@@ -297,7 +225,7 @@ fi
 echo "case 7: aarch64 musl, static PIE and shared musl links used shipped pieces"
 
 # 8. Shell syntax and optional cache and piece-runner suites.
-sh -n "$repo/bootstrap" "$repo/tools/stage-pieces.sh"
+sh -n "$repo/bootstrap" "$repo/tools/stage-pieces.sh" "$here/cache-common.sh"
 if [ -n "${TONIC_CACHE_TEST:-}" ]; then
     python3 -B "$here/cache.py" "$TONIC_CACHE_TEST"
 fi

@@ -1,0 +1,45 @@
+#pragma once
+
+#include <cstddef>
+#include <string>
+#include <vector>
+
+#include "cache.h"
+
+struct Target;
+struct Sysroot;
+
+struct PieceRequest {
+    std::string name;
+    const Target &target;
+    bool pic;
+    bool pie;
+    bool dynamic;
+};
+
+struct PieceContext {
+    Cache &cache;
+    const Sysroot &sysroot;
+    const std::string &self;
+    int jobs;
+};
+
+struct PieceFamily {
+    const char *name;
+    bool (*provides)(const PieceRequest &request);
+    bool (*build)(const PieceContext &context, const PieceRequest &request, CacheEntry &entry, std::string &error);
+};
+
+struct PieceSession {
+    Cache cache;
+    bool cacheOpened = false;
+    std::string self;
+    int jobs = 1;
+    std::vector<CacheEntry> entries;
+};
+
+extern const PieceFamily *const kPieceFamilies[];
+extern const size_t kPieceFamilyCount;
+
+bool resolvePiece(PieceSession &session, const Sysroot &sysroot, const PieceRequest &request, std::string &path,
+                  std::string &error);

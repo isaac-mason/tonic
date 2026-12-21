@@ -40,12 +40,33 @@ tablegen(LLVM ExtractBundleEntryOpts.inc -gen-opt-parser-defs EXTRA_INCLUDES ${L
 
 add_custom_target(ObjcopyOptsTableGen DEPENDS ${TABLEGEN_OUTPUT})
 
+file(GLOB PIECE_FAMILY_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/pieces/*.cpp")
+list(REMOVE_ITEM PIECE_FAMILY_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/pieces/registry.cpp")
+list(SORT PIECE_FAMILY_SOURCES)
+set(TONIC_PIECE_FAMILIES "#include \"pieces/registry.h\"\n")
+foreach(source IN LISTS PIECE_FAMILY_SOURCES)
+    get_filename_component(stem "${source}" NAME_WE)
+    string(APPEND TONIC_PIECE_FAMILIES "extern const PieceFamily pieceFamily_${stem};\n")
+endforeach()
+string(APPEND TONIC_PIECE_FAMILIES "const PieceFamily *const kPieceFamilies[] = {\n")
+foreach(source IN LISTS PIECE_FAMILY_SOURCES)
+    get_filename_component(stem "${source}" NAME_WE)
+    string(APPEND TONIC_PIECE_FAMILIES "    &pieceFamily_${stem},\n")
+endforeach()
+string(APPEND TONIC_PIECE_FAMILIES "};\n")
+list(LENGTH PIECE_FAMILY_SOURCES PIECE_FAMILY_COUNT)
+string(APPEND TONIC_PIECE_FAMILIES "const size_t kPieceFamilyCount = ${PIECE_FAMILY_COUNT};\n")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/piece_families.cpp" "${TONIC_PIECE_FAMILIES}")
+
 file(GLOB PIECE_RECIPE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/pieces/*.cpp")
+file(GLOB PIECE_INPUT_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tools/pieces/*.inputs")
+list(SORT PIECE_RECIPE_SOURCES)
+list(SORT PIECE_INPUT_FILES)
 set(TONIC_PIECE_IDENTITY_INPUTS
     ${PIECE_RECIPE_SOURCES}
+    ${PIECE_INPUT_FILES}
     "${CMAKE_CURRENT_SOURCE_DIR}/src/pieces.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/cache.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/tools/pieces/musl.inputs")
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/cache.cpp")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${TONIC_PIECE_IDENTITY_INPUTS})
 set(TONIC_PIECE_IDENTITY_CONTENTS "")
 foreach(input IN LISTS TONIC_PIECE_IDENTITY_INPUTS)
@@ -64,7 +85,8 @@ add_executable(tonic
     src/linkers.cpp
     src/cache.cpp
     src/pieces.cpp
-    src/pieces/musl.cpp
+    ${PIECE_RECIPE_SOURCES}
+    ${CMAKE_CURRENT_BINARY_DIR}/piece_families.cpp
     src/target.cpp
     src/sysroot.cpp
     src/glibc_stubs.cpp
