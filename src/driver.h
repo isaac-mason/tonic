@@ -15,3 +15,4 @@ int lldMain(int argc, char **argv);
 
 int runCompiler(const std::string &compiler, const std::vector<std::string> &arguments);
 int runLinker(LinkerFlavor flavor, const std::vector<std::string> &arguments);
+bool runClangPreprocessor(const std::vector<std::string> &arguments, std::string &output, std::string &errors, std::vector<std::string> *dependencies);

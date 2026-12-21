@@ -1,6 +1,9 @@
 #include "driver.h"
 
+#include "clang/Basic/Diagnostic.h"
 #include "clang/Basic/DiagnosticOptions.h"
+#include "clang/Basic/IdentifierTable.h"
+#include "clang/Basic/SourceManager.h"
 #include "clang/Basic/Stack.h"
 #include "clang/Driver/Compilation.h"
 #include "clang/Driver/Driver.h"
@@ -9,11 +12,15 @@
 #include "clang/Driver/SanitizerArgs.h"
 #include "clang/Driver/ToolChain.h"
 #include "clang/Driver/Tool.h"
+#include "clang/Frontend/CompilerInstance.h"
 #include "clang/Frontend/CompilerInvocation.h"
 #include "clang/Frontend/TextDiagnosticPrinter.h"
 #include "clang/Frontend/Utils.h"
+#include "clang/FrontendTool/Utils.h"
+#include "clang/Lex/LexDiagnostic.h"
 #include "clang/Options/Options.h"
 #include "lld/Common/Driver.h"
+#include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringSet.h"
 #include "llvm/Support/CrashRecoveryContext.h"
@@ -24,6 +31,8 @@
 #include "llvm/Support/StringSaver.h"
 #include "llvm/Support/TargetSelect.h"
 #include "llvm/Support/VirtualFileSystem.h"
+#include "llvm/Support/VirtualOutputBackend.h"
+#include "llvm/Support/VirtualOutputFile.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/TargetParser/Host.h"
 #include "llvm/TargetParser/Triple.h"
@@ -37,6 +46,7 @@
 
 #include <stdlib.h>
 #include <algorithm>
+#include <cstring>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -918,6 +928,194 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     int linked = link(target, sysroot, self, dynamic, cxx, sanitizers, driver.ResourceDir, linksTemporaryObject(*compilation, linker->getArguments()), linker->getArguments());
     compilation->CleanupFileList(compilation->getTempFiles(), true);
     return linked;
+}
+
+namespace {
+
+const char *artifactKindName(DiagnosticsEngine::Level Level) {
+    switch (Level) {
+    case DiagnosticsEngine::Note: return "note";
+    case DiagnosticsEngine::Remark: return "remark";
+    case DiagnosticsEngine::Warning: return "warning";
+    case DiagnosticsEngine::Error: return "error";
+    case DiagnosticsEngine::Fatal: return "fatal error";
+    case DiagnosticsEngine::Ignored: break;
+    }
+    return "error";
+}
+
+class PreprocessorDiagnosticConsumer final : public DiagnosticConsumer {
+public:
+    explicit PreprocessorDiagnosticConsumer(std::string &Errors) : Errors(Errors) {}
+
+    void HandleDiagnostic(DiagnosticsEngine::Level Level, const Diagnostic &Info) override {
+        DiagnosticConsumer::HandleDiagnostic(Level, Info);
+        if (Level == DiagnosticsEngine::Ignored) return;
+
+        SmallString<256> Message;
+        if ((Info.getID() == diag::err_pp_file_not_found ||
+             Info.getID() == diag::err_pp_file_not_found_angled_include_not_fatal) && Info.getNumArgs() > 0) {
+            std::string Name;
+            switch (Info.getArgKind(0)) {
+            case DiagnosticsEngine::ak_std_string: Name = Info.getArgStdStr(0); break;
+            case DiagnosticsEngine::ak_c_string: Name = Info.getArgCStr(0); break;
+            case DiagnosticsEngine::ak_identifierinfo: Name = Info.getArgIdentifier(0)->getName().str(); break;
+            default: break;
+            }
+            if (!Name.empty()) {
+                Message += "'";
+                Message += Name;
+                Message += "' not found";
+            } else {
+                Info.FormatDiagnostic(Message);
+            }
+        } else {
+            Info.FormatDiagnostic(Message);
+        }
+
+        SourceLocation Location = Info.getLocation();
+        const SourceManager *SourceMgr = nullptr;
+        PresumedLoc Presumed;
+        bool HasLocation = false;
+        if (Location.isValid() && Info.hasSourceManager()) {
+            SourceMgr = &Info.getDiags()->getSourceManager();
+            Location = SourceMgr->getExpansionLoc(Location);
+            Presumed = SourceMgr->getPresumedLoc(Location);
+            HasLocation = !Presumed.isInvalid();
+        }
+        if (HasLocation) {
+            Errors += Presumed.getFilename();
+            Errors += ":";
+            Errors += std::to_string(Presumed.getLine());
+            Errors += ":";
+            Errors += std::to_string(Presumed.getColumn());
+            Errors += ": ";
+        }
+        Errors += artifactKindName(Level);
+        Errors += ": ";
+        Errors.append(Message.begin(), Message.end());
+        Errors += "\n";
+        if (!HasLocation) return;
+
+        bool Invalid = false;
+        StringRef Buffer = SourceMgr->getBufferData(SourceMgr->getFileID(Location), &Invalid);
+        if (Invalid || Buffer.empty()) return;
+        size_t Offset = SourceMgr->getFileOffset(Location);
+        if (Offset > Buffer.size()) Offset = Buffer.size();
+        size_t Start = Offset;
+        while (Start > 0 && Buffer[Start - 1] != '\n') --Start;
+        size_t End = Offset;
+        while (End < Buffer.size() && Buffer[End] != '\n') ++End;
+        StringRef Line = Buffer.slice(Start, End);
+        if (!Line.empty() && Line.back() == '\r') Line = Line.drop_back();
+        Errors.append(Line.data(), Line.size());
+        Errors += "\n";
+        for (unsigned Column = 1; Column < Presumed.getColumn(); Column++) Errors += ' ';
+        Errors += "^\n";
+    }
+
+private:
+    std::string &Errors;
+};
+
+class PreprocessorDependencyCollector final : public DependencyCollector {
+public:
+    bool needSystemDependencies() override { return true; }
+
+    bool sawDependency(StringRef Filename, bool FromModule, bool IsSystem,
+                       bool IsModuleFile, bool IsDirectModuleImport, bool IsMissing) override {
+        if (IsMissing) return false;
+        return DependencyCollector::sawDependency(Filename, FromModule, IsSystem,
+            IsModuleFile, IsDirectModuleImport, IsMissing);
+    }
+};
+
+class StringPwriteStream final : public llvm::raw_pwrite_stream {
+public:
+    explicit StringPwriteStream(std::string &Output) : Output(Output) { SetUnbuffered(); }
+
+private:
+    void write_impl(const char *Ptr, size_t Size) override {
+        Output.append(Ptr, Size);
+    }
+
+    void pwrite_impl(const char *Ptr, size_t Size, uint64_t Offset) override {
+        if (Offset + Size > Output.size()) Output.resize(static_cast<size_t>(Offset + Size));
+        std::memcpy(Output.data() + Offset, Ptr, Size);
+    }
+
+    uint64_t current_pos() const override { return Output.size(); }
+
+    std::string &Output;
+};
+
+class BufferOutputFile final : public llvm::vfs::OutputFileImpl {
+public:
+    explicit BufferOutputFile(std::string &Output) : Stream(Output) {}
+
+    llvm::Error keep() override { return llvm::Error::success(); }
+    llvm::Error discard() override { return llvm::Error::success(); }
+    llvm::raw_pwrite_stream &getOS() override { return Stream; }
+
+private:
+    StringPwriteStream Stream;
+};
+
+class BufferOutputBackend final : public llvm::vfs::OutputBackend {
+public:
+    explicit BufferOutputBackend(std::string &Output) : Output(Output) {}
+
+private:
+    llvm::IntrusiveRefCntPtr<llvm::vfs::OutputBackend> cloneImpl() const override {
+        return const_cast<BufferOutputBackend *>(this);
+    }
+
+    llvm::Expected<std::unique_ptr<llvm::vfs::OutputFileImpl>>
+    createFileImpl(llvm::StringRef, std::optional<llvm::vfs::OutputConfig>) override {
+        return std::make_unique<BufferOutputFile>(Output);
+    }
+
+    std::string &Output;
+};
+
+}
+
+bool runClangPreprocessor(const std::vector<std::string> &arguments, std::string &output, std::string &errors, std::vector<std::string> *dependencies) {
+    noteBottomOfStack();
+    llvm::InitializeAllTargets();
+    llvm::InitializeAllTargetMCs();
+    llvm::InitializeAllAsmPrinters();
+    llvm::InitializeAllAsmParsers();
+
+    std::vector<const char *> pointers;
+    pointers.reserve(arguments.size());
+    for (const std::string &argument : arguments) pointers.push_back(argument.c_str());
+
+    IntrusiveRefCntPtr<DiagnosticIDs> diagIDs = DiagnosticIDs::create();
+    DiagnosticOptions argumentOptions;
+    DiagnosticsEngine argumentDiagnostics(diagIDs, argumentOptions, new PreprocessorDiagnosticConsumer(errors), true);
+    auto invocation = std::make_shared<CompilerInvocation>();
+    if (!CompilerInvocation::CreateFromArgs(*invocation, pointers, argumentDiagnostics, "tonic")) {
+        return false;
+    }
+
+    auto pchOps = std::make_shared<PCHContainerOperations>();
+    auto clang = std::make_unique<CompilerInstance>(std::move(invocation), std::move(pchOps));
+    auto vfs = llvm::vfs::getRealFileSystem();
+    clang->createVirtualFileSystem(std::move(vfs), nullptr);
+    clang->createDiagnostics(new PreprocessorDiagnosticConsumer(errors), true);
+    clang->setOutputManager(llvm::makeIntrusiveRefCnt<BufferOutputBackend>(output));
+    auto collector = std::make_shared<PreprocessorDependencyCollector>();
+    clang->addDependencyCollector(collector);
+
+    bool success = ExecuteCompilerInvocation(clang.get());
+    if (!success || clang->getDiagnostics().hasErrorOccurred()) return false;
+
+    if (dependencies != nullptr) {
+        llvm::ArrayRef<std::string> files = collector->getDependencies();
+        dependencies->insert(dependencies->end(), files.begin(), files.end());
+    }
+    return true;
 }
 
 int lldMain(int argc, char **argv) {

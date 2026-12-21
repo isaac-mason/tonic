@@ -71,6 +71,7 @@ add_executable(tonic
     src/rc/literals.cpp
     src/rc/main.cpp
     src/rc/parse.cpp
+    src/rc/preprocess.cpp
     src/rc/rc.cpp
     src/rc/res.cpp
     src/rc/source_mapping.cpp
