@@ -31,6 +31,14 @@ bool resolvePiece(PieceSession &session, const Sysroot &sysroot, const PieceRequ
         }
         return true;
     }
+    std::string key = request.name + '\0' + request.target.name + (request.pic ? "P" : "-") + (request.pie ? "E" : "-") +
+                      (request.dynamic ? "D" : "-");
+    for (const auto &known : session.resolved) {
+        if (known.first == key) {
+            path = known.second;
+            return true;
+        }
+    }
     if (!session.cacheOpened) {
         if (!session.cache.open("", error)) {
             error = "tonic: " + request.target.name + ": failed to build " + request.name + ": " + error;
@@ -45,7 +53,9 @@ bool resolvePiece(PieceSession &session, const Sysroot &sysroot, const PieceRequ
         error = "tonic: " + request.target.name + ": failed to build " + request.name + ": " + buildError;
         return false;
     }
+    path = entry.path(request.name);
+    entry.lock.release();
     session.entries.push_back(std::move(entry));
-    path = session.entries.back().path(request.name);
+    session.resolved.emplace_back(std::move(key), path);
     return true;
 }

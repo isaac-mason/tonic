@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "cache.h"
@@ -38,6 +39,7 @@ struct PieceSession {
     std::string self;
     int jobs = 1;
     std::vector<CacheEntry> entries;
+    std::vector<std::pair<std::string, std::string>> resolved;
 };
 
 extern const PieceFamily *const kPieceFamilies[];
