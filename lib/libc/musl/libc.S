@@ -402,6 +402,9 @@ __fxstat:
 .globl __fxstatat
 .type __fxstatat, %function;
 __fxstatat:
+.globl __getauxval
+.type __getauxval, %function;
+__getauxval:
 .weak __getdelim
 .type __getdelim, %function;
 __getdelim:
@@ -605,7 +608,6 @@ __nl_langinfo:
 __nl_langinfo_l:
 .globl __overflow
 .type __overflow, %function;
-.protected __overflow
 __overflow:
 .weak __posix_getopt
 .type __posix_getopt, %function;
@@ -771,11 +773,9 @@ __timerfd_settime64:
 .type __timespec_get_time64, %function;
 __timespec_get_time64:
 #endif
-#if !defined(ARCH_s390x)
 .globl __tls_get_addr
 .type __tls_get_addr, %function;
 __tls_get_addr:
-#endif
 #ifdef ARCH_s390x
 .globl __tls_get_offset
 .type __tls_get_offset, %function;
@@ -798,7 +798,6 @@ __towlower_l:
 __towupper_l:
 .globl __uflow
 .type __uflow, %function;
-.protected __uflow
 __uflow:
 .globl __uselocale
 .type __uselocale, %function;
@@ -1245,7 +1244,7 @@ cfsetispeed:
 .globl cfsetospeed
 .type cfsetospeed, %function;
 cfsetospeed:
-.weak cfsetspeed
+.globl cfsetspeed
 .type cfsetspeed, %function;
 cfsetspeed:
 .globl chdir
@@ -3385,6 +3384,9 @@ posix_fadvise:
 .globl posix_fallocate
 .type posix_fallocate, %function;
 posix_fallocate:
+.globl posix_getdents
+.type posix_getdents, %function;
+posix_getdents:
 .globl posix_madvise
 .type posix_madvise, %function;
 posix_madvise:
@@ -4021,6 +4023,9 @@ rename:
 .globl renameat
 .type renameat, %function;
 renameat:
+.globl renameat2
+.type renameat2, %function;
+renameat2:
 .globl res_init
 .type res_init, %function;
 res_init:

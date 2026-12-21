@@ -396,7 +396,11 @@ int main(int argc, char **argv) {
 
         if (symbol.section != previous_section) {
             previous_section = symbol.section;
-            out += sections.names[symbol.section] + "\n";
+            if (sections.names[symbol.section] == ".data.rel.ro") {
+                out += ".section .data.rel.ro,\"aw\"\n";
+            } else {
+                out += sections.names[symbol.section] + "\n";
+            }
         }
 
         int single = symbol.single_arch();
