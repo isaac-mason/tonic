@@ -144,12 +144,17 @@ fetch_musl() {
     dir=$upstream/musl-$commit
     if [ ! -f "$dir.done" ]; then
         rm -rf "$dir" "$dir.git"
-        mkdir -p "$dir" "$dir.git"
-        url=https://git.musl-libc.org/git/musl
-        if ! git -C "$dir.git" fetch -q --depth 1 "$url" "$commit" 2> /dev/null; then
-            url=https://github.com/bminor/musl
-            git -C "$dir.git" fetch -q --depth 1 "$url" "$commit"
-        fi
+        mkdir -p "$dir"
+        git init -q "$dir.git"
+        fetched=
+        for url in https://git.musl-libc.org/git/musl https://github.com/kraj/musl; do
+            if git -C "$dir.git" fetch -q --depth 1 "$url" "$commit" 2> /dev/null; then
+                fetched=$url
+                break
+            fi
+        done
+        [ -n "$fetched" ] || fail "no musl mirror yielded $commit"
+        url=$fetched
         [ "$(git -C "$dir.git" rev-parse 'FETCH_HEAD^{commit}')" = "$commit" ] || fail "$url did not yield musl $commit"
         git -C "$dir.git" archive --output=source.tar FETCH_HEAD
         tar -x -C "$dir" < "$dir.git/source.tar"
