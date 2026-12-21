@@ -178,6 +178,7 @@ struct Compiler {
             std::u16string wide_string;
         };
 
+        Data();
         ~Data();
         void deinit();
         utils::Writer::Error write(utils::Writer *writer) const;
