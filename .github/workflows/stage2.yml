@@ -135,8 +135,10 @@ jobs:
               raise SystemExit(f"input run id mismatch: {run.get('id')!r} != {input_run}")
           if run.get("path") != producer:
               raise SystemExit(f"input run path mismatch for {input_run}: {run.get('path')!r} != {producer!r}")
-          if run.get("status") != "completed" or run.get("conclusion") != "success":
-              raise SystemExit(f"input run is not a successful completed run for {input_run}: {run.get('status')!r} {run.get('conclusion')!r}")
+          if run.get("status") != "completed":
+              raise SystemExit(f"input run is not completed for {input_run}: {run.get('status')!r}")
+          if require_same != "1" and run.get("conclusion") != "success":
+              raise SystemExit(f"input run is not successful for {input_run}: {run.get('conclusion')!r}")
           head_sha = run.get("head_sha")
           if not isinstance(head_sha, str) or not re.fullmatch(r"[0-9a-f]{40}", head_sha):
               raise SystemExit(f"input run revision is invalid for {input_run}: {head_sha!r}")

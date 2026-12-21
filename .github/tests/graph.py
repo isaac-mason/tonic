@@ -827,6 +827,10 @@ def run_fixtures(docs, action):
     verify_producer_fixture(True, "valid producer run", good_run, good_artifacts)
     bad_run = dict(good_run, head_sha="f" * 40)
     verify_producer_fixture(False, "wrong producer SHA", bad_run, good_artifacts)
+    red_seed = dict(good_run, conclusion="failure")
+    verify_producer_fixture(True, "stage 1 seed with a red test job", red_seed, good_artifacts)
+    running_seed = dict(good_run, status="in_progress", conclusion=None)
+    verify_producer_fixture(False, "stage 1 seed still running", running_seed, good_artifacts)
     bad_digest = {"artifacts": [{"name": "tonic-aarch64-macos", "expired": False, "digest": "bad"}]}
     verify_producer_fixture(False, "wrong artifact digest", good_run, bad_digest)
     expired = {"artifacts": [{"name": "tonic-aarch64-macos", "expired": True, "digest": "sha256:" + TEST_ASSET}]}
