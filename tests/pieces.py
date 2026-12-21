@@ -628,6 +628,42 @@ def test_c_and_assembly_archive():
             check("asm_unit" in nm_proc.stdout, "nm missing asm_unit: %s" % nm_proc.stdout)
 
 
+def test_nested_outputs():
+    with tempfile.TemporaryDirectory() as temp:
+        source_root = os.path.join(temp, "source nested é 文")
+        cache_root = os.path.join(temp, "cache nested é 文")
+        os.makedirs(source_root)
+        os.makedirs(cache_root)
+        with open(os.path.join(source_root, "start.c"), "w", encoding="utf-8") as handle:
+            handle.write("int start_unit(void) { return 3; }\n")
+        recipe = make_recipe(
+            [{"source": "@root@/start.c", "object": "@work@/variant-1/start.o", "flags": ["-O2"]}],
+            "variant-1/lib start.a",
+            outputs=["variant-1/start.o", "variant-1/lib start.a"],
+        )
+        recipe["archives"][0]["objects"] = ["@work@/variant-1/start.o"]
+        log = None if REAL_TONIC else os.path.join(temp, "nested log.txt")
+        _, path, _ = expect_build(cache_root, source_root, recipe, log)
+        check(os.path.isfile(os.path.join(path, "variant-1", "start.o")), "nested object output missing")
+        archive = os.path.join(path, "variant-1", "lib start.a")
+        check(archive_members(archive) == ["start.o"], "nested archive members wrong: %r" % archive_members(archive))
+        expect_hit(cache_root, source_root, recipe, log)
+        for bad in ("@work@/../escape.o", "@work@/a//b.o", "@work@/", "@work@//abs.o"):
+            bad_recipe = make_recipe(
+                [{"source": "@root@/start.c", "object": bad, "flags": []}],
+                "bad.a",
+                outputs=["bad.a"],
+            )
+            proc = subprocess.run(
+                [PIECE_RUNNER] + recipe_args(cache_root, source_root, bad_recipe, 1, 0),
+                capture_output=True,
+                text=True,
+                timeout=60,
+                env=base_env(),
+            )
+            check(proc.returncode != 0, "invalid object name %r was accepted" % bad)
+
+
 TESTS = [
     test_basic_archive_and_jobs,
     test_hits_and_invalidation,
@@ -637,6 +673,7 @@ TESTS = [
     test_object_names,
     test_source_outside_root,
     test_c_and_assembly_archive,
+    test_nested_outputs,
 ]
 
 

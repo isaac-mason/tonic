@@ -73,7 +73,28 @@ bool normalizeRoot(const std::string &root, std::string &normalized, std::string
     return true;
 }
 
+bool isValidWorkRelativePath(const std::string &path) {
+    if (path.empty() || path.front() == '/' || path.back() == '/')
+        return false;
+    if (path.find_first_of("\\:") != std::string::npos)
+        return false;
+    size_t start = 0;
+    while (start <= path.size()) {
+        size_t end = path.find('/', start);
+        if (end == std::string::npos)
+            end = path.size();
+        std::string component = path.substr(start, end - start);
+        if (component.empty() || component == "." || component == "..")
+            return false;
+        start = end + 1;
+    }
+    return true;
+}
+
 bool isValidObjectName(const std::string &name) {
+    const std::string workPrefix = "@work@/";
+    if (name.compare(0, workPrefix.size(), workPrefix) == 0)
+        return isValidWorkRelativePath(name.substr(workPrefix.size()));
     if (name.empty() || name == "." || name == "..")
         return false;
     if (name.find_first_of("/\\:") != std::string::npos)
@@ -261,6 +282,15 @@ bool buildRecipe(const PieceRecipe &recipe, const PieceRunnerOptions &options, c
         return false;
     }
 
+    for (const std::string &output : recipe.outputs) {
+        std::string parent = llvm::sys::path::parent_path(resolveWorkPath(workDirectory, output)).str();
+        ec = llvm::sys::fs::create_directories(parent);
+        if (ec) {
+            error = "create directory '" + parent + "': " + ec.message();
+            return false;
+        }
+    }
+
     std::atomic<size_t> nextCompile{0};
     std::atomic<bool> failed{false};
     std::mutex errorMutex;
@@ -273,7 +303,13 @@ bool buildRecipe(const PieceRecipe &recipe, const PieceRunnerOptions &options, c
         const PieceCompile &compile = recipe.compiles[index];
         std::string source = expandPlaceholders(compile.source, recipe.sourceRoot, workDirectory);
         std::string object = expandPlaceholders(compile.object, recipe.sourceRoot, workDirectory);
-        std::string objectPath = joinPath(objectDirectory, object);
+        std::string objectPath = llvm::sys::path::is_absolute(object) ? object : joinPath(objectDirectory, object);
+        std::error_code directoryError = llvm::sys::fs::create_directories(llvm::sys::path::parent_path(objectPath));
+        if (directoryError) {
+            compileError = "create directory '" + llvm::sys::path::parent_path(objectPath).str() +
+                           "': " + directoryError.message();
+            return false;
+        }
         std::string depPath = joinPath(depDirectory, std::to_string(index) + ".d");
         std::vector<std::string> arguments;
         arguments.push_back("cc");
@@ -325,6 +361,11 @@ bool buildRecipe(const PieceRecipe &recipe, const PieceRunnerOptions &options, c
     for (const PieceArchive &archive : recipe.archives) {
         std::string archiveName = expandPlaceholders(archive.name, recipe.sourceRoot, workDirectory);
         std::string archivePath = resolveWorkPath(workDirectory, archiveName);
+        ec = llvm::sys::fs::create_directories(llvm::sys::path::parent_path(archivePath));
+        if (ec) {
+            error = "create directory '" + llvm::sys::path::parent_path(archivePath).str() + "': " + ec.message();
+            return false;
+        }
         std::vector<std::string> arguments;
         arguments.push_back("ar");
         arguments.push_back("crsD");
