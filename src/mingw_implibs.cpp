@@ -1,12 +1,15 @@
 #include "mingw_implibs.h"
 
 #include "driver.h"
+#include "pieces/common.h"
+
 #include "llvm/BinaryFormat/COFF.h"
 #include "llvm/Object/COFFImportFile.h"
 #include "llvm/Object/COFFModuleDefinition.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/MemoryBuffer.h"
 
+#include <algorithm>
 #include <map>
 #include <sstream>
 
@@ -104,65 +107,138 @@ bool mingwImportLibraryAvailable(const Target &target, const Sysroot &sysroot, c
     return true;
 }
 
-bool generateMingwImportLibrary(PieceSession &, const Target &target, const Sysroot &sysroot, const std::string &compiler, const std::string &directory, const std::string &name, std::vector<std::string> &paths, std::string &error) {
+bool generateMingwImportLibrary(PieceSession &session, const Target &target, const Sysroot &sysroot, const std::string &compiler, const std::string &directory, const std::string &name, std::vector<std::string> &paths, std::string &error) {
     using namespace llvm;
     using namespace llvm::object;
+    (void)directory;
 
     COFF::MachineTypes machine = target.arch == Arch::Aarch64 ? COFF::IMAGE_FILE_MACHINE_ARM64 : COFF::IMAGE_FILE_MACHINE_AMD64;
 
     std::vector<std::string> parts = definitionNames(sysroot, name);
-    for (size_t index = 0; index < parts.size(); index++) {
+    std::vector<std::string> definitions;
+    for (const std::string &part : parts) {
         std::string definition;
-        if (!findDefinition(target, sysroot, parts[index], definition)) {
-            error = "no definition file for '" + parts[index] + "'";
+        if (!findDefinition(target, sysroot, part, definition)) {
+            error = "no definition file for '" + part + "'";
             return false;
         }
-        std::string source = definition;
-        if (StringRef(definition).ends_with(".def.in")) {
-            source = directory + "/" + parts[index] + ".def";
-            if (runCompiler(compiler, {"-target", target.name, "-w", "-E", "-P", "-x", "c", "-I", sysroot.libc + "/mingw/def-include", definition, "-o", source}) != 0) {
-                error = "unable to preprocess " + definition;
-                return false;
-            }
-        }
+        definitions.push_back(definition);
+    }
 
-        auto buffer = MemoryBuffer::getFile(source);
-        if (!buffer) {
-            error = "unable to read " + source;
+    if (!session.cacheOpened) {
+        std::string openError;
+        if (!session.cache.open("", openError)) {
+            error = target.name + ": failed to build " + name + ": " + openError;
             return false;
         }
-        Expected<COFFModuleDefinition> parsed = parseCOFFModuleDefinition(**buffer, machine, true, true);
-        if (!parsed) {
-            error = definition + ": " + toString(parsed.takeError());
+        session.cacheOpened = true;
+    }
+    if (session.cache.prefixRoots[1].empty()) {
+        std::string prefixError;
+        if (!session.cache.addPrefix(1, sysroot.library, prefixError)) {
+            error = target.name + ": failed to build " + name + ": " + prefixError;
             return false;
-        }
-        std::vector<COFFShortExport> exports;
-        for (COFFShortExport &exported : parsed->Exports) {
-            if (!exported.ExtName.empty()) {
-                exported.Name = exported.ExtName;
-                exported.ExtName.clear();
-            }
-            if (exported.ImportName.empty() && !StringRef(exported.Name).starts_with("?")) {
-                size_t at = StringRef(exported.Name).find('@', 1);
-                exported.Name = exported.Name.substr(0, at);
-            }
-            exports.push_back(std::move(exported));
-        }
-
-        std::string dllName = parsed->OutputFile.empty() ? parts[index] + ".dll" : parsed->OutputFile;
-        std::string path = directory + "/" + parts[index] + ".lib";
-        if (Error failure = writeImportLibrary(dllName, path, exports, machine, true)) {
-            error = definition + ": " + toString(std::move(failure));
-            return false;
-        }
-        paths.push_back(path);
-        if (parts.size() == 1 && parts[0] != name) {
-            std::string alias = directory + "/" + name + ".lib";
-            if (std::error_code failure = llvm::sys::fs::copy_file(path, alias)) {
-                error = "unable to write " + alias + ": " + failure.message();
-                return false;
-            }
         }
     }
+
+    std::vector<CacheInput> inputs;
+    inputs.push_back(CacheInput::fixedBytes("tonic-mingw-import-v1"));
+    inputs.push_back(CacheInput::string(pieceIdentity()));
+    inputs.push_back(CacheInput::string(target.name));
+    inputs.push_back(CacheInput::string(name));
+    inputs.push_back(CacheInput::stringsList(parts));
+    bool preprocesses = false;
+    for (const std::string &definition : definitions) {
+        inputs.push_back(CacheInput::file(definition, 1, false));
+        if (StringRef(definition).ends_with(".def.in"))
+            preprocesses = true;
+    }
+    if (preprocesses) {
+        std::vector<std::string> entries;
+        if (!readDirectory(sysroot.libc + "/mingw/def-include", entries, error))
+            return false;
+        std::vector<std::string> headers;
+        for (const std::string &entry : entries) {
+            if (llvm::sys::fs::is_regular_file(entry))
+                headers.push_back(entry);
+        }
+        std::sort(headers.begin(), headers.end());
+        for (const std::string &header : headers)
+            inputs.push_back(CacheInput::file(header, 1, false));
+    }
+
+    CacheBuilder builder = [&](const std::string &workDirectory, CacheBuildResult &result, std::string &builderError) -> bool {
+        for (size_t index = 0; index < parts.size(); index++) {
+            const std::string &definition = definitions[index];
+            std::string preprocessed;
+            if (StringRef(definition).ends_with(".def.in")) {
+                preprocessed = workDirectory + "/" + parts[index] + ".def";
+                if (runCompiler(compiler, {"-target", target.name, "-w", "-E", "-P", "-x", "c", "-I", sysroot.libc + "/mingw/def-include", definition, "-o", preprocessed}) != 0) {
+                    builderError = "unable to preprocess " + definition;
+                    return false;
+                }
+            }
+            {
+                std::string source = preprocessed.empty() ? definition : preprocessed;
+                auto buffer = MemoryBuffer::getFile(source);
+                if (!buffer) {
+                    builderError = "unable to read " + source;
+                    return false;
+                }
+                Expected<COFFModuleDefinition> parsed = parseCOFFModuleDefinition(**buffer, machine, true, true);
+                if (!parsed) {
+                    builderError = definition + ": " + toString(parsed.takeError());
+                    return false;
+                }
+                std::vector<COFFShortExport> exports;
+                for (COFFShortExport &exported : parsed->Exports) {
+                    if (!exported.ExtName.empty()) {
+                        exported.Name = exported.ExtName;
+                        exported.ExtName.clear();
+                    }
+                    if (exported.ImportName.empty() && !StringRef(exported.Name).starts_with("?")) {
+                        size_t at = StringRef(exported.Name).find('@', 1);
+                        exported.Name = exported.Name.substr(0, at);
+                    }
+                    exports.push_back(std::move(exported));
+                }
+
+                std::string dllName = parsed->OutputFile.empty() ? parts[index] + ".dll" : parsed->OutputFile;
+                std::string path = workDirectory + "/" + parts[index] + ".lib";
+                if (Error failure = writeImportLibrary(dllName, path, exports, machine, true)) {
+                    builderError = definition + ": " + toString(std::move(failure));
+                    return false;
+                }
+                result.outputs.push_back(parts[index] + ".lib");
+                if (parts.size() == 1 && parts[0] != name) {
+                    std::string alias = workDirectory + "/" + name + ".lib";
+                    if (std::error_code failure = llvm::sys::fs::copy_file(path, alias)) {
+                        builderError = "unable to write " + alias + ": " + failure.message();
+                        return false;
+                    }
+                    result.outputs.push_back(name + ".lib");
+                }
+            }
+            if (!preprocessed.empty()) {
+                std::error_code removeFailure = llvm::sys::fs::remove(preprocessed);
+                if (removeFailure) {
+                    builderError = "unable to remove " + preprocessed + ": " + removeFailure.message();
+                    return false;
+                }
+            }
+        }
+        return true;
+    };
+
+    CacheEntry entry;
+    std::string buildError;
+    if (!session.cache.getOrBuild(inputs, builder, entry, buildError)) {
+        error = target.name + ": failed to build " + name + ": " + buildError;
+        return false;
+    }
+    session.entries.push_back(std::move(entry));
+    const CacheEntry &stored = session.entries.back();
+    for (const std::string &part : parts)
+        paths.push_back(stored.path(part + ".lib"));
     return true;
 }
