@@ -10,6 +10,7 @@ find_package(Clang REQUIRED CONFIG)
 find_package(LLD REQUIRED CONFIG)
 
 include_directories(${LLVM_INCLUDE_DIRS} ${CLANG_INCLUDE_DIRS} ${LLD_INCLUDE_DIRS} ${CMAKE_CURRENT_BINARY_DIR})
+include_directories(${CMAKE_CURRENT_SOURCE_DIR}/src)
 add_definitions(${LLVM_DEFINITIONS})
 
 include(TableGen)
@@ -54,6 +55,27 @@ add_executable(tonic
     src/cc1as_main.cpp
     src/ar_main.cpp
     src/objcopy_main.cpp
+    src/rc/ani.cpp
+    src/rc/ast.cpp
+    src/rc/bmp.cpp
+    src/rc/cli.cpp
+    src/rc/code_pages.cpp
+    src/rc/comments.cpp
+    src/rc/compile.cpp
+    src/rc/cvtres.cpp
+    src/rc/disjoint_code_page.cpp
+    src/rc/errors.cpp
+    src/rc/ico.cpp
+    src/rc/lang.cpp
+    src/rc/lex.cpp
+    src/rc/literals.cpp
+    src/rc/main.cpp
+    src/rc/parse.cpp
+    src/rc/rc.cpp
+    src/rc/res.cpp
+    src/rc/source_mapping.cpp
+    src/rc/utils.cpp
+    src/rc/windows1252.cpp
     ${LLVM_OBJCOPY_DIR}/llvm-objcopy.cpp
     ${LLVM_OBJCOPY_DIR}/ObjcopyOptions.cpp)
 
