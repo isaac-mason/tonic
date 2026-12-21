@@ -9,6 +9,23 @@ output=$(cd "$output" && pwd)
 . "$here/host.sh"
 targets=${TONIC_ASAN_TARGETS:-"x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu.2.28 aarch64-linux-gnu.2.38 x86_64-macos aarch64-macos x86_64-windows-gnu aarch64-windows-gnu"}
 report="AddressSanitizer: heap-use-after-free"
+cache_base=${TONIC_GLOBAL_CACHE_DIR:-$output/tonic-cache}
+
+place_runtime() {
+    found=
+    for path in "$cache"/o/*/"$1"; do
+        if [ -f "$path" ]; then
+            found=$path
+            break
+        fi
+    done
+    if [ -z "$found" ]; then
+        echo "asan: no cached $1 under $cache/o" >&2
+        exit 1
+    fi
+    rm -f "$output/$1"
+    cp "$found" "$output/"
+}
 
 check() {
     target=$1
@@ -62,14 +79,20 @@ for target in $targets; do
         ;;
     x86_64-windows-gnu)
         extension=.exe
-        cp "$(dirname "$tonic")/lib/$target/libclang_rt.asan_dynamic-x86_64.dll" "$output/"
-        ;;
-    *-macos*)
-        rm -f "$output/libclang_rt.asan_osx_dynamic.dylib"
-        cp "$(dirname "$tonic")/lib/$target/libclang_rt.asan_osx_dynamic.dylib" "$output/"
         ;;
     esac
+    cache=$cache_base/$target
+    mkdir -p "$cache"
+    export TONIC_GLOBAL_CACHE_DIR=$cache
     "$tonic" cc -target "$target" -O0 -g -fsanitize=address asan.c -o "$output/asan-c-$target$extension"
+    case $target in
+    x86_64-windows-gnu)
+        place_runtime libclang_rt.asan_dynamic-x86_64.dll
+        ;;
+    *-macos*)
+        place_runtime libclang_rt.asan_osx_dynamic.dylib
+        ;;
+    esac
     if [ "$host_os" = macos ] && [ "$(target_os "$target")" = macos ]; then
         paths=$(otool -l "$output/asan-c-$target$extension" | awk '/cmd LC_RPATH/ {getline; getline; print $2}')
         test "$paths" = '@executable_path'

@@ -10,6 +10,23 @@ output=$(cd "$output" && pwd)
 targets=${TONIC_TSAN_TARGETS:-"x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu.2.28 aarch64-linux-gnu.2.38 x86_64-macos aarch64-macos"}
 report="ThreadSanitizer: data race"
 emulated="ThreadSanitizer: .*memory layout"
+cache_base=${TONIC_GLOBAL_CACHE_DIR:-$output/tonic-cache}
+
+place_runtime() {
+    found=
+    for path in "$cache"/o/*/"$1"; do
+        if [ -f "$path" ]; then
+            found=$path
+            break
+        fi
+    done
+    if [ -z "$found" ]; then
+        echo "tsan: no cached $1 under $cache/o" >&2
+        exit 1
+    fi
+    rm -f "$output/$1"
+    cp "$found" "$output/"
+}
 
 check() {
     target=$1
@@ -32,12 +49,15 @@ check() {
 cd "$here/programs"
 failed=0
 for target in $targets; do
+    cache=$cache_base/$target
+    mkdir -p "$cache"
+    export TONIC_GLOBAL_CACHE_DIR=$cache
+    "$tonic" cc -target "$target" -O0 -g -fsanitize=thread tsan.c -o "$output/tsan-c-$target"
     case $target in
     *-macos*)
-        cp "$(dirname "$tonic")/lib/$target/libclang_rt.tsan_osx_dynamic.dylib" "$output/"
+        place_runtime libclang_rt.tsan_osx_dynamic.dylib
         ;;
     esac
-    "$tonic" cc -target "$target" -O0 -g -fsanitize=thread tsan.c -o "$output/tsan-c-$target"
     if [ "$host_os" = macos ] && [ "$(target_os "$target")" = macos ]; then
         paths=$(otool -l "$output/tsan-c-$target" | awk '/cmd LC_RPATH/ {getline; getline; print $2}')
         test "$paths" = '@executable_path'

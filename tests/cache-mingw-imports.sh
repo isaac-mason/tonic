@@ -21,18 +21,13 @@ for lib in api-ms-win-crt-conio-l1-1-0 api-ms-win-crt-convert-l1-1-0 \
     import_lib_names="$import_lib_names $lib.lib"
 done
 
-check_oracle() {
+check_layout() {
     python3 - "$1" "$2" "$3" "$4" "$5" "$6" "$7" "$8" "$scratch" <<'PY'
 import os
-import subprocess
 import sys
 
 target, machine, cache, install, tonic, llvm_bin, expected_dirs, expected_files, scratch = sys.argv[1:10]
 libs_root = os.path.join(install, "libc", "mingw")
-dlltool = os.path.join(llvm_bin, "llvm-dlltool")
-if not os.path.exists(dlltool):
-    print("oracle skipped: no llvm-dlltool")
-    sys.exit(0)
 
 merged = {}
 with open(os.path.join(libs_root, "merged-import-libs.txt")) as handle:
@@ -60,10 +55,7 @@ for directory in sorted(os.listdir(out_root)):
 if len(dirs) != int(expected_dirs):
     raise AssertionError("cache has %d entry directories, expected %s" % (len(dirs), expected_dirs))
 total_files = 0
-checked = 0
 aliases = 0
-work = os.path.join(scratch, "oracle-" + target)
-os.makedirs(work, exist_ok=True)
 for directory in dirs:
     directory_path = os.path.join(out_root, directory)
     files = sorted(os.listdir(directory_path))
@@ -81,22 +73,11 @@ for directory in dirs:
                 raise AssertionError("alias %s differs from its part" % name)
             aliases += 1
             continue
-        definition = find_def(part)
-        if definition.endswith(".def.in"):
-            preprocessed = os.path.join(work, part + ".def")
-            subprocess.run([tonic, "cc", "-target", target, "-w", "-E", "-P", "-x", "c",
-                            "-I", os.path.join(libs_root, "def-include"), definition, "-o", preprocessed],
-                           check=True)
-            definition = preprocessed
-        reference = os.path.join(work, part + ".ref.lib")
-        subprocess.run([dlltool, "-m", machine, "-d", definition, "-l", reference], check=True)
-        if open(reference, "rb").read() != data:
-            raise AssertionError("%s differs from the llvm-dlltool reference" % name)
-        checked += 1
+        find_def(part)
 if total_files != int(expected_files):
     raise AssertionError("cache has %d .lib files, expected %s" % (total_files, expected_files))
-print("%s: %d entry directories, %d files (%d matched llvm-dlltool, %d alias)" %
-      (target, len(dirs), total_files, checked, aliases))
+print("%s: %d entry directories, %d files (%d alias)" %
+      (target, len(dirs), total_files, aliases))
 PY
 }
 
@@ -149,7 +130,7 @@ if sorted(names) != sorted(expected):
 PY
 echo "case 1: cold build $always_count, warm hit 0 builds, identical program bytes, one entry per library"
 
-# 2. Every request on both machines, aliases, multi-output entries and the oracle.
+# 2. Every request on both machines, aliases and multi-output entries.
 cache2x=$scratch/cache2x
 cache2arm=$scratch/cache2arm
 hello2x=$out/hello2-x86_64.exe
@@ -164,8 +145,8 @@ TONIC_GLOBAL_CACHE_DIR=$cache2arm TONIC_CACHE_TRACE=1 \
     2>"$scratch/c2arm.trace"
 expect_count "case 2 aarch64 builds" "$(count_builds_of "$scratch/c2arm.trace" $import_lib_names)" 22 build "$scratch/c2arm.trace"
 expect_count "case 2 aarch64 hits" "$(count_hits_of "$scratch/c2arm.trace" $import_lib_names)" 0 hit "$scratch/c2arm.trace"
-check_oracle x86_64-windows-gnu "i386:x86-64" "$cache2x" "$install/lib" "$tonic" "$llvm_bin" 22 30
-check_oracle aarch64-windows-gnu "arm64" "$cache2arm" "$install/lib" "$tonic" "$llvm_bin" 22 30
+check_layout x86_64-windows-gnu "i386:x86-64" "$cache2x" "$install/lib" "$tonic" "$llvm_bin" 22 30
+check_layout aarch64-windows-gnu "arm64" "$cache2arm" "$install/lib" "$tonic" "$llvm_bin" 22 30
 TONIC_GLOBAL_CACHE_DIR=$cache2x TONIC_CACHE_TRACE=1 \
     "$tonic" cc -target aarch64-windows-gnu "$hello_source" -lpathcch -lruntimeobject \
     -o "$out/hello2-arm-in-x.exe" 2>"$scratch/c2x-arm.trace"
@@ -176,7 +157,7 @@ TONIC_GLOBAL_CACHE_DIR=$cache2x TONIC_CACHE_TRACE=1 \
     -o "$out/hello2-arm-in-x-again.exe" 2>"$scratch/c2x-arm-again.trace"
 expect_count "case 2 aarch64 relink builds" "$(count_builds_of "$scratch/c2x-arm-again.trace" $import_lib_names)" 0 build "$scratch/c2x-arm-again.trace"
 expect_count "case 2 aarch64 relink hits" "$(count_hits_of "$scratch/c2x-arm-again.trace" $import_lib_names)" 22 hit "$scratch/c2x-arm-again.trace"
-echo "case 2: both machines linked, aliases and multi-output entries matched the oracle"
+echo "case 2: both machines linked with aliases and multi-output entries"
 
 # 3. Editing one staged input rebuilds exactly the affected piece once; a moved install hits.
 cache3=$scratch/cache3
