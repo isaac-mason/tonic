@@ -296,6 +296,21 @@ bool requestsInterposingSanitizer(const std::string &argument) {
     return false;
 }
 
+bool requestsUndefinedSanitizer(const std::string &argument) {
+    const std::string prefix = "-fsanitize=";
+    if (argument.rfind(prefix, 0) != 0) {
+        return false;
+    }
+    std::stringstream names(argument.substr(prefix.size()));
+    std::string name;
+    while (std::getline(names, name, ',')) {
+        if (name == "undefined") {
+            return true;
+        }
+    }
+    return false;
+}
+
 LinkRequest inspectLink(const std::vector<std::string> &arguments) {
     LinkRequest request;
     for (const std::string &argument : arguments) {
@@ -698,6 +713,7 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     std::vector<std::string> userArguments;
     std::string targetName;
     bool dynamic = false;
+    bool undefinedSanitizer = false;
     bool standardIncludes = true;
     bool libcIncludes = true;
     bool cxxIncludes = true;
@@ -718,6 +734,9 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
         } else {
             if (requestsInterposingSanitizer(argument)) {
                 dynamic = true;
+            }
+            if (requestsUndefinedSanitizer(argument)) {
+                undefinedSanitizer = true;
             }
             if (argument == "-nostdinc") {
                 standardIncludes = false;
@@ -823,6 +842,9 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
         if (target.flavor == LinkerFlavor::Wasm) {
             arguments.push_back("-Wl,--no-entry");
         }
+    }
+    if (undefinedSanitizer) {
+        arguments.push_back("-fno-sanitize-recover=all");
     }
     arguments.insert(arguments.end(), userArguments.begin(), userArguments.end());
 

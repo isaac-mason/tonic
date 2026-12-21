@@ -28,6 +28,9 @@ llvm_checkout() {
     fi
 
     for patch in "$patches"/*.patch "$patches"/runtimes/*.patch "$patches"/cross/*.patch; do
+        if [ ! -f "$patch" ]; then
+            continue
+        fi
         if git -C "$dir" apply --check "$patch" 2>/dev/null; then
             git -C "$dir" apply "$patch"
         elif ! git -C "$dir" apply --reverse --check "$patch" 2>/dev/null; then

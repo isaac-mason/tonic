@@ -272,7 +272,12 @@ if [ -n "$driver_flags" ]; then
     fi
 fi
 
-llvm_digest=$(printf '%s\n%s\n' "$llvm_commit" "$llvm_flags$cross_flags$zstd_sha256$zlib_sha256$profile_digest"; cat "$root"/patches/*.patch "$root"/patches/cross/*.patch)
+llvm_digest=$(printf '%s\n%s\n' "$llvm_commit" "$llvm_flags$cross_flags$zstd_sha256$zlib_sha256$profile_digest"
+for patch in "$root"/patches/*.patch "$root"/patches/cross/*.patch; do
+    if [ -f "$patch" ]; then
+        cat "$patch"
+    fi
+done)
 if command -v sha256sum > /dev/null 2>&1; then
     llvm_digest=$(printf '%s' "$llvm_digest" | sha256sum | cut -d' ' -f1)
 else

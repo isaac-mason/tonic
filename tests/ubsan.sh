@@ -27,6 +27,15 @@ check() {
         cat "$program.out"
         return 1
     fi
+    if [ "$name" = c ]; then
+        status=0
+        run_target "$target" "$output" env UBSAN_OPTIONS=halt_on_error=0 "$program" > "$program.out" 2>&1 || status=$?
+        if [ $status -eq 0 ] || ! grep -q "$expected" "$program.out" || grep -q '^after$' "$program.out"; then
+            printf '%s %s failed(%s) %s\n' "$target" c-environment "$status" "$(digest "$program")"
+            cat "$program.out"
+            return 1
+        fi
+    fi
     printf '%s %s passed %s\n' "$target" "$name" "$(digest "$program")"
 }
 

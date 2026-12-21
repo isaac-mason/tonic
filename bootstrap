@@ -76,7 +76,12 @@ llvm_flags="
 
 llvm_checkout "$llvm_source" "$llvm_tag" "$llvm_commit" "$root/patches" || exit 1
 
-configuration=$(printf '%s\n%s\n' "$llvm_commit" "$llvm_flags$zlib_sha256$zstd_sha256"; cat "$root"/patches/*.patch)
+configuration=$(printf '%s\n%s\n' "$llvm_commit" "$llvm_flags$zlib_sha256$zstd_sha256"
+for patch in "$root"/patches/*.patch; do
+    if [ -f "$patch" ]; then
+        cat "$patch"
+    fi
+done)
 configuration_digest=$(printf '%s' "$configuration" | shasum -a 256 | cut -d' ' -f1)
 
 if [ "$(cat "$llvm_install/.configuration" 2>/dev/null || true)" != "$configuration_digest" ]; then
