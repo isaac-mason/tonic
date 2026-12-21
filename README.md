@@ -10,8 +10,7 @@ A C and C++ toolchain in one executable, built on clang, lld and LLVM at a pinne
     tonic ar | ranlib | dlltool | lib | objcopy | rc
 
 Targets are `<arch>-<os>[-<abi>]`: `x86_64-linux-musl`, `aarch64-linux-gnu`, `x86_64-macos`, `aarch64-windows-gnu`,
-`wasm32-freestanding` and the other x86_64, aarch64 and wasm combinations of those systems. `tonic cc -target <target> --version`
-shows how a target is read; an unsupported one is refused.
+`wasm32-freestanding`, `wasm64-freestanding` and the other x86_64 and aarch64 combinations. An unsupported target is refused.
 
 ## CMake
 
