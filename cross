@@ -176,7 +176,6 @@ llvm_flags="
 -DLLVM_TABLEGEN=$host_install/bin/llvm-tblgen$host_exe
 -DLLVM_BUILD_UTILS=OFF
 -DLLVM_BUILD_TOOLS=OFF
--DLLVM_BUILD_STATIC=ON
 -DLLVM_INCLUDE_UTILS=OFF
 -DLLVM_INCLUDE_TESTS=OFF
 -DLLVM_INCLUDE_EXAMPLES=OFF
@@ -202,6 +201,17 @@ llvm_flags="
 -DCLANG_TOOL_OFFLOAD_ARCH_BUILD=OFF
 -DLLD_BUILD_TOOLS=OFF
 "
+
+# LLVM_BUILD_STATIC adds -static to the executable link flags, which Darwin
+# does not support.
+case $system in
+    Darwin) ;;
+    Linux | Windows)
+        llvm_flags="$llvm_flags
+-DLLVM_BUILD_STATIC=ON"
+        ;;
+    *) echo "cross: no static link mode for $system" >&2; exit 2 ;;
+esac
 
 # Clang's Darwin bootstrap selects the same LLVM version for both bitcode
 # generation and indexing (clang/CMakeLists.txt:706).
