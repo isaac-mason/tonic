@@ -78,6 +78,7 @@ foreach(input IN LISTS TONIC_PIECE_IDENTITY_INPUTS)
 endforeach()
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/tonic-piece-identity" "${TONIC_PIECE_IDENTITY_CONTENTS}")
 file(SHA256 "${CMAKE_CURRENT_BINARY_DIR}/tonic-piece-identity" TONIC_PIECE_IDENTITY)
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/piece_identity.cpp" "extern const char *const kPieceIdentity = \"${TONIC_PIECE_IDENTITY}\";\n")
 
 # mimalloc readme.md:569-580. Its malloc definitions must precede libc.
 set(TONIC_MIMALLOC_OBJECT "" CACHE FILEPATH "Static malloc override built by ./cross for Linux")
@@ -90,6 +91,7 @@ add_executable(tonic
     src/pieces.cpp
     ${PIECE_RECIPE_SOURCES}
     ${CMAKE_CURRENT_BINARY_DIR}/piece_families.cpp
+    ${CMAKE_CURRENT_BINARY_DIR}/piece_identity.cpp
     src/target.cpp
     src/sysroot.cpp
     src/glibc_stubs.cpp
@@ -124,7 +126,6 @@ add_executable(tonic
     ${LLVM_OBJCOPY_DIR}/ObjcopyOptions.cpp)
 
 add_dependencies(tonic ObjcopyOptsTableGen)
-target_compile_definitions(tonic PRIVATE TONIC_PIECE_IDENTITY="${TONIC_PIECE_IDENTITY}")
 target_include_directories(tonic PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/llvm-project/third-party/siphash/include)
 
 if(NOT LLVM_ENABLE_RTTI)

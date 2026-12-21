@@ -40,6 +40,9 @@ struct PieceSession {
 
 extern const PieceFamily *const kPieceFamilies[];
 extern const size_t kPieceFamilyCount;
+extern const char *const kPieceIdentity;
+
+std::string pieceIdentity();
 
 bool resolvePiece(PieceSession &session, const Sysroot &sysroot, const PieceRequest &request, std::string &path,
                   std::string &error);

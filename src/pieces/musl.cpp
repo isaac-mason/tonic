@@ -1,4 +1,3 @@
-#include "clang/Basic/Version.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Path.h"
 
@@ -123,7 +122,7 @@ bool buildMusl(const PieceContext &context, const PieceRequest &request, CacheEn
     recipe.kind = "musl-libc-static";
     recipe.target = target.name;
     recipe.sourceRoot = context.sysroot.library;
-    recipe.identity = "tonic " + clang::getClangFullVersion() + " " + TONIC_PIECE_IDENTITY;
+    recipe.identity = pieceIdentity();
 
     std::set<std::string> used;
     for (const std::string &source : selected) {

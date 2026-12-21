@@ -1,9 +1,14 @@
 #include "pieces/registry.h"
 
+#include "clang/Basic/Version.h"
 #include "llvm/Support/FileSystem.h"
 
 #include "sysroot.h"
 #include "target.h"
+
+std::string pieceIdentity() {
+    return "tonic " + clang::getClangFullVersion() + " " + kPieceIdentity;
+}
 
 bool resolvePiece(PieceSession &session, const Sysroot &sysroot, const PieceRequest &request, std::string &path,
                   std::string &error) {
