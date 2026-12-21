@@ -273,7 +273,7 @@ Codepoint Utf8::WellFormedDecoder::decode(std::string_view bytes) {
             return Codepoint{Codepoint::invalid, len};
         }
 
-        value <<= 6;
+        value = (value << 6) & 0x1FFFFF;
         value |= byte & 0b00111111;
         byte_index += 1;
     }
