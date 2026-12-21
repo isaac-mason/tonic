@@ -670,6 +670,12 @@ int link(const Target &target, const Sysroot &sysroot, const std::string &self, 
                 return 1;
             }
             trailing.insert(trailing.end(), paths.begin(), paths.end());
+            for (const std::string &path : paths) {
+                std::string searchDirectory = "-L" + llvm::sys::path::parent_path(path).str();
+                if (std::find(trailing.begin(), trailing.end(), searchDirectory) == trailing.end()) {
+                    trailing.push_back(searchDirectory);
+                }
+            }
         }
         trailing.push_back("-L" + temporary.directory);
     }
