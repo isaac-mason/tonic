@@ -32,9 +32,22 @@ check() {
 cd "$here/programs"
 failed=0
 for target in $targets; do
+    case $target in
+    *-macos*)
+        cp "$(dirname "$tonic")/lib/$target/libclang_rt.tsan_osx_dynamic.dylib" "$output/"
+        ;;
+    esac
     "$tonic" cc -target "$target" -O0 -g -fsanitize=thread tsan.c -o "$output/tsan-c-$target"
+    if [ "$host_os" = macos ] && [ "$(target_os "$target")" = macos ]; then
+        paths=$(otool -l "$output/tsan-c-$target" | awk '/cmd LC_RPATH/ {getline; getline; print $2}')
+        test "$paths" = '@executable_path'
+    fi
     check "$target" c "$output/tsan-c-$target" || failed=1
     "$tonic" c++ -target "$target" -O0 -g -fsanitize=thread tsan.cpp -o "$output/tsan-cxx-$target"
+    if [ "$host_os" = macos ] && [ "$(target_os "$target")" = macos ]; then
+        paths=$(otool -l "$output/tsan-cxx-$target" | awk '/cmd LC_RPATH/ {getline; getline; print $2}')
+        test "$paths" = '@executable_path'
+    fi
     check "$target" cxx "$output/tsan-cxx-$target" || failed=1
 done
 exit $failed

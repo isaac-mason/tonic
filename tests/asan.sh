@@ -64,12 +64,14 @@ for target in $targets; do
         extension=.exe
         cp "$(dirname "$tonic")/lib/$target/libclang_rt.asan_dynamic-x86_64.dll" "$output/"
         ;;
+    *-macos*)
+        cp "$(dirname "$tonic")/lib/$target/libclang_rt.asan_osx_dynamic.dylib" "$output/"
+        ;;
     esac
     "$tonic" cc -target "$target" -O0 -g -fsanitize=address asan.c -o "$output/asan-c-$target$extension"
     if [ "$host_os" = macos ] && [ "$(target_os "$target")" = macos ]; then
         paths=$(otool -l "$output/asan-c-$target$extension" | awk '/cmd LC_RPATH/ {getline; getline; print $2}')
-        test "$(printf '%s\n' "$paths" | head -1)" = '@executable_path'
-        printf '%s\n' "$paths" | grep -Eq "^/.*/lib/$target$"
+        test "$paths" = '@executable_path'
     fi
     check "$target" c "$output/asan-c-$target$extension" || failed=1
     "$tonic" c++ -target "$target" -O0 -g -fsanitize=address asan.cpp -o "$output/asan-cxx-$target$extension"

@@ -497,8 +497,6 @@ int link(const Target &target, const Sysroot &sysroot, const std::string &self, 
         trailing.push_back(piece);
         trailing.push_back("-rpath");
         trailing.push_back("@executable_path");
-        trailing.push_back("-rpath");
-        trailing.push_back(sysroot.pieces);
     }
     if (!runtimes.empty()) {
         const char *dependency = nullptr;
