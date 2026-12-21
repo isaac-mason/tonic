@@ -161,6 +161,23 @@ endif()
 
 install(TARGETS tonic RUNTIME DESTINATION .)
 
+add_executable(cache-test-exe tests/cache.cpp src/cache.cpp)
+set_target_properties(cache-test-exe PROPERTIES OUTPUT_NAME cache-test RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/test-bin)
+target_include_directories(cache-test-exe PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/llvm-project/third-party/siphash/include)
+target_compile_definitions(cache-test-exe PRIVATE TONIC_CACHE_TEST_BUILD=1)
+if(NOT LLVM_ENABLE_RTTI)
+    target_compile_options(cache-test-exe PRIVATE -fno-rtti)
+endif()
+if(NOT LLVM_ENABLE_EH)
+    target_compile_options(cache-test-exe PRIVATE -fno-exceptions)
+endif()
+llvm_map_components_to_libnames(CACHE_TEST_LLVM_LIBRARIES support)
+target_link_libraries(cache-test-exe PRIVATE ${CACHE_TEST_LLVM_LIBRARIES})
+add_custom_target(cache-test
+    COMMAND python3 -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/cache.py $<TARGET_FILE:cache-test-exe>
+    DEPENDS cache-test-exe
+    USES_TERMINAL)
+
 option(TONIC_BUILD_TOOLS "Build the sysroot update tools" OFF)
 if(TONIC_BUILD_TOOLS)
     add_subdirectory(tools)

@@ -1,0 +1,497 @@
+#!/usr/bin/env python3
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+CACHE_TEST = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else ""
+
+# Digests produced by a tiny reference program compiled against
+# llvm-project/third-party/siphash/include/siphash/SipHash.h. It feeds Zig's
+# Cache.zig hash sequence (key 02e9fafee0958155f55a15cb4af40009, SipHash128(1,3),
+# version tag, length-prefixed bytes, little-endian integers, list count) into
+# siphash<1,3>; file vectors hash the file bytes directly with the same key.
+EXPECTED = {
+    ("bytes", "hello"): "ced44bf3263d5ed651b68db3e5a8a0e6",
+    ("uint", "42"): "0ed340e5d175cad03f030f3ce010e07e",
+    ("string", "flag=1"): "fbad1ac7b3daba9b09b32291b2694ce0",
+    ("list", ("ab", "c")): "eae74c3d3f09efa4391e5b023da644b7",
+    ("list", ("a", "bc")): "dc6836fe6e40dac4c202a3c3ee5d890f",
+    ("combined",): "0b638aa8e975d367ec96ec31e5953ae9",
+    ("file", "hello cache\n"): "aacdd94087878a3675e819acd3475903",
+    ("file", ""): "cf1584fc7d0d7b3e683e3a99d749552a",
+}
+
+
+def base_env(extra=None):
+    env = os.environ.copy()
+    env.pop("TONIC_GLOBAL_CACHE_DIR", None)
+    env.pop("TONIC_CACHE_TRACE", None)
+    if extra:
+        env.update(extra)
+    return env
+
+
+def invoke(args, env=None, timeout=60, cwd=None):
+    return subprocess.run(
+        [CACHE_TEST] + args,
+        capture_output=True,
+        text=True,
+        env=base_env(env),
+        timeout=timeout,
+        cwd=cwd,
+    )
+
+
+def get_args(root, extra, use_env=False):
+    args = [CACHE_TEST, "get"]
+    if not use_env:
+        args += ["--root", root]
+    args += extra
+    return args
+
+
+def run_get(root, extra, env=None, timeout=60, use_env=False):
+    proc = invoke(
+        (["get"] if use_env else ["get", "--root", root]) + extra,
+        env=env,
+        timeout=timeout,
+    )
+    if proc.returncode != 0:
+        raise AssertionError(
+            "get failed (%d): %s\nstdout: %s\nstderr: %s"
+            % (proc.returncode, " ".join(extra), proc.stdout, proc.stderr)
+        )
+    return parse_result(proc.stdout)
+
+
+def parse_result(stdout):
+    digest = None
+    path = None
+    for line in stdout.splitlines():
+        if line.startswith("digest "):
+            digest = line.split(" ", 1)[1].strip()
+        elif line.startswith("path "):
+            path = line.split(" ", 1)[1].strip()
+    if not digest or not path:
+        raise AssertionError("missing digest/path in output: %r" % stdout)
+    return digest, path
+
+
+def run_key(extra):
+    with tempfile.TemporaryDirectory() as temp:
+        root = os.path.join(temp, "cache")
+        proc = invoke(["key", "--root", root] + extra)
+        if proc.returncode != 0:
+            raise AssertionError("key failed: %s\n%s" % (" ".join(extra), proc.stderr))
+        return proc.stdout.strip()
+
+
+def read_count(path):
+    if not os.path.exists(path):
+        return 0
+    with open(path, "r", encoding="utf-8") as handle:
+        return len(handle.readlines())
+
+
+def check(condition, message):
+    if not condition:
+        raise AssertionError(message)
+
+
+def test_fixed_vectors():
+    check(run_key(["--bytes", "hello"]) == EXPECTED[("bytes", "hello")], "bytes vector")
+    check(run_key(["--uint", "42"]) == EXPECTED[("uint", "42")], "uint vector")
+    check(run_key(["--string", "flag=1"]) == EXPECTED[("string", "flag=1")], "string vector")
+    check(run_key(["--list", "ab", "c"]) == EXPECTED[("list", ("ab", "c"))], "list ab c vector")
+    check(run_key(["--list", "a", "bc"]) == EXPECTED[("list", ("a", "bc"))], "list a bc vector")
+    check(run_key(["--list", "ab", "c"]) != run_key(["--list", "a", "bc"]), "list boundary")
+    combined = run_key(["--bytes", "x", "--uint", "7", "--string", "target=aarch64-macos", "--list", "-O2", "-c"])
+    check(combined == EXPECTED[("combined",)], "combined vector")
+
+    with tempfile.TemporaryDirectory() as temp:
+        first = os.path.join(temp, "a.txt")
+        second = os.path.join(temp, "empty.txt")
+        with open(first, "wb") as handle:
+            handle.write(b"hello cache\n")
+        with open(second, "wb") as handle:
+            pass
+        p1 = invoke(["content-digest", first])
+        p2 = invoke(["content-digest", second])
+        check(p1.returncode == 0 and p1.stdout.strip() == EXPECTED[("file", "hello cache\n")], "file vector")
+        check(p2.returncode == 0 and p2.stdout.strip() == EXPECTED[("file", "")], "empty file vector")
+
+
+def test_relocation():
+    with tempfile.TemporaryDirectory() as temp:
+        source = os.path.join(temp, "source.txt")
+        with open(source, "w", encoding="utf-8") as handle:
+            handle.write("relocate input\n")
+        count = os.path.join(temp, "count")
+        root1 = os.path.join(temp, "cache")
+        root2 = os.path.join(temp, "moved-cache")
+        args = ["--file", source, "--write", "out=relocated", "--output", "out", "--count", count]
+        digest1, path1 = run_get(root1, args)
+        check(read_count(count) == 1, "relocation first build")
+        check(os.path.exists(os.path.join(path1, "out")), "relocation output")
+        os.rename(root1, root2)
+        digest2, path2 = run_get(root2, args)
+        check(digest1 == digest2, "relocation digest changed")
+        check(read_count(count) == 1, "relocation rebuilt")
+        check(path2 == os.path.join(root2, "o", digest2), "relocation path")
+        check(os.path.exists(os.path.join(path2, "out")), "relocation output after move")
+
+
+def test_boundaries_and_paths():
+    with tempfile.TemporaryDirectory() as temp:
+        directory = os.path.join(temp, "dir with space", "caf\u00e9-\u6587\u4ef6")
+        os.makedirs(directory)
+        source = os.path.join(directory, "input file.txt")
+        with open(source, "w", encoding="utf-8") as handle:
+            handle.write("unicode path\n")
+        count = os.path.join(temp, "count")
+        root = os.path.join(temp, "cache")
+        base = ["--write", "out=path", "--output", "out", "--count", count]
+        digest0, _ = run_get(root, ["--prefixed-file", "0:" + source] + base)
+        check(read_count(count) == 1, "prefixed file build")
+        digest_again, _ = run_get(root, ["--prefixed-file", "0:" + source] + base)
+        check(digest_again == digest0 and read_count(count) == 1, "space/unicode path hit")
+        digest1, _ = run_get(root, ["--prefixed-file", "1:" + source] + base)
+        check(digest1 != digest0 and read_count(count) == 2, "prefix class miss")
+
+        root2 = os.path.join(temp, "cache2")
+        count2 = os.path.join(temp, "count2")
+        base2 = ["--write", "out=x", "--output", "out", "--count", count2]
+        d1, _ = run_get(root2, ["--list", "ab", "c"] + base2)
+        d2, _ = run_get(root2, ["--list", "a", "bc"] + base2)
+        check(d1 != d2 and read_count(count2) == 2, "argv boundary miss")
+
+
+def test_invalidation():
+    with tempfile.TemporaryDirectory() as temp:
+        source = os.path.join(temp, "src.c")
+        with open(source, "w", encoding="utf-8") as handle:
+            handle.write("int main(void) { return 0; }\n")
+        count = os.path.join(temp, "count")
+        root = os.path.join(temp, "cache")
+        base = [
+            "--file", source,
+            "--write", "out=one",
+            "--output", "out",
+            "--count", count,
+        ]
+        d0, _ = run_get(root, base + ["--string", "flag=1", "--string", "target=x", "--string", "version=1"])
+        check(read_count(count) == 1, "invalidation first build")
+        d_hit, _ = run_get(root, base + ["--string", "flag=1", "--string", "target=x", "--string", "version=1"])
+        check(d_hit == d0 and read_count(count) == 1, "invalidation unchanged hit")
+        d_flag, _ = run_get(root, base + ["--string", "flag=2", "--string", "target=x", "--string", "version=1"])
+        check(d_flag != d0 and read_count(count) == 2, "changed flag misses")
+        d_target, _ = run_get(root, base + ["--string", "flag=2", "--string", "target=y", "--string", "version=1"])
+        check(d_target != d_flag and read_count(count) == 3, "changed target misses")
+        d_version, _ = run_get(root, base + ["--string", "flag=2", "--string", "target=y", "--string", "version=2"])
+        check(d_version != d_target and read_count(count) == 4, "changed version misses")
+
+        # Discovered header through a quoted depfile path with spaces.
+        inc_dir = os.path.join(temp, "inc dir")
+        os.makedirs(inc_dir)
+        header = os.path.join(inc_dir, "header file.h")
+        with open(header, "w", encoding="utf-8") as handle:
+            handle.write("int a;\n")
+        dep_count = os.path.join(temp, "dep-count")
+        dep_root = os.path.join(temp, "dep-cache")
+        depfile_text = 'out.o: "' + header + '"\n'
+        dep_args = [
+            "--depfile", "dep.d=" + depfile_text,
+            "--write", "out.o=obj",
+            "--output", "out.o",
+            "--count", dep_count,
+        ]
+        d1, _ = run_get(dep_root, dep_args)
+        check(read_count(dep_count) == 1, "depfile initial build")
+        d1_hit, _ = run_get(dep_root, dep_args)
+        check(d1_hit == d1 and read_count(dep_count) == 1, "depfile unchanged hit")
+        with open(header, "w", encoding="utf-8") as handle:
+            handle.write("int b;\n")
+        d2, _ = run_get(dep_root, dep_args)
+        check(d2 != d1 and read_count(dep_count) == 2, "edited discovered header misses")
+
+        # Touching an input without changing bytes still hits.
+        touch_count = os.path.join(temp, "touch-count")
+        touch_root = os.path.join(temp, "touch-cache")
+        touch_args = [
+            "--file", source,
+            "--write", "out=touch",
+            "--output", "out",
+            "--count", touch_count,
+        ]
+        t1, _ = run_get(touch_root, touch_args)
+        check(read_count(touch_count) == 1, "touch initial build")
+        stat = os.stat(source)
+        os.utime(source, ns=(stat.st_atime_ns + 5_000_000_000, stat.st_mtime_ns + 5_000_000_000))
+        t2, _ = run_get(touch_root, touch_args)
+        check(t2 == t1 and read_count(touch_count) == 1, "touched unchanged file hit")
+
+        # A recently modified input at/after the cache timestamp has its stat
+        # zeroed and is rehashed, detecting a same-size change.
+        recent = os.path.join(temp, "recent.c")
+        with open(recent, "wb") as handle:
+            handle.write(b"AAAA")
+        future_ns = time.time_ns() + 3_600_000_000_000
+        os.utime(recent, ns=(future_ns, future_ns))
+        recent_count = os.path.join(temp, "recent-count")
+        recent_root = os.path.join(temp, "recent-cache")
+        recent_args = [
+            "--file", recent,
+            "--write", "out=recent",
+            "--output", "out",
+            "--count", recent_count,
+        ]
+        r1, _ = run_get(recent_root, recent_args)
+        check(read_count(recent_count) == 1, "recent initial build")
+        with open(recent, "wb") as handle:
+            handle.write(b"BBBB")
+        os.utime(recent, ns=(future_ns, future_ns))
+        r2, _ = run_get(recent_root, recent_args)
+        check(r2 != r1 and read_count(recent_count) == 2, "recent modified input rehashed")
+
+
+def test_damage_and_rebuild():
+    with tempfile.TemporaryDirectory() as temp:
+        count = os.path.join(temp, "count")
+        root = os.path.join(temp, "cache")
+        args = ["--bytes", "damage", "--write", "out=good-content", "--output", "out", "--count", count]
+
+        def output_path(digest):
+            return os.path.join(root, "o", digest, "out")
+
+        digest, path = run_get(root, args)
+        check(read_count(count) == 1, "damage initial build")
+        check(open(output_path(digest), "rb").read() == b"good-content", "initial output")
+
+        # Damaged manifest: flip one byte in the locked manifest file.
+        manifest_dir = os.path.join(root, "h")
+        manifests = [name for name in os.listdir(manifest_dir) if name != "timestamp"]
+        check(len(manifests) == 1, "expected one manifest")
+        manifest_path = os.path.join(manifest_dir, manifests[0])
+        data = bytearray(open(manifest_path, "rb").read())
+        check(len(data) > 10, "manifest too short")
+        data[len(data) // 2] ^= 0x5A
+        with open(manifest_path, "wb") as handle:
+            handle.write(data)
+        d, _ = run_get(root, args)
+        check(d == digest and read_count(count) == 2, "damaged manifest rebuild")
+        check(open(output_path(digest), "rb").read() == b"good-content", "damaged manifest output")
+
+        os.remove(output_path(digest))
+        d, _ = run_get(root, args)
+        check(d == digest and read_count(count) == 3, "deleted output rebuild")
+        check(open(output_path(digest), "rb").read() == b"good-content", "deleted output restored")
+
+        with open(output_path(digest), "wb") as handle:
+            handle.write(b"g")
+        d, _ = run_get(root, args)
+        check(d == digest and read_count(count) == 4, "truncated output rebuild")
+        check(open(output_path(digest), "rb").read() == b"good-content", "truncated output restored")
+
+        with open(output_path(digest), "wb") as handle:
+            handle.write(b"bad-content!")
+        d, _ = run_get(root, args)
+        check(d == digest and read_count(count) == 5, "same-size corrupted output rebuild")
+        check(open(output_path(digest), "rb").read() == b"good-content", "corrupted output restored")
+        d, _ = run_get(root, args)
+        check(d == digest and read_count(count) == 5, "repaired cache hits")
+
+
+def test_races():
+    with tempfile.TemporaryDirectory() as temp:
+        # Eight processes request one key: exactly one builder runs.
+        count = os.path.join(temp, "race-count")
+        root = os.path.join(temp, "race-cache")
+        args = [
+            "get", "--root", root,
+            "--bytes", "race-key",
+            "--write", "out=race",
+            "--output", "out",
+            "--count", count,
+            "--sleep-ms", "300",
+        ]
+        procs = [subprocess.Popen([CACHE_TEST] + args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=base_env()) for _ in range(8)]
+        results = []
+        for proc in procs:
+            stdout, stderr = proc.communicate(timeout=30)
+            check(proc.returncode == 0, "race process failed: %s" % stderr)
+            results.append(parse_result(stdout))
+        check(len({digest for digest, _ in results}) == 1, "race digests differ")
+        check(read_count(count) == 1, "race ran builder %d times" % read_count(count))
+
+        # Warm readers do not block each other while the first holds its entry.
+        warm_count = os.path.join(temp, "reader-count")
+        warm_root = os.path.join(temp, "reader-cache")
+        warm_args = [
+            "--bytes", "reader-key",
+            "--write", "out=warm",
+            "--output", "out",
+            "--count", warm_count,
+        ]
+        run_get(warm_root, warm_args)
+        check(read_count(warm_count) == 1, "warm build")
+        holder_args = ["get", "--root", warm_root, "--hold-ms", "1500"] + warm_args
+        holder = subprocess.Popen([CACHE_TEST] + holder_args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=base_env())
+        try:
+            line = holder.stdout.readline()
+            check(line.startswith("digest "), "holder did not publish result: %r" % line)
+            started = time.monotonic()
+            reader = invoke(["get", "--root", warm_root] + warm_args, timeout=5)
+            elapsed = time.monotonic() - started
+            check(reader.returncode == 0, "reader failed: %s" % reader.stderr)
+            check(elapsed < 1.0, "warm reader blocked for %.3fs" % elapsed)
+            check(holder.poll() is None, "holder exited before overlap check")
+        finally:
+            stdout, stderr = holder.communicate(timeout=10)
+            check(holder.returncode == 0, "holder failed: %s" % stderr)
+        check(read_count(warm_count) == 1, "warm readers rebuilt")
+
+        # Writer killed before rename.
+        kill_count = os.path.join(temp, "kill-count")
+        kill_root = os.path.join(temp, "kill-cache")
+        kill_args = [
+            "get", "--root", kill_root,
+            "--bytes", "kill-before",
+            "--write", "out=repaired",
+            "--output", "out",
+            "--count", kill_count,
+            "--sleep-ms", "5000",
+        ]
+        writer = subprocess.Popen([CACHE_TEST] + kill_args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=base_env())
+        deadline = time.monotonic() + 10
+        while read_count(kill_count) == 0 and time.monotonic() < deadline:
+            time.sleep(0.01)
+        check(read_count(kill_count) == 1, "before-rename writer never started builder")
+        writer.send_signal(signal.SIGKILL)
+        writer.wait(timeout=10)
+        repair_args = [
+            "--bytes", "kill-before",
+            "--write", "out=repaired",
+            "--output", "out",
+            "--count", kill_count,
+        ]
+        started = time.monotonic()
+        digest, path = run_get(kill_root, repair_args, timeout=30)
+        check(time.monotonic() - started < 30, "before-rename repair timed out")
+        check(read_count(kill_count) == 2, "before-rename repair did not rebuild")
+        check(open(os.path.join(path, "out"), "rb").read() == b"repaired", "before-rename output")
+
+        # Writer killed after the rename, before the manifest is complete.
+        key_root = os.path.join(temp, "key-cache")
+        key_digest = run_key(["--bytes", "kill-after"])
+        after_count = os.path.join(temp, "after-count")
+        after_root = os.path.join(temp, "after-cache")
+        output_dir = os.path.join(after_root, "o", key_digest)
+        after_write_args = [
+            "get", "--root", after_root,
+            "--bytes", "kill-after",
+            "--count", after_count,
+            "--many-outputs", "30000",
+            "--output-name-length", "220",
+        ]
+        killed_after = False
+        for attempt in range(3):
+            shutil.rmtree(after_root, ignore_errors=True)
+            if os.path.exists(after_count):
+                os.remove(after_count)
+            writer = subprocess.Popen([CACHE_TEST] + after_write_args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=base_env())
+            while writer.poll() is None and not os.path.exists(output_dir):
+                pass
+            if writer.poll() is None:
+                writer.send_signal(signal.SIGKILL)
+                writer.wait(timeout=10)
+                killed_after = True
+                break
+            writer.wait(timeout=10)
+        check(killed_after, "could not kill writer between rename and manifest write")
+        started = time.monotonic()
+        repair_after_args = [
+            "--bytes", "kill-after",
+            "--write", "out=repaired-after",
+            "--output", "out",
+            "--count", after_count,
+        ]
+        digest, path = run_get(after_root, repair_after_args, timeout=120)
+        check(time.monotonic() - started < 120, "after-rename repair timed out")
+        check(read_count(after_count) >= 2, "after-rename repair did not rebuild")
+        check(digest == key_digest, "after-rename digest changed")
+        check(open(os.path.join(path, "out"), "rb").read() == b"repaired-after", "after-rename output")
+        hit_d, _ = run_get(after_root, repair_after_args, timeout=30)
+        check(hit_d == key_digest and read_count(after_count) >= 2, "after-rename repaired cache hits")
+
+
+def test_unwritable_root():
+    with tempfile.TemporaryDirectory() as temp:
+        locked = os.path.join(temp, "locked")
+        os.mkdir(locked)
+        os.chmod(locked, 0o555)
+        cache_root = os.path.join(locked, "tonic-cache")
+        count = os.path.join(temp, "count")
+        try:
+            proc = invoke(
+                ["get", "--bytes", "unwritable", "--write", "out=no", "--output", "out", "--count", count],
+                env={"TONIC_GLOBAL_CACHE_DIR": cache_root},
+                timeout=30,
+            )
+        finally:
+            os.chmod(locked, 0o755)
+        check(proc.returncode != 0, "unwritable root unexpectedly succeeded")
+        combined = (proc.stdout + proc.stderr).lower()
+        check("create directory" in combined, "unwritable error missing operation: %s" % combined)
+        check(cache_root.lower() in combined, "unwritable error missing path: %s" % combined)
+        check("tonic_global_cache_dir" in combined, "unwritable error missing variable: %s" % combined)
+        check(not os.path.exists(count), "unwritable root built something")
+
+        env = base_env()
+        env.pop("HOME", None)
+        env.pop("XDG_CACHE_HOME", None)
+        env.pop("LOCALAPPDATA", None)
+        proc = subprocess.run(
+            [CACHE_TEST, "get", "--bytes", "missing-base", "--write", "out=no", "--output", "out"],
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=30,
+        )
+        check(proc.returncode != 0, "missing base unexpectedly succeeded")
+        combined = (proc.stdout + proc.stderr).lower()
+        check("home" in combined or "localappdata" in combined, "missing base did not name variable: %s" % combined)
+
+
+TESTS = [
+    test_fixed_vectors,
+    test_relocation,
+    test_boundaries_and_paths,
+    test_invalidation,
+    test_damage_and_rebuild,
+    test_races,
+    test_unwritable_root,
+]
+
+
+def main():
+    if not CACHE_TEST or not os.path.exists(CACHE_TEST):
+        print("usage: python3 -B tests/cache.py <path to cache-test>", file=sys.stderr)
+        return 2
+    failed = 0
+    for test in TESTS:
+        started = time.monotonic()
+        try:
+            test()
+            print("ok %s (%.2fs)" % (test.__name__, time.monotonic() - started), flush=True)
+        except Exception as error:
+            failed += 1
+            print("FAIL %s: %s" % (test.__name__, error), file=sys.stderr, flush=True)
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
