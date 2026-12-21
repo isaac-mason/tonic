@@ -80,6 +80,122 @@ build_tools() {
     cmake --build "$build/tools" --target "$@" > /dev/null
 }
 
+builtins_targets="x86_64-linux-none aarch64-linux-none x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linux-gnu x86_64-macos aarch64-macos x86_64-windows-gnu aarch64-windows-gnu wasm32-freestanding wasm64-freestanding"
+
+generate_builtins() {
+    destination=$1
+    source=$2
+    tonic=${TONIC_EXECUTABLE:-$build/stage1/out/tonic}
+    [ -x "$tonic" ] || fail "$tonic is missing; run ./bootstrap first, or set TONIC_EXECUTABLE"
+    for builtins_target in $builtins_targets; do
+        sh "$root/tools/capture-builtins.sh" --tonic "$tonic" --llvm-source "$source" \
+            --target "$builtins_target" --out "$destination/builtins-$builtins_target.txt" ||
+            fail "capture-builtins failed for $builtins_target"
+    done
+}
+
+check_llvm_inventory() {
+    source=$1
+    inventory_status=0
+    for inputs in "$root"/tools/pieces/*.inputs; do
+        [ -e "$inputs" ] || continue
+        while IFS= read -r inventory_entry || [ -n "$inventory_entry" ]; do
+            case $inventory_entry in
+            llvm:*)
+                inventory_path=${inventory_entry%% *}
+                inventory_path=${inventory_path#llvm:}
+                if [ ! -e "$source/$inventory_path" ]; then
+                    echo "missing llvm input: $inventory_path in ${inputs#"$root"/}" >&2
+                    inventory_status=1
+                fi
+                ;;
+            esac
+        done < "$inputs"
+    done
+
+    inventory_work=$(mktemp -d)
+    mappings=$inventory_work/mappings
+    sources=$inventory_work/sources
+    : > "$mappings"
+    for inputs in "$root"/tools/pieces/*.inputs; do
+        [ -e "$inputs" ] || continue
+        while IFS= read -r inventory_entry || [ -n "$inventory_entry" ]; do
+            set -- $inventory_entry
+            case $1 in
+            llvm:*) inventory_base=$source/${1#llvm:} ;;
+            *) inventory_base=$root/$1 ;;
+            esac
+            printf '%s\t%s\n' "$2" "$inventory_base" >> "$mappings"
+        done < "$inputs"
+    done
+    : > "$sources"
+    for sources_list in "$root"/tools/pieces/*-sources.txt; do
+        sources_name=${sources_list##*/}
+        case $sources_name in
+        libcxx-sources.txt) sources_prefix=llvm/libcxx ;;
+        libcxxabi-sources.txt) sources_prefix=llvm/libcxxabi ;;
+        mingw-*-sources.txt) sources_prefix=libc/mingw ;;
+        *) sources_prefix=llvm/compiler-rt/lib ;;
+        esac
+        while IFS= read -r sources_entry || [ -n "$sources_entry" ]; do
+            [ -n "$sources_entry" ] || continue
+            printf '%s\t%s/%s\n' "${sources_list#"$root"/}" "$sources_prefix" "$sources_entry" >> "$sources"
+        done < "$sources_list"
+    done
+    for builtins_list in "$root"/tools/pieces/builtins-*.txt; do
+        while read -r builtins_object builtins_source builtins_rest || [ -n "${builtins_object:-}" ]; do
+            [ -n "${builtins_source:-}" ] || continue
+            printf '%s\tllvm/compiler-rt/lib/builtins/%s\n' "${builtins_list#"$root"/}" "$builtins_source" >> "$sources"
+        done < "$builtins_list"
+    done
+    while IFS='	' read -r sources_origin sources_staged sources_resolved; do
+        if [ -z "$sources_resolved" ] || [ ! -e "$sources_resolved" ]; then
+            echo "missing staged source: $sources_staged in $sources_origin" >&2
+            inventory_status=1
+        fi
+    done <<EOF
+$(awk -F '	' '
+NR == FNR {
+    mapping_count++
+    mapping_destination[mapping_count] = $1
+    mapping_base[mapping_count] = $2
+    next
+}
+{
+    best = 0
+    best_length = -1
+    for (i = 1; i <= mapping_count; i++) {
+        destination = mapping_destination[i]
+        if (($2 == destination || substr($2, 1, length(destination) + 1) == destination "/") &&
+            length(destination) > best_length) {
+            best = i
+            best_length = length(destination)
+        }
+    }
+    if (best == 0) {
+        print $1 "\t" $2 "\t"
+    } else {
+        remainder = substr($2, length(mapping_destination[best]) + 2)
+        print $1 "\t" $2 "\t" mapping_base[best] (remainder == "" ? "" : "/" remainder)
+    }
+}' "$mappings" "$sources" | sort -u)
+EOF
+    staged_list=$inventory_work/staged.txt
+    if ! sh "$root/tools/stage-pieces.sh" --list > "$staged_list"; then
+        echo "stage-pieces --list failed" >&2
+        inventory_status=1
+    elif [ ! -f "$root/tools/pieces/staged.txt" ]; then
+        echo "missing: tools/pieces/staged.txt" >&2
+        inventory_status=1
+    elif ! cmp -s "$root/tools/pieces/staged.txt" "$staged_list"; then
+        echo "differs: tools/pieces/staged.txt"
+        diff -u "$root/tools/pieces/staged.txt" "$staged_list" || true
+        inventory_status=1
+    fi
+    rm -rf "$inventory_work"
+    return $inventory_status
+}
+
 copy_into() {
     mkdir -p "$2/$libc"
     for entry in $3; do
@@ -450,7 +566,19 @@ component_llvm() {
     source=$root/llvm-project
     if [ "$mode" = check ]; then
         llvm_checkout "$source" "$llvm_tag" "$llvm_commit" "$root/patches"
-        return
+        check_llvm_inventory "$source" || return 1
+        scratch=$(mktemp -d)
+        result=0
+        generate_builtins "$scratch" "$source"
+        for target in $builtins_targets; do
+            if ! cmp -s "$root/tools/pieces/builtins-$target.txt" "$scratch/builtins-$target.txt"; then
+                echo "differs: tools/pieces/builtins-$target.txt"
+                diff -u "$root/tools/pieces/builtins-$target.txt" "$scratch/builtins-$target.txt" || true
+                result=1
+            fi
+        done
+        rm -rf "$scratch"
+        return $result
     fi
     commit=$llvm_commit
     if [ "$tag" != "$llvm_tag" ]; then
@@ -462,6 +590,7 @@ component_llvm() {
     fi
     set_pin llvm_tag "$tag"
     set_pin llvm_commit "$commit"
+    generate_builtins "$root/tools/pieces" "$source"
     if [ "$tag" != "$llvm_tag" ]; then
         echo "update: llvm is $tag; the next ./bootstrap rebuilds LLVM"
     fi
