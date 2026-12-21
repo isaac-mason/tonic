@@ -14,6 +14,10 @@
 
 namespace {
 
+bool isMuslTarget(const Target &target) {
+    return target.name == "x86_64-linux-musl" || target.name == "aarch64-linux-musl";
+}
+
 std::vector<std::string> muslFlags(const Target &target, bool optimizeThree) {
     std::string arch = archName(target.arch);
     std::vector<std::string> flags = {
@@ -104,26 +108,49 @@ bool selectSources(const std::string &muslRoot, const Target &target, std::vecto
     return true;
 }
 
-} // namespace
-
-bool providesMusl(const PieceRequest &request) {
-    return request.target.name == "x86_64-linux-musl" && request.name == "libc.a" && !request.pic && !request.pie &&
-           !request.dynamic;
+bool runMuslRecipe(const PieceContext &context, const PieceRecipe &recipe, CacheEntry &entry, std::string &error) {
+    PieceRunnerOptions options;
+    options.tonic = context.self;
+    options.jobs = context.jobs < 1 ? 1 : context.jobs;
+    return runPiece(context.cache, recipe, options, entry, error);
 }
 
-bool buildMusl(const PieceContext &context, const PieceRequest &request, CacheEntry &entry, std::string &error) {
+PieceRecipe muslRecipe(const PieceContext &context, const PieceRequest &request) {
+    PieceRecipe recipe;
+    recipe.kind = "musl-" + request.name;
+    recipe.target = request.target.name;
+    recipe.sourceRoot = context.sysroot.library;
+    recipe.identity = pieceIdentity();
+    return recipe;
+}
+
+bool buildMuslCrt(const PieceContext &context, const PieceRequest &request, CacheEntry &entry, std::string &error) {
+    bool pic = request.name != "crt1.o";
+    std::string stem = request.name.substr(0, request.name.size() - 2);
+    PieceRecipe recipe = muslRecipe(context, request);
+    PieceCompile compile;
+    compile.source = "@root@/libc/musl/crt/" + stem + ".c";
+    compile.object = "@work@/" + request.name;
+    compile.flags = commonFlags(request.target, pic);
+    compile.flags.push_back("-fno-builtin");
+    std::vector<std::string> flags = muslFlags(request.target, false);
+    compile.flags.insert(compile.flags.end(), flags.begin(), flags.end());
+    compile.flags.push_back("-DCRT");
+    recipe.compiles.push_back(std::move(compile));
+    recipe.outputs.push_back(request.name);
+    return runMuslRecipe(context, recipe, entry, error);
+}
+
+bool buildMuslArchive(const PieceContext &context, const PieceRequest &request, CacheEntry &entry,
+                      std::string &error) {
+    bool pic = request.name == "libc_pic.a";
     const Target &target = request.target;
     std::string muslRoot = context.sysroot.library + "/libc/musl";
     std::vector<std::string> selected;
     if (!selectSources(muslRoot, target, selected, error))
         return false;
 
-    PieceRecipe recipe;
-    recipe.kind = "musl-libc-static";
-    recipe.target = target.name;
-    recipe.sourceRoot = context.sysroot.library;
-    recipe.identity = pieceIdentity();
-
+    PieceRecipe recipe = muslRecipe(context, request);
     std::set<std::string> used;
     for (const std::string &source : selected) {
         bool optimizeThree = endsWith(source, ".c") &&
@@ -133,7 +160,7 @@ bool buildMusl(const PieceContext &context, const PieceRequest &request, CacheEn
         PieceCompile compile;
         compile.source = "@root@/libc/musl/" + source;
         compile.object = pieceObjectName(source, used);
-        compile.flags = commonFlags(target, false);
+        compile.flags = commonFlags(target, pic);
         compile.flags.push_back("-fno-builtin");
         std::vector<std::string> flags = muslFlags(target, optimizeThree);
         compile.flags.insert(compile.flags.end(), flags.begin(), flags.end());
@@ -141,16 +168,52 @@ bool buildMusl(const PieceContext &context, const PieceRequest &request, CacheEn
     }
 
     PieceArchive archive;
-    archive.name = "libc.a";
+    archive.name = request.name;
     for (const PieceCompile &compile : recipe.compiles)
         archive.objects.push_back(compile.object);
     recipe.archives.push_back(std::move(archive));
-    recipe.outputs.push_back("libc.a");
+    recipe.outputs.push_back(request.name);
+    return runMuslRecipe(context, recipe, entry, error);
+}
 
-    PieceRunnerOptions options;
-    options.tonic = context.self;
-    options.jobs = context.jobs < 1 ? 1 : context.jobs;
-    return runPiece(context.cache, recipe, options, entry, error);
+bool buildMuslStub(const PieceContext &context, const PieceRequest &request, CacheEntry &entry, std::string &error) {
+    const Target &target = request.target;
+    std::string arch = archName(target.arch);
+    std::string family = target.arch == Arch::X86_64 ? "x86" : arch;
+    PieceRecipe recipe = muslRecipe(context, request);
+    PieceCompile compile;
+    compile.source = "@root@/libc/musl/libc.S";
+    compile.object = "libc_so.o";
+    compile.flags = commonFlags(target, true);
+    compile.flags.push_back("-DPTR64");
+    compile.flags.push_back("-DARCH_" + arch);
+    compile.flags.push_back("-DFAMILY_" + family);
+    recipe.compiles.push_back(std::move(compile));
+    PieceCommand link;
+    link.arguments = {"ld.lld", "-shared", "-soname", "libc.so", "-o", "@work@/libc.so", "@work@/obj/libc_so.o"};
+    recipe.commands.push_back(std::move(link));
+    recipe.outputs.push_back("libc.so");
+    return runMuslRecipe(context, recipe, entry, error);
+}
+
+} // namespace
+
+bool providesMusl(const PieceRequest &request) {
+    if (!isMuslTarget(request.target))
+        return false;
+    return request.name == "crt1.o" || request.name == "rcrt1.o" || request.name == "Scrt1.o" ||
+           request.name == "libc.a" || request.name == "libc_pic.a" || request.name == "libc.so";
+}
+
+bool buildMusl(const PieceContext &context, const PieceRequest &request, CacheEntry &entry, std::string &error) {
+    if (request.name == "crt1.o" || request.name == "rcrt1.o" || request.name == "Scrt1.o")
+        return buildMuslCrt(context, request, entry, error);
+    if (request.name == "libc.a" || request.name == "libc_pic.a")
+        return buildMuslArchive(context, request, entry, error);
+    if (request.name == "libc.so")
+        return buildMuslStub(context, request, entry, error);
+    error = "unknown musl piece '" + request.name + "'";
+    return false;
 }
 
 extern const PieceFamily pieceFamily_musl = {

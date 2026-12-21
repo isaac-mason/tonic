@@ -1,6 +1,9 @@
 lib/libc/musl/src libc/musl/src
+lib/libc/musl/crt libc/musl/crt
+lib/libc/musl/ldso libc/musl/ldso
 lib/libc/musl/arch/generic libc/musl/arch/generic
 lib/libc/musl/arch/x86_64 libc/musl/arch/x86_64
 lib/libc/musl/arch/aarch64 libc/musl/arch/aarch64
 lib/libc/musl/include libc/musl/include
+lib/libc/musl/libc.S libc/musl/libc.S
 lib/libc/musl/COPYRIGHT libc/musl/COPYRIGHT
