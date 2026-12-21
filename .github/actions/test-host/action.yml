@@ -1,0 +1,86 @@
+name: Test host
+description: Run the ordered native test phases for one release host
+inputs:
+  host:
+    description: Host being tested (aarch64-macos, x86_64-macos, aarch64-linux, x86_64-linux, aarch64-windows, x86_64-windows)
+    required: true
+  tonic:
+    description: Path to the installed tonic executable
+    required: true
+  archive:
+    description: Path to the release archive matching tonic, required when clang-run-id is set
+    required: false
+    default: ""
+  results:
+    description: Directory for test logs and durations.json
+    required: false
+    default: results
+  work:
+    description: Scratch directory; defaults to RUNNER_TEMP
+    required: false
+    default: ""
+  headers:
+    description: Unpacked Clang include directory passed to tests/plugin.sh on macOS hosts
+    required: false
+    default: ""
+  clang-run-id:
+    description: Clang reference workflow run; enables the early update check and bar measurement
+    required: false
+    default: ""
+  windows-clang-run-id:
+    description: Windows x64 Clang reference workflow run
+    required: false
+    default: ""
+  compare-link:
+    description: Compare the release against the relinked control executable when true
+    required: false
+    default: "false"
+  control:
+    description: Path to the control executable tar used when compare-link is true
+    required: false
+    default: ""
+  bar-strict-update:
+    description: Set TONIC_BAR_STRICT_UPDATE=1 to pass --strict to tests/bar/update.sh
+    required: false
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - name: Install prerequisites, check version and load plugins
+      shell: bash
+      env:
+        TONIC_HOST: ${{ inputs.host }}
+        TONIC_EXECUTABLE: ${{ inputs.tonic }}
+        TONIC_ARCHIVE: ${{ inputs.archive }}
+        TONIC_RESULTS: ${{ inputs.results }}
+        TONIC_WORK: ${{ inputs.work }}
+        TONIC_HEADERS: ${{ inputs.headers }}
+        TONIC_CLANG_RUN_ID: ${{ inputs.clang-run-id }}
+        TONIC_WINDOWS_CLANG_RUN_ID: ${{ inputs.windows-clang-run-id }}
+        TONIC_CONTROL: ${{ inputs.control }}
+        TONIC_COMPARE_LINK: ${{ inputs.compare-link == 'true' && '1' || '0' }}
+        TONIC_BAR_STRICT_UPDATE: ${{ inputs.bar-strict-update == 'true' && '1' || '0' }}
+      run: .github/scripts/test-host.sh pre
+    - uses: actions/setup-node@v4
+      if: inputs.clang-run-id != ''
+      with:
+        node-version: '24'
+    - name: Set Windows build environment for the update tools
+      if: inputs.clang-run-id != '' && runner.os == 'Windows'
+      shell: pwsh
+      run: ./.github/windows.ps1
+    - name: Run ordered native test phases
+      shell: bash
+      env:
+        TONIC_HOST: ${{ inputs.host }}
+        TONIC_EXECUTABLE: ${{ inputs.tonic }}
+        TONIC_ARCHIVE: ${{ inputs.archive }}
+        TONIC_RESULTS: ${{ inputs.results }}
+        TONIC_WORK: ${{ inputs.work }}
+        TONIC_HEADERS: ${{ inputs.headers }}
+        TONIC_CLANG_RUN_ID: ${{ inputs.clang-run-id }}
+        TONIC_WINDOWS_CLANG_RUN_ID: ${{ inputs.windows-clang-run-id }}
+        TONIC_CONTROL: ${{ inputs.control }}
+        TONIC_COMPARE_LINK: ${{ inputs.compare-link == 'true' && '1' || '0' }}
+        TONIC_BAR_STRICT_UPDATE: ${{ inputs.bar-strict-update == 'true' && '1' || '0' }}
+      run: .github/scripts/test-host.sh run
