@@ -1,6 +1,6 @@
 # Sysroot update tools
 
-These regenerate the data under `lib/libc` and build target pieces. They are built with `cmake -DTONIC_BUILD_TOOLS=ON` and need only a C++17 compiler.
+These regenerate the data under `lib/libc`. They are built with `cmake -DTONIC_BUILD_TOOLS=ON` and need only a C++17 compiler.
 
 | Tool | Input | Writes |
 |---|---|---|
@@ -12,9 +12,8 @@ These regenerate the data under `lib/libc` and build target pieces. They are bui
 | `gen_macos_headers_source <SDK>/usr/include` | an SDK header directory | a list of every header, on standard output |
 | `process_headers --abi <glibc\|musl> --search-path <dir> --out <dir>` | one install per target as `<dir>/<triple>/usr/include` (glibc) or `<dir>/<arch>/usr/local/musl/include` (musl) | `generic-<abi>` and one `<arch>-linux-<abi>` per target |
 | `gen_stubs <dir>` | `<dir>/<arch>/lib/libc.so` from a musl build per architecture | `libc.S` on standard output |
-| `build_pieces --tonic <tonic> --repo <repo> --llvm-source <llvm-project> --llvm-install <install> --target <target> --out <lib> --scratch <dir>` | a built `tonic`, the repo and a pinned LLVM tree and install | the pieces of one target in `<out>/<target>` |
 
-The generated data lives in `lib/libc`: `glibc`, `musl` and `mingw` hold upstream source trees, `darwin` holds `libSystem.tbd` (the SDK's `usr/lib/libSystem.B.tbd`) and `SDKSettings.json`, and `include` holds the header sets `any-darwin-any`, `any-linux-any`, `any-windows-any`, `generic-glibc`, `generic-musl`, and per-architecture `<arch>-linux-any`, `<arch>-linux-gnu` and `<arch>-linux-musl` trees. `bootstrap` installs the headers, the pieces, `libcxx/include` and `libcxxabi/include` under `<install>/lib`.
+The generated data lives in `lib/libc`: `glibc`, `musl` and `mingw` hold upstream source trees, `darwin` holds `libSystem.tbd` (the SDK's `usr/lib/libSystem.B.tbd`) and `SDKSettings.json`, and `include` holds the header sets `any-darwin-any`, `any-linux-any`, `any-windows-any`, `generic-glibc`, `generic-musl`, and per-architecture `<arch>-linux-any`, `<arch>-linux-gnu` and `<arch>-linux-musl` trees. `bootstrap` installs the headers, `libcxx/include` and `libcxxabi/include` under `<install>/lib`.
 
 ## Updating
 
@@ -23,7 +22,7 @@ The generated data lives in `lib/libc`: `glibc`, `musl` and `mingw` hold upstrea
 ### LLVM
 
 1. `./update llvm <tag>` updates `llvm_tag` and `llvm_commit` in `pins`.
-2. Compare `src/cc1_main.cpp`, `src/cc1as_main.cpp`, `src/ar_main.cpp`, `src/driver.cpp` and `src/linkers.cpp` with the new tag's files, adjust `llvm_flags` in `bootstrap` and `tools/build_pieces.cpp`, and update the digests in `tests/determinism.sh`.
+2. Compare `src/cc1_main.cpp`, `src/cc1as_main.cpp`, `src/ar_main.cpp`, `src/driver.cpp` and `src/linkers.cpp` with the new tag's files, adjust `llvm_flags` in `bootstrap`, and update the digests in `tests/determinism.sh`.
 3. `./bootstrap`.
 
 ### glibc

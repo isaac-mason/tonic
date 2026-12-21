@@ -225,27 +225,8 @@ if [ -d "$libc_source/mingw/libarm64" ]; then
     cp -R "$libc_source/mingw/libarm64" "$libc_output/mingw/libarm64"
 fi
 
-nice -n 10 cmake --build "$stage1/tonic-build" --target build_pieces -j "$jobs"
-
-pieces_scratch=$stage1/pieces-build
-for target in x86_64-linux-none x86_64-linux-musl x86_64-linux-gnu aarch64-linux-none aarch64-linux-musl aarch64-linux-gnu x86_64-macos aarch64-macos x86_64-windows-gnu aarch64-windows-gnu wasm32-freestanding wasm64-freestanding; do
-    rm -rf "$output/lib/$target"
-    nice -n 10 "$stage1/tonic-build/build_pieces" \
-        --tonic "$output/tonic" \
-        --repo "$root" \
-        --llvm-source "$llvm_source" \
-        --llvm-install "$llvm_install" \
-        --target "$target" \
-        --out "$output/lib" \
-        --scratch "$pieces_scratch" \
-        --jobs "$jobs"
-    if [ "$target" = x86_64-linux-musl ]; then
-        rm -f "$output/lib/x86_64-linux-musl/libc.a"
-    fi
-done
-
 if [ "${TONIC_KEEP_BUILD:-0}" != 1 ]; then
-    rm -rf "$stage1/tonic-build" "$pieces_scratch"
+    rm -rf "$stage1/tonic-build"
 fi
 
 echo "$output/tonic"
