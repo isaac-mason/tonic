@@ -95,6 +95,8 @@ while IFS= read -r file || [ -n "$file" ]; do
     (cd "$cwd" && "$tonic" rc $extra_flag /fo "$t_out" "$bn") >"$t_log" 2>&1 || trc=$?
     orc=0
     (cd "$cwd" && "$oracle" "--zig-lib=$oracle_lib" $extra_flag /fo "$o_out" "$bn") >"$o_log" 2>&1 || orc=$?
+    t_line=$(strip_prefix "$(first_line "$t_log")")
+    o_line=$(strip_prefix "$(first_line "$o_log")")
 
     if [ "$trc" -eq 0 ] && [ "$orc" -eq 0 ]; then
         if [ -f "$t_out" ] && [ -f "$o_out" ] && cmp -s "$t_out" "$o_out"; then
@@ -105,8 +107,6 @@ while IFS= read -r file || [ -n "$file" ]; do
             differ=$((differ + 1))
         fi
     elif [ "$trc" -ne 0 ] && [ "$orc" -ne 0 ]; then
-        t_line=$(strip_prefix "$(first_line "$t_log")")
-        o_line=$(strip_prefix "$(first_line "$o_log")")
         if [ "$trc" -eq "$orc" ] && [ "$t_line" = "$o_line" ]; then
             outcome=both_fail
             both_fail_count=$((both_fail_count + 1))
@@ -122,6 +122,10 @@ while IFS= read -r file || [ -n "$file" ]; do
         differ=$((differ + 1))
     fi
     printf '[%d] %-20s %s\n' "$tag" "$outcome" "$file"
+    if [ "$outcome" = differ ]; then
+        printf '    tonic:  %s\n' "$t_line"
+        printf '    oracle: %s\n' "$o_line"
+    fi
 done < "$list"
 
 printf 'identical %d, both-fail %d, differ %d\n' "$identical" "$both_fail_count" "$differ"

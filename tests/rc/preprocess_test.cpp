@@ -193,6 +193,26 @@ TEST("preprocess keeps line directives and whitespace") {
     EXPECT_EQ(true, contains(output, "  5  tail\n"));
 }
 
+TEST("preprocess diagnostic paths drop leading ./") {
+    EXPECT_EQ(std::string("../zlib.h"), rc::normalizeDiagnosticPath("./../zlib.h"));
+    EXPECT_EQ(std::string("h.h"), rc::normalizeDiagnosticPath("././h.h"));
+    EXPECT_EQ(std::string("./"), rc::normalizeDiagnosticPath("./"));
+    EXPECT_EQ(std::string("/abs/x.h"), rc::normalizeDiagnosticPath("/abs/x.h"));
+}
+
+TEST("preprocess diagnostics start with the first error and no summary") {
+    TempDir dir;
+    writeFile(dir.file("main.rc"), "#include \"missing.h\"\n");
+    std::vector<std::string> argv = withInput(baseArgs(), dir.file("main.rc"));
+    std::string output;
+    std::string errors;
+    EXPECT_EQ(false, rc::preprocess(argv, output, errors, nullptr));
+    const size_t firstNewline = errors.find('\n');
+    EXPECT_EQ(true, firstNewline != std::string::npos);
+    EXPECT_EQ(true, errors.find(":1:10: fatal error: 'missing.h' not found\n") < firstNewline);
+    EXPECT_EQ(false, contains(errors, "generated."));
+}
+
 TEST("preprocess argv errors") {
     std::vector<std::string> argv = {"arocc", "-E"};
     std::string output;

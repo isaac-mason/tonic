@@ -41,6 +41,7 @@
 #endif
 #include "glibc_stubs.h"
 #include "mingw_implibs.h"
+#include "rc/preprocess.h"
 #include "sysroot.h"
 #include "target.h"
 
@@ -972,6 +973,19 @@ public:
         } else {
             Info.FormatDiagnostic(Message);
         }
+        if (Level == DiagnosticsEngine::Warning) {
+            StringRef Option = Info.getDiags()->getDiagnosticIDs()->getWarningOptionForDiag(Info.getID());
+            if (!Option.empty()) {
+                Message += " [-W";
+                Message += Option;
+                StringRef Value = Info.getFlagValue();
+                if (!Value.empty()) {
+                    Message += "=";
+                    Message += Value;
+                }
+                Message += "]";
+            }
+        }
 
         SourceLocation Location = Info.getLocation();
         const SourceManager *SourceMgr = nullptr;
@@ -984,7 +998,7 @@ public:
             HasLocation = !Presumed.isInvalid();
         }
         if (HasLocation) {
-            Errors += Presumed.getFilename();
+            Errors += rc::normalizeDiagnosticPath(Presumed.getFilename());
             Errors += ":";
             Errors += std::to_string(Presumed.getLine());
             Errors += ":";
@@ -1103,6 +1117,7 @@ bool runClangPreprocessor(const std::vector<std::string> &arguments, std::string
     auto clang = std::make_unique<CompilerInstance>(std::move(invocation), std::move(pchOps));
     auto vfs = llvm::vfs::getRealFileSystem();
     clang->createVirtualFileSystem(std::move(vfs), nullptr);
+    clang->getDiagnosticOpts().ShowCarets = false;
     clang->createDiagnostics(new PreprocessorDiagnosticConsumer(errors), true);
     clang->setOutputManager(llvm::makeIntrusiveRefCnt<BufferOutputBackend>(output));
     auto collector = std::make_shared<PreprocessorDependencyCollector>();

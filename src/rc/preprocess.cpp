@@ -18,6 +18,11 @@
 
 namespace rc {
 
+std::string normalizeDiagnosticPath(std::string_view path) {
+    while (path.size() > 2 && path.substr(0, 2) == "./") path.remove_prefix(2);
+    return std::string(path);
+}
+
 namespace {
 
 bool startsWith(std::string_view value, std::string_view prefix) {
@@ -150,6 +155,8 @@ ParsedArguments parseArguments(const std::vector<std::string> &argv) {
     args.push_back("-E");
     args.push_back("-triple");
     args.push_back(triple);
+    // Aro has no comment warning, so clang's default -Wcomment must not surface.
+    args.push_back("-Wno-comment");
     if (msvc) {
         args.push_back("-fms-extensions");
         args.push_back("-fms-compatibility-version=19.33");
@@ -192,6 +199,10 @@ bool preprocess(const std::vector<std::string> &argv, std::string &output, std::
     if (!runClangPreprocessor(parsed.clangArguments, seamOutput, seamErrors, dependencies != nullptr ? &files : nullptr)) {
         errors += seamErrors;
         return false;
+    }
+    if (!seamErrors.empty()) {
+        std::fwrite(seamErrors.data(), 1, seamErrors.size(), stderr);
+        seamErrors.clear();
     }
     output += seamOutput;
     if (dependencies != nullptr) {
@@ -342,12 +353,12 @@ private:
 
     bool processFile(const std::string &path, int depth) {
         if (depth > 64) {
-            errors += path + ":1:1: fatal error: include depth limit exceeded\n";
+            errors += normalizeDiagnosticPath(path) + ":1:1: fatal error: include depth limit exceeded\n";
             return false;
         }
         std::string contents;
         if (!readFile(path, contents)) {
-            errors += path + ":1:1: fatal error: unable to open file\n";
+            errors += normalizeDiagnosticPath(path) + ":1:1: fatal error: unable to open file\n";
             return false;
         }
         if (dependencies != nullptr) dependencies->list.push_back(path);
@@ -412,7 +423,7 @@ private:
                         close = target.find(closing, open);
                     }
                     if (open == 0 || close == std::string_view::npos) {
-                        errors += path + ":" + std::to_string(lineNumber) + ":1: error: expected \"FILENAME\" or <FILENAME>\n";
+                        errors += normalizeDiagnosticPath(path) + ":" + std::to_string(lineNumber) + ":1: error: expected \"FILENAME\" or <FILENAME>\n";
                         return false;
                     }
                     const std::string_view targetName = target.substr(open, close - open);
@@ -420,7 +431,7 @@ private:
                     const unsigned column = static_cast<unsigned>(quoteOffset + 1);
                     std::optional<std::string> resolved = resolveInclude(targetName, angled, path);
                     if (!resolved.has_value()) {
-                        errors += path + ":" + std::to_string(lineNumber) + ":" + std::to_string(column) +
+                        errors += normalizeDiagnosticPath(path) + ":" + std::to_string(lineNumber) + ":" + std::to_string(column) +
                             ": fatal error: '" + std::string(targetName) + "' not found\n";
                         errors.append(line.data(), line.size());
                         errors += "\n";
@@ -435,7 +446,7 @@ private:
                         output += "\"\n";
                     }
                 } else if (name == "error") {
-                    errors += path + ":" + std::to_string(lineNumber) + ":1: error: ";
+                    errors += normalizeDiagnosticPath(path) + ":" + std::to_string(lineNumber) + ":1: error: ";
                     errors.append(rest.data(), rest.size());
                     errors += "\n";
                     return false;
