@@ -247,6 +247,24 @@ if [ "$(digest "$out/edit-after")" != "$(digest "$out/edit-before")" ]; then
 fi
 echo "case 3: header edit rebuilt libclang_rt.tsan.a once and kept libclang_rt.tsan_cxx.a hit"
 
+# 3b. Changing a dependency archive's contents rebuilds the dylib even though its own sources are unchanged.
+cache3b=$scratch/cache3b
+link_tsan_cxx aarch64-macos "$cache3b" "$out/dep-before" "$scratch/c3b-first.trace"
+expect_count "case 3b first link builds" "$(count_builds "$scratch/c3b-first.trace")" 1 build "$scratch/c3b-first.trace"
+dylib_before=$(cache_file "$cache3b" libclang_rt.tsan_osx_dynamic.dylib)
+printf 'int tonic_cache_tsan_dependency_marker(void) { return 1; }\n' >"$scratch/dependency-marker.c"
+"$tonic" cc -target aarch64-macos -c "$scratch/dependency-marker.c" -o "$scratch/dependency-marker.o"
+"$tonic" ar q "$install/lib/aarch64-macos/libc++.a" "$scratch/dependency-marker.o"
+link_tsan_cxx aarch64-macos "$cache3b" "$out/dep-after" "$scratch/c3b-second.trace"
+expect_count "case 3b dependency change builds" "$(count_builds "$scratch/c3b-second.trace")" 1 build "$scratch/c3b-second.trace"
+expect_count "case 3b dependency change hits" "$(count_hits "$scratch/c3b-second.trace")" 0 hit "$scratch/c3b-second.trace"
+dylib_after=$(awk '$2 == "build" {print $3}' "$scratch/c3b-second.trace")/libclang_rt.tsan_osx_dynamic.dylib
+if [ "$dylib_after" = "$dylib_before" ]; then
+    echo "cache-tsan: dependency change reused the old dylib entry" >&2
+    exit 1
+fi
+echo "case 3b: a changed libc++ archive rebuilt the Darwin dylib"
+
 # 4. A four-process race on a cold cache builds once.
 cache4=$scratch/cache4
 for index in 1 2 3 4; do
