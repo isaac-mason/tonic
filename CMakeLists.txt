@@ -178,6 +178,19 @@ add_custom_target(cache-test
     DEPENDS cache-test-exe
     USES_TERMINAL)
 
+add_executable(piece-runner-exe tests/piece-runner.cpp src/cache.cpp src/pieces.cpp)
+set_target_properties(piece-runner-exe PROPERTIES OUTPUT_NAME piece-runner RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/test-bin)
+target_include_directories(piece-runner-exe PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/llvm-project/third-party/siphash/include)
+target_compile_definitions(piece-runner-exe PRIVATE TONIC_CACHE_TEST_BUILD=1)
+if(NOT LLVM_ENABLE_RTTI)
+    target_compile_options(piece-runner-exe PRIVATE -fno-rtti)
+endif()
+if(NOT LLVM_ENABLE_EH)
+    target_compile_options(piece-runner-exe PRIVATE -fno-exceptions)
+endif()
+llvm_map_components_to_libnames(PIECE_RUNNER_LLVM_LIBRARIES support)
+target_link_libraries(piece-runner-exe PRIVATE ${PIECE_RUNNER_LLVM_LIBRARIES})
+
 option(TONIC_BUILD_TOOLS "Build the sysroot update tools" OFF)
 if(TONIC_BUILD_TOOLS)
     add_subdirectory(tools)
