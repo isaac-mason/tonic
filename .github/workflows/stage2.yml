@@ -16,20 +16,13 @@ permissions:
   actions: read
 
 jobs:
-  # The identity build already produces the native x86_64 Linux executable.
-  identity:
-    uses: ./.github/workflows/identity.yml
-    with:
-      run-id: ${{ inputs.run-id }}
-      package-linux: true
-      compare-link: ${{ inputs.compare-link }}
-
   build:
     strategy:
       fail-fast: false
       matrix:
         include:
           - { host: aarch64-linux, target: aarch64-linux-musl, runner: ubuntu-24.04-arm }
+          - { host: x86_64-linux, target: x86_64-linux-musl, runner: ubuntu-24.04 }
           - { host: aarch64-macos, target: aarch64-macos, runner: macos-15 }
           - { host: x86_64-macos, target: x86_64-macos, runner: macos-15-intel }
           - { host: aarch64-windows, target: aarch64-windows-gnu, runner: windows-11-arm }
@@ -57,7 +50,7 @@ jobs:
           run-id: ${{ inputs.run-id }}
           host: ${{ matrix.host }}
       - name: Build native tools at the patched LLVM pin
-        run: tests/identity.sh --tools
+        run: tests/native-tools.sh --tools
       - name: Cross-compile for ${{ matrix.host }}
         env:
           TONIC_KEEP_BUILD: ${{ inputs.compare-link && '1' || '0' }}

@@ -18,9 +18,6 @@ on:
       windows-clang-run-id:
         type: string
         default: ""
-      stage2:
-        type: string
-        default: ""
   workflow_dispatch:
     inputs:
       run-id:
@@ -201,7 +198,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BUILD_RUN_ID: ${{ inputs.build-run-id }}
-          EXTRA: ${{ inputs.stage2 }}
         run: tests/bar/ci.sh collect
 
       - name: Publish the scoreboard
@@ -216,7 +212,6 @@ jobs:
             scoreboard.md
             run.json
             cores-*
-            stage2.txt
           if-no-files-found: error
 
       - name: Compare digests across hosts

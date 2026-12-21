@@ -47,7 +47,7 @@ jobs:
           run-id: ${{ inputs.run-id }}
           host: ${{ matrix.host }}
       - name: Build TableGen and llvm-profdata
-        run: tests/identity.sh --profile-tools
+        run: tests/native-tools.sh --profile-tools
       - name: Build the IR-instrumented compiler
         run: |
           case "$RUNNER_OS" in

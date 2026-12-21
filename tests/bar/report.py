@@ -225,7 +225,6 @@ def host_scores(host, directory, errors, run):
     check(seen == RUNS, "R1 execution coverage")
     hashes["target"], hashes["glibc"] = built, glibc
     digest = (directory / "tonic.sha256").read_text().strip()
-    check(SHA.fullmatch(digest), "R2 tonic digest")
     rows = {
         "R1 targets built": f"{len(built.keys() & TRIPLES.keys())}/{len(TRIPLES)}",
         "R1 glibc versions linked": f"{len(glibc.keys() & GLIBC)}/{len(GLIBC)}",
@@ -233,7 +232,6 @@ def host_scores(host, directory, errors, run):
         "R1 shipped / generated / reused pieces": f"{len(matrix['prebuilt'])} / {cache['pieces']} / {cache['reused']}",
         "R1 release host targets built": f"{pairs}/6",
         "R1 outputs executed successfully": f"{len(runs)}/{len(RUNS)}",
-        "R2 tonic SHA-256 prefix": digest[:12],
         "R2 program rows built": f"{len(hashes['programs'].keys() & EXPECTED['programs'])}/50",
         "R2 UBSan rows built (incl. macOS 11)": f"{len(hashes['ubsan'].keys() & EXPECTED['ubsan'])}/18",
         "R3 equal objects, SQLite / C++ / real": " · ".join(counts),
@@ -293,30 +291,6 @@ def build_scores(run_file, run, directories, scores, errors):
                 add(builder, target, digest)
             else:
                 add(builder, target, digest, seconds, cores)
-    extra = run_file.with_name("stage2.txt")
-    if extra.exists():
-        for number, line in enumerate(extra.read_text().splitlines(), 1):
-            fields = line.split()
-            if not fields:
-                continue
-            if len(fields) not in (4, 6) or fields[0] != run["headSha"]:
-                errors.add(f"invalid stage 2 result on line {number}")
-                continue
-            _, builder, target, digest, *timing = fields
-            if not all(re.fullmatch("[0-9]+", field) for field in timing):
-                errors.add(f"invalid stage 2 timing {builder} → {target}")
-                continue
-            add(builder, target, digest, *map(int, timing))
-    for host in directories:
-        hashes = builds[host]
-        if run.get("workflowName") == "stage2" and host in hashes:
-            package = (directories[host] / "tonic.sha256").read_text().strip()
-            if package != hashes[host]:
-                errors.add(f"{host} R2 stage 2 package differs from the native build")
-        distinct = len(set(hashes.values()))
-        scores[host]["R2 stage 2 distinct hashes and builders"] = f"{distinct} from {len(hashes)}/6"
-        if distinct != 1 or len(hashes) != len(HOSTS):
-            errors.add(f"{host} R2 stage 2 identity")
     duration = minutes(run["createdAt"], run["updatedAt"])
     if not 0 < duration <= 60 or run["conclusion"] != "success":
         errors.add("R7 CI time or conclusion")

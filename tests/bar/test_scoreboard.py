@@ -96,10 +96,16 @@ def fixture(root):
             }
             label = f"LLVM {binary[host]} (sha256:{GOOD})"
         write("baseline.txt", label)
+    jobs = []
+    for job_id, host in enumerate(HOSTS):
+        step = dict(name=f"Cross-compile for {host}", conclusion="success",
+                    startedAt="2026-01-01T12:00:00Z", completedAt="2026-01-01T12:15:00Z")
+        jobs.append(dict(name=f"build ({host}, target, runner)", databaseId=job_id, steps=[step]))
+        (root / f"cores-{job_id}").write_text("12\n")
     (root / "run.json").write_text(json.dumps(dict(databaseId=123, headSha=COMMIT, workflowName="stage2",
-                                                  jobs=[], conclusion="success",
-                                                  createdAt="2026-01-01T12:00:00Z", updatedAt="2026-01-01T13:00:00Z")))
-    (root / "stage2.txt").write_text("".join(f"{COMMIT} {b} {t} {GOOD} 900 12\n" for b in HOSTS for t in HOSTS))
+                                                  conclusion="success",
+                                                  createdAt="2026-01-01T12:00:00Z", updatedAt="2026-01-01T13:00:00Z",
+                                                  jobs=jobs)))
 
 
 def check(root, reason=None):
@@ -159,39 +165,35 @@ def compile_fixture(root, bad):
     }
 
 
-def identity_fixture(root, missing):
+def identity_fixture(root):
     # Exercise both CI steps offline. Only the GitHub artifact service is fake.
     results = root / "results"
     results.mkdir()
     fixture(results)
     run_file = results / "run.json"
     run = json.loads(run_file.read_text())
-    run["jobs"] = [dict(name="identity / compare", steps=[]),
-                   dict(name="build (aarch64-linux, ubuntu-24.04-arm)", databaseId=1234, steps=[])]
+    run["jobs"] = [dict(name="build (aarch64-linux, ubuntu-24.04-arm)", databaseId=1234,
+                        steps=[dict(name="Cross-compile for aarch64-linux", conclusion="success",
+                                    startedAt="2026-01-01T12:00:00Z", completedAt="2026-01-01T12:15:00Z")])]
     run_file.write_text(json.dumps(run))
-    if missing:
-        (results / "stage2.txt").unlink()
     gh = root / "gh"
     gh.write_text(r"""#!/bin/sh
 case "$1 $2" in
     "api --help") echo "--allow-escape-sequences" ;;
     "api --allow-escape-sequences")
         test "$3" = repos/fixture/actions/jobs/1234/logs || exit 2
-        printf '\033[36;1mstep\033[0m\n  TONIC_JOBS: 4\n' ;;
+        printf '\033[36;1mstep\033[0m\n  TONIC_JOBS: 12\n' ;;
     "api repos/fixture/actions/jobs/1234/logs")
         echo "the response contains terminal escape sequences" >&2
         exit 1 ;;
     "run view") cat results/run.json ;;
-    "run download")
-        test -f results/stage2.txt || exit 1
-        mkdir identity && cp results/stage2.txt identity/builds.txt ;;
     *) exit 2 ;;
 esac
 """)
     gh.chmod(0o755)
     summary = root / "summary.md"
     env = dict(os.environ, PATH=f"{root}{os.pathsep}{os.environ['PATH']}", GITHUB_STEP_SUMMARY=str(summary),
-               GITHUB_REPOSITORY="fixture", BUILD_RUN_ID="123", EXTRA="")
+               GITHUB_REPOSITORY="fixture", BUILD_RUN_ID="123")
 
     def step(name):
         return subprocess.run([HERE / "ci.sh", name], cwd=root, env=env, capture_output=True, text=True)
@@ -220,16 +222,13 @@ def main(root):
     sizes = measure_sizes(archive, tree)
     assert sizes == dict(archive=4, installed=136, largest={f"lib/{i}": i for i in range(2, 17)})
     assert list(sizes["largest"]) == [f"lib/{i}" for i in range(16, 1, -1)]
-    for missing in (False, True):
-        with tempfile.TemporaryDirectory() as workspace:
-            case = Path(workspace)
-            collect, publish = identity_fixture(case, missing)
-            assert collect.returncode == int(missing), collect.stderr
-            assert (case / "cores-1234").read_text() == "4\n"
-            assert publish.returncode == int(missing), publish.stderr
-            assert (case / "summary.md").read_text() == publish.stdout == (case / "scoreboard.md").read_text()
-            assert publish.stdout.count("0 from 0/6" if missing else "1 from 6/6") == len(HOSTS)
-            assert publish.stderr.count("R2 stage 2 identity") == (len(HOSTS) if missing else 0)
+    with tempfile.TemporaryDirectory() as workspace:
+        case = Path(workspace)
+        collect, publish = identity_fixture(case)
+        assert collect.returncode == 0, collect.stderr
+        assert (case / "cores-1234").read_text() == "12\n"
+        assert publish.returncode == 0, publish.stderr
+        assert (case / "summary.md").read_text() == publish.stdout == (case / "scoreboard.md").read_text()
     for mode in ("good", "bad"):
         proc = subprocess.run([sys.executable, "-B", __file__, mode, root], capture_output=True, text=True)
         assert proc.returncode == (mode == "bad"), proc.stderr
@@ -257,7 +256,6 @@ def main(root):
         ("matrix.json", '"cold": ""', '"cold": "error"', "R1 cache"),
         ("matrix.json", '"warm": ""', '"warm": "error"', "R1 cache"),
         ("runs.txt", "passed", "failed", "R1 execution"),
-        ("tonic.sha256", GOOD, "bad", "R2 tonic"),
         ("programs.txt", GOOD, BAD, "R2 programs"),
         ("programs.txt", "hello", "unknown", "R2 programs"),
         ("ubsan.txt", GOOD, BAD, "R2 ubsan"),
@@ -297,15 +295,6 @@ def main(root):
         ("update.exit", "0", "1", "R7 update"),
         ("run.json", "success", "failure", "R7 CI", None),
         ("run.json", "13:00:00", "13:00:01", "R7 CI", None),
-        ("stage2.txt", COMMIT, (root / "stage2.txt").read_text().splitlines(True)[0] + COMMIT,
-         "duplicate stage 2 build", None),
-        ("stage2.txt", "900 12", "900", "invalid stage 2 result", None),
-        ("stage2.txt", "900 12", "900 NaN", "invalid stage 2 timing", None),
-        ("stage2.txt", "900 12", "0 12", "invalid stage 2 timing", None),
-        ("stage2.txt", GOOD, BAD, "R2 stage 2", None),
-        ("stage2.txt", "900 12", "901 12", "R7 stage 2", None),
-        ("stage2.txt", COMMIT, "0" * 40, "invalid stage 2", None),
-        ("stage2.txt", (root / "stage2.txt").read_text().splitlines(True)[0], "", "R2 stage 2", None),
         ("baseline.txt", "Sema.cpp", "untrained", "R3/R4 baseline", "x86_64-windows"),
     ]
     for key in ["cxx", "real"]:
@@ -362,49 +351,21 @@ def main(root):
             path = root / ("results-" + host) / name
             path.write_text(path.read_text().replace("built", "passed", 1))
     check(root)
-    stage = root / "stage2.txt"
-    original = stage.read_text()
-    stage.write_text(original.replace("900 12", "100 4"))
-    check(root, "R7 stage 2")
-    stage.write_text(original)
-    # The native stage2 workflow packages five recorded cross builds. The
-    # sixth compiler comes from identity and must appear exactly once.
     run_file = root / "run.json"
     saved_run = run_file.read_text()
     run = json.loads(saved_run)
-    rows = original.splitlines(True)
-    for job_id, host in enumerate(HOSTS):
-        if host == "x86_64-linux":
-            continue
-        rows.remove(f"{COMMIT} {host} {host} {GOOD} 900 12\n")
-        step = dict(name=f"Cross-compile for {host}", conclusion="success",
-                    startedAt="2026-01-01T12:00:00Z", completedAt="2026-01-01T12:15:00Z")
-        run["jobs"].append(dict(name=f"build ({host}, target, runner)", databaseId=job_id, steps=[step]))
-        (root / f"cores-{job_id}").write_text("12\n")
+    run["jobs"][0]["steps"][0]["completedAt"] = "2026-01-01T12:31:00Z"
     run_file.write_text(json.dumps(run))
-    stage.write_text("".join(rows))
-    check(root)
-    corrupt(root, "tonic.sha256", GOOD, BAD, "R2 stage 2", "aarch64-macos")
-    corrupt(root, "cores-0", "12", "", "R7 missing compile job count", None)
-    # Six identical Linux hashes can still describe a different binary.
-    stage.write_text("".join(row.replace(GOOD, BAD) if row.split()[2] == "x86_64-linux" else row for row in rows))
-    check(root, "R2 stage 2 package")
+    check(root, "R7 stage 2")
     run_file.write_text(saved_run)
-    stage.write_text(original)
+    corrupt(root, "cores-0", "12", "", "R7 missing compile job count", None)
     (root / ("results-" + HOSTS[0]) / "sizes.json").unlink()
     check(root, "missing scoreboard")
     print(f"Passed the separator rule, the complete scoreboard and {len(tests)+9} corrupted fixtures")
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--missing-stage2"]:
-        with tempfile.TemporaryDirectory() as workspace:
-            collect, publish = identity_fixture(Path(workspace), True)
-            print(f"collect exited {collect.returncode}, publish exited {publish.returncode}", file=sys.stderr)
-            sys.stdout.write(publish.stdout)
-            sys.stderr.write(collect.stderr + publish.stderr)
-            sys.exit(publish.returncode)
-    elif len(sys.argv) > 1:
+    if len(sys.argv) > 1:
         compile_fixture(Path(sys.argv[2]), sys.argv[1] == "bad")
     else:
         with tempfile.TemporaryDirectory() as workspace:

@@ -15,10 +15,6 @@ on:
         description: Windows x64 Clang release workflow run
         type: string
         required: true
-      stage2:
-        description: One stage 2 result per line with commit, builder, target and SHA-256. Append seconds and jobs for uninterrupted builds.
-        type: string
-        default: ""
 
 permissions:
   contents: read
@@ -78,4 +74,3 @@ jobs:
       build-run-id: ${{ inputs.run-id }}
       clang-run-id: ${{ inputs.clang-run-id }}
       windows-clang-run-id: ${{ inputs.windows-clang-run-id }}
-      stage2: ${{ inputs.stage2 }}

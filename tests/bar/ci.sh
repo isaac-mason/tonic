@@ -7,14 +7,6 @@ case "$1" in
           --json jobs,createdAt,updatedAt,conclusion,headSha,databaseId,workflowName > run.tmp
         mv run.tmp run.json
         status=0
-        printf '%s\n' "$EXTRA" > stage2.txt
-        if jq -e 'any(.jobs[]; .name == "identity / compare")' run.json > /dev/null; then
-          if gh run download "$BUILD_RUN_ID" -R "$GITHUB_REPOSITORY" --name stage2 --dir identity; then
-            cat identity/*.txt >> stage2.txt
-          else
-            status=1
-          fi
-        fi
         # New gh versions reject ANSI in job logs even when piped. Only the
         # numeric job count leaves the filter. Older gh lacks the flag.
         set --
