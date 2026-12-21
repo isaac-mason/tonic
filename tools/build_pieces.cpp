@@ -644,7 +644,8 @@ void build_cxx(const Platform &platform) {
         }
         std::string source = options.llvmSource + "/libcxxabi/" + name;
         std::vector<std::string> flags = cxx_flags(platform);
-        for (const char *flag : {"-D_LIBCXXABI_BUILDING_LIBRARY", "-fstrict-aliasing", "-funwind-tables"}) {
+        // The pinned libc++abi header asserts unconditionally and the build passes -DNDEBUG.
+        for (const char *flag : {"-D_LIBCXXABI_BUILDING_LIBRARY", "-fstrict-aliasing", "-funwind-tables", "-D_LIBCXXABI_ASSERT(expr,msg)=((void)0)"}) {
             flags.push_back(flag);
         }
         if (platform.abi == "gnu" && platform.os == "linux") {

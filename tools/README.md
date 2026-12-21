@@ -55,12 +55,11 @@ Not built, and why: Windows TSan (compiler-rt has none), TSan on `*-linux-*` oth
 
 ### libc++ notes
 
-The libc++ files Zig edits in its copy (`lib/libcxx`, `lib/libcxxabi`) were compared with the pinned LLVM source. The edits that matter are `patches/runtimes/*.patch`, applied to the LLVM source after the `patches/*.patch`:
+The libc++ files Zig edits in its copy (`lib/libcxx`, `lib/libcxxabi`) were compared with the pinned LLVM source. Tonic carries no patches; the edits that matter are given as compile flags and defines:
 
 | Zig edit | Where in Zig | Here |
 |---|---|---|
 | `__config_site` dropped, its settings given as `-D` flags | `lib/libcxx/include/__config:13`, `__configuration/*.h:12-13` | `libcxx-no-config-site.patch`, defines in `cxxDefines` |
-| `_LIBCXXABI_ASSERT` respects `NDEBUG` | `lib/libcxxabi/src/abort_message.h:18` | `libcxxabi-respect-ndebug.patch` |
 | `tzdb.cpp` aborts where the upstream has an `#error` | `lib/libcxx/src/experimental/tzdb.cpp:61` | `libcxx-tzdb-abort.patch` |
 | `__assertion_handler`, the default handler | `lib/libcxx/include/__assertion_handler` | `libcxx-assertion-handler.patch` |
 
@@ -105,7 +104,7 @@ To list the headers of a new SDK as a starting point for `tools/macos-headers.c`
 - `tools/build_pieces.cpp`: the libunwind source list and the compiler-rt builtins build.
 - `tests/determinism.sh`: the digests it prints change with the compiler.
 
-The next `./bootstrap` sees a different configuration digest in `build/stage1/llvm/.configuration` and rebuilds LLVM, which takes hours; with an unchanged tag, flags and patches it keeps the install.
+The next `./bootstrap` sees a different configuration digest in `build/stage1/llvm/.configuration` and rebuilds LLVM, which takes hours; with an unchanged tag and flags it keeps the install.
 
 ## Refreshing the musl sources
 
