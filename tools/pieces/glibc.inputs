@@ -1,0 +1,7 @@
+lib/libc/glibc libc/glibc
+lib/libc/include/x86-linux-gnu libc/include/x86-linux-gnu
+lib/libc/include/aarch64-linux-gnu libc/include/aarch64-linux-gnu
+lib/libc/include/generic-glibc libc/include/generic-glibc
+lib/libc/include/x86-linux-any libc/include/x86-linux-any
+lib/libc/include/aarch64-linux-any libc/include/aarch64-linux-any
+lib/libc/include/any-linux-any libc/include/any-linux-any
