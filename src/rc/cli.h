@@ -135,6 +135,7 @@ struct Options {
             std::string filename;
         };
 
+        IoSource() : tag(Tag::filename), filename() {}
         ~IoSource();
     };
     enum class AutoIncludes { any, msvc, gnu, none };
@@ -154,6 +155,7 @@ struct Options {
             std::monostate undefine;
         };
 
+        SymbolValue() : tag(SymbolAction::undefine), undefine() {}
         ~SymbolValue();
         void deinit();
     };
