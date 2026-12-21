@@ -13,6 +13,19 @@ struct MergedLibrary {
 
 static const char *const kept_crt_files[] = {"COPYING", "include/config.h", "merged-import-libs.txt"};
 
+static const char *const added_files[] = {
+    "crt/mingw_dll_ctors_dtors.c",
+    "crt/mingw_custom.c",
+    "crt/crtdll_atexit_register.c",
+    "crt/tlsdyn.c",
+    "crt/tlsdtor.c",
+    "crt/tlsthrd_register.c",
+    "crt/tls_atexit_register.c",
+    "crt/seh_signal_dispatcher.h",
+    "include/thread_local.h",
+    "libsrc/dxerr.def.h",
+};
+
 static const char *const definition_extensions[] = {".def", ".def.in"};
 
 static const char *const definition_directories[] = {"lib32", "lib64", "libarm32", "libarm64", "lib-common", "def-include"};
@@ -211,6 +224,10 @@ int main(int argc, char **argv) {
     bool failed = false;
     update_existing(destination_root, source_crt, true, failed);
     if (failed) return 1;
+
+    for (const char *relative : added_files)
+        if (!copy_file_over(source_crt / relative, destination_root / relative))
+            fatal("unable to copy added file '" + std::string(relative) + "'");
 
     fs::path source_winpthreads = fs::path(argv[2]) / "mingw-w64-libraries/winpthreads/src";
     if (!fs::is_directory(source_winpthreads)) fatal("unable to open directory '" + source_winpthreads.string() + "'");

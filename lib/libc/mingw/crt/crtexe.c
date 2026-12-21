@@ -24,18 +24,14 @@
 #else
 #define ASM_SEH_EXCEPT "@except"
 #endif
-#ifdef __arm64ec__
-#define ASM_SEH_PREFIX "\"#"
-#define ASM_SEH_SUFFIX "\""
-#else
-#define ASM_SEH_PREFIX ""
-#define ASM_SEH_SUFFIX ""
 #endif
-#endif
+
+#include "seh_signal_dispatcher.h"
 
 extern IMAGE_DOS_HEADER __ImageBase;
 
 int *__cdecl __p__commode(void);
+int __cdecl _configthreadlocale(int);
 
 #undef _fmode
 extern int _fmode;
@@ -53,7 +49,7 @@ extern _PVFV __xc_z[];
 
 
 /* TLS initialization hook.  */
-extern const PIMAGE_TLS_CALLBACK __dyn_tls_init_callback;
+const PIMAGE_TLS_CALLBACK __dyn_tls_init_callback __attribute__((common)); /* tentative */
 
 extern int __mingw_app_type;
 
@@ -66,10 +62,6 @@ static int managedapp;
 static int has_cctor = 0;
 
 extern void _pei386_runtime_relocator (void);
-EXCEPTION_DISPOSITION __cdecl __mingw_SEH_error_handler (struct _EXCEPTION_RECORD *, void *, struct _CONTEXT *, void *);
-#if defined(__x86_64__) && !defined(SEH_INLINE_ASM)
-int __mingw_init_ehandler (void);
-#endif
 static int duplicate_ppstrings (int ac, _TCHAR ***av);
 
 extern int _MINGW_INSTALL_DEBUG_MATHERR;
@@ -155,20 +147,18 @@ __attribute__((force_align_arg_pointer))
 __declspec(noinline) int
 __tmainCRTStartup (void)
 {
-    /* Registration of SEH error handler __mingw_SEH_error_handler used for
+    /* Registration of SEH error handler __mingw_SEH_signal_dispatcher used for
      * delivering SEH exceptions to registered CRT signal handlers. */
 #if defined(__i386__)
     EXCEPTION_REGISTRATION_RECORD exception_record = {
       .Next = (EXCEPTION_REGISTRATION_RECORD *)__readfsdword (0),
-      .Handler = (PEXCEPTION_ROUTINE)(INT_PTR)__mingw_SEH_error_handler,
+      .Handler = (PEXCEPTION_ROUTINE)(INT_PTR)__mingw_SEH_signal_dispatcher,
     };
-    __writefsdword (0, (DWORD)&exception_record); /* dynamically register SEH error handler, it is active until manually unregistered */
+    /* dynamically register SEH error handler; it is active until manually unregistered */
+    __writefsdword (0, (DWORD)&exception_record);
 #elif defined(SEH_INLINE_ASM)
-    asm volatile (".seh_handler " ASM_SEH_PREFIX "%c0" ASM_SEH_SUFFIX ", " ASM_SEH_EXCEPT :: "i" (__mingw_SEH_error_handler)); /* statically register SEH error handler, it is active only in the current function */
-#elif defined(__x86_64__)
-    __mingw_init_ehandler (); /* dynamically register SEH error handler for all functions, it is active until program terminates */
-#else
-#error unsupported platform
+    /* statically register SEH error handler; it is active only in the current function */
+    asm volatile (".seh_handler %c0, " ASM_SEH_EXCEPT :: "i" (__mingw_SEH_signal_dispatcher));
 #endif
 
     void *lock_free = NULL;
@@ -209,7 +199,7 @@ __tmainCRTStartup (void)
 	 * Here we add an exit handler to flush streams safely.
 	 */
 	if (atexit (safe_flush) != 0)
-	    abort ();
+	  _amsg_exit (26); /* _RT_STDIOINIT */
 
 	_pei386_runtime_relocator ();
 	_set_invalid_parameter_handler (__mingw_invalidParameterHandler);
@@ -264,7 +254,7 @@ __tmainCRTStartup (void)
       has_cctor = 1;
     if (! nested)
       (VOID)InterlockedExchangePointer (&__native_startup_lock, NULL);
-    
+
     if (__dyn_tls_init_callback != NULL)
       __dyn_tls_init_callback (NULL, DLL_THREAD_ATTACH, NULL);
 
@@ -286,10 +276,6 @@ __tmainCRTStartup (void)
   return ret;
 }
 
-extern int __mingw_initltsdrot_force;
-extern int __mingw_initltsdyn_force;
-extern int __mingw_initltssuo_force;
-
 static int __cdecl
 check_managed_app (void)
 {
@@ -297,11 +283,6 @@ check_managed_app (void)
   PIMAGE_NT_HEADERS pPEHeader;
   PIMAGE_OPTIONAL_HEADER32 pNTHeader32;
   PIMAGE_OPTIONAL_HEADER64 pNTHeader64;
-
-  /* Force to be linked.  */
-  __mingw_initltsdrot_force=1;
-  __mingw_initltsdyn_force=1;
-  __mingw_initltssuo_force=1;
 
   pDOSHeader = (PIMAGE_DOS_HEADER) &__ImageBase;
   if (pDOSHeader->e_magic != IMAGE_DOS_SIGNATURE)
@@ -333,7 +314,7 @@ static int duplicate_ppstrings (int ac, _TCHAR ***av)
 	int i;
 	_TCHAR **n = (_TCHAR **) malloc (sizeof (_TCHAR *) * (ac + 1));
 	if (!n) return 1;
-	
+
 	avl=*av;
 	for (i=0; i < ac; i++)
 	  {
@@ -357,4 +338,4 @@ int __cdecl atexit (_PVFV func)
     return _crt_atexit(func);
 }
 
-char __mingw_module_is_dll = 0;
+const char __mingw_module_is_dll = 0;

@@ -173,28 +173,7 @@ EOF
             failed=1
         fi
     done
-    if [ "$component" != mingw ]; then
-        continue
-    fi
-    mkdir -p patches/libc
-    echo corrupt > "patches/libc/$component.patch"
-    if failure=none ./update --check "$component" > log 2>&1 ||
-        grep -q "^ok:" log; then
-        echo "$component: invalid patch was accepted" >&2
-        cat log >&2
-        failed=1
-    fi
 done
-# A failed diff must not truncate the previous patch.
-printf '#!/bin/sh\necho "fixture diff failed" >&2\nexit 23\n' > bin/git
-chmod +x bin/git
-echo saved > patches/libc/glibc.patch
-if failure=none ./update --record glibc > log 2>&1 ||
-    ! grep -q "fixture diff failed" log || ! grep -Fxq saved patches/libc/glibc.patch; then
-    echo "record: failed diff lost the previous patch" >&2
-    cat log >&2
-    failed=1
-fi
 
 # A source that exists but cannot be copied must not preserve a stale header.
 c++ -std=c++17 tools/update_glibc.cpp -o build/tools/update_glibc

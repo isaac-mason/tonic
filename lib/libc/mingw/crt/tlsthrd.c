@@ -17,10 +17,10 @@
 #include <windows.h>
 #include <stdlib.h>
 
-extern void __cdecl __MINGW_NOTHROW _fpreset (void);
-WINBOOL __mingw_TLScallback (HANDLE hDllHandle, DWORD reason, LPVOID reserved);
 int ___w64_mingwthr_remove_key_dtor (DWORD key);
 int ___w64_mingwthr_add_key_dtor (DWORD key, void (*dtor)(void *));
+
+extern int _CRT_MT;
 
 /* To protect the thread/key association data structure modifications. */
 static CRITICAL_SECTION __mingwthr_cs;
@@ -118,7 +118,26 @@ __mingwthr_run_key_dtors (void)
   LeaveCriticalSection (&__mingwthr_cs);
 }
 
-WINBOOL
+static void
+__mingwthr_remove_all_key_dtors (void)
+{
+  __mingwthr_key_t volatile *keyp, *t;
+
+  EnterCriticalSection (&__mingwthr_cs);
+
+  for (keyp = key_dtor_list; keyp; )
+  {
+    t = keyp->next;
+    free ((void *)keyp);
+    keyp = t;
+  }
+  key_dtor_list = NULL;
+
+  LeaveCriticalSection (&__mingwthr_cs);
+}
+
+void WINAPI __mingw_TLScallback(HANDLE, DWORD, LPVOID);
+void WINAPI
 __mingw_TLScallback (HANDLE __UNUSED_PARAM(hDllHandle),
 		     DWORD reason,
 		     LPVOID __UNUSED_PARAM(reserved))
@@ -126,33 +145,30 @@ __mingw_TLScallback (HANDLE __UNUSED_PARAM(hDllHandle),
   switch (reason)
     {
     case DLL_PROCESS_ATTACH:
+      /* We don't let us trick here.  */
+      if (_CRT_MT != 2)
+        _CRT_MT = 2;
       if (__mingwthr_cs_init == 0)
         InitializeCriticalSection (&__mingwthr_cs);
       __mingwthr_cs_init = 1;
       break;
     case DLL_PROCESS_DETACH:
-      __mingwthr_run_key_dtors();
       if (__mingwthr_cs_init == 1)
         {
-          __mingwthr_key_t volatile *keyp, *t;
-          for (keyp = key_dtor_list; keyp; )
-          {
-            t = keyp->next;
-            free((void *)keyp);
-            keyp = t;
-          }
-          key_dtor_list = NULL;
+          __mingwthr_remove_all_key_dtors ();
           __mingwthr_cs_init = 0;
           DeleteCriticalSection (&__mingwthr_cs);
         }
       break;
     case DLL_THREAD_ATTACH:
-      _fpreset();
       break;
     case DLL_THREAD_DETACH:
       __mingwthr_run_key_dtors();
       break;
     }
-  return TRUE;
 }
+void (WINAPI *const __mingw_TLScallback_ptr)(HANDLE,DWORD,LPVOID) = __mingw_TLScallback;
 
+/* Force inclusion of code which calls __mingw_TLScallback */
+extern const int __mingw_TLScallback_caller_provider;
+static __attribute__ ((used)) const void *const _include_mingw_TLScallback_caller = &__mingw_TLScallback_caller_provider;

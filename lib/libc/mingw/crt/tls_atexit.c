@@ -30,7 +30,7 @@ struct dtor_obj {
 };
 
 HANDLE __dso_handle;
-extern char __mingw_module_is_dll;
+extern const char __mingw_module_is_dll;
 
 static CRITICAL_SECTION lock;
 static int inited = 0;
@@ -86,25 +86,37 @@ int __mingw_cxa_thread_atexit(dtor_fn dtor, void *obj, void *dso) {
   return 0;
 }
 
+static void run_thread_dtor_list(void) {
+  dtor_obj **p = (dtor_obj **)TlsGetValue(tls_dtors_slot);
+  run_dtor_list(p);
+  free(p);
+  TlsSetValue(tls_dtors_slot, NULL);
+}
+
+#if defined(__i386__)
+/* We need to make sure that we align the stack to 16 bytes for the sake of SSE */
+__attribute__((force_align_arg_pointer))
+#endif
 static void WINAPI tls_atexit_callback(HANDLE __UNUSED_PARAM(hDllHandle), DWORD dwReason, LPVOID __UNUSED_PARAM(lpReserved)) {
   if (dwReason == DLL_PROCESS_DETACH) {
-    dtor_obj **p = (dtor_obj **)TlsGetValue(tls_dtors_slot);
-    run_dtor_list(p);
-    free(p);
-    TlsSetValue(tls_dtors_slot, NULL);
-    TlsFree(tls_dtors_slot);
+    run_thread_dtor_list();
     run_dtor_list(&global_dtors);
+    if (tls_dtors_slot != TLS_OUT_OF_INDEXES) {
+      TlsFree(tls_dtors_slot);
+      tls_dtors_slot = TLS_OUT_OF_INDEXES;
+    }
   }
 }
 
-static void WINAPI tls_callback(HANDLE hDllHandle, DWORD dwReason, LPVOID __UNUSED_PARAM(lpReserved)) {
-  dtor_obj **p;
+static WINBOOL WINAPI tls_callback(HANDLE hDllHandle, DWORD dwReason, LPVOID __UNUSED_PARAM(lpReserved)) {
   switch (dwReason) {
   case DLL_PROCESS_ATTACH:
     if (inited == 0) {
+      tls_dtors_slot = TlsAlloc();
+      if (tls_dtors_slot == TLS_OUT_OF_INDEXES)
+        return FALSE;
       InitializeCriticalSection(&lock);
       __dso_handle = hDllHandle;
-      tls_dtors_slot = TlsAlloc();
       /*
        * We can only call _register_thread_local_exe_atexit_callback once
        * in a process; if we call it a second time the process terminates.
@@ -127,11 +139,7 @@ static void WINAPI tls_callback(HANDLE hDllHandle, DWORD dwReason, LPVOID __UNUS
      * simply leak the destructor list and whatever resources the destructors
      * would have released.
      *
-     * From Vista onwards, we could have used FlsAlloc to get a TLS key that
-     * runs a destructor on each thread that has a value attached ot it, but
-     * since MSVC doesn't run destructors on other threads in this case,
-     * users shouldn't assume it and we don't attempt to do anything potentially
-     * risky about it. TL;DR, threads with pending TLS destructors for a DLL
+     * TL;DR, threads with pending TLS destructors for a DLL
      * need to be joined before unloading the DLL.
      *
      * This gets called both when exiting cleanly (via exit or returning from
@@ -143,15 +151,15 @@ static void WINAPI tls_callback(HANDLE hDllHandle, DWORD dwReason, LPVOID __UNUS
      * linked CRT (which still runs TLS destructors for the main thread).
      */
     if (__mingw_module_is_dll) {
-      p = (dtor_obj **)TlsGetValue(tls_dtors_slot);
-      run_dtor_list(p);
-      free(p);
-      TlsSetValue(tls_dtors_slot, NULL);
+      run_thread_dtor_list();
       /* For DLLs, run dtors when detached. For EXEs, run dtors via the
        * thread local atexit callback, to make sure they don't run when
        * exiting the process with _exit or ExitProcess. */
       run_dtor_list(&global_dtors);
-      TlsFree(tls_dtors_slot);
+      if (tls_dtors_slot != TLS_OUT_OF_INDEXES) {
+        TlsFree(tls_dtors_slot);
+        tls_dtors_slot = TLS_OUT_OF_INDEXES;
+      }
     }
     if (inited == 1) {
       inited = 0;
@@ -161,12 +169,13 @@ static void WINAPI tls_callback(HANDLE hDllHandle, DWORD dwReason, LPVOID __UNUS
   case DLL_THREAD_ATTACH:
     break;
   case DLL_THREAD_DETACH:
-    p = (dtor_obj **)TlsGetValue(tls_dtors_slot);
-    run_dtor_list(p);
-    free(p);
-    TlsSetValue(tls_dtors_slot, NULL);
+    run_thread_dtor_list();
     break;
   }
+  return TRUE;
 }
+WINBOOL (WINAPI *const __mingw_atexit_tls_callback_ptr)(HANDLE,DWORD,LPVOID) = tls_callback;
 
-_CRTALLOC(".CRT$XLB") PIMAGE_TLS_CALLBACK __xl_b = tls_callback;
+/* Force inclusion of code which calls __mingw_atexit_tls_callback */
+extern const int __mingw_atexit_tls_callback_caller_provider;
+static __attribute__((used)) const void *const _include_mingw_atexit_tls_callback_caller = &__mingw_atexit_tls_callback_caller_provider;

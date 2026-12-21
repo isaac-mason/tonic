@@ -17,8 +17,6 @@ extern "C" {
 #include <fenv.h>
 #include <windows.h>
 
-#pragma pack(push,_CRT_PACKING)
-
 #define __IOINFO_TM_ANSI 0
 #define __IOINFO_TM_UTF8 1
 #define __IOINFO_TM_UTF16LE 2
@@ -142,10 +140,6 @@ extern "C" {
 
 #include <crtdbg.h>
 #include <errno.h>
-
-  BOOL __cdecl _ValidateImageBase (PBYTE pImageBase);
-  PIMAGE_SECTION_HEADER __cdecl _FindPESection (PBYTE pImageBase, DWORD_PTR rva);
-  BOOL __cdecl _IsNonwritableInCurrentImage (PBYTE pTarget);
 
 #if defined(__SSE__)
 # define __mingw_has_sse()  1
@@ -308,9 +302,20 @@ static inline unsigned int __mingw_statusfp(void)
 
 #endif
 
+#if (defined(__GNUC__) && __GNUC__ >= 8) || \
+    (defined(__clang_major__) && __clang_major__ >= 23)
+#define PRAGMA_DIAGNOSTIC_IGNORED_ATTRIBUTE_ALIAS_BEGIN     \
+    _Pragma("GCC diagnostic push")                          \
+    _Pragma("GCC diagnostic ignored \"-Wattribute-alias\"")
+#define PRAGMA_DIAGNOSTIC_IGNORED_ATTRIBUTE_ALIAS_END       \
+    _Pragma ("GCC diagnostic pop")
+#else
+#define PRAGMA_DIAGNOSTIC_IGNORED_ATTRIBUTE_ALIAS_BEGIN
+#define PRAGMA_DIAGNOSTIC_IGNORED_ATTRIBUTE_ALIAS_END
+#endif
+
 #ifdef __cplusplus
 }
 #endif
 
-#pragma pack(pop)
 #endif

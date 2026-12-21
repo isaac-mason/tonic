@@ -17,10 +17,8 @@
 #include <sect_attribs.h>
 #include <locale.h>
 
-#if defined(__x86_64__) && !defined(__SEH__)
-extern int __mingw_init_ehandler (void);
-#endif
-extern void __main ();
+extern void __cdecl __mingw_dll_do_global_ctors (void);
+extern void __cdecl __mingw_dll_do_global_dtors (void);
 extern void _pei386_runtime_relocator (void);
 extern _PIFV __xi_a[];
 extern _PIFV __xi_z[];
@@ -29,11 +27,17 @@ extern _PVFV __xc_z[];
 
 
 /* TLS initialization hook.  */
-extern const PIMAGE_TLS_CALLBACK __dyn_tls_init_callback;
+const PIMAGE_TLS_CALLBACK __dyn_tls_init_callback __attribute__((common)); /* tentative */
+
+void (WINAPI *const __mingw_TLScallback_ptr)(HANDLE,DWORD,LPVOID) __attribute__((common)); /* tentative */
+const int __mingw_TLScallback_caller_provider = 1; /* crtdll.c calls __mingw_TLScallback_ptr */
+
+WINBOOL (WINAPI *const __mingw_atexit_tls_callback_ptr)(HANDLE,DWORD,LPVOID) __attribute__((common)); /* tentative */
+const int __mingw_atexit_tls_callback_caller_provider = 1; /* crtdll.c calls __mingw_atexit_tls_callback_ptr */
+
+int (__cdecl *const __mingw_dll_atexit_table_func_ptr)(int) __attribute__((common)); /* tentative */
 
 static int __proc_attached = 0;
-
-static _onexit_table_t atexit_table;
 
 extern int __mingw_app_type;
 
@@ -65,24 +69,35 @@ WINBOOL WINAPI _CRT_INIT (HANDLE hDllHandle, DWORD dwReason, LPVOID lpreserved)
 	}
       if (__native_startup_state != __uninitialized)
 	{
-	  _amsg_exit (31);
+	  ret = 1;
+	  goto i__leave;
 	}
       else
 	{
 	  __native_startup_state = __initializing;
 	  
 	  _pei386_runtime_relocator ();
-#if defined(__x86_64__) && !defined(__SEH__)
-	  __mingw_init_ehandler ();
-#endif
-	  ret = _initialize_onexit_table (&atexit_table);
-	  if (ret != 0)
-	    goto i__leave;
+	  if (__mingw_TLScallback_ptr != NULL)
+	    __mingw_TLScallback_ptr (hDllHandle, dwReason, lpreserved);
+	  if (__mingw_dll_atexit_table_func_ptr != NULL)
+	    {
+	      ret = __mingw_dll_atexit_table_func_ptr (0 /*init*/);
+	      if (ret != 0)
+		goto i__leave;
+	    }
+	  if (__mingw_atexit_tls_callback_ptr != NULL)
+	    {
+	      if (! __mingw_atexit_tls_callback_ptr (hDllHandle, dwReason, lpreserved))
+		{
+		  ret = 1;
+		  goto i__leave;
+		}
+	    }
 	  ret = _initterm_e (__xi_a, __xi_z);
 	  if (ret != 0)
 	    goto i__leave;
 	  _initterm (__xc_a, __xc_z);
-	  __main ();
+	  __mingw_dll_do_global_ctors ();
 
 	  __native_startup_state = __initialized;
 	}
@@ -93,6 +108,8 @@ i__leave:
 	}
       if (ret != 0)
 	{
+	  if (__mingw_atexit_tls_callback_ptr != NULL)
+	    __mingw_atexit_tls_callback_ptr (hDllHandle, DLL_PROCESS_DETACH, lpreserved);
 	  return FALSE;
 	}
       if (__dyn_tls_init_callback != NULL)
@@ -106,6 +123,7 @@ i__leave:
       void *lock_free = NULL;
       void *fiberid = ((PNT_TIB)NtCurrentTeb ())->StackBase;
       BOOL nested = FALSE;
+      BOOL failed = FALSE;
 
       while ((lock_free = InterlockedCompareExchangePointer (&__native_startup_lock, fiberid, NULL)) != 0)
 	{
@@ -118,16 +136,37 @@ i__leave:
 	}
       if (__native_startup_state != __initialized)
 	{
-	  _amsg_exit (31);
+	  failed = TRUE;
 	}
       else
 	{
-          _execute_onexit_table(&atexit_table);
+	  if (__mingw_TLScallback_ptr != NULL)
+	    __mingw_TLScallback_ptr (hDllHandle, dwReason, lpreserved);
+	  if (__mingw_atexit_tls_callback_ptr != NULL)
+	    __mingw_atexit_tls_callback_ptr (hDllHandle, dwReason, lpreserved);
+	  if (__mingw_dll_atexit_table_func_ptr != NULL)
+	    __mingw_dll_atexit_table_func_ptr (1 /*execute*/);
+	  __mingw_dll_do_global_dtors ();
+
 	  __native_startup_state = __uninitialized;
 	}
       if (! nested)
 	{
 	  (void) InterlockedExchangePointer (&__native_startup_lock, NULL);
+	}
+      if (failed)
+	{
+	  return FALSE;
+	}
+    }
+  else if (dwReason == DLL_THREAD_DETACH)
+    {
+      if (__mingw_TLScallback_ptr != NULL)
+	 __mingw_TLScallback_ptr (hDllHandle, dwReason, lpreserved);
+      if (__mingw_atexit_tls_callback_ptr != NULL)
+	{
+	  if (! __mingw_atexit_tls_callback_ptr (hDllHandle, dwReason, lpreserved))
+	    return FALSE;
 	}
     }
   return TRUE;
@@ -177,11 +216,4 @@ i__leave:
   return retcode ;
 }
 
-int __cdecl atexit (_PVFV func)
-{
-    /* Do not use msvcrt's atexit() or UCRT's _crt_atexit() function as it
-     * cannot be called from DLL library which may be unloaded at runtime. */
-    return _register_onexit_function(&atexit_table, (_onexit_t)func);
-}
-
-char __mingw_module_is_dll = 1;
+const char __mingw_module_is_dll = 1;
