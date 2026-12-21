@@ -21,7 +21,7 @@ Targets are `<arch>-<os>[-<abi>]`: `x86_64-linux-musl`, `aarch64-linux-gnu`, `x8
 ## Building from source
 
     ./bootstrap
-    ./cross <host>
+    ./cross <target>
 
 `./bootstrap` builds `build/stage1/out/tonic` with the system compiler. `./cross <target>` uses it to build tonic for
 another host.
