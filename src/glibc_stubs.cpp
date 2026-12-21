@@ -229,7 +229,7 @@ bool generateAssembly(const std::string &contents, const Metadata &metadata, uns
 
 }
 
-bool generateGlibcStubs(PieceSession &, const Target &target, const Sysroot &sysroot, const std::string &compiler, const std::string &directory, std::vector<std::string> &outputs, std::string &error) {
+bool generateGlibcStubs(PieceSession &session, const Target &target, const Sysroot &sysroot, const std::string &compiler, const std::string &, std::vector<std::string> &outputs, std::string &error) {
     auto buffer = llvm::MemoryBuffer::getFile(sysroot.libc + "/glibc/abilists");
     if (!buffer) {
         error = "unable to read " + sysroot.libc + "/glibc/abilists";
@@ -273,48 +273,91 @@ bool generateGlibcStubs(PieceSession &, const Target &target, const Sysroot &sys
     for (size_t i = 0; i <= targetVersionIndex; i++) {
         versionMap += "GLIBC_" + versionSuffix(metadata.versions[i], '.') + " { };\n";
     }
-    std::string mapPath = directory + "/all.map";
-    {
-        std::error_code writeError;
-        llvm::raw_fd_ostream map(mapPath, writeError);
-        if (writeError) {
-            error = "unable to write " + mapPath;
+
+    std::vector<CacheInput> inputs;
+    inputs.push_back(CacheInput::string(pieceIdentity()));
+    inputs.push_back(CacheInput::string(target.name));
+    inputs.push_back(CacheInput::string(std::to_string(target.glibc.major) + "." + std::to_string(target.glibc.minor) + "." +
+                                        std::to_string(target.glibc.patch)));
+    inputs.push_back(CacheInput::fixedBytes(contents));
+
+    if (!session.cacheOpened) {
+        if (!session.cache.open("", error)) {
+            error = target.name + ": failed to build glibc stubs: " + error;
             return false;
         }
-        map << versionMap;
+        session.cacheOpened = true;
     }
+
+    CacheEntry entry;
+    std::string buildError;
+    auto builder = [&](const std::string &workDirectory, CacheBuildResult &result, std::string &buildError) {
+        std::string mapPath = workDirectory + "/all.map";
+        {
+            std::error_code writeError;
+            llvm::raw_fd_ostream map(mapPath, writeError);
+            if (writeError) {
+                buildError = "unable to write " + mapPath;
+                return false;
+            }
+            map << versionMap;
+        }
+
+        for (unsigned index = 0; index < sizeof libraries / sizeof libraries[0]; index++) {
+            const Library &library = libraries[index];
+            if (library.removed && compareVersions(target.glibc, library.removedIn) >= 0) {
+                continue;
+            }
+            std::string assembly;
+            if (!generateAssembly(contents, metadata, index, library, targetIndex,
+                                  static_cast<unsigned>(targetVersionIndex), assembly, buildError)) {
+                return false;
+            }
+            std::string assemblyPath = workDirectory + "/" + library.name + ".s";
+            std::string objectPath = workDirectory + "/" + library.name + ".o";
+            {
+                std::error_code writeError;
+                llvm::raw_fd_ostream file(assemblyPath, writeError);
+                if (writeError) {
+                    buildError = "unable to write " + assemblyPath;
+                    return false;
+                }
+                file << assembly;
+            }
+            if (runCompiler(compiler, {"-target", target.name, "-c", assemblyPath, "-o", objectPath}) != 0) {
+                buildError = "unable to assemble the glibc stub for lib" + std::string(library.name);
+                return false;
+            }
+            std::string soname = strcmp(library.name, "ld") == 0 ? dynamicLinkerFileName(target)
+                                                                 : "lib" + std::string(library.name) + ".so." + std::to_string(library.sover);
+            std::string libraryName = "lib" + std::string(library.name) + ".so." + std::to_string(library.sover);
+            std::string sharedPath = workDirectory + "/" + libraryName;
+            if (runLinker(LinkerFlavor::Elf,
+                          {"-shared", "-soname", soname, "--version-script", mapPath, "--no-undefined-version", "-z", "notext",
+                           "--build-id=none", "-o", sharedPath, objectPath}) != 0) {
+                buildError = "unable to link lib" + std::string(library.name) + ".so";
+                return false;
+            }
+            llvm::sys::fs::remove(assemblyPath);
+            llvm::sys::fs::remove(objectPath);
+            result.outputs.push_back(libraryName);
+        }
+        llvm::sys::fs::remove(mapPath);
+        return true;
+    };
+
+    if (!session.cache.getOrBuild(inputs, builder, entry, buildError)) {
+        error = target.name + ": failed to build glibc stubs: " + buildError;
+        return false;
+    }
+    session.entries.push_back(std::move(entry));
 
     for (unsigned index = 0; index < sizeof libraries / sizeof libraries[0]; index++) {
         const Library &library = libraries[index];
         if (library.removed && compareVersions(target.glibc, library.removedIn) >= 0) {
             continue;
         }
-        std::string assembly;
-        if (!generateAssembly(contents, metadata, index, library, targetIndex, static_cast<unsigned>(targetVersionIndex), assembly, error)) {
-            return false;
-        }
-        std::string assemblyPath = directory + "/" + library.name + ".s";
-        std::string objectPath = directory + "/" + library.name + ".o";
-        {
-            std::error_code writeError;
-            llvm::raw_fd_ostream file(assemblyPath, writeError);
-            if (writeError) {
-                error = "unable to write " + assemblyPath;
-                return false;
-            }
-            file << assembly;
-        }
-        if (runCompiler(compiler, {"-target", target.name, "-c", assemblyPath, "-o", objectPath}) != 0) {
-            error = "unable to assemble the glibc stub for lib" + std::string(library.name);
-            return false;
-        }
-        std::string soname = strcmp(library.name, "ld") == 0 ? dynamicLinkerFileName(target) : "lib" + std::string(library.name) + ".so." + std::to_string(library.sover);
-        std::string sharedPath = directory + "/lib" + library.name + ".so." + std::to_string(library.sover);
-        if (runLinker(LinkerFlavor::Elf, {"-shared", "-soname", soname, "--version-script", mapPath, "--no-undefined-version", "-z", "notext", "--build-id=none", "-o", sharedPath, objectPath}) != 0) {
-            error = "unable to link lib" + std::string(library.name) + ".so";
-            return false;
-        }
-        outputs.push_back(sharedPath);
+        outputs.push_back(session.entries.back().path("lib" + std::string(library.name) + ".so." + std::to_string(library.sover)));
     }
     return true;
 }
