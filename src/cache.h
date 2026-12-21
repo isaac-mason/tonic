@@ -80,6 +80,8 @@ struct Cache {
     std::string temporary;
     int64_t recentProblematicTimestamp = 0;
     std::mutex mutex;
+    std::string prefixRoots[8];
+    bool prefixesFrozen = false;
 
     Cache();
     ~Cache();
@@ -87,6 +89,8 @@ struct Cache {
     Cache &operator=(const Cache &) = delete;
 
     bool open(const std::string &root, std::string &error);
+    bool addPrefix(uint8_t index, const std::string &absoluteDirectory, std::string &error);
+    bool addPrefix(uint8_t index, const std::string &absoluteDirectory);
     bool getOrBuild(const std::vector<CacheInput> &inputs, const CacheBuilder &builder, CacheEntry &entry, std::string &error);
 };
 

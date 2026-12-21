@@ -23,9 +23,9 @@ const unsigned char HASH_KEY[16] = {
     0xf5, 0x5a, 0x15, 0xcb, 0x4a, 0xf4, 0x00, 0x09,
 };
 
-const uint32_t CACHE_FORMAT_VERSION = 1;
+const uint32_t CACHE_FORMAT_VERSION = 2;
 const char *CACHE_VERSION_TAG_PREFIX = "tonic-cache-v";
-const char CACHE_MAGIC[8] = {'T', 'O', 'N', 'I', 'C', 'M', 'F', '1'};
+const char CACHE_MAGIC[8] = {'T', 'O', 'N', 'I', 'C', 'M', 'F', '2'};
 
 thread_local int builderDepth = 0;
 
@@ -80,6 +80,36 @@ std::string joinPath(const std::string &directory, const std::string &name) {
     if (directory.back() == '/' || directory.back() == '\\')
         return directory + name;
     return directory + "/" + name;
+}
+
+std::string slashPath(const std::string &path) {
+#ifdef _WIN32
+    std::string result = path;
+    for (char &c : result) {
+        if (c == '\\')
+            c = '/';
+    }
+    return result;
+#else
+    return path;
+#endif
+}
+
+std::string joinPrefixPath(const std::string &root, const std::string &relative) {
+    if (relative.empty() || relative == ".")
+        return root;
+    if (root == "/")
+        return root + relative;
+    return root + "/" + relative;
+}
+
+bool pathBelowRoot(const std::string &absolute, const std::string &root) {
+    if (root == "/")
+        return absolute.size() > 1 && absolute[0] == '/';
+    if (absolute == root)
+        return true;
+    return absolute.size() > root.size() && absolute.compare(0, root.size(), root) == 0 &&
+           absolute[root.size()] == '/';
 }
 
 bool makeAbsolute(std::string &path, std::string &error) {
@@ -295,6 +325,59 @@ struct FileRecord {
         return result;
     }
 };
+
+bool encodePrefixedPath(const Cache &cache, uint8_t prefix, const std::string &absolute, std::string &stored,
+                        std::string &error, const char *kind) {
+    if (prefix > 7) {
+        error = std::string(kind) + " '" + absolute + "' uses invalid prefix index " +
+                std::to_string(static_cast<unsigned>(prefix));
+        return false;
+    }
+    if (prefix == 0) {
+        stored = slashPath(absolute);
+        return true;
+    }
+    const std::string &root = cache.prefixRoots[prefix];
+    if (root.empty()) {
+        error = std::string(kind) + " '" + absolute + "' uses unregistered prefix " +
+                std::to_string(static_cast<unsigned>(prefix));
+        return false;
+    }
+    std::string normalized = slashPath(absolute);
+    if (!pathBelowRoot(normalized, root)) {
+        error = std::string(kind) + " '" + normalized + "' is outside prefix " +
+                std::to_string(static_cast<unsigned>(prefix)) + " root '" + root + "'";
+        return false;
+    }
+    if (normalized == root)
+        stored = ".";
+    else if (root == "/")
+        stored = normalized.substr(1);
+    else
+        stored = normalized.substr(root.size() + 1);
+    return true;
+}
+
+bool resolvePrefixedPath(const Cache &cache, uint8_t prefix, const std::string &stored, std::string &absolute,
+                         std::string &error, const char *kind) {
+    if (prefix > 7) {
+        error = std::string(kind) + " '" + stored + "' uses invalid prefix index " +
+                std::to_string(static_cast<unsigned>(prefix));
+        return false;
+    }
+    if (prefix == 0) {
+        absolute = stored;
+        return true;
+    }
+    const std::string &root = cache.prefixRoots[prefix];
+    if (root.empty()) {
+        error = std::string(kind) + " '" + stored + "' uses unregistered prefix " +
+                std::to_string(static_cast<unsigned>(prefix));
+        return false;
+    }
+    absolute = joinPrefixPath(root, stored);
+    return true;
+}
 
 uint64_t recordBytes(const FileRecord &record) {
     return 41 + record.path.size() + 1;
@@ -883,6 +966,44 @@ Cache::Cache() = default;
 
 Cache::~Cache() = default;
 
+bool Cache::addPrefix(uint8_t index, const std::string &absoluteDirectory, std::string &error) {
+    if (index == 0 || index > 7) {
+        error = "prefix index " + std::to_string(static_cast<unsigned>(index)) + " must be between 1 and 7";
+        return false;
+    }
+    if (prefixesFrozen) {
+        error = "prefix " + std::to_string(static_cast<unsigned>(index)) + " registered after a manifest used the cache";
+        return false;
+    }
+    if (!llvm::sys::path::is_absolute(absoluteDirectory)) {
+        error = "prefix " + std::to_string(static_cast<unsigned>(index)) + " root '" + absoluteDirectory + "' is not absolute";
+        return false;
+    }
+    std::string root = absoluteDirectory;
+    std::string absoluteError;
+    if (!makeAbsolute(root, absoluteError)) {
+        error = "resolve prefix " + std::to_string(static_cast<unsigned>(index)) + " root '" + absoluteDirectory + "': " + absoluteError;
+        return false;
+    }
+    root = slashPath(root);
+    while (root.size() > 1 && root.back() == '/')
+        root.pop_back();
+    if (!prefixRoots[index].empty()) {
+        if (prefixRoots[index] == root)
+            return true;
+        error = "prefix " + std::to_string(static_cast<unsigned>(index)) + " already registered as '" + prefixRoots[index] +
+                "', cannot register '" + root + "'";
+        return false;
+    }
+    prefixRoots[index] = root;
+    return true;
+}
+
+bool Cache::addPrefix(uint8_t index, const std::string &absoluteDirectory) {
+    std::string ignored;
+    return addPrefix(index, absoluteDirectory, ignored);
+}
+
 bool Cache::open(const std::string &rootValue, std::string &error) {
     if (rootValue.empty()) {
         if (!resolveGlobalCacheRoot(root, rootVariable, error))
@@ -972,11 +1093,14 @@ struct Manifest::Impl {
     bool populateAllInputHashes(std::string &error) {
         files = inputRecords;
         for (FileRecord &record : files) {
+            std::string actual;
+            if (!resolvePrefixedPath(*cache, record.prefix(), record.path, actual, error, "input"))
+                return false;
             PathStat stat;
             bool exists = false;
             std::error_code ec;
-            if (!statPath(record.path, stat, exists, ec)) {
-                error = "stat input file '" + record.path + "': " + ec.message();
+            if (!statPath(actual, stat, exists, ec)) {
+                error = "stat input file '" + actual + "': " + ec.message();
                 return false;
             }
             if (!exists) {
@@ -988,16 +1112,16 @@ struct Manifest::Impl {
                     hashFromMetadata(record);
                     continue;
                 }
-                error = "stat input file '" + record.path + "': no such file or directory";
+                error = "stat input file '" + actual + "': no such file or directory";
                 return false;
             }
             if (stat.isDirectory != record.isDirectory()) {
-                error = "stat input file '" + record.path + "': " +
+                error = "stat input file '" + actual + "': " +
                         (stat.isDirectory ? "is a directory" : "not a directory");
                 return false;
             }
             if (!stat.isDirectory && !stat.isRegular) {
-                error = "stat input file '" + record.path + "': not a regular file";
+                error = "stat input file '" + actual + "': not a regular file";
                 return false;
             }
             setStat(record, stat);
@@ -1005,7 +1129,7 @@ struct Manifest::Impl {
                 hashFromMetadata(record);
                 continue;
             }
-            if (!hashPath(record.path, stat, record.digest, error))
+            if (!hashPath(actual, stat, record.digest, error))
                 return false;
         }
         return true;
@@ -1077,25 +1201,28 @@ struct Manifest::Impl {
         for (size_t i = 0; i < inputCount; ++i) {
             const FileRecord &disk = diskRecords[i];
             FileRecord expected = inputRecords[i];
+            std::string actual;
+            if (!resolvePrefixedPath(*cache, expected.prefix(), expected.path, actual, error, "input"))
+                return false;
             PathStat stat;
             bool exists = false;
-            if (!statPath(expected.path, stat, exists, ec)) {
-                error = "stat input file '" + expected.path + "': " + ec.message();
+            if (!statPath(actual, stat, exists, ec)) {
+                error = "stat input file '" + actual + "': " + ec.message();
                 return false;
             }
             if (!exists) {
                 if (expected.metadataOnly())
                     continue;
-                error = "stat input file '" + expected.path + "': no such file or directory";
+                error = "stat input file '" + actual + "': no such file or directory";
                 return false;
             }
             if (stat.isDirectory != expected.isDirectory()) {
-                error = "stat input file '" + expected.path + "': " +
+                error = "stat input file '" + actual + "': " +
                         (stat.isDirectory ? "is a directory" : "not a directory");
                 return false;
             }
             if (!stat.isDirectory && !stat.isRegular) {
-                error = "stat input file '" + expected.path + "': not a regular file";
+                error = "stat input file '" + actual + "': not a regular file";
                 return false;
             }
             bool changed = disk.size != stat.size || disk.inode != stat.inode || disk.mtime != stat.mtime ||
@@ -1111,7 +1238,7 @@ struct Manifest::Impl {
                     }
                 } else {
                     Digest digest;
-                    if (!hashPath(expected.path, stat, digest, error))
+                    if (!hashPath(actual, stat, digest, error))
                         return false;
                     if (digest != disk.digest) {
                         inputMiss = CheckResult::ContentsChanged;
@@ -1151,10 +1278,13 @@ struct Manifest::Impl {
                 result = CheckResult::InvalidManifest;
                 return true;
             }
+            std::string actual;
+            if (!resolvePrefixedPath(*cache, disk.prefix(), disk.path, actual, error, "discovered"))
+                return false;
             PathStat stat;
             bool exists = false;
-            if (!statPath(disk.path, stat, exists, ec)) {
-                error = "stat discovered file '" + disk.path + "': " + ec.message();
+            if (!statPath(actual, stat, exists, ec)) {
+                error = "stat discovered file '" + actual + "': " + ec.message();
                 return false;
             }
             if (!exists) {
@@ -1190,7 +1320,7 @@ struct Manifest::Impl {
                            disk.mtime == 0 || disk.inode == 0;
             if (changed) {
                 Digest digest;
-                if (!hashPath(disk.path, stat, digest, error))
+                if (!hashPath(actual, stat, digest, error))
                     return false;
                 if (digest != disk.digest) {
                     result = CheckResult::ContentsChanged;
@@ -1249,6 +1379,7 @@ bool Manifest::init(Cache &cache, std::string &error) {
         return false;
     }
     impl->cache = &cache;
+    cache.prefixesFrozen = true;
     impl->hashState = Hasher();
     std::string versionTag = std::string(CACHE_VERSION_TAG_PREFIX) + std::to_string(CACHE_FORMAT_VERSION);
     impl->hashState.update(versionTag);
@@ -1285,16 +1416,20 @@ bool Manifest::addFile(const std::string &path, uint8_t prefix, bool metadataOnl
         error = "resolve input path '" + path + "': " + absoluteError;
         return false;
     }
+    absolute = slashPath(absolute);
+    std::string stored;
+    if (!encodePrefixedPath(*impl->cache, prefix, absolute, stored, error, "input file"))
+        return false;
     for (FileRecord &existing : impl->inputRecords) {
-        if (existing.path == absolute && existing.prefix() == (prefix & 7)) {
+        if (existing.path == stored && existing.prefix() == prefix) {
             if (!metadataOnly)
                 existing.flags &= static_cast<uint8_t>(~FLAG_METADATA_ONLY);
             return true;
         }
     }
     FileRecord record;
-    record.path = absolute;
-    record.flags = FLAG_EXISTS | static_cast<uint8_t>((prefix & 7) << FLAG_PREFIX_SHIFT);
+    record.path = stored;
+    record.flags = FLAG_EXISTS | static_cast<uint8_t>(prefix << FLAG_PREFIX_SHIFT);
     if (metadataOnly)
         record.flags |= FLAG_METADATA_ONLY;
     PathStat stat;
@@ -1451,17 +1586,20 @@ bool Manifest::addFilePost(const std::string &path, uint8_t prefix, bool metadat
         error = "resolve discovered path '" + path + "': " + absoluteError;
         return false;
     }
-    uint8_t maskedPrefix = prefix & 7;
+    absolute = slashPath(absolute);
+    std::string stored;
+    if (!encodePrefixedPath(*impl->cache, prefix, absolute, stored, error, "discovered file"))
+        return false;
     for (FileRecord &existing : impl->files) {
-        if (existing.path == absolute && existing.prefix() == maskedPrefix) {
+        if (existing.path == stored && existing.prefix() == prefix) {
             if (!metadataOnly)
                 existing.flags &= static_cast<uint8_t>(~FLAG_METADATA_ONLY);
             return true;
         }
     }
     FileRecord record;
-    record.path = absolute;
-    record.flags = FLAG_EXISTS | static_cast<uint8_t>(maskedPrefix << FLAG_PREFIX_SHIFT);
+    record.path = stored;
+    record.flags = FLAG_EXISTS | static_cast<uint8_t>(prefix << FLAG_PREFIX_SHIFT);
     if (metadataOnly)
         record.flags |= FLAG_METADATA_ONLY;
     PathStat stat;
@@ -1518,14 +1656,27 @@ bool Manifest::addDepFilePost(const std::string &path, std::string &error) {
             }
             return true;
         }
-        if (token.kind == DepToken::Kind::Prereq) {
-            if (!addFilePost(token.bytes, 0, false, error)) {
-                error = "depfile '" + path + "': " + error;
+        if (token.kind == DepToken::Kind::Prereq || token.kind == DepToken::Kind::PrereqMustResolve) {
+            std::string prereq = token.kind == DepToken::Kind::Prereq ? token.bytes : DepTokenizer::resolvePrereq(token.bytes);
+            std::string absolute = prereq;
+            std::string absoluteError;
+            if (!makeAbsolute(absolute, absoluteError)) {
+                error = "depfile '" + path + "': resolve prerequisite '" + prereq + "': " + absoluteError;
                 return false;
             }
-        } else if (token.kind == DepToken::Kind::PrereqMustResolve) {
-            std::string resolved = DepTokenizer::resolvePrereq(token.bytes);
-            if (!addFilePost(resolved, 0, false, error)) {
+            absolute = slashPath(absolute);
+            uint8_t prefix = 0;
+            size_t longest = 0;
+            for (uint8_t index = 1; index <= 7; ++index) {
+                const std::string &root = impl->cache->prefixRoots[index];
+                if (root.empty() || !pathBelowRoot(absolute, root))
+                    continue;
+                if (root.size() > longest) {
+                    longest = root.size();
+                    prefix = index;
+                }
+            }
+            if (!addFilePost(absolute, prefix, false, error)) {
                 error = "depfile '" + path + "': " + error;
                 return false;
             }

@@ -17,8 +17,14 @@ struct WriteSpec {
     bool fromFile = false;
 };
 
+struct PrefixSpec {
+    int index = 0;
+    std::string root;
+};
+
 struct GetOptions {
     std::string root;
+    std::vector<PrefixSpec> prefixes;
     std::vector<CacheInput> inputs;
     std::vector<WriteSpec> writes;
     std::vector<WriteSpec> depfileWrites;
@@ -156,6 +162,14 @@ bool parseOptions(int argc, char **argv, GetOptions &options, bool allowBuilder)
         if (arg == "--root" && i + 1 < argc) {
             options.root = argv[++i];
             ++i;
+        } else if (arg == "--prefix" && i + 1 < argc) {
+            std::string indexText;
+            PrefixSpec spec;
+            if (!splitAssignment(argv[++i], indexText, spec.root))
+                return false;
+            spec.index = std::atoi(indexText.c_str());
+            options.prefixes.push_back(spec);
+            ++i;
         } else if (parseInputs(argc, argv, i, options.inputs)) {
             ++i;
         } else if (allowBuilder && arg == "--write" && i + 1 < argc) {
@@ -264,6 +278,14 @@ bool runBuilder(const GetOptions &options, const std::string &workDirectory, Cac
     return true;
 }
 
+bool registerPrefixes(Cache &cache, const GetOptions &options, std::string &error) {
+    for (const PrefixSpec &spec : options.prefixes) {
+        if (!cache.addPrefix(static_cast<uint8_t>(spec.index), spec.root, error))
+            return false;
+    }
+    return true;
+}
+
 int commandKey(int argc, char **argv) {
     GetOptions options;
     if (!parseOptions(argc, argv, options, false)) {
@@ -273,6 +295,10 @@ int commandKey(int argc, char **argv) {
     Cache cache;
     std::string error;
     if (!cache.open(options.root, error)) {
+        std::fprintf(stderr, "%s\n", error.c_str());
+        return 1;
+    }
+    if (!registerPrefixes(cache, options, error)) {
         std::fprintf(stderr, "%s\n", error.c_str());
         return 1;
     }
@@ -325,6 +351,10 @@ int commandGet(int argc, char **argv) {
     Cache cache;
     std::string error;
     if (!cache.open(options.root, error)) {
+        std::fprintf(stderr, "%s\n", error.c_str());
+        return 1;
+    }
+    if (!registerPrefixes(cache, options, error)) {
         std::fprintf(stderr, "%s\n", error.c_str());
         return 1;
     }

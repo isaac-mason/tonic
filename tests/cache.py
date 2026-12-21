@@ -15,12 +15,12 @@ CACHE_TEST = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else ""
 # version tag, length-prefixed bytes, little-endian integers, list count) into
 # siphash<1,3>; file vectors hash the file bytes directly with the same key.
 EXPECTED = {
-    ("bytes", "hello"): "ced44bf3263d5ed651b68db3e5a8a0e6",
-    ("uint", "42"): "0ed340e5d175cad03f030f3ce010e07e",
-    ("string", "flag=1"): "fbad1ac7b3daba9b09b32291b2694ce0",
-    ("list", ("ab", "c")): "eae74c3d3f09efa4391e5b023da644b7",
-    ("list", ("a", "bc")): "dc6836fe6e40dac4c202a3c3ee5d890f",
-    ("combined",): "0b638aa8e975d367ec96ec31e5953ae9",
+    ("bytes", "hello"): "b425651c8c0b085706637a4d33e879cb",
+    ("uint", "42"): "a17b1371898d98355884ced6750c262d",
+    ("string", "flag=1"): "8e93abfb7c8ccd59b14e96fc0d60bbb6",
+    ("list", ("ab", "c")): "ff94af76ad135938edc71e62f8d9e45d",
+    ("list", ("a", "bc")): "8799b643889643d737da2a3e452c7a08",
+    ("combined",): "37707414a71721dd81a1ddb1cc144115",
     ("file", "hello cache\n"): "aacdd94087878a3675e819acd3475903",
     ("file", ""): "cf1584fc7d0d7b3e683e3a99d749552a",
 }
@@ -159,7 +159,7 @@ def test_boundaries_and_paths():
         check(read_count(count) == 1, "prefixed file build")
         digest_again, _ = run_get(root, ["--prefixed-file", "0:" + source] + base)
         check(digest_again == digest0 and read_count(count) == 1, "space/unicode path hit")
-        digest1, _ = run_get(root, ["--prefixed-file", "1:" + source] + base)
+        digest1, _ = run_get(root, ["--prefix", "1=" + temp, "--prefixed-file", "1:" + source] + base)
         check(digest1 != digest0 and read_count(count) == 2, "prefix class miss")
 
         root2 = os.path.join(temp, "cache2")
@@ -168,6 +168,92 @@ def test_boundaries_and_paths():
         d1, _ = run_get(root2, ["--list", "ab", "c"] + base2)
         d2, _ = run_get(root2, ["--list", "a", "bc"] + base2)
         check(d1 != d2 and read_count(count2) == 2, "argv boundary miss")
+
+
+def test_prefix_roots():
+    with tempfile.TemporaryDirectory() as temp:
+        tree = os.path.join(temp, "src")
+        os.makedirs(tree)
+        source = os.path.join(tree, "input.c")
+        with open(source, "w", encoding="utf-8") as handle:
+            handle.write("int a;\n")
+        root = os.path.join(temp, "cache")
+        count = os.path.join(temp, "count")
+        base = ["--write", "out=obj", "--output", "out", "--count", count]
+        args = ["--prefix", "1=" + tree, "--prefixed-file", "1:" + source] + base
+        digest1, path1 = run_get(root, args)
+        check(read_count(count) == 1, "prefix first build")
+        manifests = [name for name in os.listdir(os.path.join(root, "h")) if name != "timestamp"]
+        check(len(manifests) == 1, "prefix expected one manifest")
+        data = open(os.path.join(root, "h", manifests[0]), "rb").read()
+        check(tree.encode() not in data, "manifest stored absolute prefix root")
+
+        moved = os.path.join(temp, "moved")
+        os.rename(tree, moved)
+        moved_source = os.path.join(moved, "input.c")
+        moved_args = ["--prefix", "1=" + moved, "--prefixed-file", "1:" + moved_source] + base
+        digest2, path2 = run_get(root, moved_args)
+        check(digest2 == digest1 and read_count(count) == 1, "moved prefix tree did not hit")
+        check(path2 == path1, "moved prefix path changed")
+
+        other = os.path.join(temp, "other")
+        os.rename(moved, other)
+        other_source = os.path.join(other, "input.c")
+        digest3, _ = run_get(root, ["--prefix", "2=" + other, "--prefixed-file", "2:" + other_source] + base)
+        check(digest3 != digest1 and read_count(count) == 2, "different prefix index did not miss")
+
+        # A discovered header below the prefix follows the moved root.
+        dep_tree = os.path.join(temp, "dep-src")
+        os.makedirs(dep_tree)
+        dep_source = os.path.join(dep_tree, "unit.c")
+        header = os.path.join(dep_tree, "header.h")
+        with open(dep_source, "w", encoding="utf-8") as handle:
+            handle.write("int main(void) { return 0; }\n")
+        with open(header, "w", encoding="utf-8") as handle:
+            handle.write("int x;\n")
+        dep_root = os.path.join(temp, "dep-cache")
+        dep_count = os.path.join(temp, "dep-count")
+        dep_base = ["--write", "out.o=obj", "--output", "out.o", "--count", dep_count]
+
+        def dep_args(tree_path, header_path):
+            return [
+                "--prefix", "1=" + tree_path,
+                "--prefixed-file", "1:" + os.path.join(tree_path, "unit.c"),
+                "--depfile", "dep.d=out.o: " + header_path + "\n",
+            ] + dep_base
+
+        d1, _ = run_get(dep_root, dep_args(dep_tree, header))
+        check(read_count(dep_count) == 1, "prefixed depfile first build")
+        dep_moved = os.path.join(temp, "dep-moved")
+        os.rename(dep_tree, dep_moved)
+        moved_header = os.path.join(dep_moved, "header.h")
+        d2, _ = run_get(dep_root, dep_args(dep_moved, moved_header))
+        check(d2 == d1 and read_count(dep_count) == 1, "prefixed depfile did not hit after move")
+        with open(moved_header, "w", encoding="utf-8") as handle:
+            handle.write("int y;\n")
+        d3, _ = run_get(dep_root, dep_args(dep_moved, moved_header))
+        check(d3 != d1 and read_count(dep_count) == 2, "edited moved depfile header did not miss")
+
+        outside = os.path.join(temp, "outside.c")
+        with open(outside, "w", encoding="utf-8") as handle:
+            handle.write("int outside;\n")
+        error_root = os.path.join(temp, "error-cache")
+        proc = invoke(["get", "--root", error_root, "--prefix", "1=" + other, "--prefixed-file", "1:" + outside] + base)
+        check(proc.returncode != 0, "file outside prefix root unexpectedly succeeded")
+        combined = proc.stdout + proc.stderr
+        check(outside in combined, "outside error missing file: %s" % combined)
+        check("prefix 1" in combined, "outside error missing prefix: %s" % combined)
+        check(other in combined, "outside error missing root: %s" % combined)
+
+        proc = invoke([
+            "get", "--root", error_root,
+            "--prefix", "1=" + other,
+            "--prefix", "1=" + dep_moved,
+            "--bytes", "duplicate-prefix",
+        ])
+        check(proc.returncode != 0, "duplicate prefix root unexpectedly succeeded")
+        combined = proc.stdout + proc.stderr
+        check(other in combined and dep_moved in combined, "duplicate prefix error missing roots: %s" % combined)
 
 
 def test_invalidation():
@@ -470,6 +556,7 @@ TESTS = [
     test_fixed_vectors,
     test_relocation,
     test_boundaries_and_paths,
+    test_prefix_roots,
     test_invalidation,
     test_damage_and_rebuild,
     test_races,
