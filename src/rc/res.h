@@ -96,6 +96,13 @@ struct NameOrOrdinal {
         uint16_t ordinal;
     };
 
+    NameOrOrdinal();
+    NameOrOrdinal(uint16_t value);
+    explicit NameOrOrdinal(std::u16string value);
+    NameOrOrdinal(const NameOrOrdinal &other);
+    NameOrOrdinal(NameOrOrdinal &&other) noexcept;
+    NameOrOrdinal &operator=(const NameOrOrdinal &other);
+    NameOrOrdinal &operator=(NameOrOrdinal &&other) noexcept;
     ~NameOrOrdinal();
 
     void deinit();
@@ -113,6 +120,8 @@ struct NameOrOrdinal {
 
 struct FmtResourceType {
     NameOrOrdinal type_value;
+
+    utils::Writer::Error format(utils::Writer *writer) const;
 };
 
 struct AcceleratorModifiers {
