@@ -114,6 +114,17 @@ jobs:
         if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
         run: tests/programs.sh "${{ steps.fetch.outputs.tonic }}" "$RUNNER_TEMP/programs" | tee results/programs.txt
 
+      - name: Fetch the LLVM sources
+        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
+        run: |
+          . ./pins
+          . tools/llvm_source.sh
+          llvm_checkout "$PWD/llvm-project" "$llvm_tag" "$llvm_commit" "$PWD/patches"
+
+      - name: Pieces on first use
+        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
+        run: tests/cache-all.sh "${{ steps.fetch.outputs.tonic }}" "$(dirname "${{ steps.fetch.outputs.tonic }}")/lib" | tee results/cache-all.txt
+
       - name: UBSan
         if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
         run: tests/ubsan.sh "${{ steps.fetch.outputs.tonic }}" "$RUNNER_TEMP/ubsan" | tee results/ubsan.txt
