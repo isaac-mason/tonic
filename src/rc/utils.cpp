@@ -2,6 +2,7 @@
 
 #include <cstdarg>
 #include <cstring>
+#include <limits>
 
 #ifdef _WIN32
 #include <io.h>
@@ -249,6 +250,135 @@ SplitAny splitAny(std::string_view buffer, std::string_view delimiters) {
     it.delimiters = delimiters;
     it.index = 0;
     return it;
+}
+
+bool asciiIsWhitespace(uint8_t c) {
+    return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == 0x0b || c == 0x0c;
+}
+
+bool asciiEndsWithIgnoreCase(std::string_view str, std::string_view suffix) {
+    if (suffix.size() > str.size()) return false;
+    return asciiEqlIgnoreCase(str.substr(str.size() - suffix.size()), suffix);
+}
+
+std::optional<std::string_view> TokenizeAny::next() {
+    while (index < buffer.size()) {
+        bool is_delimiter = false;
+        for (char delimiter : delimiters) {
+            if (buffer[index] == delimiter) {
+                is_delimiter = true;
+                break;
+            }
+        }
+        if (!is_delimiter) break;
+        index += 1;
+    }
+    if (index == buffer.size()) return std::nullopt;
+    size_t start = index;
+    size_t end = start;
+    while (end < buffer.size()) {
+        bool is_delimiter = false;
+        for (char delimiter : delimiters) {
+            if (buffer[end] == delimiter) {
+                is_delimiter = true;
+                break;
+            }
+        }
+        if (is_delimiter) break;
+        end += 1;
+    }
+    index = end;
+    return buffer.substr(start, end - start);
+}
+
+std::string_view TokenizeAny::rest() const {
+    size_t i = index;
+    while (i < buffer.size()) {
+        bool is_delimiter = false;
+        for (char delimiter : delimiters) {
+            if (buffer[i] == delimiter) {
+                is_delimiter = true;
+                break;
+            }
+        }
+        if (!is_delimiter) break;
+        i += 1;
+    }
+    return buffer.substr(i);
+}
+
+TokenizeAny tokenizeAny(std::string_view buffer, std::string_view delimiters) {
+    TokenizeAny it;
+    it.buffer = buffer;
+    it.delimiters = delimiters;
+    it.index = 0;
+    return it;
+}
+
+bool parseUnsigned(std::string_view buf, uint8_t base, size_t &out) {
+    if (buf.empty()) return false;
+    uint8_t buf_base = base;
+    std::string_view buf_start = buf;
+    if (base == 0) {
+        buf_base = 10;
+        if (buf.size() > 2 && buf[0] == '0') {
+            char c = asciiToLower(buf[1]);
+            if (c == 'b') {
+                buf_base = 2;
+                buf_start = buf.substr(2);
+            } else if (c == 'o') {
+                buf_base = 8;
+                buf_start = buf.substr(2);
+            } else if (c == 'x') {
+                buf_base = 16;
+                buf_start = buf.substr(2);
+            }
+        }
+    }
+    if (buf_start[0] == '_' || buf_start[buf_start.size() - 1] == '_') return false;
+    size_t accumulate = 0;
+    const size_t max = std::numeric_limits<size_t>::max();
+    for (char c : buf_start) {
+        if (c == '_') continue;
+        std::optional<uint8_t> digit_opt = charToDigit(c, buf_base);
+        if (!digit_opt.has_value()) return false;
+        uint8_t digit = *digit_opt;
+        if (accumulate != 0) {
+            if (accumulate > max / buf_base) return false;
+            accumulate *= buf_base;
+        }
+        if (static_cast<size_t>(digit) > max - accumulate) return false;
+        accumulate += digit;
+    }
+    out = accumulate;
+    return true;
+}
+
+std::optional<uint8_t> utf8Encode(uint32_t c, uint8_t out[4]) {
+    if (c < 0x80) {
+        out[0] = static_cast<uint8_t>(c);
+        return 1;
+    }
+    if (c < 0x800) {
+        out[0] = static_cast<uint8_t>(0xc0 | (c >> 6));
+        out[1] = static_cast<uint8_t>(0x80 | (c & 0x3f));
+        return 2;
+    }
+    if (c < 0x10000) {
+        if (c >= 0xd800 && c <= 0xdfff) return std::nullopt;
+        out[0] = static_cast<uint8_t>(0xe0 | (c >> 12));
+        out[1] = static_cast<uint8_t>(0x80 | ((c >> 6) & 0x3f));
+        out[2] = static_cast<uint8_t>(0x80 | (c & 0x3f));
+        return 3;
+    }
+    if (c < 0x110000) {
+        out[0] = static_cast<uint8_t>(0xf0 | (c >> 18));
+        out[1] = static_cast<uint8_t>(0x80 | ((c >> 12) & 0x3f));
+        out[2] = static_cast<uint8_t>(0x80 | ((c >> 6) & 0x3f));
+        out[3] = static_cast<uint8_t>(0x80 | (c & 0x3f));
+        return 4;
+    }
+    return std::nullopt;
 }
 
 Reader Reader::fixed(std::string_view bytes) {

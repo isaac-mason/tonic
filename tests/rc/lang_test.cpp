@@ -638,3 +638,42 @@ TEST("parse") {
         EXPECT_EQ(ParseError::InvalidLanguageTag, rc::lang::parse("e", actual));
     }
 }
+
+TEST("parseInt") {
+    uint16_t result = 0;
+    EXPECT_EQ(rc::lang::ParseIntError::Ok, rc::lang::parseInt("16", result));
+    EXPECT_EQ(static_cast<uint16_t>(0x16), result);
+    EXPECT_EQ(rc::lang::ParseIntError::Ok, rc::lang::parseInt("0x1A", result));
+    EXPECT_EQ(static_cast<uint16_t>(0x1a), result);
+    EXPECT_EQ(rc::lang::ParseIntError::Ok, rc::lang::parseInt("0x1Azzzz", result));
+    EXPECT_EQ(static_cast<uint16_t>(0x1a), result);
+    EXPECT_EQ(rc::lang::ParseIntError::Ok, rc::lang::parseInt("-1", result));
+    EXPECT_EQ(static_cast<uint16_t>(0xffff), result);
+    EXPECT_EQ(rc::lang::ParseIntError::Ok, rc::lang::parseInt("-0x16", result));
+    EXPECT_EQ(static_cast<uint16_t>(0xffea), result);
+    EXPECT_EQ(rc::lang::ParseIntError::Ok, rc::lang::parseInt("0o100", result));
+    EXPECT_EQ(static_cast<uint16_t>(0x0), result);
+    EXPECT_EQ(rc::lang::ParseIntError::Ok, rc::lang::parseInt("10001", result));
+    EXPECT_EQ(static_cast<uint16_t>(0x1), result);
+    EXPECT_EQ(rc::lang::ParseIntError::InvalidLanguageId, rc::lang::parseInt("--1", result));
+    EXPECT_EQ(rc::lang::ParseIntError::InvalidLanguageId, rc::lang::parseInt("0xha", result));
+    EXPECT_EQ(rc::lang::ParseIntError::InvalidLanguageId, rc::lang::parseInt("¹", result));
+    EXPECT_EQ(rc::lang::ParseIntError::InvalidLanguageId, rc::lang::parseInt("~1", result));
+}
+
+TEST("tagToId") {
+    std::optional<LanguageId> id;
+    EXPECT_EQ(TagToIdError::Ok, tagToId("ar-ae", id));
+    EXPECT_EQ(true, id.has_value());
+    if (id.has_value()) EXPECT_EQ(LanguageId::ar_ae, *id);
+    EXPECT_EQ(TagToIdError::Ok, tagToId("AR_AE", id));
+    EXPECT_EQ(true, id.has_value());
+    if (id.has_value()) EXPECT_EQ(LanguageId::ar_ae, *id);
+    EXPECT_EQ(TagToIdError::Ok, tagToId("ff-ng", id));
+    EXPECT_EQ(true, id.has_value());
+    if (id.has_value()) EXPECT_EQ(LanguageId::ff_ng, *id);
+    // Special case
+    EXPECT_EQ(TagToIdError::Ok, tagToId("ff-Latn-NG", id));
+    EXPECT_EQ(true, id.has_value());
+    if (id.has_value()) EXPECT_EQ(LanguageId::ff_ng, *id);
+}

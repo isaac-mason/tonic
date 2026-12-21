@@ -177,6 +177,31 @@ struct SplitAny {
 /// Reproduces std.mem.splitAny.
 SplitAny splitAny(std::string_view buffer, std::string_view delimiters);
 
+/// Reproduces std.ascii.isWhitespace.
+bool asciiIsWhitespace(uint8_t c);
+
+/// Reproduces std.ascii.endsWithIgnoreCase.
+bool asciiEndsWithIgnoreCase(std::string_view str, std::string_view suffix);
+
+/// Reproduces std.mem.tokenizeAny over bytes.
+struct TokenizeAny {
+    std::string_view buffer;
+    std::string_view delimiters;
+    size_t index = 0;
+
+    std::optional<std::string_view> next();
+    std::string_view rest() const;
+};
+
+/// Reproduces std.mem.tokenizeAny.
+TokenizeAny tokenizeAny(std::string_view buffer, std::string_view delimiters);
+
+/// Reproduces std.fmt.parseUnsigned for usize.
+bool parseUnsigned(std::string_view buf, uint8_t base, size_t &out);
+
+/// Reproduces std.unicode.utf8Encode.
+std::optional<uint8_t> utf8Encode(uint32_t c, uint8_t out[4]);
+
 /// Reproduces std.mem.readInt for a little-endian integer.
 template <typename T>
 T readIntLittle(const uint8_t *bytes) {
