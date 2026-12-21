@@ -112,6 +112,7 @@ jobs:
           INPUT_RUN_ID: ${{ inputs.run-id }}
           PRODUCER_PATH: .github/workflows/stage1.yml
           REQUIRED_ARTIFACTS: tonic-aarch64-macos
+          REQUIRE_SAME_REVISION: "1"
           OUTPUT_FILE: ${{ runner.temp }}/seed.json
         run: &verify_producer |
           set -euo pipefail
@@ -120,21 +121,27 @@ jobs:
           test -n "$PRODUCER_PATH"
           test -n "$REQUIRED_ARTIFACTS"
           test -n "$OUTPUT_FILE"
+          test "$REQUIRE_SAME_REVISION" = 0 || test "$REQUIRE_SAME_REVISION" = 1
           mkdir -p "$(dirname "$OUTPUT_FILE")"
           run_json="$RUNNER_TEMP/input-run.json"
           artifacts_json="$RUNNER_TEMP/input-artifacts.json"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$INPUT_RUN_ID" > "$run_json"
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$INPUT_RUN_ID/artifacts" > "$artifacts_json"
-          "$py" -B - "$run_json" "$artifacts_json" "$INPUT_RUN_ID" "$PRODUCER_PATH" "$GITHUB_SHA" "$REQUIRED_ARTIFACTS" "$OUTPUT_FILE" <<'PY'
+          "$py" -B - "$run_json" "$artifacts_json" "$INPUT_RUN_ID" "$PRODUCER_PATH" "$GITHUB_SHA" "$REQUIRED_ARTIFACTS" "$OUTPUT_FILE" "$REQUIRE_SAME_REVISION" <<'PY'
           import json, re, sys
-          run_path, artifacts_path, input_run, producer, sha, required, output = sys.argv[1:8]
+          run_path, artifacts_path, input_run, producer, sha, required, output, require_same = sys.argv[1:9]
           run = json.load(open(run_path, encoding="utf-8"))
           if type(run.get("id")) is not int or run["id"] != int(input_run):
               raise SystemExit(f"input run id mismatch: {run.get('id')!r} != {input_run}")
           if run.get("path") != producer:
               raise SystemExit(f"input run path mismatch for {input_run}: {run.get('path')!r} != {producer!r}")
-          if run.get("head_sha") != sha:
-              raise SystemExit(f"input run revision mismatch for {input_run}: {run.get('head_sha')!r} != {sha!r}")
+          if run.get("status") != "completed" or run.get("conclusion") != "success":
+              raise SystemExit(f"input run is not a successful completed run for {input_run}: {run.get('status')!r} {run.get('conclusion')!r}")
+          head_sha = run.get("head_sha")
+          if not isinstance(head_sha, str) or not re.fullmatch(r"[0-9a-f]{40}", head_sha):
+              raise SystemExit(f"input run revision is invalid for {input_run}: {head_sha!r}")
+          if require_same == "1" and head_sha != sha:
+              raise SystemExit(f"input run revision mismatch for {input_run}: {head_sha!r} != {sha!r}")
           text = open(artifacts_path, encoding="utf-8").read()
           decoder = json.JSONDecoder()
           artifacts = []
@@ -162,7 +169,7 @@ jobs:
               json.dump({
                   "run_id": int(input_run),
                   "path": producer,
-                  "head_sha": sha,
+                  "head_sha": head_sha,
                   "artifacts": digests,
               }, sink, indent=2, sort_keys=True)
               sink.write("\n")
@@ -175,6 +182,7 @@ jobs:
           INPUT_RUN_ID: ${{ inputs.clang-run-id }}
           PRODUCER_PATH: .github/workflows/clang.yml
           REQUIRED_ARTIFACTS: clang-aarch64-macos clang-x86_64-macos
+          REQUIRE_SAME_REVISION: "0"
           OUTPUT_FILE: ${{ runner.temp }}/clang.json
         run: *verify_producer
       - name: Require the pinned training profile
@@ -323,6 +331,7 @@ jobs:
           INPUT_RUN_ID: ${{ inputs.run-id }}
           PRODUCER_PATH: .github/workflows/stage1.yml
           REQUIRED_ARTIFACTS: tonic-aarch64-macos
+          REQUIRE_SAME_REVISION: "1"
           OUTPUT_FILE: ${{ runner.temp }}/seed.json
         run: *verify_producer
       - name: Verify the Clang reference run
@@ -331,6 +340,7 @@ jobs:
           INPUT_RUN_ID: ${{ inputs.clang-run-id }}
           PRODUCER_PATH: .github/workflows/clang.yml
           REQUIRED_ARTIFACTS: clang-aarch64-macos clang-x86_64-macos
+          REQUIRE_SAME_REVISION: "0"
           OUTPUT_FILE: ${{ runner.temp }}/clang.json
         run: *verify_producer
       - name: Require the pinned training profile
@@ -478,6 +488,7 @@ jobs:
           INPUT_RUN_ID: ${{ inputs.run-id }}
           PRODUCER_PATH: .github/workflows/stage1.yml
           REQUIRED_ARTIFACTS: tonic-aarch64-linux
+          REQUIRE_SAME_REVISION: "1"
           OUTPUT_FILE: ${{ runner.temp }}/seed.json
         run: *verify_producer
       - name: Require the pinned training profile
@@ -585,6 +596,7 @@ jobs:
           INPUT_RUN_ID: ${{ inputs.run-id }}
           PRODUCER_PATH: .github/workflows/stage1.yml
           REQUIRED_ARTIFACTS: tonic-x86_64-linux
+          REQUIRE_SAME_REVISION: "1"
           OUTPUT_FILE: ${{ runner.temp }}/seed.json
         run: *verify_producer
       - name: Require the pinned training profile
@@ -692,6 +704,7 @@ jobs:
           INPUT_RUN_ID: ${{ inputs.run-id }}
           PRODUCER_PATH: .github/workflows/stage1.yml
           REQUIRED_ARTIFACTS: tonic-aarch64-windows
+          REQUIRE_SAME_REVISION: "1"
           OUTPUT_FILE: ${{ runner.temp }}/seed.json
         run: *verify_producer
       - name: Require the pinned training profile
@@ -799,6 +812,7 @@ jobs:
           INPUT_RUN_ID: ${{ inputs.run-id }}
           PRODUCER_PATH: .github/workflows/stage1.yml
           REQUIRED_ARTIFACTS: tonic-x86_64-windows
+          REQUIRE_SAME_REVISION: "1"
           OUTPUT_FILE: ${{ runner.temp }}/seed.json
         run: *verify_producer
       - name: Verify the Windows Clang reference run
@@ -807,6 +821,7 @@ jobs:
           INPUT_RUN_ID: ${{ inputs.windows-clang-run-id }}
           PRODUCER_PATH: .github/workflows/clang-windows.yml
           REQUIRED_ARTIFACTS: clang-x86_64-windows
+          REQUIRE_SAME_REVISION: "0"
           OUTPUT_FILE: ${{ runner.temp }}/clang.json
         run: *verify_producer
       - name: Require the pinned training profile
@@ -1077,6 +1092,7 @@ jobs:
           INPUT_RUN_ID: ${{ inputs.clang-run-id }}
           PRODUCER_PATH: .github/workflows/clang.yml
           REQUIRED_ARTIFACTS: clang-aarch64-macos clang-x86_64-macos
+          REQUIRE_SAME_REVISION: "0"
           OUTPUT_FILE: results/inputs.json
         run: *verify_producer
       - uses: actions/download-artifact@v4
@@ -1264,6 +1280,7 @@ jobs:
           INPUT_RUN_ID: ${{ inputs.clang-run-id }}
           PRODUCER_PATH: .github/workflows/clang.yml
           REQUIRED_ARTIFACTS: clang-aarch64-macos clang-x86_64-macos
+          REQUIRE_SAME_REVISION: "0"
           OUTPUT_FILE: results/inputs.json
         run: *verify_producer
       - uses: actions/download-artifact@v4
@@ -1497,6 +1514,7 @@ jobs:
           INPUT_RUN_ID: ${{ inputs.windows-clang-run-id }}
           PRODUCER_PATH: .github/workflows/clang-windows.yml
           REQUIRED_ARTIFACTS: clang-x86_64-windows
+          REQUIRE_SAME_REVISION: "0"
           OUTPUT_FILE: results/inputs.json
         run: *verify_producer
       - uses: actions/download-artifact@v4

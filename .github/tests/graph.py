@@ -301,9 +301,11 @@ def validate_stage2(doc, action, test_doc):
         require(venv.get("PRODUCER_PATH") == ".github/workflows/stage1.yml", f"build_{suffix} seed producer changed")
         require(venv.get("REQUIRED_ARTIFACTS") == f"tonic-{meta['builder']}",
                 f"build_{suffix} seed artifact does not match the builder")
+        require(venv.get("REQUIRE_SAME_REVISION") == "1", f"build_{suffix} seed revision check changed")
         require("seed.json" in text(venv.get("OUTPUT_FILE")), f"build_{suffix} seed output changed")
         script = text(verify.get("run"))
-        for fragment in ("INPUT_RUN_ID", "head_sha", "expired", "digest", "actions/runs/$INPUT_RUN_ID"):
+        for fragment in ("INPUT_RUN_ID", "head_sha", "expired", "digest", "actions/runs/$INPUT_RUN_ID",
+                         "conclusion", "REQUIRE_SAME_REVISION"):
             require(fragment in script, f"build_{suffix} seed verification missing {fragment}")
 
         if suffix in MAC:
@@ -315,6 +317,8 @@ def validate_stage2(doc, action, test_doc):
                     f"build_{suffix} clang producer path changed")
             require(renv.get("REQUIRED_ARTIFACTS") == "clang-aarch64-macos clang-x86_64-macos",
                     f"build_{suffix} clang artifacts changed")
+            require(renv.get("REQUIRE_SAME_REVISION") == "0",
+                    f"build_{suffix} clang must accept any revision")
         if suffix == "xw":
             _, ref_step = step_named(doc, f"build_{suffix}", "Verify the Windows Clang reference run")
             renv = env_of(ref_step)
@@ -324,6 +328,8 @@ def validate_stage2(doc, action, test_doc):
                     "build_xw Windows clang producer path changed")
             require(renv.get("REQUIRED_ARTIFACTS") == "clang-x86_64-windows",
                     "build_xw Windows clang artifacts changed")
+            require(renv.get("REQUIRE_SAME_REVISION") == "0",
+                    "build_xw Windows clang must accept any revision")
 
         _, profile = step_named(doc, f"build_{suffix}", "Require the pinned training profile")
         pscript = text(profile.get("run"))
@@ -449,7 +455,8 @@ def validate_stage2(doc, action, test_doc):
             require(cenv.get("INPUT_RUN_ID") == "${{ inputs.clang-run-id }}" and
                     cenv.get("PRODUCER_PATH") == ".github/workflows/clang.yml" and
                     cenv.get("REQUIRED_ARTIFACTS") == "clang-aarch64-macos clang-x86_64-macos" and
-                    cenv.get("OUTPUT_FILE") == "results/inputs.json",
+                    cenv.get("OUTPUT_FILE") == "results/inputs.json" and
+                    cenv.get("REQUIRE_SAME_REVISION") == "0",
                     f"{job_id} Clang reference inputs changed")
         elif suffix == "xw":
             require(verify_names == ["Verify the Windows Clang reference run"],
@@ -459,7 +466,8 @@ def validate_stage2(doc, action, test_doc):
             require(cenv.get("INPUT_RUN_ID") == "${{ inputs.windows-clang-run-id }}" and
                     cenv.get("PRODUCER_PATH") == ".github/workflows/clang-windows.yml" and
                     cenv.get("REQUIRED_ARTIFACTS") == "clang-x86_64-windows" and
-                    cenv.get("OUTPUT_FILE") == "results/inputs.json",
+                    cenv.get("OUTPUT_FILE") == "results/inputs.json" and
+                    cenv.get("REQUIRE_SAME_REVISION") == "0",
                     f"{job_id} Windows Clang reference inputs changed")
         else:
             require(verify_names == [], f"{job_id} must not verify a workflow Clang run")
@@ -763,7 +771,9 @@ def run_fixtures(docs, action):
     # Input run verification rejects a wrong SHA, digest, expiry and producer path.
     verify_run_script = step_named(docs["stage2.yml"], "build_am", "Verify the stage 1 seed run")[1]["run"]
 
-    def verify_producer_fixture(expect_ok, label, run_data, artifacts_data):
+    def verify_producer_fixture(expect_ok, label, run_data, artifacts_data, require_same="1",
+                                producer=".github/workflows/stage1.yml", required="tonic-aarch64-macos",
+                                output_name="seed.json"):
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
             fake_bin = work / "bin"
@@ -789,16 +799,17 @@ def run_fixtures(docs, action):
                 RUNNER_TEMP=str(work / "temp"),
                 GITHUB_REPOSITORY="isaac-mason/tonic",
                 INPUT_RUN_ID="123",
-                PRODUCER_PATH=".github/workflows/stage1.yml",
-                REQUIRED_ARTIFACTS="tonic-aarch64-macos",
+                PRODUCER_PATH=producer,
+                REQUIRED_ARTIFACTS=required,
+                REQUIRE_SAME_REVISION=require_same,
                 GITHUB_SHA=SHA,
-                OUTPUT_FILE=str(work / "seed.json"),
+                OUTPUT_FILE=str(work / output_name),
                 GH_TOKEN="token",
             )
             (work / "temp").mkdir()
             proc = run_command(["bash", "-c", verify_run_script], work, env)
             if expect_ok:
-                if proc.returncode != 0 or not (work / "seed.json").is_file():
+                if proc.returncode != 0 or not (work / output_name).is_file():
                     failures.append(label)
                     print(f"fixture {label}: unexpectedly failed: {proc.stderr.strip()}")
                 else:
@@ -809,7 +820,8 @@ def run_fixtures(docs, action):
             else:
                 print(f"fixture {label}: rejected ({proc.stderr.strip().splitlines()[-1] if proc.stderr.strip() else 'nonzero'})")
 
-    good_run = {"id": 123, "path": ".github/workflows/stage1.yml", "head_sha": SHA}
+    good_run = {"id": 123, "path": ".github/workflows/stage1.yml", "head_sha": SHA,
+                "status": "completed", "conclusion": "success"}
     good_artifacts = {"artifacts": [{"name": "tonic-aarch64-macos", "expired": False,
                                      "digest": "sha256:" + TEST_ASSET}]}
     verify_producer_fixture(True, "valid producer run", good_run, good_artifacts)
@@ -821,6 +833,29 @@ def run_fixtures(docs, action):
     verify_producer_fixture(False, "expired artifact", good_run, expired)
     wrong_path = dict(good_run, path=".github/workflows/stage2.yml")
     verify_producer_fixture(False, "wrong producer path", wrong_path, good_artifacts)
+
+    clang_required = "clang-aarch64-macos clang-x86_64-macos"
+    clang_run = {"id": 123, "path": ".github/workflows/clang.yml", "head_sha": "f" * 40,
+                 "status": "completed", "conclusion": "success"}
+    clang_artifacts = {"artifacts": [
+        {"name": "clang-aarch64-macos", "expired": False, "digest": "sha256:" + TEST_ASSET},
+        {"name": "clang-x86_64-macos", "expired": False, "digest": "sha256:" + OTHER_ASSET},
+    ]}
+    clang_args = dict(require_same="0", producer=".github/workflows/clang.yml",
+                      required=clang_required, output_name="clang.json")
+    verify_producer_fixture(True, "Clang run at another revision", clang_run, clang_artifacts, **clang_args)
+    verify_producer_fixture(False, "Clang run as stage 1 seed", clang_run, clang_artifacts,
+                            require_same="1", producer=".github/workflows/clang.yml",
+                            required=clang_required, output_name="clang.json")
+    failed_clang = dict(clang_run, conclusion="failure")
+    verify_producer_fixture(False, "failed Clang producer", failed_clang, clang_artifacts, **clang_args)
+    expired_clang = {"artifacts": [
+        {"name": "clang-aarch64-macos", "expired": True, "digest": "sha256:" + TEST_ASSET},
+        {"name": "clang-x86_64-macos", "expired": False, "digest": "sha256:" + OTHER_ASSET},
+    ]}
+    verify_producer_fixture(False, "expired Clang producer", clang_run, expired_clang, **clang_args)
+    wrong_clang_path = dict(clang_run, path=".github/workflows/stage1.yml")
+    verify_producer_fixture(False, "wrong Clang producer path", wrong_clang_path, clang_artifacts, **clang_args)
 
     # Package metadata and packaging verification on tiny fake trees.
     action_script = action["runs"]["steps"][0]["run"]
