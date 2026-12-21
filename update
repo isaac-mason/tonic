@@ -19,7 +19,7 @@ components: llvm glibc musl mingw linux macos zlib zstd sqlite box2d
 
   llvm <tag>        for example llvmorg-23.1.9
   glibc <version>   for example 2.44
-  musl <version>    for example 1.2.6
+  musl <commit>     a musl git commit
   mingw <commit>    a mingw-w64 commit
   linux <tag>       for example v7.4
   macos <version> <url>
@@ -139,32 +139,33 @@ generate_glibc() {
     rm -f "$generator_log"
 }
 
+fetch_musl() {
+    commit=$1
+    dir=$upstream/musl-$commit
+    if [ ! -f "$dir.done" ]; then
+        rm -rf "$dir" "$dir.git"
+        mkdir -p "$dir" "$dir.git"
+        url=https://git.musl-libc.org/git/musl
+        if ! git -C "$dir.git" fetch -q --depth 1 "$url" "$commit" 2> /dev/null; then
+            url=https://github.com/bminor/musl
+            git -C "$dir.git" fetch -q --depth 1 "$url" "$commit"
+        fi
+        [ "$(git -C "$dir.git" rev-parse 'FETCH_HEAD^{commit}')" = "$commit" ] || fail "$url did not yield musl $commit"
+        git -C "$dir.git" archive --output=source.tar FETCH_HEAD
+        tar -x -C "$dir" < "$dir.git/source.tar"
+        rm -rf "$dir.git"
+        : > "$dir.done"
+    fi
+    source_dir=$dir
+}
+
 generate_musl() {
     dest=$1
-    version=$2
-    sha256=$3
-    keep=$4
-    patch=$5
+    commit=$2
+    keep=$3
+    fetch_musl "$commit"
+    from=$source_dir
     work=$(mktemp -d)
-    base=https://musl.libc.org/releases/musl-$version.tar.gz
-    if [ -n "$sha256" ]; then
-        # Buildroot's BR2_BACKUP_SITE mirrors the upstream release tarball.
-        fetch_archive "musl-$version.tar.gz" "$sha256" "$base" \
-            "https://sources.buildroot.net/musl/musl-$version.tar.gz" || fail "unable to fetch pinned musl $version"
-        tarball=$archive
-    else
-        mkdir -p "$upstream"
-        tarball=$upstream/musl-$version.tar.gz
-        if [ ! -f "$tarball" ]; then
-            curl -fsSL --retry 6 --retry-all-errors --connect-timeout 20 -o "$tarball" "$base"
-        fi
-        verify_musl_signature "$tarball" "$base.asc" "$work"
-        musl_new_sha256=$(archive_sha256 "$tarball")
-    fi
-
-    mkdir -p "$work/source"
-    tar -xzf - -C "$work/source" < "$tarball"
-    from=$work/source/musl-$version
     to=$work/new/$libc/musl
     mkdir -p "$to"
     for directory in arch compat include src; do
@@ -188,26 +189,8 @@ generate_musl() {
             cp -R "$dest/$libc/musl/$entry" "$to/$entry"
         done
     fi
-    printf '#define VERSION "%s"\n' "$version" > "$to/src/internal/version.h"
-    apply_patch "$patch" "$work/new"
     replace_in "$work/new" "$dest" musl
     rm -rf "$work"
-}
-
-verify_musl_signature() {
-    tarball=$1
-    signature=$2
-    work=$3
-    command -v gpg > /dev/null || fail "checking a new musl release needs gpg"
-    curl -fsSL --retry 6 --retry-all-errors --connect-timeout 20 -o "$work/musl.tar.gz.asc" "$signature"
-    curl -fsSL --retry 6 --retry-all-errors --connect-timeout 20 -o "$work/musl.pub" https://musl.libc.org/musl.pub
-    home=$work/gnupg
-    mkdir -p "$home"
-    chmod 700 "$home"
-    fingerprint=$(GNUPGHOME=$home gpg --batch --quiet --with-colons --import-options import-show --import "$work/musl.pub" 2> /dev/null | awk -F: '$1 == "fpr" { print $10; exit }')
-    [ "$fingerprint" = "$musl_key" ] || fail "musl.pub has key $fingerprint, pinned $musl_key"
-    GNUPGHOME=$home gpg --batch --quiet --import "$work/musl.pub" 2> /dev/null
-    GNUPGHOME=$home gpg --batch --status-fd 1 --verify "$work/musl.tar.gz.asc" "$tarball" 2> /dev/null | grep -q "^\[GNUPG:\] VALIDSIG $musl_key " || fail "$tarball is not signed by musl"
 }
 
 generate_mingw() {
@@ -297,25 +280,18 @@ component_glibc() {
 
 component_musl() {
     mode=$1
-    version=${2:-$musl_version}
-    patch=$root/patches/libc/musl.patch
+    commit=${2:-$musl_commit}
     if [ "$mode" = check ]; then
         scratch=$(mktemp -d)
         copy_into "$root" "$scratch" musl
-        generate_musl "$scratch" "$musl_version" "$musl_sha256" 1 "$patch"
+        generate_musl "$scratch" "$musl_commit" 1
         result=0
         differences "$root" "$scratch" musl || result=1
         rm -rf "$scratch"
         return $result
     fi
-    if [ "$version" = "$musl_version" ]; then
-        generate_musl "$root" "$version" "$musl_sha256" 1 "$patch"
-    else
-        musl_new_sha256=
-        generate_musl "$root" "$version" "" 1 "$patch"
-        set_pin musl_version "$version"
-        set_pin musl_sha256 "$musl_new_sha256"
-    fi
+    generate_musl "$root" "$commit" 1
+    set_pin musl_commit "$commit"
 }
 
 component_mingw() {
@@ -517,7 +493,7 @@ component_record() {
     copy_into "$root" "$scratch/after" "$paths"
     case $component in
         glibc) generate_glibc "$scratch/before" "$glibc_version" "$glibc_commit" ;;
-        musl) generate_musl "$scratch/before" "$musl_version" "$musl_sha256" 1 "$scratch/none.patch" ;;
+        musl) generate_musl "$scratch/before" "$musl_commit" 1 ;;
         mingw) generate_mingw "$scratch/before" "$mingw_commit" "$scratch/none.patch" ;;
     esac
     mkdir -p "$root/patches/libc"

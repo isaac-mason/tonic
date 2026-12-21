@@ -73,7 +73,7 @@ Edits not ported: the aligned-allocation define that the compiler sets in some c
 | Command | Fetches | Checks | Writes |
 |---|---|---|---|
 | `./update glibc 2.44` | tag `glibc-2.44` of sourceware's glibc | the commit the tag names | `lib/libc/glibc` through `update_glibc` |
-| `./update musl 1.2.6` | `musl-1.2.6.tar.gz` from musl.libc.org | the signature against the musl key in `pins` (needs `gpg`); a pinned version is checked by sha256 | `lib/libc/musl` |
+| `./update musl <commit>` | that musl commit from `https://git.musl-libc.org/git/musl`, or `https://github.com/bminor/musl` if unreachable | the commit | `lib/libc/musl` |
 | `./update mingw <commit>` | that mingw-w64 commit | the commit | `lib/libc/mingw` through `update_mingw` |
 | `./update linux v7.4` | the tag of the stable kernel tree | the commit the tag names | the `*-linux-any` directories of `lib/libc/include`, on Linux or in a Docker container, and `linux_version`, `linux_commit` and `linux_headers_sha256` in `pins` |
 | `./update zlib 1.3.2` | the release archive of zlib | the same checksum from github.com and zlib.net | `zlib_version` and `zlib_sha256` in `pins` |
@@ -83,11 +83,11 @@ Edits not ported: the aligned-allocation define that the compiler sets in some c
 | `./update macos 27.3 <url>` | the Command Line Tools SDK package of that macOS SDK, from Apple's software update catalog | its checksum, recorded; without arguments the pinned package's | `macos_sdk`, `macos_sdk_url` and `macos_sdk_sha256` in `pins`, and `lib/libc/include/any-darwin-any`, `lib/libc/darwin` |
 | `./update llvm llvmorg-23.1.9` | the tag of llvm-project | the commit the tag names, and that every file in `patches` applies | `llvm_tag` and `llvm_commit` in `pins` |
 
-Without a version the pinned one is fetched again. Review the result with `git diff`. Subdirectories of `lib/libc` other than `mingw` are taken pristine from upstream and apply no patch. Files the data keeps from Zig's tree and that no upstream produces are the differences recorded in `patches/libc/musl.patch` and `mingw.patch`; each is applied after the tool runs, per file, skipping a file the new upstream already matches and stopping on one that no longer applies. `./update --record glibc|musl|mingw` rewrites a patch from the current tree.
+Without a version the pinned one is fetched again. Review the result with `git diff`. `glibc` and `musl` are taken pristine from upstream and apply no patch. Files the data keeps from Zig's tree and that no upstream produces are the differences recorded in `patches/libc/mingw.patch`; each is applied after the tool runs, per file, skipping a file the new upstream already matches and stopping on one that no longer applies. `./update --record glibc|musl|mingw` rewrites a patch from the current tree; only `mingw` has one.
 
 `./update --check [component]` regenerates every component from `pins` in a scratch folder and compares it with the committed data, so a hand edit or a stale pin shows. It compares the LLVM source by applying the patches. On Linux it reproduces the kernel headers with `make headers_install` for every architecture and compares them with the committed `*-linux-any` directories; on macOS and Windows it verifies the committed headers, their names, the kernel tag and commit against `linux_headers_sha256` in `pins`. These stay outside it and are refreshed by hand: `glibc/abilists`, `musl/libc.S` (`gen_stubs`) and the header trees `process_headers` writes.
 
-If a pinned musl download fails, `./update` retries through [Buildroot’s source mirror](https://sources.buildroot.net/musl/) and requires the same SHA-256. A checksum mismatch stops the update. New versions require the upstream release and signature.
+A musl update fetches the pinned commit shallowly from `git.musl-libc.org`, falling back to `github.com/bminor/musl` when that host is unreachable.
 
 ### macOS headers
 
@@ -109,24 +109,25 @@ The next `./bootstrap` sees a different configuration digest in `build/stage1/ll
 
 ## Refreshing the musl sources
 
-`lib/libc/musl` is musl 1.2.5: the release tarball `musl-1.2.5.tar.gz` (sha256 `a9a118bbe84d8764da0ea0d28b3ab3fae8477fc7e4085d90102b8596fc7c75e4`, signed by the musl project key with fingerprint `8364 8929 0BB6 B70F 99FF DA05 56BC DB59 3020 450F`, published at <https://musl.libc.org/musl.pub>), tag `v1.2.5`, commit `0784374d561435f7c787a555aeab8ede699ed298`. The tarball and the commit hold identical files. The tree is that release whole, except for these 30 files:
+`lib/libc/musl` is upstream musl at commit `7813e9119eb5fe681b6750b8a033a0490bca0941` (2026-10-14, `regex: avoid int overflow in regcomp`), selected and copied whole by `./update musl`; it carries no local patch. The tree has `src`, `crt`, `compat`, `arch`, `include`, `COPYRIGHT`, `crt/{crt1,rcrt1,Scrt1}.c`, `ldso/dlstart.c` and `libc.S`, leaving out the `microblaze`, `or1k` and `sh` architectures (under `arch` and every `src` directory), `crt/crti.c`, `crt/crtn.c` and the per-architecture `crt` directories (they build musl's `crti.o` and `crtn.o`, which no tonic link uses), `ldso/dynlink.c`, and the `*.h.in` templates and `arch.mak` files. Files carried locally that this upstream tree lacks: `src/internal/version.h` (generated by musl's build), the Hexagon directories under `arch` and `src`, `src/fenv/loongarch64/fenv-sf.c`, `src/time/x32` and `libc.S`.
 
-| Files | What differs from musl 1.2.5 |
+Upstream's git tree has no generated `bits/alltypes.h` or `bits/syscall.h`. For a new landing, `bits/alltypes.h` is generated from `arch/<arch>/bits/alltypes.h.in` and `include/alltypes.h.in` with `sed -f tools/mkalltypes.sed` (upstream's Makefile recipe), and `bits/syscall.h` from `arch/<arch>/bits/syscall.h.in` keeping only the `s/__NR_/SYS_/p` lines.
+
+To move to a new musl commit:
+
+1. `./update musl <commit>` fetches the commit shallowly, replaces `src`, `crt`, `compat`, `arch`, `include` and `COPYRIGHT` as above (leaving out what is not carried and keeping the files only in this tree), and records `musl_commit` in `pins`.
+2. Run `process_headers --abi musl` over per-architecture installs of the new tree and copy the result into `lib/libc/include`, regenerating the two `bits` headers above per architecture.
+3. Run `gen_stubs` over per-architecture builds of the new tree and copy its output to `lib/libc/musl/libc.S`.
+
+What a new architecture's landing must re-check: no Zig-only hunks are carried, and these were left out of this landing for architectures tonic does not build yet:
+
+| File | Difference from upstream in Zig's tree |
 | --- | --- |
-| `src/internal/floatscan.c`, `src/locale/iconv.c`, `src/regex/regcomp.c` | bug and security fixes made after 1.2.5 |
-| `arch/i386/crt_arch.h`, `arch/x86_64/crt_arch.h`, `arch/s390x/reloc.h`, `src/setjmp/riscv32/{setjmp,longjmp}.S`, `src/setjmp/riscv64/{setjmp,longjmp}.S`, `src/thread/{arm,loongarch64,m68k,mips,mips64,mipsn32}/clone.s`, `src/thread/s390x/__tls_get_offset.s` | identical to musl 1.2.6 |
-| `arch/mipsn32/syscall_arch.h`, `arch/riscv32/crt_arch.h`, `arch/riscv64/crt_arch.h` | identical to musl's development branch, not yet in a release |
-| `arch/powerpc/syscall_arch.h`, `arch/powerpc64/syscall_arch.h` | the `ctr` and `xer` registers added to the system call clobber lists |
-| `arch/riscv32/syscall_arch.h`, `arch/riscv64/syscall_arch.h` | the vector registers added to the system call clobber lists |
-| `arch/powerpc64/crt_arch.h`, `arch/s390x/crt_arch.h` | a `nop` after the call to `_start_c`, and the return address register zeroed at program start |
-| `arch/riscv32/bits/signal.h` | `SA_RESTORER` removed |
-| `arch/x32/bits/signal.h`, `include/signal.h` | padding after `si_utime` and `si_stime` so `siginfo_t` matches the x32 kernel layout |
-| `include/elf.h` | the Hexagon relocation constants |
-
-Files only in this tree: `src/internal/version.h` (generated by musl's build), the Hexagon directories under `arch` and `src`, `src/fenv/loongarch64/fenv-sf.c`, `src/time/x32` and `libc.S`. Not carried: the `microblaze`, `or1k` and `sh` architectures (under `arch` and every `src` directory), `crt/crti.c`, `crt/crtn.c` and the per-architecture `crt` directories (they build musl's `crti.o` and `crtn.o`, which no tonic link uses), `ldso/dynlink.c`, and the `*.h.in` templates and `arch.mak` files.
-
-`patches/libc/musl.patch` holds these 30 files. To move to a new musl release:
-
-1. `./update musl <version>` downloads the release tarball and its signature, checks the signature against `musl.pub` and the key fingerprint above, replaces `src`, `crt`, `compat`, `arch`, `include` and `COPYRIGHT` (leaving out everything listed as not carried and keeping the files only in this tree), writes `src/internal/version.h`, applies the patch, and records the tarball's sha256 in `pins`.
-2. Run `process_headers --abi musl` over per-architecture installs of the new release and copy the result into `lib/libc/include`.
-3. Run `gen_stubs` over per-architecture builds of the new release and copy its output to `lib/libc/musl/libc.S`.
+| `arch/powerpc64/crt_arch.h` | the `nop` after `bl START "_c"` is absent |
+| `arch/riscv32/bits/signal.h` | `SA_RESTORER` is defined rather than removed |
+| `arch/riscv32/syscall_arch.h` | `SYSCALL_CLOBBERLIST` lacks the v0-v31 and vector CSR clobbers |
+| `arch/riscv64/syscall_arch.h` | `SYSCALL_CLOBBERLIST` lacks the v0-v31 and vector CSR clobbers |
+| `arch/s390x/crt_arch.h` | `lghi %r14, 0` at `_start` is absent |
+| `arch/x32/bits/signal.h` | `#define __SI_CLOCK_PAD` is absent |
+| `include/elf.h` | the `R_HEX_*` Hexagon relocation constants (0-98) are absent |
+| `include/signal.h` | `si_utime` and `si_stime` are not split into separate fields with `__si_*_pad` under `__SI_CLOCK_PAD` |
