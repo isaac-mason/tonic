@@ -58,6 +58,8 @@ distributed-thinlto | any | tests/link-defaults.sh "$tonic" | link-defaults: x86
 linker-library-folder | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-musl -Xlinker -L -Xlinker own -lutil:
 linker-library-name | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-musl -Xlinker -l:
 windows-library-names | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-windows-gnu C library by name: lld: error: unable to find library
+compiler-runtime-path | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-musl -print-libgcc-file-name names libgcc.a
+library-paths | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-musl -print-file-name=libc.a names libc.a
 one-step-debug-map | any | python3 -B tests/macos-images.py "$tonic" one_step_library | libhelper.dylib: names temporary files
 host-lipo | any | python3 -B tests/macos-images.py "$tonic" universal_host_lipo | FAIL: universal_host_lipo: main.o: the host's lipo ran
 macos-unwind-order | aarch64-macos | tests/macos-unwind.sh "$tonic" | aarch64-macos -O0 middle failed(134)

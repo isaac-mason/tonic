@@ -171,6 +171,14 @@ bool usesFlatNamespace(const llvm::opt::InputArgList &parsed) {
     });
 }
 
+std::vector<std::string> sysrootLibraryDirectories(const std::string &sysroot, const Target &target) {
+    if (sysroot.empty() || target.os != Os::Linux) {
+        return {};
+    }
+    std::string triple = std::string(archName(target.arch)) + (target.libc == Libc::Musl ? "-linux-musl" : "-linux-gnu");
+    return {sysroot + "/lib/" + triple, sysroot + "/usr/lib/" + triple, sysroot + "/lib", sysroot + "/usr/lib"};
+}
+
 std::vector<std::string> librarySearchDirectories(const CommandLine &line, const Target &target) {
     std::string sysroot = line.parsed.getLastArgValue(options::OPT__sysroot_EQ).str();
     std::vector<std::string> directories;
@@ -200,12 +208,7 @@ std::vector<std::string> librarySearchDirectories(const CommandLine &line, const
             }
         }
     }
-    if (!sysroot.empty() && target.os == Os::Linux) {
-        std::string triple = std::string(archName(target.arch)) + (target.libc == Libc::Musl ? "-linux-musl" : "-linux-gnu");
-        for (const std::string &directory : {"/lib/" + triple, "/usr/lib/" + triple, std::string("/lib"), std::string("/usr/lib")}) {
-            directories.push_back(sysroot + directory);
-        }
-    }
+    llvm::append_range(directories, sysrootLibraryDirectories(sysroot, target));
     return directories;
 }
 
@@ -445,6 +448,22 @@ bool chooseLinker(CommandLine &line, const std::string &self, bool linking, std:
     }
     line.drop({options::OPT_ld_path_EQ, options::OPT_fuse_ld_EQ});
     return true;
+}
+
+bool userProvidesFile(const CommandLine &line, const Target &target, llvm::StringRef name) {
+    std::string sysroot = line.parsed.getLastArgValue(options::OPT__sysroot_EQ).str();
+    std::vector<std::string> directories = line.parsed.getAllArgValues(options::OPT_B);
+    llvm::append_range(directories, line.parsed.getAllArgValues(options::OPT_resource_dir));
+    llvm::append_range(directories, sysrootLibraryDirectories(sysroot, target));
+    if (!sysroot.empty() && target.isWindows) {
+        directories.push_back(sysroot + "/" + archName(target.arch) + "-w64-mingw32/lib");
+        directories.push_back(sysroot + "/lib");
+    }
+    return llvm::any_of(directories, [&](const std::string &directory) {
+        llvm::SmallString<256> path(directory);
+        llvm::sys::path::append(path, name);
+        return llvm::sys::fs::exists(path);
+    });
 }
 
 SystemHeaders systemHeaders(const CommandLine &line) {

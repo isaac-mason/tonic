@@ -1,5 +1,7 @@
 #pragma once
 
+#include "llvm/ADT/StringRef.h"
+
 #include <cstddef>
 #include <string>
 #include <utility>
@@ -54,5 +56,7 @@ bool openPieceCache(PieceSession &session, const Sysroot &sysroot, std::string &
 bool providesPiece(const PieceRequest &request);
 bool resolvePiece(PieceSession &session, const Sysroot &sysroot, const PieceRequest &request, std::string &path,
                   std::string &error);
+bool buildNamedLibrary(const Target &target, const Sysroot &sysroot, const std::string &self, llvm::StringRef name,
+                       std::string &path, std::string &error);
 bool addSharedLink(const PieceContext &context, const Target &target, const std::vector<std::string> &flags,
                    const std::vector<std::string> &objects, PieceRecipe &recipe, std::string &error);

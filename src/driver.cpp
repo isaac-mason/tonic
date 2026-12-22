@@ -43,6 +43,7 @@
 #include "glibc_symbols.h"
 #include "link.h"
 #include "macos_jobs.h"
+#include "pieces/registry.h"
 #include "rc/preprocess.h"
 #include "runtimes.h"
 #include "sysroot.h"
@@ -348,6 +349,22 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
         !resolveLinkOptions(line, target, sysroot, linking, linkOptions, error)) {
         llvm::errs() << "tonic: error: " << error << '\n';
         return 1;
+    }
+
+    llvm::StringRef library = line.parsed.getLastArgValue(options::OPT_print_file_name_EQ);
+    if (library.empty() && line.parsed.hasArg(options::OPT_print_libgcc_file_name) && !line.parsed.hasArg(options::OPT_resource_dir)) {
+        library = "libcompiler_rt.a";
+    }
+    if (!library.empty() && !userProvidesFile(line, target, library)) {
+        std::string path;
+        if (!buildNamedLibrary(target, sysroot, self, library, path, error)) {
+            llvm::errs() << error << '\n';
+            return 1;
+        }
+        if (!path.empty()) {
+            llvm::outs() << path << '\n';
+            return 0;
+        }
     }
 
     llvm::SmallString<256> workingDirectory;

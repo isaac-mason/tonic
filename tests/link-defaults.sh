@@ -467,6 +467,67 @@ for target in wasm32-freestanding wasm64-freestanding; do
     cmp plain.wasm linked.wasm || fail "$target depends on the host's wasm-opt"
 done
 
+echo '#include <winsock2.h>
+int main(void) { return WSACleanup() == 0; }' > socket.c
+names() {
+    label=$1
+    shift
+    "$tonic" cc "$@" > named 2> log || fail "$label: $(head -n 3 log)"
+    named=$(tr -d '\r' < named)
+}
+names_file() {
+    names "$@"
+    case $named in
+    /* | [A-Za-z]:*) [ ! -f "$named" ] || return 0 ;;
+    esac
+    fail "$label names $named"
+}
+for arch in x86_64 aarch64; do
+    for target in "$arch-linux-musl" "$arch-linux-gnu" "$arch-macos" "$arch-windows-gnu"; do
+        names_file "$target -print-libgcc-file-name" -target "$target" -print-libgcc-file-name
+        links "$target \$(-print-libgcc-file-name)" cc -target "$target" main.c "$named" -o main.exe
+        files='libc++.a libc++abi.a libclang_rt.profile.a'
+        case $target in
+        *-musl) files="$files crt1.o Scrt1.o libc.a libc.so libunwind.a libclang_rt.builtins.a" ;;
+        *-gnu) files="$files libunwind.a libclang_rt.builtins.a" ;;
+        esac
+        case $target in
+        *-linux-gnu) files="$files crt1.o Scrt1.o libc_nonshared.a libc.so libm.so libpthread.so" ;;
+        *-windows-gnu) files="$files crt2.o dllcrt2.o libmingw32.a libws2_32.a libkernel32.a" ;;
+        esac
+        for file in $files; do names_file "$target -print-file-name=$file" -target "$target" "-print-file-name=$file"; done
+        for file in libnobody.a nobody.o; do
+            names "$target -print-file-name=$file" -target "$target" "-print-file-name=$file"
+            [ "$named" = "$file" ] || fail "$target -print-file-name=$file names $named"
+        done
+    done
+    names_file "$arch-linux-musl builtins" -target "$arch-linux-musl" -print-libgcc-file-name
+    links "$arch-linux-musl divide.c with the builtins it names" cc -target "$arch-linux-musl" -nostdlib divide.c "$named" -o start
+    names_file "$arch-linux-gnu libm.so" -target "$arch-linux-gnu" -print-file-name=libm.so
+    links "$arch-linux-gnu with the libm.so it names" cc -target "$arch-linux-gnu" main.c "$named" -o main
+    names_file "$arch-windows-gnu ws2_32" -target "$arch-windows-gnu" -print-file-name=libws2_32.a
+    links "$arch-windows-gnu with the ws2_32 it names" cc -target "$arch-windows-gnu" socket.c "$named" -o main.exe
+    names "$arch-linux-gnu.2.34 libpthread.so" -target "$arch-linux-gnu.2.34" -print-file-name=libpthread.so
+    [ "$named" = libpthread.so ] || fail "$arch-linux-gnu.2.34 -print-file-name=libpthread.so names $named"
+done
+
+mkdir -p named_root/lib
+echo '!<arch>' > named_root/lib/libc.a
+cp named_root/lib/libc.a named_root/lib/libws2_32.a
+for option in -Bnamed_root/lib --sysroot=named_root; do
+    for case in x86_64-linux-musl:libc.a x86_64-windows-gnu:libws2_32.a; do
+        names "${case%:*} $option" -target "${case%:*}" "$option" "-print-file-name=${case#*:}"
+        [ "$(printf %s "$named" | tr '\\' /)" = "named_root/lib/${case#*:}" ] || fail "${case%:*} $option -print-file-name=${case#*:} names $named"
+    done
+done
+
+export TONIC_GLOBAL_CACHE_DIR="$work/alone"
+names_file 'ws2_32 alone' -target x86_64-windows-gnu -print-file-name=libws2_32.a
+set -- alone/o/*
+[ $# -eq 1 ] || fail "-print-file-name=libws2_32.a builds $# pieces"
+rm -rf alone/o
+names_file 'ws2_32 again' -target x86_64-windows-gnu -print-file-name=libws2_32.a
+
 if [ "$failures" -ne 0 ]; then
     echo "link defaults: $failures failed" >&2
     exit 1

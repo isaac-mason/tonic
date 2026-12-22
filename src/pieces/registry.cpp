@@ -3,7 +3,11 @@
 #include "clang/Basic/Version.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/Support/FileSystem.h"
+#include "llvm/Support/Path.h"
+#include "llvm/Support/Threading.h"
 
+#include "glibc_stubs.h"
+#include "libraries.h"
 #include "mingw_implibs.h"
 #include "pieces.h"
 #include "pieces/common.h"
@@ -79,6 +83,51 @@ bool resolvePiece(PieceSession &session, const Sysroot &sysroot, const PieceRequ
     entry.lock.release();
     session.entries.push_back(std::move(entry));
     session.resolved.emplace_back(std::move(key), path);
+    return true;
+}
+
+bool buildNamedLibrary(const Target &target, const Sysroot &sysroot, const std::string &self, llvm::StringRef name,
+                       std::string &path, std::string &error) {
+    PieceSession session;
+    session.self = self;
+    session.jobs = static_cast<int>(llvm::hardware_concurrency().compute_thread_count());
+    path.clear();
+
+    std::vector<std::string> pieces = {name == "libclang_rt.builtins.a" ? "libcompiler_rt.a" : name.str()};
+    if (target.libc == Libc::Glibc)
+        pieces.push_back(glibcVariant(target.glibc) + "/" + name.str());
+    for (const std::string &piece : pieces) {
+        PieceRequest request{piece, target, false, false, false};
+        if (providesPiece(request))
+            return resolvePiece(session, sysroot, request, path, error);
+    }
+
+    llvm::StringRef library = name;
+    bool isImportLibrary = target.libc == Libc::Mingw && library.consume_front("lib") && library.consume_back(".a") &&
+                           llvm::sys::path::filename(library) == library &&
+                           libraryRole(target, library) == LibraryRole::None &&
+                           mingwImportLibraryAvailable(target, sysroot, library.str());
+    if (target.libc != Libc::Glibc && !isImportLibrary)
+        return true;
+    auto generate = [&](std::vector<std::string> &files) {
+        bool generated = isImportLibrary
+                             ? generateMingwImportLibrary(session, target, sysroot, self, "", library.str(), files, error)
+                             : generateGlibcStubs(session, target, sysroot, self, "", files, error);
+        if (!generated)
+            error = "tonic: " + error;
+        return generated;
+    };
+    std::vector<std::string> files;
+    session.dryRun = true;
+    if (!generate(files))
+        return false;
+    if (isImportLibrary ? files.size() != 1 : !llvm::is_contained(files, name))
+        return true;
+    session.dryRun = false;
+    files.clear();
+    if (!generate(files))
+        return false;
+    path = *llvm::find_if(files, [&](const std::string &file) { return isImportLibrary || fileNameOf(file) == name; });
     return true;
 }
 
