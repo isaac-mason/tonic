@@ -186,7 +186,8 @@ jobs:
         id: fetch
         run: |
           mkdir -p dist/tree /d/t
-          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name tonic-x86_64-windows --dir dist
+          python=$(command -v python3 || command -v python)
+          "$python" -B .github/scripts/provenance.py fetch "$GITHUB_RUN_ID" tonic-x86_64-windows dist
           (cd dist/tree && cmake -E tar xf ../tonic-x86_64-windows.tar)
       - name: Build pieces under another environment
         if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}

@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -27,8 +28,10 @@ BUILT_LLVM = {
 GH = """#!/usr/bin/env python3
 import os, sys
 path = sys.argv[-1]
-name = path.split("/runs/")[-1].partition("?")[0].replace("/", "-") if "GREEN" in os.environ else "zip" if path.endswith("/zip") else "found" if "/artifacts?" in path else \\
-    "artifacts" if path.endswith("/artifacts") else "run"
+name = path.split("/runs/")[-1].partition("?")[0].replace("/", "-") if "GREEN" in os.environ else "zip" if path.endswith("/zip") else "found" if "/artifacts?name=" in path else \\
+    "artifacts" if "/artifacts?" in path else "run"
+if name == "zip" and os.path.exists(os.path.join(os.environ["FAKE"], "zip-" + path.split("/")[-2])):
+    name = "zip-" + path.split("/")[-2]
 sys.stdout.buffer.write(open(os.path.join(os.environ["FAKE"], name), "rb").read())
 """
 
@@ -101,13 +104,15 @@ class Fixture(unittest.TestCase):
 
 class ProducerRun(Fixture):
     def verify(self, producer=STAGE1, names=("tonic-aarch64-macos",), run=None, artifact=None, options=(),
-               llvm=("llvm-aarch64-macos",), **env):
+               llvm=("llvm-aarch64-macos",), older=(), **env):
         (self.fake / "run").write_text(json.dumps(dict(
             {"id": 123, "path": producer, "head_sha": self.sha, "status": "completed", "conclusion": "success"},
             **(run or {}))))
-        entries = [dict({"name": name, "expired": False, "digest": A}, **(artifact or {})) for name in names]
+        entries = [dict({"id": 10 + index, "name": name, "expired": False, "digest": A}, **(artifact or {}))
+                   for index, name in enumerate(names)]
         if producer == STAGE1:
-            entries += [{"name": name, "expired": False, "digest": B} for name in llvm]
+            entries += [{"id": 20 + index, "name": name, "expired": False, "digest": B} for index, name in enumerate(llvm)]
+        entries += older
         pages = [{"artifacts": entries[:1]}, {"artifacts": entries[1:]}]
         (self.fake / "artifacts").write_text("\n".join(json.dumps(page) for page in pages))
         return self.python("provenance.py", *options, "verify-run", "123", producer, self.work / "seed.json",
@@ -128,8 +133,40 @@ class ProducerRun(Fixture):
         self.reject(self.verify(run={"head_sha": "main"}), "has revision")
         self.reject(self.verify(artifact={"expired": True}), "is expired")
         self.reject(self.verify(artifact={"digest": "bad"}), "has no digest")
-        self.reject(self.verify(artifact={"name": "other"}), "appears 0 times")
-        self.reject(self.verify(names=("tonic-aarch64-macos",) * 2), "appears 2 times")
+        self.reject(self.verify(artifact={"name": "other"}), "has no artifact")
+
+    def test_takes_the_newest_artifact_of_a_name(self):
+        name = "tonic-aarch64-macos"
+        self.accept(self.verify(older=[{"id": 5, "name": name, "expired": False, "digest": B}]))
+        self.assertEqual(json.loads((self.work / "seed.json").read_text())["artifacts"][name], A)
+        self.reject(self.verify(artifact={"expired": True}, older=[{"id": 5, "name": name, "expired": False, "digest": B}]), "is expired")
+
+    def test_fetches_the_newest_artifact_of_each_name(self):
+        entries = []
+        for number, name, text in ((1, "results-one", "old"), (2, "results-two", "only"), (3, "results-one", "new"), (4, "tonic-one", "tonic")):
+            with zipfile.ZipFile(self.fake / f"zip-{number}", "w") as archive:
+                archive.writestr("text", text)
+            value = "sha256:" + hashlib.sha256((self.fake / f"zip-{number}").read_bytes()).hexdigest()
+            entries.append({"id": number, "name": name, "expired": False, "digest": value})
+
+        def fetch(name, listed):
+            (self.fake / "artifacts").write_text("\n".join(json.dumps({"artifacts": page}) for page in (listed[:1], listed[1:])))
+            shutil.rmtree(self.work / "fetched", ignore_errors=True)
+            return self.python("provenance.py", "fetch", "123", name, self.work / "fetched")
+
+        for listed in (entries, entries[::-1]):
+            self.accept(fetch("results-*", listed))
+            found = {path.relative_to(self.work / "fetched").as_posix(): path.read_text()
+                     for path in (self.work / "fetched").rglob("*") if path.is_file()}
+            self.assertEqual(found, {"results-one/text": "new", "results-two/text": "only"})
+            self.accept(fetch("results-one", listed))
+            self.assertEqual((self.work / "fetched/text").read_text(), "new")
+        self.reject(fetch("other", entries), "has no artifact other")
+        self.reject(fetch("other-*", entries), "has no artifact other-*")
+        entries[2]["expired"] = True
+        self.reject(fetch("results-*", entries), "results-one of run 123 is expired")
+        entries[2].update(expired=False, digest=A)
+        self.reject(fetch("results-*", entries), f"recorded {A}")
 
     def test_release_refuses_a_seed_that_reused_llvm(self):
         stage1 = (REPO / ".github/workflows/build.yml").read_text()
@@ -141,7 +178,7 @@ class ProducerRun(Fixture):
                 names = (f"tonic-{builder}",)
                 self.accept(self.verify(names=names, llvm=(llvm,)))
                 others = tuple(name for name in BUILT_LLVM.values() if name != llvm)
-                self.reject(self.verify(names=names, llvm=others), f"artifact {llvm} appears 0 times")
+                self.reject(self.verify(names=names, llvm=others), f"has no artifact {llvm}")
                 self.accept(self.verify(names=names, llvm=(), options=PRACTICE))
         self.reject(self.verify(names=("tonic-other",)), "tonic-other is not a stage 1 compiler")
 
@@ -215,8 +252,8 @@ class ProducerRun(Fixture):
     def test_practice_needs_every_artifact(self):
         for changes, message in ((dict(run={"path": ".github/workflows/check.yml"}), "check.yml"),
                                  (dict(run={"status": "waiting"}), "not completed"),
-                                 (dict(run={"status": "queued"}, artifact={"name": "other"}), "appears 0 times"),
-                                 (dict(artifact={"name": "other"}), "appears 0 times"),
+                                 (dict(run={"status": "queued"}, artifact={"name": "other"}), "has no artifact"),
+                                 (dict(artifact={"name": "other"}), "has no artifact"),
                                  (dict(artifact={"expired": True}), "is expired"),
                                  (dict(artifact={"digest": None}), "has no digest"),
                                  (dict(producer=CLANG, run={"status": "in_progress"}), "not completed"),

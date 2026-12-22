@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 import argparse
+import fnmatch
 import hashlib
 import json
 import os
 import re
 import subprocess
 import sys
+import tempfile
+import zipfile
 from pathlib import Path
 
 import attempts
@@ -151,6 +154,41 @@ def warn_of_old_profiles(commit):
             warn("The profile is of another LLVM", f"{target} was trained on {fields['llvm']}, and pins names {pinned}.")
 
 
+def newest_artifacts(run):
+    newest = {}
+    path = f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{run}/artifacts?per_page=100"
+    for entry in sorted((entry for page in api(path, paginate=True) for entry in page["artifacts"]), key=lambda entry: entry["id"]):
+        newest[entry["name"]] = entry
+    return newest
+
+
+def usable_digest(run, artifacts, name):
+    require(name in artifacts, f"run {run} has no artifact {name}")
+    require(not artifacts[name].get("expired"), f"artifact {name} of run {run} is expired")
+    value = artifacts[name].get("digest")
+    require(isinstance(value, str) and ARTIFACT.fullmatch(value), f"artifact {name} of run {run} has no digest")
+    return value
+
+
+def fetch_artifacts(args):
+    require(args.run.isdigit(), f"input run id {args.run!r} is not numeric")
+    artifacts, single = newest_artifacts(args.run), not any(letter in args.name for letter in "*?[")
+    names = [args.name] if single else sorted(fnmatch.filter(artifacts, args.name))
+    require(names, f"run {args.run} has no artifact {args.name}")
+    for name in names:
+        expected = usable_digest(args.run, artifacts, name)
+        with tempfile.TemporaryDirectory() as scratch:
+            packed = Path(scratch) / "artifact.zip"
+            with packed.open("wb") as output:
+                subprocess.run(["gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/artifacts/{artifacts[name]['id']}/zip"],
+                               check=True, stdout=output)
+            actual = "sha256:" + digest(packed)
+            require(actual == expected, f"artifact {name} of run {args.run} is {actual}, recorded {expected}")
+            with zipfile.ZipFile(packed) as archive:
+                archive.extractall(Path(args.directory) / ("" if single else name))
+        print(f"{name} is artifact {artifacts[name]['id']} of run {args.run}")
+
+
 def verify_run(args):
     repository, sha = os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_SHA"]
     require(args.run.isdigit(), f"input run id {args.run!r} is not numeric")
@@ -165,8 +203,7 @@ def verify_run(args):
     if not seed:
         require(run.get("conclusion") == "success" or args.practice and run.get("conclusion") == "failure",
                 f"run {args.run} is {run.get('conclusion')!r}, not successful")
-    artifacts = [entry for page in api(f"repos/{repository}/actions/runs/{args.run}/artifacts", paginate=True)
-                 for entry in page.get("artifacts", [])]
+    artifacts = newest_artifacts(args.run)
     names, optional = list(args.artifacts), []
     if seed and not args.practice:
         for name in args.artifacts:
@@ -176,16 +213,8 @@ def verify_run(args):
         inputs, same_pins = seed_inputs(head, sha, args.practice)
         if args.practice and same_pins:
             optional = [BUILT_LLVM[name] for name in args.artifacts if name in BUILT_LLVM]
-    digests = {}
-    for name in names + optional:
-        matches = [entry for entry in artifacts if entry.get("name") == name]
-        if name in optional and not matches:
-            continue
-        require(len(matches) == 1, f"artifact {name} appears {len(matches)} times in run {args.run}")
-        require(not matches[0].get("expired"), f"artifact {name} of run {args.run} is expired")
-        value = matches[0].get("digest")
-        require(isinstance(value, str) and ARTIFACT.fullmatch(value), f"artifact {name} of run {args.run} has no digest")
-        digests[name] = value
+    digests = {name: usable_digest(args.run, artifacts, name) for name in names + optional
+               if name not in optional or name in artifacts}
     data = {"run_id": int(args.run), "path": args.producer, "head_sha": head, "artifacts": digests}
     if seed:
         data["inputs"] = inputs
@@ -339,6 +368,11 @@ def main():
     command.add_argument("output")
     command.add_argument("artifacts", nargs="+")
     command.set_defaults(run_command=verify_run)
+    command = commands.add_parser("fetch")
+    command.add_argument("run")
+    command.add_argument("name")
+    command.add_argument("directory")
+    command.set_defaults(run_command=fetch_artifacts)
     command = commands.add_parser("verify-release")
     command.add_argument("run")
     command.add_argument("manifests")

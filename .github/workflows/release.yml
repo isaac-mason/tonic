@@ -25,7 +25,7 @@ jobs:
           ref: ${{ github.sha }}
       - name: Fetch the packages and the results of their tests
         run: |
-          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern "tonic-*" --dir packages
-          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern "results-*" --dir results
+          python3 -B .github/scripts/provenance.py fetch "$RUN_ID" "tonic-*" packages
+          python3 -B .github/scripts/provenance.py fetch "$RUN_ID" "results-*" results
       - name: Require every job of the run and of its seed to have passed
         run: python3 -B .github/scripts/provenance.py verify-release "$RUN_ID" packages results

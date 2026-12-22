@@ -42,7 +42,8 @@ jobs:
         run: |
           mkdir -p dist results
           if [ -n "$RUN_ID" ] || [ -z "$RELEASE" ]; then
-            gh run download "${RUN_ID:-$GITHUB_RUN_ID}" --repo "$GITHUB_REPOSITORY" --name "tonic-${{ inputs.host }}" --dir dist
+            python=$(command -v python3 || command -v python)
+            "$python" -B .github/scripts/provenance.py fetch "${RUN_ID:-$GITHUB_RUN_ID}" "tonic-${{ inputs.host }}" dist
           else
             tag="$RELEASE"
             name="tonic-${{ inputs.host }}-${tag#v}.${{ endsWith(inputs.host, '-windows') && 'zip' || 'tar.xz' }}"

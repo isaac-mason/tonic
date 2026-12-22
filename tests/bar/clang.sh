@@ -50,7 +50,8 @@ if [ -n "$name" ]; then
     rm "$name"
     echo "LLVM $name ($checksum)" > baseline.txt
 else
-    gh run download "$run" -R "$GITHUB_REPOSITORY" --name "clang-$host"
+    python=$(command -v python3 || command -v python)
+    "$python" -B "$root/.github/scripts/provenance.py" fetch "$run" "clang-$host" .
     tar -xf clang.tar
     test "$(cat commit)" = "$llvm_commit"
     if [ "$host" = x86_64-windows ]; then
