@@ -1,0 +1,29 @@
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      run-id:
+        description: Stage 2 run to check for a release
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_ID: ${{ inputs.run-id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Fetch the packages
+        run: gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern "tonic-*" --dir packages
+      - name: Require every job of the run and of its seed to have passed
+        run: python3 -B .github/scripts/provenance.py verify-release "$RUN_ID" packages

@@ -13,6 +13,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 HOSTS = ["aarch64-macos", "x86_64-macos", "aarch64-linux", "x86_64-linux", "aarch64-windows", "x86_64-windows"]
 A, B = "sha256:" + "a" * 64, "sha256:" + "b" * 64
+STAGE2 = ".github/workflows/stage2.yml"
 STAGE1, CLANG = ".github/workflows/stage1.yml", ".github/workflows/clang.yml"
 PRACTICE = ("--practice",)
 BUILT_LLVM = {
@@ -25,7 +26,7 @@ BUILT_LLVM = {
 GH = """#!/usr/bin/env python3
 import os, sys
 path = sys.argv[-1]
-name = "zip" if path.endswith("/zip") else "found" if "/artifacts?" in path else \\
+name = path.split("/runs/")[-1].partition("?")[0].replace("/", "-") if "GREEN" in os.environ else "zip" if path.endswith("/zip") else "found" if "/artifacts?" in path else \\
     "artifacts" if path.endswith("/artifacts") else "run"
 sys.stdout.buffer.write(open(os.path.join(os.environ["FAKE"], name), "rb").read())
 """
@@ -248,6 +249,77 @@ class ProducerRun(Fixture):
             self.assertEqual(sorted(json.loads(output.read_text())["artifacts"]), name.split())
         self.accept(self.run_script("bash", ".github/scripts/verify-reference.sh", "x86_64-linux", "none"))
         self.reject(self.run_script("bash", ".github/scripts/verify-reference.sh", "x86_64-freebsd", "none"), "unknown host")
+
+
+class Release(Fixture):
+    def setUp(self):
+        super().setUp()
+        self.runs = {"9001": {"id": 9001, "path": STAGE2, "head_sha": self.sha, "status": "completed", "conclusion": "success"},
+                     "77": {"id": 77, "path": STAGE1, "head_sha": self.sha, "status": "completed", "conclusion": "success"}}
+        self.jobs = {"9001": {f"{host} / {job}": "success" for host in HOSTS for job in ("build", "package", "test")},
+                     "77": {f"build / machine / {host} / test": "success" for host in HOSTS}}
+        self.jobs["9001"]["compare"] = self.jobs["77"]["build / compare / compare"] = "success"
+        self.jobs["77"]["build / machine / windows-pieces"] = "skipped"
+        self.manifests = {}
+        for host in HOSTS:
+            builder = "aarch64-macos" if host == "x86_64-macos" else host
+            self.manifests[host] = {
+                "id": 9001, "path": STAGE2, "head_sha": self.sha, "attempt": 1, "builder": builder, "host": host,
+                "seed": {"run_id": 77, "head_sha": self.sha, "inputs": "c" * 64,
+                         "artifacts": {f"tonic-{builder}": A, BUILT_LLVM[builder]: B}}}
+
+    def release(self):
+        for run, data in self.runs.items():
+            (self.fake / run).write_text(json.dumps(data))
+            jobs = [{"name": name, "conclusion": conclusion} for name, conclusion in self.jobs[run].items()]
+            (self.fake / f"{run}-jobs").write_text("\n".join(json.dumps({"jobs": page}) for page in (jobs[:4], jobs[4:])))
+        packages = self.work / "packages"
+        shutil.rmtree(packages, ignore_errors=True)
+        for host, data in self.manifests.items():
+            path = packages / f"tonic-{host}" / f"tonic-{host}.build.json"
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps(data))
+        return self.python("provenance.py", "verify-release", "9001", packages, GREEN="1")
+
+    def change(self, data, key, value, message):
+        saved = dict(data)
+        if value is None:
+            del data[key]
+        else:
+            data[key] = value
+        with self.subTest(message):
+            self.reject(self.release(), message)
+        data.clear()
+        data.update(saved)
+
+    def test_accepts_a_run_and_a_seed_where_every_job_passed(self):
+        self.accept(self.release())
+
+    def test_refuses_any_job_that_did_not_pass(self):
+        for run, jobs in self.jobs.items():
+            for name in jobs:
+                self.change(jobs, name, "failure", f"{name} of run {run} is 'failure'")
+            for conclusion in ("cancelled", "timed_out", "skipped"):
+                self.change(jobs, next(iter(jobs)), conclusion, f"of run {run} is '{conclusion}'")
+
+    def test_refuses_a_run_that_lost_a_test_or_the_comparison(self):
+        for run, jobs in self.jobs.items():
+            for name in [name for name in jobs if re.search("(test|compare)$", name)]:
+                self.change(jobs, name, None, f"run {run} has 0 jobs named")
+
+    def test_refuses_an_unfinished_or_red_run(self):
+        for run, data in self.runs.items():
+            self.change(data, "status", "in_progress", f"run {run} is 'in_progress'")
+            self.change(data, "conclusion", "failure", f"run {run} is 'failure'")
+            self.change(data, "path", ".github/workflows/test.yml", f"run {run} is '.github/workflows/test.yml'")
+
+    def test_refuses_packages_of_another_run(self):
+        data = self.manifests["x86_64-linux"]
+        self.change(data, "id", 9002, "id is 9002")
+        self.change(data, "practice", True, "practice build")
+        self.change(data, "head_sha", "f" * 40, "head_sha is")
+        self.change(data, "seed", dict(data["seed"], run_id=78), "different seeds: [77, 78]")
+        self.change(self.manifests, "x86_64-linux", None, "x86_64-linux.build.json")
 
 
 class Inputs(Fixture):

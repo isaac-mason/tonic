@@ -137,6 +137,8 @@ def faults(documents):
     runners = {row["host"]: row["runner"] for row in documents["test.yml"]["jobs"]["test"]["strategy"]["matrix"]["include"]}
     if set(runners) != set(BUILDERS):
         found.append("test.yml: not every host is tested")
+    if "verify-release" not in text(documents["release.yml"]["jobs"]["verify"]["steps"][-1]):
+        found.append("release.yml: does not require every job to have passed")
     for name, inputs in ENTRIES:
         try:
             jobs = expand(documents, name, inputs)
@@ -360,6 +362,9 @@ class Workflows(unittest.TestCase):
                 if step.get("uses") == "./.github/actions/seed":
                     step["with"]["host"] = "${{ inputs.host }}"
         self.reject("is built by", seed)
+
+    def test_release(self):
+        self.reject("release.yml: does not require", lambda _, jobs: jobs["release.yml"]["verify"]["steps"].pop())
 
     def test_keep_going(self):
         def edit(value):

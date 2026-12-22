@@ -243,6 +243,40 @@ def check_manifest(args):
         warn_of_another_commit(seed)
 
 
+def require_green(run_id, producer):
+    repository = os.environ["GITHUB_REPOSITORY"]
+    run = api(f"repos/{repository}/actions/runs/{run_id}")
+    require(run.get("id") == run_id and run.get("path") == producer, f"run {run_id} is {run.get('path')!r}, not {producer!r}")
+    require(run.get("status") == "completed", f"run {run_id} is {run.get('status')!r}, not completed")
+    require(run.get("conclusion") == "success", f"run {run_id} is {run.get('conclusion')!r}, not successful")
+    jobs = [job for page in api(f"repos/{repository}/actions/runs/{run_id}/jobs?filter=latest&per_page=100", paginate=True)
+            for job in page["jobs"]]
+    for job in jobs:
+        optional = producer == STAGE1 and job["name"].endswith(" / windows-pieces") and job["conclusion"] == "skipped"
+        require(job["conclusion"] == "success" or optional, f"{job['name']} of run {run_id} is {job['conclusion']!r}, not successful")
+    for name in [f"{host} / test" for host in sorted(BUILDERS)] + ["compare"]:
+        found = [job for job in jobs if job["name"] == name or job["name"].endswith(f" / {name}")]
+        require(len(found) == 1, f"run {run_id} has {len(found)} jobs named {name}")
+    return run
+
+
+def verify_release(args):
+    require(args.run.isdigit(), f"input run id {args.run!r} is not numeric")
+    run = require_green(int(args.run), STAGE2)
+    seeds = set()
+    for host, (builder, _) in sorted(BUILDERS.items()):
+        path = Path(args.manifests) / f"tonic-{host}" / f"tonic-{host}.build.json"
+        data = read_object(path)
+        require_kind(False, data, path)
+        expected = {"id": run["id"], "path": STAGE2, "head_sha": run["head_sha"], "builder": builder, "host": host}
+        for key, value in expected.items():
+            require(data.get(key) == value, f"{path} {key} is {data.get(key)!r}, expected {value!r}")
+        seeds.add(check_seed(data, builder, False)["run_id"])
+    require(len(seeds) == 1, f"the hosts were built from different seeds: {sorted(seeds)}")
+    require_green(seeds.pop(), STAGE1)
+    print(f"every job of run {args.run} and of its seed passed")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--practice", action="store_true")
@@ -253,6 +287,10 @@ def main():
     command.add_argument("output")
     command.add_argument("artifacts", nargs="+")
     command.set_defaults(run_command=verify_run)
+    command = commands.add_parser("verify-release")
+    command.add_argument("run")
+    command.add_argument("manifests")
+    command.set_defaults(run_command=verify_release)
     for name, function, paths in (("write-raw", write_raw, ("seed", "output")),
                                   ("check-raw", check_raw, ("metadata",)),
                                   ("write-manifest", write_manifest, ("metadata", "compiler", "archive", "output")),
