@@ -56,20 +56,21 @@ if [ "$(builds cold)" -eq 0 ] || [ "$(builds warm)" -ne 0 ]; then
     exit 1
 fi
 
-"$python" - "$tonic" "$identity" <<'EOP'
+changed=$scratch/install/changed-$name
+"$python" - "$tonic" "$identity" "$changed" <<'EOP'
 import os
 import sys
 
-path, identity = sys.argv[1], sys.argv[2].encode()
+path, identity, changed = sys.argv[1], sys.argv[2].encode(), sys.argv[3]
 with open(path, "rb") as file:
     contents = file.read()
 if identity not in contents:
     sys.exit("piece-rebuild: the compiler does not carry the identity of its sources")
-with open(path + ".new", "wb") as file:
+with open(changed, "wb") as file:
     file.write(contents.replace(identity, identity[::-1]))
-os.chmod(path + ".new", 0o755)
-os.replace(path + ".new", path)
+os.chmod(changed, 0o755)
 EOP
+tonic=$changed
 if [ "$host_os" = macos ]; then
     codesign --force --sign - "$tonic" 2> "$scratch/codesign" || {
         cat "$scratch/codesign" >&2
