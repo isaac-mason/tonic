@@ -70,3 +70,4 @@ missing-runtime | any | TONIC_RUNTIMES=memory TONIC_RUNTIMES_TARGETS=x86_64-linu
 full-disk | any | tests/small-disk.sh "$tonic" | import_library, glibc_stubs, combined_database
 asan-macos-new | aarch64-macos | TONIC_ASAN_TARGETS=aarch64-macos tests/asan.sh "$tonic" "$work/asan" | aarch64-macos mismatch failed(0)
 asan-macos-exports | aarch64-macos | TONIC_ASAN_TARGETS=aarch64-macos tests/asan.sh "$tonic" "$work/asan" | aarch64-macos mismatch failed(0)
+runtime-line-tables | any | TONIC_RUNTIMES=leak TONIC_RUNTIMES_TARGETS=x86_64-linux-musl tests/runtimes.sh "$tonic" "$work/runtimes" | leak has no line table for compiler-rt/lib/lsan

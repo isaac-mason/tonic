@@ -6,6 +6,7 @@
 #include "llvm/Support/Path.h"
 #include "llvm/Support/raw_ostream.h"
 
+#include "sysroot.h"
 #include "target.h"
 
 #include <string>
@@ -97,4 +98,24 @@ inline std::vector<std::string> commonFlags(const Target &target, bool pic, bool
     flags.push_back("-fasynchronous-unwind-tables");
     flags.push_back("-ffile-prefix-map=@root@=.");
     return flags;
+}
+
+inline void addLineTables(std::vector<std::string> &flags, const Target &target) {
+    if (target.os == Os::Macos)
+        return;
+    flags.push_back("-gline-tables-only");
+    flags.push_back("-fdebug-compilation-dir=.");
+    auto addFolder = [&](const std::string &from, const std::string &to) {
+        flags.push_back("-fdebug-prefix-map=@root@/" + from + "/=" + to + "/");
+    };
+    Sysroot root;
+    root.libc = "libc";
+    std::vector<std::string> headers = libcIncludeDirectories(root, target);
+    headers.push_back("include");
+    headers.push_back("libcxx/include");
+    for (const std::string &folder : headers)
+        addFolder(folder, "./" + folder);
+    for (const char *folder : {"include", "lib", "lib/asan", "lib/interception", "lib/lsan", "lib/sanitizer_common",
+                               "lib/tsan/rtl", "lib/ubsan"})
+        addFolder(std::string("llvm/compiler-rt/") + folder, std::string("llvm-project/compiler-rt/") + folder);
 }

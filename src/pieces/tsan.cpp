@@ -75,6 +75,7 @@ bool buildTsan(const PieceContext &context, const PieceRequest &request, CacheEn
     recipe.identity = pieceIdentity();
 
     std::vector<std::string> flags = tsanFlags(target);
+    addLineTables(flags, target);
     auto addCompiles = [&](const std::vector<std::string> &names, const std::vector<std::string> &objects) {
         for (size_t index = 0; index < names.size(); ++index) {
             PieceCompile compile;

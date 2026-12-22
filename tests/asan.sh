@@ -133,6 +133,7 @@ for target in $targets; do
     check "$target" c "$output/asan-c-$target$extension" || failed=1
     case $target in
     *-linux-*)
+        names_runtime_source asan "$output/asan-c-$target" || failed=1
         "$tonic" cc -target "$target" -O0 -g -fPIE -pie -fsanitize=address asan.c -o "$output/asan-pie-$target"
         check "$target" pie "$output/asan-pie-$target" || failed=1
         ;;

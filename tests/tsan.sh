@@ -111,6 +111,7 @@ for target in $targets; do
     check "$target" c "$output/tsan-c-$target" || failed=1
     case $target in
     *-linux-*)
+        names_runtime_source tsan/rtl "$output/tsan-c-$target" || failed=1
         "$tonic" cc -target "$target" -O0 -g -fPIE -pie -fsanitize=thread tsan.c -o "$output/tsan-pie-$target"
         check "$target" pie "$output/tsan-pie-$target" || failed=1
         ;;

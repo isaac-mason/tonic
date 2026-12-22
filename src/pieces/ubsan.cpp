@@ -123,6 +123,7 @@ bool buildUbsan(const PieceContext &context, const PieceRequest &request, CacheE
         flags = runtimeFlags(target);
         flags.push_back("-DSANITIZER_SUPPORTS_WEAK_HOOKS=0");
     }
+    addLineTables(flags, target);
 
     std::set<std::string> used;
     for (const std::string &name : sources) {

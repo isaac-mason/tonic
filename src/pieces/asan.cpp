@@ -216,6 +216,7 @@ bool buildWindowsThunk(const PieceContext &context, const PieceRequest &request,
     }
     std::vector<std::string> thunkObjects;
     std::vector<std::string> flags = runtimeFlags(target);
+    addLineTables(flags, target);
     flags.push_back("-DSANITIZER_DYNAMIC_RUNTIME_THUNK");
     addCompiles(listRoot, asanThunkNames, flags, recipe, thunkObjects, used);
     flags.push_back("-DSANITIZER_STATIC_RUNTIME_THUNK");
@@ -263,6 +264,7 @@ bool buildAsan(const PieceContext &context, const PieceRequest &request, CacheEn
 
     const std::string listRoot = context.sysroot.library + "/pieces";
     std::vector<std::string> flags = runtimeFlags(target);
+    addLineTables(flags, target);
     if (request.name == "libclang_rt.asan_cxx.a") {
         std::vector<std::string> cxxNames;
         if (!readSourceList(listRoot + "/asan-cxx-sources.txt", cxxNames, error))

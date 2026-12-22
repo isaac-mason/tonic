@@ -44,6 +44,7 @@ build() {
         echo "linked without the runtime: $name$extension does not mention $runtime"
         return 1
     fi
+    if [ -n "$folder" ]; then names_runtime_source "$folder" "$name$extension" || return 1; fi
     if [ -n "$image" ]; then
         described=$("$python" -B "$here/image.py" "$name$extension") || return 1
         case $described in
@@ -132,6 +133,7 @@ for target in $targets; do
     extension=
     arguments=
     runtime=
+    folder=
     image=
     case $target in
     *-windows-gnu) extension=.exe ;;
@@ -164,12 +166,16 @@ for target in $targets; do
     esac
 
     case $target in
-    *-linux-*) runtime=LeakSanitizer ;;
+    *-linux-*)
+        runtime=LeakSanitizer
+        folder=lsan
+        ;;
     esac
     runs leak 'LeakSanitizer: detected memory leaks' nonzero LSAN_OPTIONS=symbolize=0 cc leak.c -fsanitize=leak
     runs leak-cxx 'LeakSanitizer: detected memory leaks' nonzero LSAN_OPTIONS=symbolize=0 c++ leak.cpp -fsanitize=leak
     runs freed ran zero LSAN_OPTIONS=symbolize=0 cc freed.c -fsanitize=leak
     runtime=
+    folder=
     case $target in
     *-linux-*)
         runs leak-asan 'LeakSanitizer: detected memory leaks' nonzero ASAN_OPTIONS=symbolize=0 cc leak.c -fsanitize=address

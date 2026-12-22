@@ -125,6 +125,8 @@ bool buildRuntime(const PieceContext &context, const PieceRequest &request, Cach
         compile.source = "@root@/llvm/compiler-rt/lib/" + name;
         compile.object = pieceObjectName(compile.source, used);
         compile.flags = compileFlags(runtime, name, target);
+        if (!startsWith(runtime.directory, "profile/"))
+            addLineTables(compile.flags, target);
         if (isDynamic(runtime, target))
             compile.flags.push_back("-ftls-model=initial-exec");
         objects.push_back(compile.object);

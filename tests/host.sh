@@ -23,6 +23,13 @@ digest() {
     fi
 }
 
+names_runtime_source() {
+    if ! tr '\0' '\n' < "$2" | LC_ALL=C grep -aqx "llvm-project/compiler-rt/lib/$1"; then
+        echo "${2##*/} has no line table for compiler-rt/lib/$1"
+        return 1
+    fi
+}
+
 target_os() {
     case $1 in
     *-macos*) echo macos ;;
