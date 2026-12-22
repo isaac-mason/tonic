@@ -443,4 +443,61 @@ if [ "$host_os" = windows ]; then
         fi
     done
 fi
+
+if [ "$host_os" = macos ]; then
+    mkdir -p "$work/sdk"
+    for place in variable environment root; do
+        mkdir -p "$work/$place/lib" "$work/$place/include"
+        : > "$work/$place/lib/libz.a"
+        echo '#define ZLIB_VERSION "1.0"' > "$work/$place/include/zlib.h"
+    done
+    cat > "$work/sdk/CMakeLists.txt" <<'EOF'
+cmake_minimum_required(VERSION 3.24)
+project(sdk C)
+find_package(ZLIB)
+find_library(CORE_FOUNDATION CoreFoundation)
+find_path(CORE_FOUNDATION_HEADER CoreFoundation/CoreFoundation.h)
+find_package(tonic_machine CONFIG QUIET)
+find_library(MACHINE tonic_machine)
+if(tonic_machine_FOUND OR MACHINE)
+    message(SEND_ERROR "found this machine's ${tonic_machine_DIR} ${MACHINE}")
+endif()
+foreach(name ZLIB_LIBRARY ZLIB_INCLUDE_DIR CORE_FOUNDATION CORE_FOUNDATION_HEADER)
+    set(place "${SDK}")
+    if(name MATCHES ZLIB)
+        set(place "${ZLIB}")
+    endif()
+    string(FIND "${${name}}" "${place}/" position)
+    if(place AND NOT position EQUAL 0)
+        message(SEND_ERROR "${name} is ${${name}}, which is not in ${place}")
+    elseif(NOT place AND ${name})
+        message(SEND_ERROR "${name} is ${${name}}, but no SDK was named")
+    endif()
+endforeach()
+EOF
+    finds_sdk() {
+        label=$1
+        target=$2
+        prefix=$3
+        shift 3
+        if PATH="$search/machine/bin:$PATH" CMAKE_PREFIX_PATH="$prefix" cmake -G Ninja -S "$work/sdk" -B "$work/sdk/$target-$label" \
+            -DCMAKE_TOOLCHAIN_FILE="$root/cmake/tonic.cmake" -DTONIC_EXECUTABLE="$tonic" -DTONIC_TARGET="$target" "$@" > "$work/log" 2>&1; then
+            echo "$target SDK $label: the right libraries are found"
+        else
+            failed=1
+            cat "$work/log" >&2
+            echo "$target SDK $label: the wrong libraries are found"
+        fi
+    }
+    sdk=$(host_sdk "$native")
+    named=$(xcrun -sdk macosx --show-sdk-path)
+    for target in aarch64-macos x86_64-macos; do
+        finds_sdk none "$target" ""
+        finds_sdk path "$target" "" -DCMAKE_OSX_SYSROOT="$sdk" -DSDK="$sdk" -DZLIB="$sdk"
+        finds_sdk name "$target" "" -DCMAKE_OSX_SYSROOT=macosx -DSDK="$named" -DZLIB="$named"
+    done
+    finds_sdk variable "$native" "$work/environment" -DCMAKE_OSX_SYSROOT="$sdk" -DSDK="$sdk" -DCMAKE_PREFIX_PATH="$work/variable" -DZLIB="$work/variable"
+    finds_sdk environment "$native" "$work/environment" -DCMAKE_OSX_SYSROOT="$sdk" -DSDK="$sdk" -DZLIB="$work/environment"
+    finds_sdk root "$native" "$work/environment" -DCMAKE_OSX_SYSROOT="$sdk" -DSDK="$sdk" -DZLIB_ROOT="$work/root" -DZLIB="$work/root"
+fi
 exit $failed
