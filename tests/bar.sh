@@ -50,49 +50,7 @@ fi
 TONIC_REAL_FETCH_ONLY=1 tests/real/run.sh "$tonic" "$work/real"
 
 "$python" -B tests/bar/matrix.py "$tonic" "$work/matrix" "$results"
-output=$work/programs
-run_programs() {
-    while read -r target minimum; do
-        case $target in *-freestanding) continue ;; esac
-        extension=
-        case $target in *windows*) extension=.exe ;; esac
-        for program in hello hello-debug threads cxx; do
-            case $target/$program in wasm32-wasi-musl/threads|wasm32-wasi-musl/cxx) continue ;; esac
-            case $program in
-                hello*) expected=hello ;;
-                threads) expected="threads total=10000 sum=20 len=7" ;;
-                cxx) expected="cxx shapes=7 a=3 caught=3 sum=1998" ;;
-            esac
-            path=./$program-$target$extension
-            if [ ! -f "$output/$path" ]; then
-                echo "$target $program missing"
-                continue
-            fi
-            result=0
-            if [ "$target" = wasm32-wasi-musl ]; then
-                actual=$(node tests/bar/wasi.js "$output/$path") || result=$?
-            else
-                actual=$(run_target "$target" "$output" "$path" </dev/null) || result=$?
-            fi
-            if [ "$result" = 77 ]; then
-                echo "$target $program built"
-            elif [ "$result" = 0 ] && [ "$(printf '%s' "$actual" | tr -d '\r')" = "$expected" ]; then
-                echo "$target $program passed"
-            else
-                echo "$target $program failed"
-                echo "$path returned $result, output $actual" >&2
-            fi
-        done
-    done < tests/bar/targets.txt
-}
-run_programs > "$results/runs.txt"
-for wasm in wasm32-freestanding wasm64-freestanding; do
-    if node tests/bar/wasm.js "$output" "$wasm"; then
-        printf '%s hello passed\n%s threads passed\n' "$wasm" "$wasm"
-    else
-        printf '%s hello failed\n%s threads failed\n' "$wasm" "$wasm"
-    fi
-done >> "$results/runs.txt"
+tests/run-programs.sh "$work/programs" tests/bar/targets.txt > "$results/runs.txt" || :
 for target in x86_64-windows-gnu aarch64-windows-gnu; do
     for compiler in cc c++; do
         case $compiler in cc) src=tsan.c ;; c++) src=tsan.cpp ;; esac
