@@ -302,9 +302,9 @@ run_phase cxx phase_cxx
 run_phase rc phase_rc
 if [ "$stage" = stage1 ]; then
     run_phase pieces phase_pieces
-    if [ "$host" = aarch64-macos ]; then
-        run_phase upstream-driver phase_upstream_driver
-    fi
+    case $host in
+    aarch64-macos | *-linux) run_phase upstream-driver phase_upstream_driver ;;
+    esac
 fi
 run_phase ubsan phase_ubsan
 run_phase asan phase_asan

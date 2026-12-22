@@ -1,4 +1,4 @@
-# skip|differs|fault, files, text of the RUN line : reason
+# skip|differs|fault[@host], files, text of the RUN line : reason
 
 skip * %clang_cl : cl mode is not offered
 skip * --driver-mode=cl : cl mode is not offered
@@ -212,6 +212,7 @@ differs fsanitize-minimal-runtime.c -fsanitize-minimal-runtime -fno-sanitize-tra
 differs fsanitize-minimal-runtime.c =CHECK-CFI-NOTRAP-MINIMAL : tonic refuses a sanitizer or XRay runtime it does not ship
 differs fsanitize-minimal-runtime.c =CHECK-IMPL-CONV-MINIMAL : tonic refuses a sanitizer or XRay runtime it does not ship
 differs fsanitize-minimal-runtime.c =CHECK-INTSAN-MINIMAL : tonic refuses a sanitizer or XRay runtime it does not ship
+differs@linux fsanitize-undefined.c -fsanitize-minimal-runtime : tonic refuses a sanitizer or XRay runtime it does not ship
 differs fsanitize-minimal-runtime.c null : tonic refuses a sanitizer or XRay runtime it does not ship
 differs fsanitize-numerical.c =CHECK-NSAN-X86-64-LINUX : tonic refuses a sanitizer or XRay runtime it does not ship
 differs fsanitize-numerical.c =CHECK-NSAN-X86-64-MACOS : tonic refuses a sanitizer or XRay runtime it does not ship

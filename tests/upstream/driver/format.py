@@ -1,6 +1,7 @@
 import fnmatch
 import os
 import re
+import sys
 
 import lit.formats
 import lit.Test
@@ -27,8 +28,9 @@ class Entry:
     def __init__(self, number, text):
         rule, separator, self.reason = text.partition(" : ")
         self.kind, files, self.pattern = (rule.split(None, 2) + ["*"])[:3]
-        if not separator or self.kind not in KINDS:
-            raise ValueError(f"excluded.txt:{number}: expected 'skip|differs|fault files pattern : reason'")
+        self.kind, _, self.host = self.kind.partition("@")
+        if not separator or self.kind not in KINDS or self.host not in ("", "linux", "darwin", "win32"):
+            raise ValueError(f"excluded.txt:{number}: expected 'skip|differs|fault[@linux|@darwin|@win32] files pattern : reason'")
         self.number = number
         self.files = files.split(",")
         parts = [re.escape(part) for part in " ".join(self.pattern.split()).split("*")]
@@ -38,7 +40,8 @@ class Entry:
 def read_entries(path):
     with open(path, encoding="utf-8") as file:
         lines = enumerate(file.read().splitlines(), 1)
-    return [Entry(number, line) for number, line in lines if line and not line.startswith("#")]
+    entries = [Entry(number, line) for number, line in lines if line and not line.startswith("#")]
+    return [entry for entry in entries if entry.host in ("", sys.platform)]
 
 
 def refuses_target(command):

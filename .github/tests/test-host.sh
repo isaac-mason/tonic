@@ -464,7 +464,10 @@ expect_eq "$status" 0 "stage 2 scripts on a Mac"
 expect_eq "$(sort "$SCRIPT_LOG")" "$(scripts_except bin/sudo tests/cache-all.sh $piece_scripts $driver_scripts)" "stage 2 scripts on a Mac"
 run_scripts x86_64-linux stage1 ""
 expect_eq "$status" 0 "stage 1 scripts on Linux"
-expect_eq "$(sort "$SCRIPT_LOG")" "$(scripts_except tests/plugin.sh $driver_scripts)" "stage 1 scripts on Linux"
+expect_eq "$(sort "$SCRIPT_LOG")" "$(scripts_except tests/plugin.sh)" "stage 1 scripts on Linux"
+run_scripts x86_64-macos stage1 ""
+expect_eq "$status" 0 "stage 1 scripts on an Intel Mac"
+expect_eq "$(sort "$SCRIPT_LOG")" "$(scripts_except bin/sudo tests/plugin.sh $driver_scripts)" "stage 1 scripts on an Intel Mac"
 echo "ok: every script runs once"
 
 running=
@@ -473,8 +476,7 @@ for script in $scripts; do
     tests/bar/clang.sh) continue ;;
     tests/plugin.sh) host=aarch64-macos stage=stage2 skipped="bin/sudo tests/cache-all.sh $piece_scripts $driver_scripts" ;;
     tests/upstream/tools/build.sh) continue ;;
-    tests/upstream/driver/run.sh) host=aarch64-macos stage=stage1 skipped="bin/sudo tests/plugin.sh" ;;
-    *) host=x86_64-linux stage=stage1 skipped="tests/plugin.sh $driver_scripts" ;;
+    *) host=x86_64-linux stage=stage1 skipped=tests/plugin.sh ;;
     esac
     case_index=$((case_index + 1))
     (
