@@ -85,7 +85,7 @@ jobs:
           ./bootstrap
           tests/upstream/tools/build.sh build/stage1/out/tonic llvm-project "$RUNNER_TEMP/tools"
           mkdir tools-bin
-          cp -L "$RUNNER_TEMP"/tools/bin/{FileCheck,not,count,split-file} build/stage1/llvm/bin/llvm-symbolizer tools-bin/
+          cp -L "$RUNNER_TEMP"/tools/bin/{FileCheck,not,count,split-file} build/stage1/llvm/bin/{llvm-symbolizer,llvm-objdump,sancov} tools-bin/
           tar -cf tonic.tar -C build/stage1 out -C "$PWD" tools-bin
       - uses: actions/upload-artifact@v4
         with:

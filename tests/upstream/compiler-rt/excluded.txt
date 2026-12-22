@@ -2,6 +2,17 @@
 
 differs ubsan * TestCases/Misc/deduplication.cpp,TestCases/Misc/log-path_test.cpp,TestCases/Misc/print_summary.c : undefined behaviour stops the program unless the user asks to go on, as in Zig
 
+differs asan *-linux-gnu TestCases/replaceable_new_delete_shared.cpp : the shared runtime is not shipped, as in refuse-shared-asan of commands.txt
+differs ubsan *-linux-gnu TestCases/Misc/Posix/sigaction.cpp : the shared runtime is not shipped, as in refuse-shared-asan of commands.txt
+differs ubsan *-linux-gnu TestCases/Misc/Posix/static-link.cpp : glibc needs dynamic linking, as in refuse-glibc-static of commands.txt
+differs asan *-linux-gnu TestCases/Linux/global-overflow-bfd.cpp : lld is the only linker, as in refuse-bfd of commands.txt
+differs asan *-linux-gnu TestCases/intercept-rethrow-exception.cpp : the test needs a shared libc++abi, and tonic links it statically
+differs asan *-linux-gnu TestCases/Linux/check_memcpy.c : the test needs a shared libunwind, and tonic links it statically
+differs tsan *-linux-gnu Linux/check_memcpy.c : the test needs a shared libunwind, and tonic links it statically
+differs asan *-linux-gnu TestCases/Linux/dlopen-mixed-c-cxx.c : the library carries its own libc++abi, so its exceptions work where the test expects a failure
+
+skip asan *-linux-gnu TestCases/Linux/printf-fortify-5.c : upstream leaves the test out from glibc 2.40 on, and tonic's glibc headers are newer
+
 skip asan *-apple-* TestCases/Darwin/objc-odr.mm : tonic ships no frameworks
 
 skip builtins a*64-apple-* enable_execute_stack_test.c : LLVM leaves the function out for this target, so upstream never runs the test
