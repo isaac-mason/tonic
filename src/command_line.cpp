@@ -372,8 +372,8 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
         line.drop({options::OPT_static_pie, options::OPT_pie, options::OPT_no_pie, options::OPT_nopie});
         return true;
     }
-    link.dynamic = link.shared || wantsDynamic || (!wantsStatic && shareable);
-    if (target.flavor != LinkerFlavor::Elf || link.shared) {
+    link.dynamic = (link.shared && !(wantsStatic && target.flavor == LinkerFlavor::Elf)) || wantsDynamic || (!wantsStatic && shareable);
+    if (target.flavor != LinkerFlavor::Elf) {
         return true;
     }
     link.staticLink = !link.dynamic;
@@ -381,6 +381,9 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
     if (wantsStatic && link.libc && (target.libc == Libc::Glibc || (target.libc == Libc::Musl && interposes))) {
         error = std::string(target.libc == Libc::Glibc ? "glibc" : "a sanitizer") + " requires dynamic linking; " + mode->getAsString(parsed) + " is not supported for " + target.name;
         return false;
+    }
+    if (link.shared) {
+        return true;
     }
     line.drop({options::OPT_static, options::OPT_static_pie, options::OPT_pie, options::OPT_no_pie, options::OPT_nopie});
     return true;

@@ -103,6 +103,10 @@ for arch in x86_64 aarch64; do
     links "$target -r -lc" cc -target "$target" -r -nostdlib -ffreestanding length.c -lc -o part.o
     links "$target after -r -lc" cc -target "$target" -nostdlib part.o -o start
     refuses "$arch-linux-gnu -r -lc" 'glibc requires dynamic linking' cc -target "$arch-linux-gnu" -r length.c -lc -o part.o
+    refuses "$arch-linux-gnu -shared -static" 'glibc requires dynamic linking' cc -target "$arch-linux-gnu" -shared -static uses.c -o uses.so
+    links "$arch-linux-gnu unclosed -Bstatic" cc -target "$arch-linux-gnu" uses.c -Wl,-Bstatic -o main
+    links "$arch-linux-musl unclosed -Bstatic" cc -target "$arch-linux-musl" -dynamic uses.c -Wl,-Bstatic -o main
+    links "$arch-linux-musl -shared -static" cc -target "$arch-linux-musl" -shared -static -fPIC uses.c -o uses.so
     refuses "$arch-linux-gnu -static" 'glibc requires dynamic linking' cc -target "$arch-linux-gnu" -static main.c -o main
 
     target=$arch-linux-musl

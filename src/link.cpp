@@ -199,10 +199,11 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
             if (!resolve("libc.so", stub)) {
                 return 1;
             }
+            trailing.push_back("-Bdynamic");
             trailing.push_back(stub);
         } else {
             std::string archive;
-            if (!resolve(options.pie ? "libc_pic.a" : "libc.a", archive)) {
+            if (!resolve(pic ? "libc_pic.a" : "libc.a", archive)) {
                 return 1;
             }
             trailing.push_back(archive);
@@ -231,6 +232,7 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
             llvm::errs() << "tonic: " << error << "\n";
             return 1;
         }
+        trailing.push_back("-Bdynamic");
         trailing.push_back("--as-needed");
         trailing.insert(trailing.end(), stubs.begin(), stubs.end());
         trailing.push_back("--no-as-needed");
