@@ -11,6 +11,7 @@
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Path.h"
 
+#include "cache.h"
 #include "libraries.h"
 #include "mingw_implibs.h"
 #include "runtimes.h"
@@ -157,11 +158,13 @@ bool usesFlatNamespace(const llvm::opt::InputArgList &parsed) {
 std::vector<std::string> librarySearchDirectories(const CommandLine &line, const Target &target) {
     std::string sysroot = line.parsed.getLastArgValue(options::OPT__sysroot_EQ).str();
     std::vector<std::string> directories;
+    std::string cache, variable, error;
+    bool hasCache = resolveGlobalCacheRoot(cache, variable, error);
     auto add = [&](llvm::StringRef directory) {
-        if (!sysroot.empty() && (directory.consume_front("=") || directory.consume_front("$SYSROOT"))) {
-            directories.push_back(sysroot + directory.str());
-        } else {
-            directories.push_back(directory.str());
+        bool relative = !sysroot.empty() && (directory.consume_front("=") || directory.consume_front("$SYSROOT"));
+        std::string path = (relative ? sysroot : "") + directory.str();
+        if (!hasCache || !llvm::sys::fs::equivalent(llvm::sys::path::parent_path(path), cache + "/o")) {
+            directories.push_back(path);
         }
     };
     for (const Arg *argument : line.parsed) {

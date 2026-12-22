@@ -167,7 +167,7 @@ for arch in x86_64 aarch64; do
         done
         links "$target -fuse-ld=lld" cc -target "$target" -fuse-ld=lld main.c -o main
         links "$target -v" cc -target "$target" -v main.c -o main
-        grep -Eq '"ld\.lld".*"-o" "main"' log || fail "$target -v does not print the link"
+        grep -Eq ' ld\.lld .* -o main ' log || fail "$target -v does not print the link"
     done
     for target in "$arch-linux-musl" "$arch-linux-gnu"; do
         links "$target divide.o" cc -target "$target" -ffreestanding -c divide.c -o divide.o
@@ -301,7 +301,7 @@ for target in x86_64-linux-musl aarch64-linux-gnu x86_64-windows-gnu aarch64-mac
 done
 
 arguments() {
-    grep '"-o" "dry.exe"' "$1" | tr ' ' '\n' | grep -v '^"-L' | sed 's|.*[/\\]||; s|"||g'
+    tr -d '"' < "$1" | grep -e '-o dry\.exe' | tr ' ' '\n' | grep -v '^-L' | sed -E 's|.*[/\\]||; s/^lib([a-z_+]+[0-9]*)\.(a|so)$/-l\1/'
 }
 for target in x86_64-linux-musl aarch64-linux-gnu x86_64-windows-gnu aarch64-macos wasm32-freestanding; do
     links "$target dry.o" cc -target "$target" -c main.c -o dry.o
@@ -317,6 +317,100 @@ for target in x86_64-linux-musl aarch64-linux-gnu x86_64-windows-gnu aarch64-mac
         arguments log > real.arguments
         [ -s dry.arguments ] && cmp dry.arguments real.arguments || fail "$target $option -### prints another link: $(diff dry.arguments real.arguments | head -n 5)"
     done
+done
+
+cat > export.cpp <<'EOS'
+#include <stdexcept>
+#include <string>
+#if defined(_WIN32)
+__declspec(dllexport)
+#endif
+std::string attempt(int value) {
+    try {
+        throw std::runtime_error(std::to_string(value));
+    } catch (const std::exception &error) {
+        return error.what();
+    }
+}
+EOS
+echo '#include <string>
+std::string attempt(int value);
+int main() { return attempt(42) == "42" ? 0 : 1; }' > import.cpp
+for target in x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linux-gnu x86_64-windows-gnu aarch64-windows-gnu aarch64-macos; do
+    links "$target object" c++ -target "$target" -fPIC -c export.cpp -o export.o
+    "$tonic" c++ -target "$target" -shared -v export.o -o whole.so 2>&1 | grep -- '-L' > printed || fail "$target -v prints no link"
+    startup=
+    libraries=
+    seen=
+    : > folders
+    for word in $(cat printed); do
+        case $word in
+        export.o) seen=yes ;;
+        -L*) printf '%s\n' "${word#-L}" >> folders ;;
+        -l*)
+            libraries="$libraries $word"
+            found=
+            while IFS= read -r folder; do
+                [ ! -f "$folder/lib${word#-l}.a" ] && [ ! -f "$folder/lib${word#-l}.so" ] || found=yes
+            done < folders
+            [ -n "$found" ] || fail "$target -v names $word, which is in none of its folders"
+            ;;
+        *.o) [ -n "$seen" ] || startup="$startup $word" ;;
+        esac
+    done
+    shared=libexport.so
+    case $target in
+    *-musl) expected=' -lc++abi -lc++ -lunwind -lc -lcompiler_rt' ;;
+    *-linux-gnu) expected=' -lc++abi -lc++ -lunwind -lm -lc -lresolv -lpthread -ldl -lrt -lutil -lcompiler_rt' ;;
+    *-windows-*)
+        shared=libexport.dll
+        expected=' -lc++abi -lc++ -lunwind -lmingw32 -lcompiler_rt'
+        ;;
+    *-macos) expected=' -lc++abi -lc++ -lcompiler_rt' ;;
+    esac
+    [ "$libraries" = "$expected" ] || fail "$target -v names$libraries, not$expected"
+    case $target in *-macos) continue ;; esac
+    # shellcheck disable=SC2086
+    links "$target from the libraries -v names" c++ -target "$target" -shared -nostdlib $startup export.o $libraries -o "$shared"
+    links "$target with that library" c++ -target "$target" import.cpp "$shared" -o import
+    case $target in
+    *-linux-*) grep -aq 'libc\.so' libexport.so || fail "$target library does not name libc" ;;
+    esac
+done
+
+mkdir mine
+echo 'void mark(void) {}' > mark.c
+echo 'void mark(void); int main(void) { mark(); return 0; }' > marked.c
+for target in x86_64-linux-gnu aarch64-linux-musl x86_64-windows-gnu aarch64-macos; do
+    links "$target mark.o" cc -target "$target" -c mark.c -o mark.o
+    links "$target marked.o" cc -target "$target" -c marked.c -o marked.o
+    rm -f mine/*
+    for name in unwind c++ m ld; do
+        "$tonic" ar rcs "mine/lib$name.a" mark.o || fail "$target ar"
+    done
+    case $target in
+    *-macos)
+        for option in -Wl,-weak-lc++ -Wl,-hidden-lc++ -Wl,-needed-lc++; do
+            links "$target $option in the user's folder" c++ -target "$target" marked.o -Lmine "$option" -o marked
+        done
+        rm mine/*
+        links "$target libc++.dylib" cc -target "$target" -dynamiclib mark.c -Wl,-install_name,/unwanted/libc++.dylib -o mine/libc++.dylib
+        links "$target -search_dylibs_first" c++ -target "$target" string.cpp -Lmine -Wl,-search_dylibs_first -o searched
+        ! grep -aq /unwanted/ searched || fail "$target -search_dylibs_first links a library nobody named"
+        ;;
+    *)
+        for option in -l:libunwind.a -l:libc++.a; do
+            links "$target $option in the user's folder" c++ -target "$target" marked.o -Lmine "$option" -o marked
+        done
+        ;;
+    esac
+    case $target in
+    *-linux-gnu)
+        echo 'INPUT(-lm)' > mine/libviam.so
+        links "$target INPUT(-lm) in the user's folder" cc -target "$target" marked.o -Lmine -lviam -o marked
+        links "$target -lld in the user's folder" cc -target "$target" marked.o -Lmine -lld -o marked
+        ;;
+    esac
 done
 
 mkdir optimizer

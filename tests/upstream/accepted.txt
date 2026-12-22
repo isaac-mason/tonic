@@ -57,12 +57,10 @@ minimum-link,link-macos,link-macos-intel,link-cxx-macos,shared-macos,bundle-maco
 * *-windows-gnu link.defaults none ntdll : the import libraries every Windows link gets are Zig's list
 debug-one-step * link.flags none -S : the debug information is in the dSYM, so the last link drops the names of temporary objects
 lto-link-macos * link.flags none -S : without a dSYM job the debug map would name temporary objects
-link-order * link.inputs -lm none : libc's pieces follow every input, so the names libc provides are dropped
-link-order * link.inputs -lpthread none : libc's pieces follow every input, so the names libc provides are dropped
-link-order * link.inputs -ldl none : libc's pieces follow every input, so the names libc provides are dropped
+link-order * link.placement entry,inputs,defaults entry,inputs,defaults,inputs,defaults : the names libc provides are linked once, among tonic's own libraries
 no-stdlib,no-default-libs,no-libc x86_64-linux-gnu link.mode pie static : a glibc program linked without libc has no loader
 no-stdlib,no-default-libs,no-libc x86_64-linux-gnu link.loader /lib64/ld-linux-x86-64.so.2 none : a glibc program linked without libc has no loader
-no-stdlib-libc * link.inputs -lc none : libc's pieces follow every input, so the names libc provides are dropped
+no-stdlib-libc * link.placement inputs inputs,inputs : libc's pieces follow every input, so the names libc provides are dropped
 no-stdlib-libc * link.defaults none libc : libc's pieces follow every input, so the names libc provides are dropped
 no-stdlib-libc * link.placement none defaults : libc's pieces follow every input, so the names libc provides are dropped
 gcc-libraries * link.inputs -lgcc* none : compiler-rt and libunwind stand in for GCC's libraries, as in Zig

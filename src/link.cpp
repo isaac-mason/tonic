@@ -11,6 +11,7 @@
 
 #include "driver.h"
 #include "glibc_stubs.h"
+#include "libraries.h"
 #include "mingw_implibs.h"
 #include "pieces/registry.h"
 
@@ -35,14 +36,14 @@ struct Temporary {
     }
 };
 
-void printLink(const std::string &self, LinkerFlavor flavor, const std::vector<std::string> &arguments) {
-    for (const std::string &word : {self, std::string(linkerName(flavor))}) {
-        llvm::errs() << ' ';
-        llvm::sys::printArg(llvm::errs(), word, true);
-    }
+void printLink(const std::string &self, LinkerFlavor flavor, const std::vector<std::string> &arguments, bool quote) {
+    llvm::errs() << ' ';
+    llvm::sys::printArg(llvm::errs(), self, true);
+    llvm::errs() << ' ';
+    llvm::sys::printArg(llvm::errs(), linkerName(flavor), quote);
     for (const std::string &argument : arguments) {
         llvm::errs() << ' ';
-        llvm::sys::printArg(llvm::errs(), argument, true);
+        llvm::sys::printArg(llvm::errs(), argument, quote);
     }
     llvm::errs() << '\n';
 }
@@ -102,11 +103,32 @@ int runLinker(LinkerFlavor flavor, const std::vector<std::string> &linkerArgumen
     return result.retCode;
 }
 
-static int runLink(const LinkRequest &request, const std::vector<std::string> &arguments) {
+static int runLink(const LinkRequest &request, const std::vector<std::string> &arguments, const std::vector<std::string> &printed) {
     if (request.dryRun || request.options.verbose) {
-        printLink(request.self, request.target.flavor, arguments);
+        printLink(request.self, request.target.flavor, printed, request.dryRun);
     }
     return request.dryRun ? 0 : runLinker(request.target.flavor, arguments);
+}
+
+static std::vector<std::string> nameLibraries(const Target &target, const std::vector<std::string> &arguments, const std::vector<std::string> &libraries) {
+    std::vector<std::string> directories;
+    std::vector<std::string> named;
+    for (const std::string &argument : arguments) {
+        llvm::StringRef name = llvm::sys::path::filename(argument);
+        bool searchable = llvm::is_contained(libraries, argument) && name.consume_front("lib") && (name.consume_back(".a") || name.consume_back(".so"));
+        if (!searchable || libraryRole(target, name) == LibraryRole::None) {
+            named.push_back(argument);
+            continue;
+        }
+        llvm::StringRef parent = llvm::sys::path::parent_path(argument);
+        std::string directory = "-L" + parent.str();
+        if (!parent.empty() && !llvm::is_contained(directories, directory)) {
+            directories.push_back(directory);
+        }
+        named.push_back("-l" + name.str());
+    }
+    named.insert(named.begin(), directories.begin(), directories.end());
+    return named;
 }
 
 int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArguments) {
@@ -123,7 +145,7 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
             return 1;
         }
         removeRuntimes(request.runtimePlan, arguments);
-        return runLink(request, arguments);
+        return runLink(request, arguments, arguments);
     }
 
     bool cxx = options.cxx;
@@ -149,6 +171,12 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
             return false;
         }
         return true;
+    };
+
+    std::vector<std::string> pieceLibraries;
+    auto addLibrary = [&](const std::string &path) {
+        trailing.push_back(path);
+        pieceLibraries.push_back(path);
     };
 
     std::string compilerRuntime;
@@ -179,7 +207,7 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
             if (!resolve(name, piece)) {
                 return 1;
             }
-            trailing.push_back(piece);
+            addLibrary(piece);
         }
     }
     if (options.unwinder && !cxx && target.libc != Libc::None && target.libc != Libc::Darwin) {
@@ -187,7 +215,7 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
         if (!resolve("libunwind.a", piece)) {
             return 1;
         }
-        trailing.push_back(piece);
+        addLibrary(piece);
     }
 
     switch (target.libc) {
@@ -210,13 +238,13 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
                 return 1;
             }
             trailing.push_back("-Bdynamic");
-            trailing.push_back(stub);
+            addLibrary(stub);
         } else {
             std::string archive;
             if (!resolve(pic ? "libc_pic.a" : "libc.a", archive)) {
                 return 1;
             }
-            trailing.push_back(archive);
+            addLibrary(archive);
         }
         break;
     }
@@ -244,7 +272,9 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
         }
         trailing.push_back("-Bdynamic");
         trailing.push_back("--as-needed");
-        trailing.insert(trailing.end(), stubs.begin(), stubs.end());
+        for (const std::string &stub : stubs) {
+            addLibrary(stub);
+        }
         trailing.push_back("--no-as-needed");
         std::string nonshared;
         if (!resolve(pieces + "libc_nonshared.a", nonshared)) {
@@ -266,7 +296,7 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
             if (!resolve("libmingw32.a", mingw)) {
                 return 1;
             }
-            trailing.push_back(mingw);
+            addLibrary(mingw);
         }
         break;
     }
@@ -281,7 +311,7 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
     }
 
     if (!compilerRuntime.empty() && (request.dryRun || llvm::sys::fs::exists(compilerRuntime))) {
-        trailing.push_back(compilerRuntime);
+        addLibrary(compilerRuntime);
     }
 
     if (target.libc == Libc::Mingw) {
@@ -325,5 +355,5 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
 
     arguments.insert(arguments.begin(), leading.begin(), leading.end());
     arguments.insert(arguments.end(), trailing.begin(), trailing.end());
-    return runLink(request, arguments);
+    return runLink(request, arguments, request.dryRun ? arguments : nameLibraries(target, arguments, pieceLibraries));
 }

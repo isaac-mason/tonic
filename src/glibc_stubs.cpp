@@ -116,7 +116,7 @@ bool generateGlibcStubs(PieceSession &session, const Target &target, const Sysro
     std::vector<std::string> names;
     for (const GlibcLibrary &library : glibcLibraries) {
         if (!isGlibcLibraryMerged(library, target.glibc)) {
-            names.push_back("lib" + std::string(library.name) + ".so." + std::to_string(library.sover));
+            names.push_back("lib" + std::string(library.name) + ".so");
         }
     }
     if (session.dryRun) {
@@ -193,7 +193,7 @@ bool generateGlibcStubs(PieceSession &session, const Target &target, const Sysro
             }
             std::string soname = strcmp(library.name, "ld") == 0 ? dynamicLinkerFileName(target)
                                                                  : "lib" + std::string(library.name) + ".so." + std::to_string(library.sover);
-            std::string libraryName = "lib" + std::string(library.name) + ".so." + std::to_string(library.sover);
+            std::string libraryName = "lib" + std::string(library.name) + ".so";
             std::string sharedPath = workDirectory + "/" + libraryName;
             if (runLinker(LinkerFlavor::Elf,
                           {"-shared", "-soname", soname, "--version-script", mapPath, "--no-undefined-version", "-z", "notext",
