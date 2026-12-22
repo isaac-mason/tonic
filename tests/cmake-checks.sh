@@ -5,8 +5,16 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 tonic=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 . "$root/tests/host.sh"
 targets=${TONIC_CMAKE_TARGETS:-"x86_64-linux-musl x86_64-linux-gnu x86_64-windows-gnu x86_64-linux-none wasm32-freestanding"}
-if [ -z "${TONIC_CMAKE_TARGETS:-}" ] && [ "$host_os" = macos ]; then
-    targets="$targets aarch64-macos"
+if [ -z "${TONIC_CMAKE_TARGETS:-}" ]; then
+    case $host_os in
+    macos) native=$host_arch-macos ;;
+    linux) native=$host_arch-linux-musl ;;
+    windows) native=$host_arch-windows-gnu ;;
+    esac
+    case " $targets " in
+    *" $native "*) ;;
+    *) targets="$targets $native" ;;
+    esac
 fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -33,7 +41,7 @@ endfunction()
 add_library(answer STATIC answer.c)
 check_include_file(tonic_missing.h HAVE_MISSING_H)
 expect(HAVE_MISSING_H FALSE)
-if(TONIC_TARGET MATCHES "-freestanding")
+if(CMAKE_SYSTEM_NAME STREQUAL "Generic")
     return()
 endif()
 
