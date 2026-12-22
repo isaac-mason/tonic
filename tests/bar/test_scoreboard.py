@@ -304,8 +304,10 @@ done
     assert (repo / "update.calls").read_text() == ""
     assert json.loads((results / "compile.time").read_text()) >= 0
     script(repo / "bin/tonic", f"#!/bin/sh\necho 'clang version {version} '\n")
+    (repo / "tests/bar/report.py").write_text("print('reported')\n")
     proc = bar()
     assert proc.returncode and "R7 update evidence" in proc.stderr, proc.stderr[-1000:]
+    assert "reported" in proc.stdout, proc.stdout
 
 
 def main(root):

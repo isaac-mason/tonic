@@ -205,7 +205,7 @@ control=$scratch/control/$executable
 compare() {
     exe=$1
     label=$2
-    rm -rf "$scratch/programs" "$scratch/ubsan"
+    rm -rf "$scratch/programs" "$scratch/ubsan" "$scratch/$executable"
     cp "$exe" "$scratch/$executable"
     "$root/tests/programs.sh" "$scratch/$executable" "$scratch/programs" > "$scratch/$label.programs"
     "$root/tests/ubsan.sh" "$scratch/$executable" "$scratch/ubsan" > "$scratch/$label.ubsan"

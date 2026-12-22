@@ -12,7 +12,7 @@ repo=$(cd "$here/.." && pwd)
 
 tonic_source=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 install_source=$(cd "$2" && pwd)
-scratch=$(mktemp -d "${TMPDIR%/}/tonic-cache-common.XXXXXX")
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/tonic-cache-common.XXXXXX")
 scratch=$(cd "$scratch" && pwd)
 trap 'rm -rf "$scratch"' EXIT HUP INT TERM
 

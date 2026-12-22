@@ -198,6 +198,7 @@ prepare_compare() {
 #!/bin/sh
 set -eu
 printf 'programs %s\n' "$1" >> "$LOG"
+[ -e "$(dirname "$1")/first" ] || ln "$1" "$(dirname "$1")/first"
 [ -f "$(dirname "$1")/lib/marker" ] || { echo "missing shared lib" >&2; exit 1; }
 count=60
 if [ "${STUB_COUNT_MISMATCH:-0}" = 1 ]; then count=59; fi
@@ -248,6 +249,7 @@ fi
 grep -q 'programs 60 identical digests' "$d/out" || fail "missing programs count"
 grep -q 'ubsan 18 identical digests' "$d/out" || fail "missing ubsan count"
 [ -f "$d/scratch/lib/marker" ] || fail "release lib was not copied to scratch"
+[ "$(cat "$d/scratch/first")" = control-executable ] || fail "the release overwrote an executable that had run"
 [ "$(grep '^programs ' "$d/log" | sort -u)" = "programs $d/scratch/tonic" ] || fail "runs did not share one scratch executable"
 [ "$(grep -c '^programs ' "$d/log" || true)" = 2 ] || fail "programs suite did not run twice"
 [ "$(grep -c '^ubsan ' "$d/log" || true)" = 2 ] || fail "ubsan suite did not run twice"

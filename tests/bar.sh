@@ -35,7 +35,7 @@ rm -f "$results/build.json"
 if [ -f "$source_file" ]; then cp "$source_file" "$results/build.json"; fi
 status=0
 if [ "${TONIC_BAR_EARLY_UPDATE:-0}" = 1 ]; then
-    "$python" -B tests/bar/update.py "$results" --evidence
+    "$python" -B tests/bar/update.py "$results" --evidence || status=1
 fi
 if [ ! -f "$results/baseline.txt" ]; then
     "$clang" --version | head -1 > "$results/baseline.txt"
