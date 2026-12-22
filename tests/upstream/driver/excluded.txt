@@ -132,7 +132,6 @@ differs darwin-sdk-version.c -m64 : the minimum macOS version comes from the tar
 differs arm-arch-darwin.c =ERR2 : the same message, with tonic's spelling of the target
 differs arm64x.c --target=aarch64-pc-windows-gnu : the same message, with tonic's spelling of the target
 differs darwin-invalid-os-versions.c =MAC : the same message, with tonic's spelling of the target
-differs darwin-version.c =CHECK-VERSION-TNO-OSV2 : the same message, with tonic's spelling of the target
 differs debug-options.c =FDTSE : the same message, with tonic's spelling of the target
 differs fsanitize-cfi.c -mmacos-version-min=10.7 : the same message, with tonic's spelling of the target
 differs fsanitize-numerical.c =CHECK-NSAN-ARM64-MACOS : the same message, with tonic's spelling of the target
@@ -149,7 +148,6 @@ differs darwin-ld-platform-version-macos.c =LINKER-OLD : tonic always links with
 differs darwin-ld.c =LINK_NO_EXPORT_DYNAMIC : tonic always links with its own current ld64.lld, so old linker versions change nothing
 differs darwin-ld.c FileCheck -check-prefix=LINK_VERSION_MIN %s < %t.log : tonic always links with its own current ld64.lld, so old linker versions change nothing
 differs cross-linux.c --target=x86_64-unknown-linux-gnu*--check-prefix=CHECK-X86-64 : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
-differs cross-linux.c -m32 : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
 differs darwin-header-search-system.cpp --sysroot="" : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
 differs darwin-header-search-system.cpp,linux-musl-header-search.cpp -nostdlibinc : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
 differs gcc-install-dir.cpp =DEBIAN_X86_64 : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
@@ -171,9 +169,7 @@ differs linux-ld.c -no-pie*--check-prefix=CHECK-CLANG-NO-LIBGCC : tonic brings i
 differs linux-ld.c -no-pie*--check-prefix=CHECK-LD-64 : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
 differs linux-ld.c -shared-libgcc : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
 differs linux-ld.c -static-libgcc -### : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
-differs linux-ld.c =CHECK-64-TO-32 : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
 differs linux-ld.c =CHECK-64-TO-64 : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
-differs linux-ld.c =CHECK-64-TO-X32 : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
 differs linux-ld.c =CHECK-CRTFASTMATH : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
 differs linux-ld.c =CHECK-LD-AMI : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
 differs linux-ld.c =CHECK-LD-GCC : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
@@ -250,12 +246,7 @@ differs darwin-header-search-libcxx.cpp -stdlib=libc++*-DTOOLCHAIN=%S/Inputs/bas
 differs darwin-header-search-libstdcxx.cpp arm64-apple-darwin : tonic uses its own libc++ headers
 differs darwin-header-search-libstdcxx.cpp x86_64-apple-darwin -stdlib=libstdc++ : tonic uses its own libc++ headers
 differs stdlibxx-isystem.cpp =LIBCXX : tonic uses its own libc++ headers
-differs mtargetos-darwin.c =IOS : tonic's header directories come first on the compiler's command line
-differs mtargetos-darwin.c =MACCATALYST : tonic's header directories come first on the compiler's command line
 differs mtargetos-darwin.c =MACOS : tonic's header directories come first on the compiler's command line
-differs mtargetos-darwin.c =TVOS : tonic's header directories come first on the compiler's command line
-differs mtargetos-darwin.c =VISIONOS : tonic's header directories come first on the compiler's command line
-differs mtargetos-darwin.c =WATCHOS : tonic's header directories come first on the compiler's command line
 differs simple-darwin.c * : tonic's header directories come first on the compiler's command line
 differs wasm-toolchain.c,wasm-toolchain.cpp =CC1 : tonic's header directories come first on the compiler's command line
 differs macos-apple-silicon-slice-link-libs-darwin-only.cpp x86_64 : tonic's libSystem stub needs no start files
@@ -271,8 +262,9 @@ differs fsanitize-signed-integer-overflow.c =EXCLUDE : undefined behaviour stops
 differs fsanitize-undefined.c --target=x86_64-w64-mingw32 : undefined behaviour stops the program unless the user asks to go on, as in Zig
 differs compilation_database.c -MD : the recorded command starts with tonic's cc or c++
 differs cc1-spawnprocess.c CCC_OVERRIDE_OPTIONS=+-fno-integrated-cc1 : CCC_OVERRIDE_OPTIONS is ignored, like the other variables that change a build unseen
+differs darwin-ld.c =LINK_IPHONEOS_VERSION_MIN : tonic builds for no other Apple system, so their deployment target variables are ignored
+differs darwin-ld.c =LINK_TVOS_SIMULATOR_VERSION_MIN : tonic builds for no other Apple system, so their deployment target variables are ignored
 
-fault dumpmachine.c -m32 : -m32 is accepted for a target that has no 32-bit libraries
 fault DTLTO/dtlto.c =DEFAULT : a distributed ThinLTO link names tonic without cc as its compiler
 fault DTLTO/dtlto.c =FORWARD : a distributed ThinLTO link names tonic without cc as its compiler
 fault darwin-framework-search-paths.c %S/Inputs/MacOSX15.1.sdk -c : headers of an SDK or sysroot the user names are not searched
@@ -293,19 +285,7 @@ fault emit-reproducer.c not %clang -DERROR @%t.rsp -gen-reproducer 2>&1 | FileCh
 fault emit-reproducer.c not %clang @%t.rsp -gen-reproducer 2>&1 | FileCheck %s : no crash reproducer is written
 fault emit-reproducer.c not*-gen-reproducer=error : no crash reproducer is written
 fault lld-repro.c -fcrash-diagnostics=all : no crash reproducer is written
-fault darwin-arm64-target.c,darwin-simulator-macro.c * : options that choose an iOS, tvOS, watchOS or xrOS target build for macOS
-fault darwin-invalid-version-range.c =SYSROOT : options that choose an iOS, tvOS, watchOS or xrOS target build for macOS
-fault darwin-ld.c -arch arm64 : options that choose an iOS, tvOS, watchOS or xrOS target build for macOS
-fault darwin-ld.c =LINK_IPHONEOS_VERSION_MIN : options that choose an iOS, tvOS, watchOS or xrOS target build for macOS
-fault darwin-ld.c =LINK_TVOS_SIMULATOR_VERSION_MIN : options that choose an iOS, tvOS, watchOS or xrOS target build for macOS
-fault darwin-objc-defaults.m CHECK-CHECK-X86_64_IPHONE3_0 : options that choose an iOS, tvOS, watchOS or xrOS target build for macOS
-fault darwin-sanitizer-ld.c =CHECK-ASAN-IOSSIM : options that choose an iOS, tvOS, watchOS or xrOS target build for macOS
-fault darwin-sanitizer-ld.c =CHECK-ASAN-TVOSSIM : options that choose an iOS, tvOS, watchOS or xrOS target build for macOS
-fault darwin-sanitizer-ld.c =CHECK-ASAN-WATCHOSSIM : options that choose an iOS, tvOS, watchOS or xrOS target build for macOS
-fault darwin-sdk-with-prefix.c -isysroot*arm64-apple-darwin : options that choose an iOS, tvOS, watchOS or xrOS target build for macOS
-fault darwin-version.c =CHECK-VERSION-IOS10 : options that choose an iOS, tvOS, watchOS or xrOS target build for macOS
-fault darwin-version.c =CHECK-VERSION-TDARWIN-FALL2 : options that choose an iOS, tvOS, watchOS or xrOS target build for macOS
-fault darwin-version.c =CHECK-VERSION-TDARWIN-FALL4 : options that choose an iOS, tvOS, watchOS or xrOS target build for macOS
-fault ios-simulator-arcruntime.c x86_64-apple-darwin : options that choose an iOS, tvOS, watchOS or xrOS target build for macOS
-fault unavailable_aligned_allocation.cpp x86_64-apple-darwin*-check-prefix=UNAVAILABLE : options that choose an iOS, tvOS, watchOS or xrOS target build for macOS
-fault xros-driver-requires-darwin-host.c -isysroot : options that choose an iOS, tvOS, watchOS or xrOS target build for macOS
+fault darwin-invalid-version-range.c =SYSROOT : an SDK named with -isysroot does not choose the operating system or its version
+fault darwin-sdk-with-prefix.c -isysroot*arm64-apple-darwin : an SDK named with -isysroot does not choose the operating system or its version
+fault darwin-version.c =CHECK-VERSION-TDARWIN-FALL4 : an SDK named with -isysroot does not choose the operating system or its version
+fault xros-driver-requires-darwin-host.c -isysroot : an SDK named with -isysroot does not choose the operating system or its version

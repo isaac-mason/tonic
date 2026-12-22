@@ -13,6 +13,10 @@ TARGETS = re.compile(
     r"|wasm(?:32|64)(?:-(?:unknown|none))*")
 NAMED_TARGET = re.compile(r"""(?<![\w-])(?:--?target[= ]+|-darwin-target-variant[= ]+)["']?([^\s"']+)""")
 NAMED_CPU = re.compile(r"""(?<![\w-])(?:-arch +|-Xarch_)["']?([^\s"']+)""")
+REFUSED = re.compile(
+    r"(?<![\w-])(?:-mx?32(?![\w=-])(?!.* -m64\b)"
+    r"|-m(?:iphoneos|ios|iphonesimulator|ios-simulator|tvos|appletvos|tvos-simulator|appletvsimulator|watchos|watchos-simulator|watchsimulator)-version-min="
+    r"|-mtargetos=(?:ios|tvos|watchos|xros|visionos))")
 CPUS = ("x86_64", "arm64", "host")
 OUTPUT = re.compile(r"%t[\w./-]*")
 CREATES = re.compile(r"(?:touch|mkdir)\s")
@@ -39,7 +43,8 @@ def read_entries(path):
 
 def refuses_target(command):
     return (any(not TARGETS.fullmatch(name) for name in NAMED_TARGET.findall(command))
-            or any(name not in CPUS for name in NAMED_CPU.findall(command)))
+            or any(name not in CPUS for name in NAMED_CPU.findall(command))
+            or REFUSED.search(command) is not None)
 
 
 class DriverTest(lit.formats.ShTest):

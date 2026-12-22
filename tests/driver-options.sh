@@ -295,6 +295,21 @@ for target in x86_64-linux-musl aarch64-macos x86_64-windows-gnu; do
     grep -q 'fmodule-map-file=.*module.modulemap' log || fail "$target -fbuiltin-module-map names no map"
 done
 
+refuses 'x86_64-linux-gnu -m32' "unsupported target 'i386-linux-gnu' chosen by '-m32'" cc -target x86_64-linux-gnu -m32 -c main.c -o refused
+refuses 'x86_64-windows-gnu -m32' "unsupported target 'i386-windows-gnu' chosen by '-m32'" cc -target x86_64-windows-gnu -m32 -c main.c -o refused
+refuses 'aarch64-macos -m32' "unsupported target 'arm-macos' chosen by '-m32'" cc -target aarch64-macos -m32 -c main.c -o refused
+refuses 'x86_64-linux-musl -mx32' "unsupported target 'x86_64-linux-muslx32' chosen by '-mx32'" cc -target x86_64-linux-musl -mx32 -c main.c -o refused
+refuses 'x86_64-linux-gnu -mx32' "unsupported target 'x86_64-linux-gnux32' chosen by '-mx32'" cc -target x86_64-linux-gnu -mx32 -c main.c -o refused
+runs 'x86_64-linux-gnu -m32 -m64' cc -target x86_64-linux-gnu -m32 -m64 -c main.c -o main.o
+runs 'aarch64-macos -m64' cc -target aarch64-macos -m64 -c main.c -o main.o
+runs 'wasm32-freestanding -m32' cc -target wasm32-freestanding -m32 -c main.c -o main.o
+for option in -miphoneos-version-min=15 -mios-version-min=15 -mios-simulator-version-min=15 -mtvos-version-min=15 -mwatchos-version-min=8 \
+    -mtargetos=ios15 -mtargetos=ios15-simulator -mtargetos=ios15-macabi -mtargetos=tvos15 -mtargetos=watchos8 -mtargetos=xros1; do
+    refuses "$option" "unsupported target 'aarch64-.*' chosen by '$option'" cc -target arm64-apple-darwin "$option" -c main.c -o refused
+    refuses "aarch64-macos $option" "unsupported target 'aarch64-.*' chosen by '$option'" cc -target aarch64-macos "$option" -c main.c -o refused
+done
+runs '-mtargetos=macos14' cc -target arm64-apple-darwin -mtargetos=macos14 -c main.c -o main.o
+
 if [ "$failures" -ne 0 ]; then
     echo "driver options: $failures failed" >&2
     exit 1

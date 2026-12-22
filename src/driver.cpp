@@ -315,7 +315,7 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     }
     Target target;
     std::string error;
-    if (!parseTarget(targetName, target, error)) {
+    if (!parseTarget(targetName, target, error) || !checkTargetOptions(line, target, error)) {
         llvm::errs() << "tonic: " << error << '\n';
         return 1;
     }
