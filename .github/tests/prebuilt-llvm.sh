@@ -69,3 +69,18 @@ done
 printf '#!/bin/sh\n' > "$work/build/stage1/out/tonic"
 chmod +x "$work/build/stage1/out/tonic"
 check cross x86_64-windows-gnu "$prefix/.llvm" x86_64-windows-gnu
+
+echo profile > "$work/clang.profdata"
+for target in x86_64-linux-musl aarch64-linux-gnu; do
+    prefix=$work/build/cross/$target/prefix
+    mkdir -p "$prefix/lib"
+    echo "$zlib_sha256" > "$prefix/.zlib"
+    echo "$zstd_sha256" > "$prefix/.zstd"
+    touch "$prefix/lib/libz.a" "$prefix/lib/libzstd.a"
+    : > "$work/log"
+    ! TONIC_PROFDATA="$work/clang.profdata" "$tree/cross" "$target" > "$work/output" 2>&1 || fail "cross finished without a compiler"
+    flags=$(grep -F "cross/$target/llvm-build" "$work/log" | grep -F -e "-DLLVM_PROFDATA_FILE=") || fail "$target has no profile"
+    case $flags in *-DLLVM_ENABLE_LTO=Thin*) ;; *) fail "$target does not use ThinLTO" ;; esac
+    case $flags in *FATLTO*) fail "$target compiles machine code that its link discards" ;; esac
+    echo "ok: cross builds LLVM for $target as ThinLTO bitcode only"
+done

@@ -232,10 +232,6 @@ elif [ -n "${TONIC_PROFDATA:-}" ] || [ -f "$root/profiles/$target.tar.xz" ] || [
     profile_digest=$(cmake -E sha256sum "$profile" | cut -d' ' -f1)
     llvm_flags="$llvm_flags
 -DLLVM_PROFDATA_FILE=$profile"
-    if [ "$system" != Windows ]; then
-        llvm_flags="$llvm_flags
--DLLVM_ENABLE_FATLTO=ON"
-    fi
     driver_flags="-DTONIC_PROFDATA=$profile"
 fi
 if [ -n "$driver_flags" ]; then
