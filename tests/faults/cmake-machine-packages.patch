@@ -1,0 +1,12 @@
+diff --git a/cmake/tonic.cmake b/cmake/tonic.cmake
+--- a/cmake/tonic.cmake
++++ b/cmake/tonic.cmake
+@@ -123,7 +123,7 @@ else()
+         file(TO_CMAKE_PATH "$ENV{PATH}" tonic_path)
+         list(APPEND CMAKE_PROGRAM_PATH ${tonic_path})
+     endif()
+-    foreach(search CMAKE_SYSTEM_PATH SYSTEM_ENVIRONMENT_PATH PACKAGE_REGISTRY SYSTEM_PACKAGE_REGISTRY)
++    foreach(search CMAKE_SYSTEM_PATH)
+         if(NOT DEFINED CMAKE_FIND_USE_${search})
+             set(CMAKE_FIND_USE_${search} FALSE)
+         endif()

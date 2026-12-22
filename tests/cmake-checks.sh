@@ -5,12 +5,12 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 tonic=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 . "$root/tests/host.sh"
 targets=${TONIC_CMAKE_TARGETS:-"x86_64-linux-musl x86_64-linux-gnu x86_64-windows-gnu x86_64-linux-none wasm32-freestanding x86_64-w64-mingw32 arm64-linux-musl"}
+case $host_os in
+macos) native=$host_arch-macos ;;
+linux) native=$host_arch-linux-musl ;;
+windows) native=$host_arch-windows-gnu ;;
+esac
 if [ -z "${TONIC_CMAKE_TARGETS:-}" ]; then
-    case $host_os in
-    macos) native=$host_arch-macos ;;
-    linux) native=$host_arch-linux-musl ;;
-    windows) native=$host_arch-windows-gnu ;;
-    esac
     case " $targets " in
     *" $native "*) ;;
     *) targets="$targets $native" ;;
@@ -21,7 +21,7 @@ trap 'rm -rf "$work"' EXIT
 if [ "$host_os" = windows ]; then
     root=$(cygpath -am "$root")
     tonic=$(cygpath -am "$tonic")
-    work=$(cygpath -am "$work")
+    work=$(cygpath -alm "$work")
 fi
 
 cat > "$work/CMakeLists.txt" <<'EOF'
@@ -187,4 +187,104 @@ else
     cat "$work/log" >&2
     echo "the user's tools are not kept"
 fi
+
+search=$work/search
+plant() {
+    mkdir -p "$search/$1/lib/cmake/$2" "$search/$1/include"
+    : > "$search/$1/lib/lib$2.a"
+    : > "$search/$1/include/$2.h"
+    : > "$search/$1/lib/cmake/$2/$2Config.cmake"
+}
+for place in machine plain registry variable environment root root_environment direct hint; do plant $place tonic_$place; done
+plant machine tonic_both
+plant variable tonic_both
+mkdir -p "$search/machine/bin" "$search/hint/bin" "$search/environment/bin" "$search/home/.cmake/packages/tonic_registry" "$search/fetched"
+: > "$search/libtonic_project.a"
+for tool in machine/bin/tonic_tool machine/bin/tonic_both_tool environment/bin/tonic_both_tool plain/tonic_plain_tool hint/bin/tonic_hint_tool; do
+    if [ "$host_os" = windows ]; then tool=$tool.exe; fi
+    echo '#!/bin/sh' > "$search/$tool"
+    chmod +x "$search/$tool"
+done
+echo "$search/registry/lib/cmake/tonic_registry" > "$search/home/.cmake/packages/tonic_registry/package"
+echo 'project(fetched NONE)' > "$search/fetched/CMakeLists.txt"
+cat > "$search/CMakeLists.txt" <<'EOF'
+cmake_minimum_required(VERSION 3.24)
+project(search C)
+include(FetchContent)
+FetchContent_Declare(tonic_fetched SOURCE_DIR "${CMAKE_SOURCE_DIR}/fetched" OVERRIDE_FIND_PACKAGE)
+file(WRITE "${CMAKE_BINARY_DIR}/built/lib/cmake/tonic_built/tonic_builtConfig.cmake" "")
+
+function(expect name expected)
+    if((expected AND NOT ${name}) OR (NOT expected AND ${name}))
+        message(SEND_ERROR "${name} is '${${name}}', expected ${expected}")
+    endif()
+endfunction()
+
+foreach(place machine plain registry variable environment root root_environment direct both fetched)
+    find_package(tonic_${place} CONFIG QUIET)
+endforeach()
+find_package(tonic_hint CONFIG QUIET HINTS "${CMAKE_SOURCE_DIR}/hint")
+find_package(tonic_built CONFIG QUIET PATHS "${CMAKE_BINARY_DIR}/built")
+foreach(place machine plain registry)
+    expect(tonic_${place}_FOUND FALSE)
+endforeach()
+foreach(place variable environment root root_environment direct hint built both fetched)
+    expect(tonic_${place}_FOUND TRUE)
+endforeach()
+if(NOT tonic_both_DIR STREQUAL "${CMAKE_SOURCE_DIR}/variable/lib/cmake/tonic_both")
+    message(SEND_ERROR "tonic_both is in ${tonic_both_DIR}, which the user did not name")
+endif()
+foreach(place machine plain variable environment)
+    find_library(LIBRARY_${place} tonic_${place})
+    find_path(INCLUDE_${place} tonic_${place}.h)
+endforeach()
+foreach(kind LIBRARY INCLUDE)
+    expect(${kind}_machine FALSE)
+    expect(${kind}_plain FALSE)
+    expect(${kind}_variable TRUE)
+    expect(${kind}_environment TRUE)
+endforeach()
+find_library(PROJECT_LIBRARY tonic_project PATHS "${CMAKE_SOURCE_DIR}")
+expect(PROJECT_LIBRARY TRUE)
+find_program(TOOL tonic_tool)
+find_program(PLAIN_TOOL tonic_plain_tool)
+find_program(HINT_TOOL tonic_hint_tool HINTS "${CMAKE_SOURCE_DIR}/hint/bin")
+expect(TOOL TRUE)
+expect(PLAIN_TOOL TRUE)
+expect(HINT_TOOL TRUE)
+find_program(BOTH_TOOL tonic_both_tool)
+if(NOT BOTH_TOOL MATCHES "/environment/bin/")
+    message(SEND_ERROR "tonic_both_tool is ${BOTH_TOOL}, which the user did not name")
+endif()
+set(tonic_machine_ROOT "${CMAKE_SOURCE_DIR}/machine")
+find_package(tonic_machine CONFIG QUIET)
+expect(tonic_machine_FOUND TRUE)
+EOF
+searches() {
+    label=$1
+    source=$2
+    shift 2
+    if HOME="$search/home" CMAKE_PREFIX_PATH="$search/environment" tonic_root_environment_ROOT="$search/root_environment" \
+        PATH="$machine/machine/bin:$machine/plain:$PATH" cmake -G Ninja -S "$source" -B "$source/build-$label" \
+        -DCMAKE_TOOLCHAIN_FILE="$root/cmake/tonic.cmake" -DTONIC_EXECUTABLE="$tonic" -DTONIC_TARGET="$native" "$@" > "$work/log" 2>&1; then
+        echo "$native $label: only what the user named is found"
+    else
+        failed=1
+        cat "$work/log" >&2
+        echo "$native $label: the wrong packages are found"
+    fi
+}
+machine=$search
+if [ "$host_os" = windows ]; then machine=$(cygpath -au "$search"); fi
+searches packages "$search" -DCMAKE_PREFIX_PATH="$search/variable" -Dtonic_root_ROOT="$search/root" \
+    -Dtonic_direct_DIR="$search/direct/lib/cmake/tonic_direct"
+mkdir "$work/named"
+cat > "$work/named/CMakeLists.txt" <<'EOF'
+cmake_minimum_required(VERSION 3.24)
+project(named C)
+find_package(tonic_machine CONFIG REQUIRED)
+find_library(LIBRARY tonic_machine REQUIRED)
+EOF
+searches named-machine "$work/named" -DCMAKE_PREFIX_PATH="$search/machine"
+searches switched-on "$work/named" -DCMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH=ON -DLIBRARY=unused
 exit $failed

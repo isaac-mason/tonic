@@ -8,6 +8,7 @@ read-only-cache | any | tests/cache-use.sh "$tonic" | cache-use: x86_64-windows-
 cache-reuse | x86_64-linux | TONIC_LLVM_SOURCE=none tests/cache-all.sh "$tonic" "$work/out/lib" | cache: cxx-x86_64-linux-musl: built 1 and reused 0 of libunwind.a
 cache-pruning | any | tests/cache-use.sh "$tonic" | cache-use: no pruning time was recorded
 cmake-find-packages | any | tests/cmake-checks.sh "$tonic" | x86_64-windows-gnu: tonic_prefix_FOUND is '1', expected FALSE
+cmake-machine-packages | any | tests/cmake-checks.sh "$tonic" | packages: the wrong packages are found
 cmake-user-tools | any | tests/cmake-checks.sh "$tonic" | the user's tools are not kept
 cmake-windows-processor | any | tests/cmake-checks.sh "$tonic" | x86_64-windows-gnu: CMAKE_SYSTEM_PROCESSOR is x86_64
 cmake-processor-spelling | any | tests/cmake-checks.sh "$tonic" | arm64-linux-musl: CMAKE_SYSTEM_PROCESSOR is arm64
