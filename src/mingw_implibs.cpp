@@ -125,20 +125,10 @@ bool generateMingwImportLibrary(PieceSession &session, const Target &target, con
         definitions.push_back(definition);
     }
 
-    if (!session.cacheOpened) {
-        std::string openError;
-        if (!session.cache.open("", openError)) {
-            error = target.name + ": failed to build " + name + ": " + openError;
-            return false;
-        }
-        session.cacheOpened = true;
-    }
-    if (session.cache.prefixRoots[1].empty()) {
-        std::string prefixError;
-        if (!session.cache.addPrefix(1, sysroot.library, prefixError)) {
-            error = target.name + ": failed to build " + name + ": " + prefixError;
-            return false;
-        }
+    std::string openError;
+    if (!openPieceCache(session, sysroot, openError)) {
+        error = target.name + ": failed to build " + name + ": " + openError;
+        return false;
     }
 
     std::vector<CacheInput> inputs;

@@ -47,6 +47,7 @@ extern const size_t kPieceFamilyCount;
 extern const char *const kPieceIdentity;
 
 std::string pieceIdentity();
+bool openPieceCache(PieceSession &session, const Sysroot &sysroot, std::string &error);
 
 bool resolvePiece(PieceSession &session, const Sysroot &sysroot, const PieceRequest &request, std::string &path,
                   std::string &error);

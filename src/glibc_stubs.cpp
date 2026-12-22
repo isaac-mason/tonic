@@ -135,12 +135,9 @@ bool generateGlibcStubs(PieceSession &session, const Target &target, const Sysro
     inputs.push_back(CacheInput::fixedBytes(contents));
     inputs.push_back(CacheInput::fixedBytes(changeContents));
 
-    if (!session.cacheOpened) {
-        if (!session.cache.open("", error)) {
-            error = target.name + ": failed to build glibc stubs: " + error;
-            return false;
-        }
-        session.cacheOpened = true;
+    if (!openPieceCache(session, sysroot, error)) {
+        error = target.name + ": failed to build glibc stubs: " + error;
+        return false;
     }
 
     CacheEntry entry;
