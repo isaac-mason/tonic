@@ -19,6 +19,14 @@ bool openPieceCache(PieceSession &session, const Sysroot &sysroot, std::string &
     return true;
 }
 
+bool providesPiece(const PieceRequest &request) {
+    for (size_t index = 0; index < kPieceFamilyCount; ++index) {
+        if (kPieceFamilies[index]->provides(request))
+            return true;
+    }
+    return false;
+}
+
 bool resolvePiece(PieceSession &session, const Sysroot &sysroot, const PieceRequest &request, std::string &path,
                   std::string &error) {
     const PieceFamily *provider = nullptr;

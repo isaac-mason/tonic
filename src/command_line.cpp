@@ -13,6 +13,7 @@
 
 #include "libraries.h"
 #include "mingw_implibs.h"
+#include "runtimes.h"
 
 #include <utility>
 
@@ -354,8 +355,8 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
         }
     }
 
-    bool interposesLibc = enablesSanitizer(line, "address") || enablesSanitizer(line, "thread");
-    bool shareable = target.libc == Libc::Glibc || interposesLibc || scan.findsShared;
+    bool interposes = interposesLibc(line.remaining());
+    bool shareable = target.libc == Libc::Glibc || interposes || scan.findsShared;
     link.dynamic = link.shared || wantsDynamic || (!wantsStatic && shareable);
     line.drop({options::OPT_dynamic});
     if (target.flavor != LinkerFlavor::Elf || link.shared) {
@@ -363,7 +364,7 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
     }
     link.staticLink = !link.dynamic;
     link.staticMacro = parsed.hasArg(options::OPT_static);
-    if (wantsStatic && link.libc && (target.libc == Libc::Glibc || (target.libc == Libc::Musl && interposesLibc))) {
+    if (wantsStatic && link.libc && (target.libc == Libc::Glibc || (target.libc == Libc::Musl && interposes))) {
         error = std::string(target.libc == Libc::Glibc ? "glibc" : "a sanitizer") + " requires dynamic linking; " + mode->getAsString(parsed) + " is not supported for " + target.name;
         return false;
     }

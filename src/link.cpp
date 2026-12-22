@@ -35,19 +35,6 @@ struct Temporary {
     }
 };
 
-bool isSanitizerRuntimePath(llvm::StringRef argument, llvm::StringRef resourceDirectory) {
-    namespace path = llvm::sys::path;
-    if (!path::filename(argument).starts_with("libclang_rt.")) return false;
-
-    auto component = path::begin(argument);
-    auto end = path::end(argument);
-    for (auto dir = path::begin(resourceDirectory); dir != path::end(resourceDirectory); ++dir) {
-        if (component == end || *component != *dir) return false;
-        ++component;
-    }
-    return component != end && *component == "lib";
-}
-
 void printLink(const std::string &self, LinkerFlavor flavor, const std::vector<std::string> &arguments) {
     for (const std::string &word : {self, std::string(linkerName(flavor))}) {
         llvm::errs() << ' ';
@@ -87,22 +74,19 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
     const Sysroot &sysroot = request.sysroot;
     const std::string &self = request.self;
     const LinkOptions &options = request.options;
-    std::vector<std::string> arguments;
-    for (const char *argument : linkerArguments) {
-        if (!isSanitizerRuntimePath(argument, request.resourceDirectory)) {
-            arguments.push_back(argument);
-        }
-    }
+    std::vector<std::string> arguments(linkerArguments.begin(), linkerArguments.end());
     if (request.omitDebugMap) {
         arguments.push_back("-S");
     }
     if (options.relocatable) {
+        removeRuntimes(request.runtimePlan, arguments);
         if (options.verbose) {
             printLink(self, target.flavor, arguments);
         }
         return runLinker(target.flavor, arguments);
     }
 
+    bool cxx = options.cxx;
     std::vector<std::string> libraries = options.importLibraries;
     std::vector<std::string> leading;
     std::vector<std::string> trailing;
@@ -132,94 +116,15 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
         return 1;
     }
 
-    std::vector<std::string> runtimes;
-    std::vector<std::string> dynamicRuntimes;
-    std::string asanLibrary;
-    std::string asanThunk;
-    if (request.sanitizers.ubsan) {
-        runtimes.push_back("libclang_rt.ubsan_standalone.a");
+    RuntimeLink runtimes;
+    if (!linkRuntimes(request.runtimePlan, target, arguments, resolve, runtimes)) {
+        return 1;
     }
-    if (request.sanitizers.ubsanCxx) {
-        runtimes.push_back("libclang_rt.ubsan_standalone_cxx.a");
-    }
-    if (target.libc == Libc::Darwin) {
-        if (request.sanitizers.asan) {
-            dynamicRuntimes.push_back("libclang_rt.asan_osx_dynamic.dylib");
-        }
-        if (request.sanitizers.tsan) {
-            dynamicRuntimes.push_back("libclang_rt.tsan_osx_dynamic.dylib");
-        }
-    } else if (target.libc == Libc::Mingw) {
-        if (request.sanitizers.asan) {
-            if (target.arch == Arch::Aarch64) {
-                llvm::errs() << "tonic: AddressSanitizer is not supported for " << target.name << '\n';
-                return 1;
-            }
-            std::string suffix = std::string("-") + archName(target.arch);
-            if (!resolve("libclang_rt.asan_dynamic" + suffix + ".dll.a", asanLibrary) ||
-                !resolve("libclang_rt.asan_dynamic_runtime_thunk" + suffix + ".a", asanThunk)) {
-                return 1;
-            }
-            leading.push_back(asanLibrary);
-            trailing.push_back("--require-defined");
-            trailing.push_back("__asan_seh_interceptor");
-            trailing.push_back("--whole-archive");
-            trailing.push_back(asanThunk);
-            trailing.push_back("--no-whole-archive");
-        }
-    } else {
-        if (request.sanitizers.asan) {
-            runtimes.push_back("libclang_rt.asan_static.a");
-            runtimes.push_back("libclang_rt.asan.a");
-            if (request.sanitizers.cxx) {
-                runtimes.push_back("libclang_rt.asan_cxx.a");
-            }
-        }
-        if (request.sanitizers.tsan) {
-            runtimes.push_back("libclang_rt.tsan.a");
-            if (request.sanitizers.cxx) {
-                runtimes.push_back("libclang_rt.tsan_cxx.a");
-            }
-        }
-    }
-    for (const std::string &name : runtimes) {
-        std::string piece;
-        if (!resolve(name, piece)) {
-            return 1;
-        }
-        std::string wholeArchive = target.flavor == LinkerFlavor::MachO ? "-force_load" : "--whole-archive";
-        trailing.push_back(wholeArchive);
-        trailing.push_back(piece);
-        if (target.flavor != LinkerFlavor::MachO) {
-            trailing.push_back("--no-whole-archive");
-        }
-    }
-    for (const std::string &name : dynamicRuntimes) {
-        std::string piece;
-        if (!resolve(name, piece)) {
-            return 1;
-        }
-        trailing.push_back(piece);
-        trailing.push_back("-rpath");
-        trailing.push_back("@executable_path");
-    }
-    if (!runtimes.empty()) {
-        const char *dependency = nullptr;
-        if (target.libc == Libc::Musl || target.libc == Libc::Glibc) {
-            dependency = "libunwind.a";
-        } else if (target.libc == Libc::Darwin) {
-            dependency = "libc++abi.a";
-        }
-        if (dependency) {
-            std::string piece;
-            if (!resolve(dependency, piece)) {
-                return 1;
-            }
-            trailing.push_back(piece);
-        }
-    }
+    cxx = cxx || (runtimes.cxxLibrary && options.cxxLibrary);
+    leading.insert(leading.end(), runtimes.leading.begin(), runtimes.leading.end());
+    trailing.insert(trailing.end(), runtimes.trailing.begin(), runtimes.trailing.end());
 
-    if (options.cxx && target.libc != Libc::None) {
+    if (cxx && target.libc != Libc::None) {
         std::vector<std::string> names = {"libc++abi.a", "libc++.a"};
         if (target.libc != Libc::Darwin) {
             names.push_back("libunwind.a");
@@ -232,7 +137,7 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
             trailing.push_back(piece);
         }
     }
-    if (options.unwinder && !options.cxx && target.libc != Libc::None && target.libc != Libc::Darwin) {
+    if (options.unwinder && !cxx && target.libc != Libc::None && target.libc != Libc::Darwin) {
         std::string piece;
         if (!resolve("libunwind.a", piece)) {
             return 1;
@@ -341,7 +246,7 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
         for (unsigned i = 0; options.libc && i < mingwAlwaysLinkedLibraryCount; i++) {
             names.push_back(mingwAlwaysLinkedLibraries[i]);
         }
-        if (!runtimes.empty()) {
+        if (!request.runtimePlan.inputs.empty()) {
             for (const char *name : {"psapi", "advapi32", "synchronization"}) {
                 libraries.push_back(name);
             }

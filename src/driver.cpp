@@ -10,7 +10,6 @@
 #include "clang/Driver/DriverDiagnostic.h"
 #include "clang/Driver/Job.h"
 #include "clang/Driver/ToolChain.h"
-#include "clang/Driver/SanitizerArgs.h"
 #include "clang/Driver/Tool.h"
 #include "clang/Frontend/CompilerInstance.h"
 #include "clang/Frontend/CompilerInvocation.h"
@@ -41,6 +40,7 @@
 #include "link.h"
 #include "macos_jobs.h"
 #include "rc/preprocess.h"
+#include "runtimes.h"
 #include "sysroot.h"
 #include "target.h"
 #include "windows_paths.h"
@@ -186,6 +186,7 @@ void addSystemHeaders(Compilation &compilation, const CommandLine &line, const T
         }
         if (headers.builtin) {
             addDirectory(sysroot.builtinHeaders);
+            addDirectory(sysroot.library + "/llvm/compiler-rt/include");
         }
         if (headers.libc) {
             for (const std::string &directory : libcIncludeDirectories(sysroot, target)) {
@@ -380,18 +381,17 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
         return 1;
     }
 
-    SanitizerArgs sanitizerArgs = compilation->getDefaultToolChain().getSanitizerArgs(compilation->getArgs());
-    SanitizerRuntimes sanitizers;
-    sanitizers.ubsan = sanitizerArgs.needsUbsanRt();
-    sanitizers.ubsanCxx = sanitizerArgs.needsUbsanCXXRt();
-    sanitizers.asan = sanitizerArgs.needsAsanRt();
-    sanitizers.tsan = sanitizerArgs.needsTsanRt();
-    sanitizers.cxx = sanitizerArgs.linkCXXRuntimes();
+    RuntimePlan runtimePlan;
+    if (!planRuntimes(*compilation, target, linkOptions.compilerRuntime, runtimePlan, error)) {
+        llvm::errs() << error << '\n';
+        compilation->CleanupFileList(compilation->getTempFiles(), true);
+        return 1;
+    }
 
     JobList::list_type jobs = compilation->getJobs().takeJobs();
     auto runTool = [&](const Command &job) { return runJob(job, self, fileSystem); };
     auto runLink = [&](const Command &job, const Target &linked, bool omitDebugMap) {
-        return link({linked, locateSysroot(self, linked), self, linkOptions, sanitizers, driver.ResourceDir, omitDebugMap}, job.getArguments());
+        return link({linked, locateSysroot(self, linked), self, linkOptions, runtimePlan, omitDebugMap}, job.getArguments());
     };
     int status = 0;
     if (target.isDarwin) {

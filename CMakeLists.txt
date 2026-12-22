@@ -104,6 +104,7 @@ add_executable(tonic
     src/ar_main.cpp
     src/objcopy_main.cpp
     src/macos_jobs.cpp
+    src/runtimes.cpp
     src/macos_bundle_info.cpp
     src/rc/ani.cpp
     src/rc/ast.cpp

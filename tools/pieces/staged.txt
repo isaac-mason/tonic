@@ -33,11 +33,16 @@ llvm/compiler-rt/lib/asan
 llvm/compiler-rt/lib/builtins
 llvm/compiler-rt/lib/builtins/aarch64/siphash/SipHash.h
 llvm/compiler-rt/lib/builtins/assembly.h
+llvm/compiler-rt/lib/fuzzer
 llvm/compiler-rt/lib/interception
 llvm/compiler-rt/lib/lsan
+llvm/compiler-rt/lib/profile
+llvm/compiler-rt/lib/rtsan
 llvm/compiler-rt/lib/sanitizer_common
 llvm/compiler-rt/lib/tsan
+llvm/compiler-rt/lib/tysan
 llvm/compiler-rt/lib/ubsan
+llvm/compiler-rt/lib/ubsan_minimal
 llvm/libc/hdr/errno_macros.h
 llvm/libc/hdr/fenv_macros.h
 llvm/libc/hdr/float_macros.h

@@ -67,6 +67,19 @@ check_unsupported() {
     printf '%s %s rejected -\n' "$target" "$name"
 }
 
+check_in_place() {
+    directory=$output/in-place-$target
+    mkdir -p "$directory"
+    "$tonic" cc -target "$target" -O0 -g -fsanitize=address asan.c -o "$directory/asan" || return 1
+    status=0
+    run_target "$target" "$directory" "$directory/asan" > "$directory/asan.out" 2>&1 || status=$?
+    if [ $status -ne 77 ] && { [ $status -eq 0 ] || ! grep -q "$report" "$directory/asan.out"; }; then
+        printf '%s in-place failed(%s)\n' "$target" "$status" >&2
+        cat "$directory/asan.out" >&2
+        return 1
+    fi
+}
+
 cd "$here/programs"
 failed=0
 for target in $targets; do
@@ -84,7 +97,11 @@ for target in $targets; do
     cache=$cache_base/$target
     mkdir -p "$cache"
     export TONIC_GLOBAL_CACHE_DIR=$cache
-    "$tonic" cc -target "$target" -O0 -g -fsanitize=address asan.c -o "$output/asan-c-$target$extension"
+    search_path=
+    case $target in
+    *-macos*) search_path=-fno-rtlib-add-rpath ;;
+    esac
+    "$tonic" cc -target "$target" -O0 -g -fsanitize=address $search_path asan.c -o "$output/asan-c-$target$extension"
     case $target in
     x86_64-windows-gnu)
         place_runtime libclang_rt.asan_dynamic-x86_64.dll
@@ -98,7 +115,10 @@ for target in $targets; do
         test "$paths" = '@executable_path'
     fi
     check "$target" c "$output/asan-c-$target$extension" || failed=1
-    "$tonic" c++ -target "$target" -O0 -g -fsanitize=address asan.cpp -o "$output/asan-cxx-$target$extension"
+    "$tonic" c++ -target "$target" -O0 -g -fsanitize=address $search_path asan.cpp -o "$output/asan-cxx-$target$extension"
     check "$target" cxx "$output/asan-cxx-$target$extension" || failed=1
+    case $target in
+    *-macos*) check_in_place || failed=1 ;;
+    esac
 done
 exit $failed

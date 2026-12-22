@@ -46,13 +46,30 @@ check() {
     printf '%s %s passed %s\n' "$target" "$name" "$(digest "$program")"
 }
 
+check_in_place() {
+    directory=$output/in-place-$target
+    mkdir -p "$directory"
+    "$tonic" cc -target "$target" -O0 -g -fsanitize=thread tsan.c -o "$directory/tsan" || return 1
+    status=0
+    run_target "$target" "$directory" "$directory/tsan" > "$directory/tsan.out" 2>&1 || status=$?
+    if [ $status -ne 77 ] && { [ $status -eq 0 ] || ! grep -q "$report" "$directory/tsan.out"; }; then
+        printf '%s in-place failed(%s)\n' "$target" "$status" >&2
+        cat "$directory/tsan.out" >&2
+        return 1
+    fi
+}
+
 cd "$here/programs"
 failed=0
 for target in $targets; do
     cache=$cache_base/$target
     mkdir -p "$cache"
     export TONIC_GLOBAL_CACHE_DIR=$cache
-    "$tonic" cc -target "$target" -O0 -g -fsanitize=thread tsan.c -o "$output/tsan-c-$target"
+    search_path=
+    case $target in
+    *-macos*) search_path=-fno-rtlib-add-rpath ;;
+    esac
+    "$tonic" cc -target "$target" -O0 -g -fsanitize=thread $search_path tsan.c -o "$output/tsan-c-$target"
     case $target in
     *-macos*)
         place_runtime libclang_rt.tsan_osx_dynamic.dylib
@@ -63,11 +80,14 @@ for target in $targets; do
         test "$paths" = '@executable_path'
     fi
     check "$target" c "$output/tsan-c-$target" || failed=1
-    "$tonic" c++ -target "$target" -O0 -g -fsanitize=thread tsan.cpp -o "$output/tsan-cxx-$target"
+    "$tonic" c++ -target "$target" -O0 -g -fsanitize=thread $search_path tsan.cpp -o "$output/tsan-cxx-$target"
     if [ "$host_os" = macos ] && [ "$(target_os "$target")" = macos ]; then
         paths=$(otool -l "$output/tsan-cxx-$target" | awk '/cmd LC_RPATH/ {getline; getline; print $2}')
         test "$paths" = '@executable_path'
     fi
     check "$target" cxx "$output/tsan-cxx-$target" || failed=1
+    case $target in
+    *-macos*) check_in_place || failed=1 ;;
+    esac
 done
 exit $failed

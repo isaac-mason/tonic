@@ -6,24 +6,16 @@
 #include <vector>
 
 #include "command_line.h"
+#include "runtimes.h"
 #include "sysroot.h"
 #include "target.h"
-
-struct SanitizerRuntimes {
-    bool ubsan = false;
-    bool ubsanCxx = false;
-    bool asan = false;
-    bool tsan = false;
-    bool cxx = false;
-};
 
 struct LinkRequest {
     const Target &target;
     const Sysroot &sysroot;
     const std::string &self;
     const LinkOptions &options;
-    const SanitizerRuntimes &sanitizers;
-    const std::string &resourceDirectory;
+    const RuntimePlan &runtimePlan;
     bool omitDebugMap = false;
 };
 

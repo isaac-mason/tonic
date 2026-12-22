@@ -1,0 +1,15 @@
+tools/pieces/sanitizer-common-sources.txt pieces/sanitizer-common-sources.txt
+tools/pieces/sanitizer-coverage-sources.txt pieces/sanitizer-coverage-sources.txt
+tools/pieces/ubsan-sources.txt pieces/ubsan-sources.txt
+llvm:compiler-rt/lib/fuzzer llvm/compiler-rt/lib/fuzzer
+llvm:compiler-rt/lib/interception llvm/compiler-rt/lib/interception
+llvm:compiler-rt/lib/lsan llvm/compiler-rt/lib/lsan
+llvm:compiler-rt/lib/profile llvm/compiler-rt/lib/profile
+llvm:compiler-rt/lib/rtsan llvm/compiler-rt/lib/rtsan
+llvm:compiler-rt/lib/sanitizer_common llvm/compiler-rt/lib/sanitizer_common
+llvm:compiler-rt/lib/tysan llvm/compiler-rt/lib/tysan
+llvm:compiler-rt/lib/ubsan llvm/compiler-rt/lib/ubsan
+llvm:compiler-rt/lib/ubsan_minimal llvm/compiler-rt/lib/ubsan_minimal
+llvm:compiler-rt/include llvm/compiler-rt/include
+llvm:compiler-rt/lib/builtins/assembly.h llvm/compiler-rt/lib/builtins/assembly.h
+llvm:libcxxabi/include llvm/libcxxabi/include
