@@ -1,0 +1,13 @@
+diff --git a/cmake/tonic.cmake b/cmake/tonic.cmake
+index a8602f0..0054bab 100644
+--- a/cmake/tonic.cmake
++++ b/cmake/tonic.cmake
+@@ -99,7 +99,7 @@ endforeach()
+ if(tonic_system STREQUAL "Darwin")
+     set(CMAKE_OSX_SYSROOT "" CACHE STRING "")
+     set(CMAKE_OSX_ARCHITECTURES "" CACHE STRING "")
+-    set(tonic_sdk "${CMAKE_OSX_SYSROOT}")
++    set(tonic_sdk "")
+     if(tonic_sdk AND NOT tonic_sdk MATCHES "/")
+         execute_process(COMMAND xcrun -sdk "${tonic_sdk}" --show-sdk-path
+                         OUTPUT_VARIABLE tonic_sdk OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)

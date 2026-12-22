@@ -156,9 +156,16 @@ build_cmake_scanned() {
 }
 
 build_cmake_sdk() {
-    checked configure cmake -G Ninja -S "$here/sdk" -B "$work/build" "-DCMAKE_C_COMPILER=$tonic;cc;-target;$target" \
-        "-DCMAKE_CXX_COMPILER=$tonic;c++;-target;$target" -DCMAKE_OSX_ARCHITECTURES="$(printf %s "${target%%-*}" | sed 's/aarch64/arm64/')" \
-        -DCMAKE_BUILD_TYPE=Release || return 1
+    sdk=$(host_sdk "$target")
+    set -- -G Ninja -S "$here/sdk" -B "$work/build" -DCMAKE_BUILD_TYPE=Release
+    if [ "$mode" = sdk ]; then
+        set -- "$@" "-DCMAKE_C_COMPILER=$tonic;cc;-target;$target" "-DCMAKE_CXX_COMPILER=$tonic;c++;-target;$target" \
+            -DCMAKE_OSX_ARCHITECTURES="$(printf %s "${target%%-*}" | sed 's/aarch64/arm64/')"
+    else
+        set -- "$@" -DCMAKE_TOOLCHAIN_FILE="$root/cmake/tonic.cmake" -DTONIC_EXECUTABLE="$tonic" -DTONIC_TARGET="$target" \
+            -DCMAKE_OSX_SYSROOT="$sdk"
+    fi
+    checked configure cmake "$@" || return 1
     checked build cmake --build "$work/build" -j "$jobs" || return 1
     run_program "$work/build" main
 }
@@ -362,7 +369,7 @@ for system in $systems; do
         prepare_decoys
         each_target "scan modules" build_cmake_scanned
         for target in $targets; do
-            if [ "$host_os-$(target_os "$target")" = macos-macos ]; then row build_target cmake "$target" sdk build_cmake_sdk; fi
+            if [ "$host_os-$(target_os "$target")" = macos-macos ]; then row build_target cmake "$target" "sdk toolchain-sdk" build_cmake_sdk; fi
         done
         if [ -z "${TONIC_BUILD_SYSTEMS_TARGETS:-}" ]; then
             for target in wasm32-freestanding wasm64-freestanding x86_64-linux-none aarch64-linux-none; do
