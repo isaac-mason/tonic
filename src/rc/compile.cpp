@@ -12,13 +12,13 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <sys/stat.h>
 #include <unordered_map>
 #include <utility>
 #include <vector>
 
 #include "rc/ani.h"
 #include "rc/bmp.h"
+#include "rc/files.h"
 #include "rc/ico.h"
 #include "rc/parse.h"
 #include "rc/windows1252.h"
@@ -253,9 +253,9 @@ static OpenSearchPathError openSearchPathDir(
     out = utils::Dir{};
     if (hasNullByte(path)) return OpenSearchPathError::BadPathName;
     std::string p(path);
-    struct stat st;
-    if (stat(p.c_str(), &st) != 0) {
-        switch (errno) {
+    bool directory = false;
+    if (int status = files::status(p.c_str(), directory)) {
+        switch (status) {
         case ENOENT: return OpenSearchPathError::FileNotFound;
         case EACCES: return OpenSearchPathError::AccessDenied;
         case EPERM: return OpenSearchPathError::PermissionDenied;
@@ -268,7 +268,7 @@ static OpenSearchPathError openSearchPathDir(
         default: return OpenSearchPathError::Unexpected;
         }
     }
-    if (!S_ISDIR(st.st_mode)) return OpenSearchPathError::NotDir;
+    if (!directory) return OpenSearchPathError::NotDir;
     return OpenSearchPathError::Ok;
 }
 
@@ -282,16 +282,16 @@ struct OpenedFile {
 static OpenedFile openFileRead(std::string_view path) {
     OpenedFile result;
     std::string p(path);
-    struct stat st;
-    if (stat(p.c_str(), &st) != 0) {
-        result.err = errnoToFileOpen(errno);
+    bool directory = false;
+    if (int status = files::status(p.c_str(), directory)) {
+        result.err = errnoToFileOpen(status);
         return result;
     }
-    if (S_ISDIR(st.st_mode)) {
+    if (directory) {
         result.err = errors::ErrorDetails::FileOpenError::FileOpenErrorEnum::IsDir;
         return result;
     }
-    std::FILE *file = std::fopen(p.c_str(), "rb");
+    std::FILE *file = files::open(p.c_str(), "rb");
     if (file == nullptr) {
         result.err = errnoToFileOpen(errno);
         return result;

@@ -26,6 +26,7 @@
 
 #include "rc/bmp.h"
 #include "rc/code_pages.h"
+#include "rc/files.h"
 #include "rc/ico.h"
 #include "rc/lang.h"
 #include "rc/lex.h"
@@ -1126,7 +1127,7 @@ struct CorrespondingLines {
         }
         out.span = corresponding_span;
         out.code_page = err_details.code_page;
-        out.file = std::fopen(std::string(corresponding_file).c_str(), "rb");
+        out.file = files::open(std::string(corresponding_file).c_str(), "rb");
         if (out.file == nullptr) {
             out.error_name = errnoToZigName(errno);
             return InitStatus::OpenFailed;

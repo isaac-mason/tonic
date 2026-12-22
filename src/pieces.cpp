@@ -4,6 +4,7 @@
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Path.h"
+#include "llvm/Support/Process.h"
 #include "llvm/Support/Program.h"
 #include "llvm/Support/raw_ostream.h"
 
@@ -13,14 +14,6 @@
 #include <mutex>
 #include <optional>
 #include <thread>
-
-#if defined(_WIN32)
-#include <stdlib.h>
-#elif defined(__APPLE__)
-#include <crt_externs.h>
-#else
-extern char **environ;
-#endif
 
 namespace {
 
@@ -116,34 +109,21 @@ bool isValidObjectName(const std::string &name) {
     return true;
 }
 
-bool isPieceVariable(llvm::StringRef name) {
+std::vector<std::string> collectEnvironment() {
 #ifdef _WIN32
     static constexpr llvm::StringRef names[] = {
         "PATH", "SystemRoot", "TMP", "TEMP", "USERPROFILE", "LLVM_PROFILE_FILE",
     };
-    return llvm::any_of(names, [&](llvm::StringRef known) { return name.equals_insensitive(known); });
 #else
     static constexpr llvm::StringRef names[] = {
         "PATH", "TMPDIR", "TMP", "TEMP", "LLVM_PROFILE_FILE",
         "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH",
     };
-    return llvm::is_contained(names, name);
 #endif
-}
-
-std::vector<std::string> collectEnvironment() {
     std::vector<std::string> storage;
-#if defined(_WIN32)
-    char **environment = _environ;
-#elif defined(__APPLE__)
-    char **environment = *_NSGetEnviron();
-#else
-    char **environment = environ;
-#endif
-    for (char **entry = environment; entry && *entry; ++entry) {
-        llvm::StringRef value(*entry);
-        if (isPieceVariable(value.split('=').first))
-            storage.push_back(value.str());
+    for (llvm::StringRef name : names) {
+        if (std::optional<std::string> value = llvm::sys::Process::GetEnv(name))
+            storage.push_back(name.str() + "=" + *value);
     }
     storage.push_back("SOURCE_DATE_EPOCH=0");
     return storage;

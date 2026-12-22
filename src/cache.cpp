@@ -16,6 +16,7 @@
 #include <filesystem>
 #include <map>
 #include <mutex>
+#include <optional>
 
 namespace {
 
@@ -974,33 +975,33 @@ Digest cacheHashBytes(const std::string &bytes) {
 }
 
 bool resolveGlobalCacheRoot(std::string &root, std::string &variable, std::string &error) {
-    const char *tonic = std::getenv("TONIC_GLOBAL_CACHE_DIR");
+    std::optional<std::string> tonic = llvm::sys::Process::GetEnv("TONIC_GLOBAL_CACHE_DIR");
     if (tonic) {
         variable = "TONIC_GLOBAL_CACHE_DIR";
-        root = tonic;
+        root = *tonic;
     } else {
         bool found = false;
 #ifdef _WIN32
-        const char *localAppData = std::getenv("LOCALAPPDATA");
-        if (localAppData && *localAppData) {
+        std::optional<std::string> localAppData = llvm::sys::Process::GetEnv("LOCALAPPDATA");
+        if (localAppData && !localAppData->empty()) {
             variable = "LOCALAPPDATA";
-            root = joinPath(localAppData, "tonic");
+            root = joinPath(*localAppData, "tonic");
             found = true;
         }
 #endif
         if (!found) {
-            const char *xdg = std::getenv("XDG_CACHE_HOME");
-            if (xdg && *xdg) {
+            std::optional<std::string> xdg = llvm::sys::Process::GetEnv("XDG_CACHE_HOME");
+            if (xdg && !xdg->empty()) {
                 variable = "XDG_CACHE_HOME";
-                root = joinPath(xdg, "tonic");
+                root = joinPath(*xdg, "tonic");
                 found = true;
             }
         }
         if (!found) {
-            const char *home = std::getenv("HOME");
-            if (home && *home) {
+            std::optional<std::string> home = llvm::sys::Process::GetEnv("HOME");
+            if (home && !home->empty()) {
                 variable = "HOME";
-                root = joinPath(joinPath(home, ".cache"), "tonic");
+                root = joinPath(joinPath(*home, ".cache"), "tonic");
                 found = true;
             }
         }

@@ -9,6 +9,8 @@
 #include <utility>
 #include <vector>
 
+#include "rc/files.h"
+
 #if __has_include(<clang/Frontend/CompilerInstance.h>)
 #include "driver.h"
 #define RC_PREPROCESS_CLANG 1
@@ -227,14 +229,14 @@ std::string joinPath(std::string_view directory, std::string_view name) {
 }
 
 bool fileExists(const std::string &path) {
-    std::FILE *file = std::fopen(path.c_str(), "rb");
+    std::FILE *file = files::open(path.c_str(), "rb");
     if (file == nullptr) return false;
     std::fclose(file);
     return true;
 }
 
 bool readFile(const std::string &path, std::string &contents) {
-    std::FILE *file = std::fopen(path.c_str(), "rb");
+    std::FILE *file = files::open(path.c_str(), "rb");
     if (file == nullptr) return false;
     char buffer[4096];
     size_t read = 0;

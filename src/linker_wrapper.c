@@ -4,6 +4,7 @@
 
 #define PATH_CAPACITY 32768
 #define COMMAND_CAPACITY 32767
+#define COMMAND_START L"tonic "
 
 static wchar_t module[PATH_CAPACITY];
 static wchar_t long_module[PATH_CAPACITY];
@@ -50,11 +51,12 @@ int main(void) {
     _wcslwr(name);
 
     const wchar_t *arguments = after_program(GetCommandLineW());
-    if (name_length + wcslen(arguments) >= COMMAND_CAPACITY) {
+    if (wcslen(COMMAND_START) + name_length + wcslen(arguments) >= COMMAND_CAPACITY) {
         SetLastError(ERROR_FILENAME_EXCED_RANGE);
         return fail("the command line is too long");
     }
-    wcscpy(command, name);
+    wcscpy(command, COMMAND_START);
+    wcscat(command, name);
     wcscat(command, arguments);
 
     wcscpy(compiler, module);

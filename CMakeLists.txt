@@ -125,6 +125,7 @@ add_executable(tonic
     src/rc/cvtres.cpp
     src/rc/disjoint_code_page.cpp
     src/rc/errors.cpp
+    src/rc/files.cpp
     src/rc/ico.cpp
     src/rc/lang.cpp
     src/rc/lex.cpp

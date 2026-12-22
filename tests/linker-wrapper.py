@@ -79,9 +79,9 @@ def pass_through(work):
         wrapper = directory / f"{name}.exe"
         for tail in TAILS:
             for program in (f'"{wrapper}"', name):
-                expect(f"{name} after {program}: {tail[:40]!r}", seen(run(wrapper, program + tail))[0], name + tail)
+                expect(f"{name} after {program}: {tail[:40]!r}", seen(run(wrapper, program + tail))[0], f"tonic {name}{tail}")
         line = subprocess.list2cmdline([str(wrapper), *ARGUMENTS])
-        expect(f"{name} arguments", seen(run(wrapper, line))[1], [name, *ARGUMENTS])
+        expect(f"{name} arguments", seen(run(wrapper, line))[1], ["tonic", name, *ARGUMENTS])
         for status in STATUSES:
             expect(f"{name} exit {status}", run(wrapper, name, status).returncode, status)
     name = names[0]
@@ -91,11 +91,11 @@ def pass_through(work):
     expect("standard input", seen(process)[2], data)
     expect("standard error", process.stderr, b"error\0\xff\r\n")
     upper = directory / f"{name.upper()}.EXE"
-    expect("a name in capitals", seen(run(upper, f'"{upper}" a'))[0], f"{name} a")
+    expect("a name in capitals", seen(run(upper, f'"{upper}" a'))[0], f"tonic {name} a")
     short = ctypes.create_unicode_buffer(32768)
     ctypes.windll.kernel32.GetShortPathNameW(str(wrapper), short, 32768)
     if short.value and pathlib.Path(short.value).name.lower() != wrapper.name:
-        expect("a short name", seen(run(short.value, f"{short.value} a"))[0], f"{name} a")
+        expect("a short name", seen(run(short.value, f"{short.value} a"))[0], f"tonic {name} a")
     else:
         print("linker-wrapper: this drive has no short names")
     (directory / "tonic.exe").unlink()

@@ -177,7 +177,7 @@ grep -Fq 'program-output' "$5/programs.txt" || { echo "bar: missing program outp
 [ "${PHASE_FAIL:-}" != bar ] || exit 1
 EOF
 
-for script in .github/scripts/build-systems.sh tests/link-defaults.sh tests/driver-options.sh tests/linker-wrapper.py tests/mingw-libc.sh \
+for script in .github/scripts/build-systems.sh tests/link-defaults.sh tests/driver-options.sh tests/linker-wrapper.py tests/unicode.py tests/mingw-libc.sh \
     tests/libcxx-config.sh tests/glibc-symbols.sh tests/macos-images.py tests/cmake-checks.sh tests/piece-stale.sh tests/piece-rebuild.sh \
     tests/cache-use.sh; do
     write_stub "$script" < /dev/null

@@ -8,6 +8,7 @@
 
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/FileSystem.h"
+#include "llvm/Support/InitLLVM.h"
 #include "llvm/Support/Path.h"
 #include "rc/main.h"
 #include "sysroot.h"
@@ -33,6 +34,7 @@ bool isLinkerName(llvm::StringRef name) {
 }
 
 int main(int argc, char **argv) {
+    llvm::InitLLVM init(argc, argv);
     llvm::StringRef invoked = llvm::sys::path::filename(argc > 0 ? argv[0] : "");
     invoked.consume_back_insensitive(".exe");
     if (isLinkerName(invoked)) {

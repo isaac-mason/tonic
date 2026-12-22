@@ -20,6 +20,7 @@
 #include "rc/cvtres.h"
 #include "rc/disjoint_code_page.h"
 #include "rc/errors.h"
+#include "rc/files.h"
 #include "rc/preprocess.h"
 #include "rc/source_mapping.h"
 #include "rc/utils.h"
@@ -108,7 +109,7 @@ struct FileReadResult {
 
 FileReadResult readAllFile(const char *path, std::string &out) {
     FileReadResult result;
-    std::FILE *f = std::fopen(path, "rb");
+    std::FILE *f = files::open(path, "rb");
     if (f == nullptr) {
         result.err = errno;
         return result;
@@ -150,7 +151,7 @@ FileReadResult readAllStdin(std::string &out) {
 }
 
 int writeAllFile(const char *path, std::string_view data) {
-    std::FILE *f = std::fopen(path, "wb");
+    std::FILE *f = files::open(path, "wb");
     if (f == nullptr) return errno;
     const char *p = data.data();
     size_t remaining = data.size();
@@ -612,7 +613,8 @@ int runMain(int argc, char **argv) {
     include_paths.zig_lib_dir = zig_lib_dir;
     include_paths.target_machine_type = options.coff_options.target;
 
-    const char *include_env = std::getenv("INCLUDE");
+    std::optional<std::string> include_variable = files::variable("INCLUDE");
+    const char *include_env = include_variable ? include_variable->c_str() : nullptr;
 
     std::string full_input;
     if (options.input_format == Options::InputFormat::rc &&
@@ -693,7 +695,7 @@ int runMain(int argc, char **argv) {
         }
         res_output_file = nullptr;
         if (!res_output_path.empty()) {
-            std::remove(res_output_path.c_str());
+            files::remove(res_output_path.c_str());
             res_output_path.clear();
         }
     };
@@ -733,7 +735,7 @@ int runMain(int argc, char **argv) {
             break;
         case Options::IoSource::Tag::filename: {
             res_output_path = options.output_source.filename;
-            res_output_file = std::fopen(res_output_path.c_str(), "wb");
+            res_output_file = files::open(res_output_path.c_str(), "wb");
             if (res_output_file == nullptr) {
                 int err = errno;
                 error_handler.emitMessage(io, utils::ErrorMessageType::err,
@@ -913,7 +915,7 @@ int runMain(int argc, char **argv) {
         break;
     case Options::IoSource::Tag::filename: {
         coff_path = options.output_source.filename;
-        coff_file = std::fopen(coff_path.c_str(), "wb");
+        coff_file = files::open(coff_path.c_str(), "wb");
         if (coff_file == nullptr) {
             int err = errno;
             error_handler.emitMessage(io, utils::ErrorMessageType::err,
@@ -929,7 +931,7 @@ int runMain(int argc, char **argv) {
         if (coff_file != nullptr && coff_file != stdout) std::fclose(coff_file);
         coff_file = nullptr;
         if (!coff_path.empty()) {
-            std::remove(coff_path.c_str());
+            files::remove(coff_path.c_str());
             coff_path.clear();
         }
     };
