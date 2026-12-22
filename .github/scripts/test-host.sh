@@ -57,9 +57,10 @@ timings=$results/.durations.tsv
 
 if [ "$mode" = pre ]; then
     : > "$timings"
-    rm -f "$results/durations.json"
+    rm -f "$results/durations.json" "$results/.failed-phases"
 else
     [ -f "$timings" ] || : > "$timings"
+    if [ -f "$results/.failed-phases" ]; then failed_phases=$(cat "$results/.failed-phases"); fi
 fi
 
 record_duration() {
@@ -230,7 +231,7 @@ if [ "$mode" = pre ]; then
     if [ "$host_os" = macos ] && [ "$stage" = stage2 ]; then
         run_phase plugin phase_plugin
     fi
-    [ -z "$failed_phases" ] || exit 1
+    if [ -n "$failed_phases" ]; then printf '%s\n' "$failed_phases" > "$results/.failed-phases"; fi
     exit 0
 fi
 

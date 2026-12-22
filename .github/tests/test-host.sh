@@ -396,9 +396,15 @@ for phase in frontend run-programs real; do
     expect_eq "$(log_phases "$CASE_DIR/log")" "version $stage1_run" "failing $phase stopped a later phase"
     grep -Fxq "test-host: failed phases: $phase" "$CASE_DIR/err" || fail "failing $phase was not named"
 done
-start_case aarch64-macos version 0 0 ""
-export TONIC_STAGE=stage1 TONIC_KEEP_GOING=1
-if execute_case 2> /dev/null; then fail "failing version was hidden by TONIC_KEEP_GOING"; fi
+for phase in version plugin; do
+    start_case aarch64-macos "$phase" 0 0 ""
+    export TONIC_KEEP_GOING=1
+    status=0
+    execute_case 2> "$CASE_DIR/err" || status=$?
+    [ "$status" -ne 0 ] || fail "failing $phase was hidden by TONIC_KEEP_GOING"
+    expect_eq "$(log_phases "$CASE_DIR/log")" "$(log_sequence_for aarch64-macos 0 0 "")" "failing $phase stopped a later phase"
+    grep -Fxq "test-host: failed phases: $phase" "$CASE_DIR/err" || fail "failing $phase was not named"
+done
 echo "ok: TONIC_KEEP_GOING runs every phase and still fails"
 
 echo "all test-host fixtures passed"
