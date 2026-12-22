@@ -31,6 +31,11 @@ stage=$output/stage
 rm -rf "$stage"
 mkdir -p "$stage/$name/cmake"
 cp "$input/$executable" "$stage/$name/$executable"
+if [ "$format" = tar.xz ]; then
+    for linker in ld.lld ld64.lld wasm-ld; do
+        ln -s "$executable" "$stage/$name/$linker"
+    done
+fi
 cp -R "$input/lib" "$stage/$name/lib"
 cp "$root/LICENSE" "$root/NOTICES" "$root/README.md" "$stage/$name/"
 cp "$root/cmake/tonic.cmake" "$stage/$name/cmake/tonic.cmake"

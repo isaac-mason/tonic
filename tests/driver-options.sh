@@ -61,6 +61,20 @@ for target in x86_64-linux-musl aarch64-linux-gnu aarch64-macos x86_64-windows-g
         runs "$target header $first used in one step" cc -target "$target" -include-pch pre.pch use_pre.c -o use_pre.exe
     done
 done
+case $tonic in
+*.exe) ;;
+*)
+    mkdir linkers
+    for linker in ld.lld ld64.lld wasm-ld; do
+        ln -s "$tonic" "linkers/$linker"
+        "linkers/$linker" --version > out 2> log || fail "$linker --version: $(head -n 3 log)"
+        grep -q LLD out || fail "$linker --version prints $(head -n 1 out)"
+        if [ -f "$(dirname "$tonic")/cmake/tonic.cmake" ] && [ ! -x "$(dirname "$tonic")/$linker" ]; then
+            fail "the package has no $linker"
+        fi
+    done
+    ;;
+esac
 echo '#include <windows.h>
 #if _WIN32_WINNT != 0x0601
 #error wrong version

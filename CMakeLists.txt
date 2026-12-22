@@ -236,6 +236,13 @@ if(TONIC_INSTRUMENT OR TONIC_PROFDATA)
 endif()
 
 install(TARGETS tonic RUNTIME DESTINATION .)
+if(NOT WIN32)
+    foreach(name ld.lld ld64.lld wasm-ld)
+        add_custom_command(TARGET tonic POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E create_symlink tonic "$<TARGET_FILE_DIR:tonic>/${name}")
+        install(FILES "$<TARGET_FILE_DIR:tonic>/${name}" DESTINATION .)
+    endforeach()
+endif()
 
 add_executable(cache-test-exe tests/cache.cpp src/cache.cpp)
 set_target_properties(cache-test-exe PROPERTIES OUTPUT_NAME cache-test RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/test-bin)

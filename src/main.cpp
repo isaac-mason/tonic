@@ -6,7 +6,9 @@
 #include <string>
 #include <vector>
 
+#include "llvm/ADT/StringRef.h"
 #include "llvm/Support/FileSystem.h"
+#include "llvm/Support/Path.h"
 #include "rc/main.h"
 #include "sysroot.h"
 
@@ -24,9 +26,20 @@ int rcExecutableMarker() {
     return 0;
 }
 
+bool isLinkerName(llvm::StringRef name) {
+    return name == "ld.lld" || name == "ld64.lld" || name == "lld-link" || name == "wasm-ld";
+}
+
 }
 
 int main(int argc, char **argv) {
+    llvm::StringRef invoked = llvm::sys::path::filename(argc > 0 ? argv[0] : "");
+    invoked.consume_back_insensitive(".exe");
+    if (isLinkerName(invoked)) {
+        std::string name = invoked.str();
+        argv[0] = name.data();
+        return lldMain(argc, argv);
+    }
     if (argc < 2) {
         return usage();
     }
@@ -50,7 +63,7 @@ int main(int argc, char **argv) {
         argv[1] = const_cast<char *>(command);
         return tonic_objcopy_main(argc - 1, argv + 1);
     }
-    if (strcmp(command, "ld.lld") == 0 || strcmp(command, "ld64.lld") == 0 || strcmp(command, "lld-link") == 0 || strcmp(command, "wasm-ld") == 0) {
+    if (isLinkerName(command)) {
         return lldMain(argc - 1, argv + 1);
     }
     if (strcmp(command, "rc") == 0) {
