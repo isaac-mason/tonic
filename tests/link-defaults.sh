@@ -289,6 +289,23 @@ for arch in x86_64 aarch64; do
     refuses "$arch-macos -nostdlib++" 'undefined symbol' c++ -target "$arch-macos" -nostdlib++ string.cpp -o main
 done
 
+cat > distribute.py <<'EOS'
+import json
+import subprocess
+import sys
+with open(sys.argv[-1], encoding="utf-8") as file:
+    plan = json.load(file)
+for job in plan["jobs"]:
+    subprocess.run(plan["common"]["args"] + job["args"], check=True)
+with open("distributed", "w", encoding="utf-8") as file:
+    print(len(plan["jobs"]), file=file)
+EOS
+for target in x86_64-linux-musl aarch64-linux-gnu; do
+    rm -f distributed
+    links "$target distributed ThinLTO" cc -target "$target" -O2 -flto=thin "-fthinlto-distributor=$python" -Xthinlto-distributor=distribute.py use_helper.c helper.c -o main
+    [ "$(cat distributed 2>&1 | tr -d '\r')" = 2 ] || fail "$target distributed ThinLTO compiled $(cat distributed 2>&1) files of 2"
+done
+
 for target in x86_64-linux-musl aarch64-linux-gnu x86_64-windows-gnu aarch64-macos wasm32-freestanding wasm64-freestanding; do
     for option in -O0 --sysroot=; do
         links "$target $option -###" cc -target "$target" "$option" -### main.c -o main

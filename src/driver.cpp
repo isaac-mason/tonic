@@ -433,6 +433,9 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     }
     Driver driver(self, "x86_64-unknown-unknown", diagnostics, "tonic", driverFileSystem);
     driver.ResourceDir = sysroot.library;
+    if (line.parsed.hasArg(options::OPT_fthinlto_distributor_EQ)) {
+        driver.setPrependArg("cc");
+    }
     driver.setTargetAndMode(ToolChain::getTargetAndModeFromProgramName(pointers[0]));
     auto compile = [&](llvm::SmallVectorImpl<const char *> &compiler) { return runIntegratedTool(compiler, fileSystem); };
     if (line.parsed.hasFlag(options::OPT_fintegrated_cc1, options::OPT_fno_integrated_cc1, true)) {

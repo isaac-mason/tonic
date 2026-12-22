@@ -261,12 +261,12 @@ differs fsanitize-signed-integer-overflow.c -fno-strict-overflow : undefined beh
 differs fsanitize-signed-integer-overflow.c =EXCLUDE : undefined behaviour stops the program unless the user asks to go on, as in Zig
 differs fsanitize-undefined.c --target=x86_64-w64-mingw32 : undefined behaviour stops the program unless the user asks to go on, as in Zig
 differs compilation_database.c -MD : the recorded command starts with tonic's cc or c++
+differs DTLTO/dtlto.c =DEFAULT : the test's helper takes the compiler as one word, and tonic's is two
+differs DTLTO/dtlto.c =FORWARD : the test's helper takes the compiler as one word, and tonic's is two
 differs cc1-spawnprocess.c CCC_OVERRIDE_OPTIONS=+-fno-integrated-cc1 : CCC_OVERRIDE_OPTIONS is ignored, like the other variables that change a build unseen
 differs darwin-ld.c =LINK_IPHONEOS_VERSION_MIN : tonic builds for no other Apple system, so their deployment target variables are ignored
 differs darwin-ld.c =LINK_TVOS_SIMULATOR_VERSION_MIN : tonic builds for no other Apple system, so their deployment target variables are ignored
 
-fault DTLTO/dtlto.c =DEFAULT : a distributed ThinLTO link names tonic without cc as its compiler
-fault DTLTO/dtlto.c =FORWARD : a distributed ThinLTO link names tonic without cc as its compiler
 fault darwin-framework-search-paths.c %S/Inputs/MacOSX15.1.sdk -c : headers of an SDK or sysroot the user names are not searched
 fault darwin-header-search-system.cpp %S/Inputs/basic_darwin_sdk_usr_and_usr_local -nobuiltininc : headers of an SDK or sysroot the user names are not searched
 fault darwin-header-search-system.cpp =CHECK-BUILTINC-NOBUILTININC : headers of an SDK or sysroot the user names are not searched
