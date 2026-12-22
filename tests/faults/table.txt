@@ -1,0 +1,5 @@
+# fault | host | test | the line that must fail
+
+macos-unwind-order | aarch64-macos | tests/macos-unwind.sh "$tonic" | aarch64-macos -O0 middle failed(134)
+resource-directory | any | tests/driver-options.sh "$tonic" | driver-options: aarch64-macos -fbuiltin-module-map names no map
+refused-options | any | tests/driver-options.sh "$tonic" | driver-options: -mtargetos=xros1: accepted

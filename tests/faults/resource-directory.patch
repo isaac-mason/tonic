@@ -1,0 +1,12 @@
+diff --git b/src/driver.cpp a/src/driver.cpp
+index 4f5aeef..ab160ce 100644
+--- b/src/driver.cpp
++++ a/src/driver.cpp
+@@ -432,7 +432,6 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
+         driverFileSystem = llvm::makeIntrusiveRefCnt<LinuxDriverFileSystem>(fileSystem);
+     }
+     Driver driver(self, "x86_64-unknown-unknown", diagnostics, "tonic", driverFileSystem);
+-    driver.ResourceDir = sysroot.library;
+     driver.setTargetAndMode(ToolChain::getTargetAndModeFromProgramName(pointers[0]));
+     auto compile = [&](llvm::SmallVectorImpl<const char *> &compiler) { return runIntegratedTool(compiler, fileSystem); };
+     if (line.parsed.hasFlag(options::OPT_fintegrated_cc1, options::OPT_fno_integrated_cc1, true)) {
