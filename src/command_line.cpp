@@ -182,16 +182,18 @@ std::vector<std::string> librarySearchDirectories(const CommandLine &line, const
             directories.push_back(path);
         }
     };
+    bool separate = false;
     for (const Arg *argument : line.parsed) {
         if (matches(*argument, {options::OPT_L})) {
             add(argument->getValue());
         } else if (matches(*argument, {options::OPT_Wl_COMMA, options::OPT_Xlinker})) {
-            llvm::ArrayRef<const char *> values = argument->getValues();
-            for (size_t i = 0; i < values.size(); i++) {
-                llvm::StringRef value = values[i];
-                if (value == "-L" && i + 1 < values.size()) {
-                    add(values[++i]);
-                } else if (value.consume_front("--library-path=") || (value.consume_front("-L") && !value.empty())) {
+            for (llvm::StringRef value : argument->getValues()) {
+                if (separate) {
+                    add(value);
+                    separate = false;
+                } else if (isLinkerFlag(value, {"-L", "-library-path", "--library-path"})) {
+                    separate = true;
+                } else if (value.consume_front("--library-path=") || value.consume_front("-library-path=") || value.consume_front("-L")) {
                     add(value);
                 }
             }

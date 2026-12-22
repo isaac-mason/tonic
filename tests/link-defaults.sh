@@ -261,6 +261,17 @@ for arch in x86_64 aarch64; do
         links "$target own helper.o" cc -target "$target" -c helper.c -o own/helper.o
         links "$target own lib$library.a" ar rcs "own/lib$library.a" own/helper.o
         links "$target own -l$library" cc -target "$target" use_helper.c -Lown "-l$library" -o own/main.exe
+        for option in -Wl,-Lown -Wl,-L,own '-Xlinker -L -Xlinker own'; do
+            # shellcheck disable=SC2086
+            links "$target $option -l$library" cc -target "$target" use_helper.c $option "-l$library" -o own/main.exe
+        done
+        case $target in *-linux-*) ;; *) continue ;; esac
+        for name in -library-path --library-path; do
+            for option in "-Wl,$name=own" "-Wl,$name,own" "-Wl,$name -Wl,own" "-Xlinker $name -Xlinker own"; do
+                # shellcheck disable=SC2086
+                links "$target $option -l$library" cc -target "$target" use_helper.c $option "-l$library" -o own/main.exe
+            done
+        done
     done
 
     refuses "$arch-windows-gnu -nostdlib" puts cc -target "$arch-windows-gnu" -nostdlib uses.c -o main.exe
