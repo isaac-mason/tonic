@@ -35,8 +35,8 @@ CMake, static | build-systems.txt | cmake * static | linux-musl linux-gnu macos 
 CMake, shared | build-systems.txt | cmake * shared | linux-musl linux-gnu macos windows-gnu |
 Meson, static | build-systems.txt | meson * static | linux-musl linux-gnu macos windows-gnu |
 Meson, shared | build-systems.txt | meson * shared | linux-musl linux-gnu macos windows-gnu |
-autotools, static | build-systems.txt | autotools * static | linux-musl linux-gnu macos | | windows
-autotools, shared | build-systems.txt | autotools * shared | linux-musl linux-gnu macos | | windows
+autotools, static | build-systems.txt | autotools * static | linux-musl linux-gnu macos windows-gnu |
+autotools, shared | build-systems.txt | autotools * shared | linux-musl linux-gnu macos windows-gnu |
 make | build-systems.txt | make * both | linux-musl linux-gnu macos windows-gnu |
 Cargo | build-systems.txt | cargo * release | linux-musl linux-gnu macos windows-gnu |
 cgo program | build-systems.txt | cgo * exe | linux-musl linux-gnu macos windows-gnu |

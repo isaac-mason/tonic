@@ -163,7 +163,16 @@ phase_cache() {
 }
 
 phase_build_systems() {
-    TONIC_BUILD_SYSTEMS_REQUIRED="$build_systems" tests/build-systems/run.sh "$tonic" "$work/build-systems" | tee "$results/build-systems.txt"
+    local failed=0 environment=UCRT64
+    TONIC_BUILD_SYSTEMS="$build_systems" TONIC_BUILD_SYSTEMS_REQUIRED="$build_systems" \
+        tests/build-systems/run.sh "$tonic" "$work/build-systems" | tee "$results/build-systems.txt" || failed=1
+    if [ "$host_os" = windows ]; then
+        if [ "$host" = aarch64-windows ]; then environment=CLANGARM64; fi
+        MSYSTEM=$environment CHERE_INVOKING=1 TONIC_BUILD_SYSTEMS=autotools TONIC_BUILD_SYSTEMS_REQUIRED=autotools \
+            /c/msys64/usr/bin/bash.exe -l tests/build-systems/run.sh "$tonic" "$work/build-systems-msys2" |
+            tee -a "$results/build-systems.txt" || failed=1
+    fi
+    return $failed
 }
 
 phase_determinism() {

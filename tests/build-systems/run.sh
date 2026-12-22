@@ -9,8 +9,10 @@ output=${2:-$(mktemp -d)}
 mkdir -p "$output"
 output=$(cd "$output" && pwd -P)
 native_path() { printf '%s\n' "$1"; }
+shell_path() { printf '%s\n' "$1"; }
 if [ "$host_os" = windows ]; then
     native_path() { cygpath -am "$1"; }
+    shell_path() { cygpath -au "$1"; }
     tonic=$(native_path "$tonic")
     output=$(native_path "$output")
     here=$(native_path "$here")
@@ -194,7 +196,7 @@ EOF
 prepare_autotools() {
     libtoolize=libtoolize
     if command -v glibtoolize > /dev/null 2>&1; then libtoolize=glibtoolize; fi
-    autotools=$output/autotools/source
+    autotools=$(shell_path "$output")/autotools/source
     rm -rf "$autotools"
     mkdir -p "$autotools/m4" "$autotools/build-aux"
     cp "$project"/*.c "$project"/*.cpp "$project"/*.h "$project/configure.ac" "$project/Makefile.am" "$autotools/"
@@ -202,6 +204,8 @@ prepare_autotools() {
 }
 
 build_autotools() {
+    tonic=$(shell_path "$tonic")
+    work=$(shell_path "$work")
     arch=${target%%-*}
     case $(target_os "$target") in
     macos) triple=$arch-apple-darwin ;;
@@ -288,6 +292,10 @@ each_target() {
     modes=$1
     shift
     for target in $targets; do
+        if [ "$system" = autotools ] && [ "$host_os" = windows ] && [ "$(target_os "$target")" != windows ]; then
+            echo "autotools $target not run: configure is slow in MSYS2, so only Windows targets are built there"
+            continue
+        fi
         extension=
         case $target in
         *windows*) extension=.exe ;;
