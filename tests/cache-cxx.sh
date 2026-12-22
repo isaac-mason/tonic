@@ -26,6 +26,13 @@ runs() {
 cold_links native 2 "$names" "$@"
 runs native
 
+if [ "$host_os" = macos ]; then
+    # shellcheck disable=SC2046
+    cached_link sdk "$@" $(sdk_options "$host_target")
+    expect_pieces sdk 0 2 $names
+    echo "sdk: a link that names an SDK reuses the pieces"
+fi
+
 cached_link abi cc -target "$other_target" -fsanitize=undefined "$hello_source"
 expect_pieces abi 1 0 $names
 expect_pieces abi 1 0 libc++abi.a
