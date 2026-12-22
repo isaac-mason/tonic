@@ -522,6 +522,12 @@ def clang_triple(target):
     return TRIPLES.get(target, target)
 
 
+def clang_target(target):
+    if target == "-" and sys.platform != "win32":
+        return []
+    return ["-target", clang_triple(host_target(target))]
+
+
 def clang_arguments(row, target, sysroot, tools):
     darwin = re.search(r"-(apple|macos)", target) or target == "-" and sys.platform == "darwin"
     arguments = ["--driver-mode=" + ("g++" if row.language == "c++" else "gcc"), "--no-default-config",
@@ -534,7 +540,7 @@ def clang_arguments(row, target, sysroot, tools):
         linker = "ld64.lld" if darwin else "ld.lld"
         arguments += ["-fuse-ld=lld", "--ld-path=" + str(tools / (linker + EXE))]
     arguments.append("--end-no-unused-arguments")
-    return arguments + ([] if target == "-" else ["-target", clang_triple(target)])
+    return arguments + clang_target(target)
 
 
 def prepare(rows, clang, tonic, work, environment):
@@ -550,7 +556,7 @@ def prepare(rows, clang, tonic, work, environment):
             (directory / name).parent.mkdir(parents=True, exist_ok=True)
             (directory / name).write_text(text)
         (directory / "lib").mkdir()
-        selected = [] if target == "-" else ["-target", clang_triple(target)]
+        selected = clang_target(target)
         commands = [(clang, [*selected, "-c", "-fPIC", "a.c", "-o", "main.o"]),
                     (clang, [*selected, "-c", "-fPIC", "b.c", "-o", "b.o"]),
                     (tonic, ["ar", "rcs", "lib/libx.a", "b.o"])]
