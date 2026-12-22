@@ -20,3 +20,4 @@ fails libcxx *-linux-musl std/localization/locale.categories/category.ctype/loca
 fails libcxx *-linux-musl std/localization/locale.categories/category.ctype/locale.ctype.byname/narrow_*,libcxx/text/text_encoding/environment.pass.cpp : musl has no ISO 8859-1 locale and treats the name as UTF-8
 fails libcxx *-linux-musl std/text/text_encoding/text_encoding.members/environment.pass.cpp : musl's default locale is UTF-8, where the test expects ASCII
 fails libcxx *-linux-musl selftest/dsl/dsl.sh.py,std/localization/locales/locale/locale.cons/char_pointer.pass.cpp : musl accepts any locale name, where the test expects an unknown one to be refused
+fails libcxx aarch64-*-linux-musl std/input.output/iostream.format/std.manip/setfill_wchar_max.pass.cpp : WEOF is WCHAR_MAX on this target, which libc++'s ABI version 1 cannot take as the fill character, as upstream lists for glibc
