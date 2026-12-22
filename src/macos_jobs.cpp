@@ -1,5 +1,7 @@
 #include "macos_jobs.h"
 
+#include "builtin_job.h"
+
 #include "clang/Driver/Action.h"
 #include "clang/Driver/Tool.h"
 #include "clang/Options/Options.h"
@@ -29,24 +31,6 @@ int dsymutil_main(int argc, char **argv, const llvm::ToolContext &);
 namespace {
 
 const unsigned dwarfSliceAlignment = 5;
-
-struct TemporaryFiles {
-    const Compilation &compilation;
-
-    ~TemporaryFiles() {
-        compilation.CleanupFileList(compilation.getTempFiles(), true);
-        llvm::SmallString<128> shared;
-        llvm::sys::path::system_temp_directory(true, shared);
-        for (llvm::StringRef path : compilation.getTempFiles()) {
-            llvm::StringRef parent = llvm::sys::path::parent_path(path);
-            if (llvm::sys::fs::is_directory(path)) {
-                llvm::sys::fs::remove_directories(path);
-            } else if (!llvm::sys::fs::equivalent(parent, shared)) {
-                llvm::sys::fs::remove(parent);
-            }
-        }
-    }
-};
 
 struct RemovedFiles {
     std::vector<std::string> paths;
@@ -296,50 +280,74 @@ bool checkMacosArchitectures(const Compilation &compilation, std::string &error)
     return true;
 }
 
-int runMacosJobs(const Compilation &compilation, const Target &target, llvm::ArrayRef<std::unique_ptr<Command>> jobs, MacosToolRunner runTool, MacosLinkRunner runLink) {
-    TemporaryFiles temporaryFiles{compilation};
-    const Command *debugJob = nullptr;
+MacosImages replaceMacosJobs(Compilation &compilation, const Target &target, MacosLinkRunner runLink, JobPrinter printLink) {
+    MacosImages images{nullptr, std::make_shared<bool>(false)};
     bool verify = false;
-    for (const std::unique_ptr<Command> &job : jobs) {
-        if (job->getCreator().isDsymutilJob()) {
-            debugJob = job.get();
+    for (const Command &job : compilation.getJobs()) {
+        if (job.getCreator().isDsymutilJob()) {
+            images.debugJob = &job;
         }
-        verify = verify || isDebugVerifyJob(*job);
+        verify = verify || isDebugVerifyJob(job);
     }
 
-    bool relink = false;
-    for (const std::unique_ptr<Command> &job : jobs) {
-        int status = 0;
+    const Command *debugJob = images.debugJob;
+    for (std::unique_ptr<Command> &job : compilation.getJobs().takeJobs()) {
+        JobRunner run;
         if (job->getCreator().isLinkJob()) {
-            bool temporary = mapsTemporaryObject(compilation, *job);
-            relink = relink || (temporary && debugJob);
-            status = runLink(*job, linkTarget(target, *job), temporary && !debugJob);
+            run = [&compilation, target, runLink, debug = debugJob != nullptr, relink = images.relink](const Command &link) {
+                bool temporary = mapsTemporaryObject(compilation, link);
+                *relink = *relink || (temporary && debug);
+                return runLink(link, linkTarget(target, link), temporary && !debug);
+            };
         } else if (isBundledLipoJob(*job)) {
-            status = runLipo(*job);
+            run = runLipo;
         } else if (job.get() == debugJob) {
-            status = createDebugBundle(debugBundle(*job), verify);
-        } else if (!isDebugVerifyJob(*job)) {
-            status = runTool(*job);
+            run = [verify](const Command &debug) { return createDebugBundle(debugBundle(debug), verify); };
+        } else if (isDebugVerifyJob(*job)) {
+            run = [](const Command &) { return 0; };
         }
-        if (status) {
-            return status;
+        if (!run) {
+            compilation.getJobs().addJob(std::move(job));
+            continue;
         }
+        auto replacement = std::make_unique<BuiltinJob>(*job, std::move(run), job->getCreator().isLinkJob() ? printLink : nullptr);
+        if (job.get() == debugJob) {
+            images.debugJob = replacement.get();
+        }
+        compilation.getJobs().addJob(std::move(replacement));
     }
-    if (!relink) {
+    return images;
+}
+
+int finishMacosImages(const Compilation &compilation, const Target &target, const MacosImages &images, MacosLinkRunner runLink) {
+    if (!*images.relink) {
         return 0;
     }
-
-    for (const std::unique_ptr<Command> &job : jobs) {
+    for (const Command &job : compilation.getJobs()) {
         int status = 0;
-        if (job->getCreator().isLinkJob()) {
-            status = runLink(*job, linkTarget(target, *job), true);
-        } else if (isBundledLipoJob(*job)) {
-            status = runLipo(*job);
+        if (job.getCreator().isLinkJob()) {
+            status = runLink(job, linkTarget(target, job), true);
+        } else if (isBundledLipoJob(job)) {
+            status = runLipo(job);
         }
         if (status) {
             return status;
         }
     }
-    DebugBundle paths = debugBundle(*debugJob);
+    DebugBundle paths = debugBundle(*images.debugJob);
     return copyIdentities(paths.image, paths.resource("DWARF"));
+}
+
+void removeMacosTemporaries(const Compilation &compilation) {
+    compilation.CleanupFileList(compilation.getTempFiles(), true);
+    llvm::SmallString<128> shared;
+    llvm::sys::path::system_temp_directory(true, shared);
+    for (llvm::StringRef path : compilation.getTempFiles()) {
+        llvm::StringRef parent = llvm::sys::path::parent_path(path);
+        if (llvm::sys::fs::is_directory(path)) {
+            llvm::sys::fs::remove_directories(path);
+        } else if (!llvm::sys::fs::equivalent(parent, shared)) {
+            llvm::sys::fs::remove(parent);
+        }
+    }
 }

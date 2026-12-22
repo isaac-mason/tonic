@@ -21,6 +21,7 @@
 #include "lld/Common/Driver.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/Support/BuryPointer.h"
 #include "llvm/Support/CrashRecoveryContext.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Path.h"
@@ -28,12 +29,14 @@
 #include "llvm/Support/Signals.h"
 #include "llvm/Support/StringSaver.h"
 #include "llvm/Support/TargetSelect.h"
+#include "llvm/Support/Timer.h"
 #include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/Support/VirtualOutputBackend.h"
 #include "llvm/Support/VirtualOutputFile.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/TargetParser/Host.h"
 #include "llvm/TargetParser/Triple.h"
+#include "builtin_job.h"
 #include "command_line.h"
 #include "compile_database.h"
 #include "glibc_stubs.h"
@@ -46,10 +49,12 @@
 #include "target.h"
 #include "windows_paths.h"
 
+#include <signal.h>
 #include <stdlib.h>
 #include <cstring>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace clang;
@@ -110,27 +115,29 @@ int runIntegratedTool(llvm::SmallVectorImpl<const char *> &arguments, llvm::Intr
     return 1;
 }
 
-int runJob(const Command &job, const std::string &self, llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> fileSystem) {
-    llvm::ArrayRef<const char *> jobArguments = job.getArguments();
-    bool integrated = self == job.getExecutable() && !jobArguments.empty() && llvm::StringRef(jobArguments[0]).starts_with("-cc1");
-    if (!integrated) {
-        std::string message;
-        bool failed = false;
-        int status = job.Execute({}, &message, &failed);
-        if (failed) {
-            llvm::errs() << "tonic: " << message << '\n';
+bool isCrash(int status) {
+#ifdef _WIN32
+    return status < 0 || status == 70 || status == 3;
+#else
+    return status < 0 || status == 70 || status > 128;
+#endif
+}
+
+void raiseCrash(int status) {
+#ifndef _WIN32
+    if (status == -2 || (status > 128 && status != 255)) {
+        llvm::sys::unregisterHandlers();
+        raise(status == -2 ? SIGABRT : status - 128);
+    }
+#endif
+}
+
+void runCompilersInside(Compilation &compilation, const std::string &self, bool inside) {
+    for (Command &job : compilation.getJobs()) {
+        if (self == job.getExecutable() && !job.getArguments().empty() && llvm::StringRef(job.getArguments().front()).starts_with("-cc1")) {
+            job.InProcess = inside;
         }
-        return status;
     }
-    llvm::SmallVector<const char *, 128> arguments;
-    arguments.push_back(job.getExecutable());
-    arguments.append(jobArguments.begin(), jobArguments.end());
-    int status = 1;
-    llvm::CrashRecoveryContext recovery;
-    if (!recovery.RunSafely([&] { status = runIntegratedTool(arguments, fileSystem); })) {
-        return recovery.RetCode;
-    }
-    return status;
 }
 
 void clearVariable(const char *variable) {
@@ -426,6 +433,10 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     }
     Driver driver(self, "x86_64-unknown-unknown", diagnostics, "tonic", driverFileSystem);
     driver.setTargetAndMode(ToolChain::getTargetAndModeFromProgramName(pointers[0]));
+    auto compile = [&](llvm::SmallVectorImpl<const char *> &compiler) { return runIntegratedTool(compiler, fileSystem); };
+    if (line.parsed.hasFlag(options::OPT_fintegrated_cc1, options::OPT_fno_integrated_cc1, true)) {
+        driver.CC1Main = compile;
+    }
     llvm::CrashRecoveryContext::Enable(true);
 
     std::unique_ptr<Compilation> compilation(driver.BuildCompilation(pointers));
@@ -443,10 +454,12 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     addSystemHeaders(*compilation, line, target, sysroot, linkOptions.staticMacro);
     dropToolchainLibraryDirectories(*compilation, line, target);
 
+    bool driverOnly = compilation->getArgs().hasArg(options::OPT_fdriver_only);
     bool dryRun = compilation->getArgs().hasArg(options::OPT__HASH_HASH_HASH);
     if (!dryRun) {
         writeCompileDatabase(*compilation, line, target, self);
     }
+    dryRun = dryRun && !driverOnly;
     if (diagnostics.hasErrorOccurred() && !dryRun) {
         compilation->CleanupFileList(compilation->getTempFiles(), true);
         return 1;
@@ -463,29 +476,69 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
         }
     }
 
-    JobList::list_type jobs = compilation->getJobs().takeJobs();
-    auto runTool = [&](const Command &job) { return runJob(job, self, fileSystem); };
     auto runLink = [&](const Command &job, const Target &linked, bool omitDebugMap) {
-        return link({linked, locateSysroot(self, linked), self, linkOptions, runtimePlan, omitDebugMap, dryRun}, job.getArguments());
+        return link({linked, locateSysroot(self, linked), self, linkOptions, runtimePlan, omitDebugMap, dryRun || driverOnly}, job.getArguments());
     };
+    auto linkJob = [&](const Command &job) { return runLink(job, target.isDarwin ? linkTarget(target, job) : target, false); };
     if (dryRun) {
-        for (const std::unique_ptr<Command> &job : jobs) {
-            if (!runsLinker(*job)) {
-                job->Print(llvm::errs(), "\n", true);
-            } else if (runLink(*job, target.isDarwin ? linkTarget(target, *job) : target, false) != 0) {
+        for (const Command &job : compilation->getJobs()) {
+            if (!runsLinker(job)) {
+                job.Print(llvm::errs(), "\n", true);
+            } else if (linkJob(job) != 0) {
                 status = 1;
             }
         }
-        status = diagnostics.hasErrorOccurred() ? 1 : status;
-    } else if (target.isDarwin) {
-        status = runMacosJobs(*compilation, target, jobs, runTool, runLink);
+        compilation->CleanupFileList(compilation->getTempFiles(), true);
+        return diagnostics.hasErrorOccurred() ? 1 : status;
+    }
+
+    JobPrinter printLink = [&](const Command &job) {
+        if (driverOnly) {
+            linkJob(job);
+        }
+    };
+    MacosImages macosImages;
+    if (target.isDarwin) {
+        macosImages = replaceMacosJobs(*compilation, target, runLink, printLink);
     } else {
-        for (const std::unique_ptr<Command> &job : jobs) {
-            status = runsLinker(*job) ? runLink(*job, target, false) : runTool(*job);
-            if (status != 0) break;
+        for (std::unique_ptr<Command> &job : compilation->getJobs().takeJobs()) {
+            bool links = runsLinker(*job);
+            compilation->getJobs().addJob(links ? std::make_unique<BuiltinJob>(*job, linkJob, printLink) : std::move(job));
         }
     }
+    if (driver.CC1Main && !driver.CCPrintProcessStats) {
+        runCompilersInside(*compilation, self, true);
+        compilation->setPostCallback([&](const Command &, int result) {
+            if (isCrash(result)) {
+                runCompilersInside(*compilation, self, false);
+            }
+        });
+    }
+
+    llvm::SmallVector<std::pair<int, const Command *>, 4> failures;
+    status = driver.ExecuteCompilation(*compilation, failures);
+    int crash = 0;
+    for (const auto &[result, job] : failures) {
+        status = status ? status : result;
+        if (isCrash(result)) {
+            crash = result;
+            break;
+        }
+    }
+    if (target.isDarwin) {
+        if (status == 0 && !driverOnly) {
+            status = finishMacosImages(*compilation, target, macosImages, runLink);
+        }
+        removeMacosTemporaries(*compilation);
+    }
     compilation->CleanupFileList(compilation->getTempFiles(), true);
+    if (crash) {
+        llvm::BuryPointer(llvm::TimerGroup::acquireTimerGlobals());
+        raiseCrash(crash);
+    }
+#ifdef _WIN32
+    status = status < 0 ? 1 : status;
+#endif
     return status;
 }
 

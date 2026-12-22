@@ -15,6 +15,7 @@ NAMED_TARGET = re.compile(r"""(?<![\w-])(?:--?target[= ]+|-darwin-target-variant
 NAMED_CPU = re.compile(r"""(?<![\w-])(?:-arch +|-Xarch_)["']?([^\s"']+)""")
 CPUS = ("x86_64", "arm64", "host")
 OUTPUT = re.compile(r"%t[\w./-]*")
+CREATES = re.compile(r"(?:touch|mkdir)\s")
 STATE = re.compile(r"(?:cd|export)\s")
 
 
@@ -81,9 +82,10 @@ class DriverTest(lit.formats.ShTest):
             if entry:
                 used.add(entry)
             skipped = (entry and entry.kind == "skip") or refuses_target(command)
-            if not compiles and not skipped:
+            creates = not compiles and CREATES.match(text) is not None
+            if not compiles and not creates and not skipped:
                 skipped = any(absent.get(output) for output in outputs)
-            if compiles or skipped:
+            if compiles or creates or skipped:
                 absent.update((output, skipped or entry is not None) for output in outputs)
             if skipped:
                 continue

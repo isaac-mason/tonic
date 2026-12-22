@@ -114,10 +114,6 @@ differs fopenmp.c =CHECK-LD-GOMP-RT : the OpenMP runtime is not shipped
 differs fopenmp.c =CHECK-LD-IOMP5MD : the OpenMP runtime is not shipped
 differs openmp-library-path.c * : the OpenMP runtime is not shipped
 differs darwin-sanitizer-ld.c -fsanitize=undefined : the UndefinedBehaviorSanitizer runtime is linked statically
-differs cc1-spawnprocess.c %clang -fintegrated-cc1 -fintegrated-as -c %s -### 2>&1 | FileCheck %s --check-prefix=YES : the compiler always runs inside tonic, so -### does not say so
-differs cc1-spawnprocess.c %clang -fintegrated-cc1 -fintegrated-as -c -### %s 2>&1 | FileCheck %s --check-prefix=YES : the compiler always runs inside tonic, so -### does not say so
-differs cc1-spawnprocess.c --target=x86_64-linux -fintegrated-cc1 : the compiler always runs inside tonic, so -### does not say so
-differs cc1-spawnprocess.c -fno-integrated-cc1 -fintegrated-cc1 : the compiler always runs inside tonic, so -### does not say so
 differs cpath.c,darwin-invalid-version-range.c,darwin-ld-platform-version-macos.c,darwin-sdk-version.c,darwin-sdk-with-prefix.c,xros-driver-requires-darwin-host.c env : the host's environment does not change the output
 differs darwin-infer-simulator-sdkroot.c %clang -fuse-ld= : the host's environment does not change the output
 differs darwin-infer-simulator-sdkroot.c =CHECK-TV : the host's environment does not change the output
@@ -274,21 +270,12 @@ differs fsanitize-signed-integer-overflow.c -fno-strict-overflow : undefined beh
 differs fsanitize-signed-integer-overflow.c =EXCLUDE : undefined behaviour stops the program unless the user asks to go on, as in Zig
 differs fsanitize-undefined.c --target=x86_64-w64-mingw32 : undefined behaviour stops the program unless the user asks to go on, as in Zig
 differs compilation_database.c -MD : the recorded command starts with tonic's cc or c++
+differs cc1-spawnprocess.c CCC_OVERRIDE_OPTIONS=+-fno-integrated-cc1 : CCC_OVERRIDE_OPTIONS is ignored, like the other variables that change a build unseen
 
-fault driver-only.c =CHECK-V : -fdriver-only runs the jobs
-fault driver-only.c cat : -fdriver-only runs the jobs
-fault warning-suppression-mappings-not-parsed.cpp %clang : -fdriver-only runs the jobs
-fault x86-target-features.c count : -fdriver-only runs the jobs
-fault report-stat.c FileCheck : -fproc-stat-report prints nothing
 fault dumpmachine.c -m32 : -m32 is accepted for a target that has no 32-bit libraries
 fault modules.m -fbuiltin-module-map : -print-resource-dir names a directory that does not exist
-fault Wframe-larger-than.c -Wframe-larger-than=42 : -v does not print the compiler command
-fault fat-lto-objects.c --target=x86_64-unknown-linux-gnu*-v : -v does not print the compiler command
-fault modules.cpp -o*-v : -v does not print the compiler command
-fault output-file-cleanup.c -DCRASH : a crash leaves the temporary output and prints no stack
 fault DTLTO/dtlto.c =DEFAULT : a distributed ThinLTO link names tonic without cc as its compiler
 fault DTLTO/dtlto.c =FORWARD : a distributed ThinLTO link names tonic without cc as its compiler
-fault output-file-cleanup.c test ! -f %t.s : a failed compile or link leaves the old output in place
 fault darwin-framework-search-paths.c %S/Inputs/MacOSX15.1.sdk -c : headers of an SDK or sysroot the user names are not searched
 fault darwin-header-search-system.cpp %S/Inputs/basic_darwin_sdk_usr_and_usr_local -nobuiltininc : headers of an SDK or sysroot the user names are not searched
 fault darwin-header-search-system.cpp =CHECK-BUILTINC-NOBUILTININC : headers of an SDK or sysroot the user names are not searched
@@ -297,8 +284,10 @@ fault crash-diagnostics-dir-3.c,crash-report-crashfile.m env : no crash reproduc
 fault crash-diagnostics-dir.c,crash-ir-repro.cpp not : no crash reproducer is written
 fault crash-diagnostics-modules.c,crash-report-header.h,crash-report-modules.m,crash-report-spaces.c FileCheck : no crash reproducer is written
 fault crash-report-multi-arch.c,crash-report.cpp cat : no crash reproducer is written
-fault crash-report-no-integrated-cc1.c,crash-report-null.test * : no crash reproducer is written
-fault emit-reproducer.c -DFATAL : no crash reproducer is written
+fault crash-report-null.test * : no crash reproducer is written
+fault emit-reproducer.c -DFATAL @%t.rsp 2>&1 : no crash reproducer is written
+fault emit-reproducer.c -DFATAL*-gen-reproducer 2>&1 : no crash reproducer is written
+fault emit-reproducer.c -DFATAL*-gen-reproducer=crash : no crash reproducer is written
 fault emit-reproducer.c -gen-reproducer=always : no crash reproducer is written
 fault emit-reproducer.c =BAD-VALUE : no crash reproducer is written
 fault emit-reproducer.c not %clang -DERROR @%t.rsp -gen-reproducer 2>&1 | FileCheck %s : no crash reproducer is written
@@ -321,4 +310,3 @@ fault darwin-version.c =CHECK-VERSION-TDARWIN-FALL4 : options that choose an iOS
 fault ios-simulator-arcruntime.c x86_64-apple-darwin : options that choose an iOS, tvOS, watchOS or xrOS target build for macOS
 fault unavailable_aligned_allocation.cpp x86_64-apple-darwin*-check-prefix=UNAVAILABLE : options that choose an iOS, tvOS, watchOS or xrOS target build for macOS
 fault xros-driver-requires-darwin-host.c -isysroot : options that choose an iOS, tvOS, watchOS or xrOS target build for macOS
-fault compilation_database_multiarch.c -MJ : the recorded command holds the arguments tonic adds
