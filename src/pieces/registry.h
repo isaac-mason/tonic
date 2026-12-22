@@ -9,6 +9,7 @@
 
 struct Target;
 struct Sysroot;
+struct PieceRecipe;
 struct PieceSession;
 
 struct PieceRequest {
@@ -53,3 +54,5 @@ bool openPieceCache(PieceSession &session, const Sysroot &sysroot, std::string &
 bool providesPiece(const PieceRequest &request);
 bool resolvePiece(PieceSession &session, const Sysroot &sysroot, const PieceRequest &request, std::string &path,
                   std::string &error);
+bool addSharedLink(const PieceContext &context, const Target &target, const std::vector<std::string> &flags,
+                   const std::vector<std::string> &objects, PieceRecipe &recipe, std::string &error);

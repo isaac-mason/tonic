@@ -117,26 +117,15 @@ bool buildTsan(const PieceContext &context, const PieceRequest &request, CacheEn
         addCompiles(cxxNames, cxxObjects);
 
     if (darwin) {
-        std::string cxxabiPath;
-        std::string cxxPath;
-        if (!resolvePiece(context.session, context.sysroot, PieceRequest{"libc++abi.a", target, true, false, true}, cxxabiPath, error))
-            return false;
-        if (!resolvePiece(context.session, context.sysroot, PieceRequest{"libc++.a", target, true, false, true}, cxxPath, error))
-            return false;
-        recipe.dependencies.push_back({"libcxxabi", cxxabiPath});
-        recipe.dependencies.push_back({"libcxx", cxxPath});
+        std::vector<std::string> objects = mainObjects;
+        objects.insert(objects.end(), cxxObjects.begin(), cxxObjects.end());
 
         std::string output = "libclang_rt.tsan_osx_dynamic.dylib";
-        PieceCommand command;
-        command.arguments = {"cc", "-target", recipe.target, "-shared", "-o", "@work@/" + output,
-                             "-Wl,-install_name,@rpath/" + output, "-Wl,-undefined,dynamic_lookup", "-Wl,-headerpad,32"};
-        for (const std::string &object : mainObjects)
-            command.arguments.push_back("@work@/obj/" + object);
-        for (const std::string &object : cxxObjects)
-            command.arguments.push_back("@work@/obj/" + object);
-        command.arguments.push_back("@libcxxabi@");
-        command.arguments.push_back("@libcxx@");
-        recipe.commands.push_back(std::move(command));
+        if (!addSharedLink(context, target,
+                           {"-o", "@work@/" + output, "-Wl,-install_name,@rpath/" + output, "-Wl,-undefined,dynamic_lookup",
+                            "-Wl,-headerpad,32"},
+                           objects, recipe, error))
+            return false;
         recipe.outputs.push_back(output);
     } else {
         std::string archiveName = request.name;

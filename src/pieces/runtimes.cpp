@@ -148,15 +148,6 @@ std::vector<std::string> compileFlags(const Runtime &runtime, const std::string 
     return flags;
 }
 
-bool addDependency(const PieceContext &context, const Target &target, const char *name, const char *piece,
-                   PieceRecipe &recipe, std::string &error) {
-    std::string path;
-    if (!resolvePiece(context.session, context.sysroot, PieceRequest{piece, target, true, false, true}, path, error))
-        return false;
-    recipe.dependencies.push_back({name, path});
-    return true;
-}
-
 bool providesRuntime(const PieceRequest &request) {
     return findRuntime(request) != nullptr;
 }
@@ -188,17 +179,11 @@ bool buildRuntime(const PieceContext &context, const PieceRequest &request, Cach
     }
 
     if (isDynamic(runtime, target)) {
-        if (!addDependency(context, target, "libcxxabi", "libc++abi.a", recipe, error) ||
-            !addDependency(context, target, "libcxx", "libc++.a", recipe, error))
+        if (!addSharedLink(context, target,
+                           {"-o", "@work@/" + request.name, "-Wl,-install_name,@rpath/" + request.name,
+                            "-Wl,-undefined,dynamic_lookup", "-Wl,-headerpad,32"},
+                           objects, recipe, error))
             return false;
-        PieceCommand command;
-        command.arguments = {"cc", "-target", recipe.target, "-shared", "-o", "@work@/" + request.name,
-                             "-Wl,-install_name,@rpath/" + request.name, "-Wl,-undefined,dynamic_lookup", "-Wl,-headerpad,32"};
-        for (const std::string &object : objects)
-            command.arguments.push_back("@work@/obj/" + object);
-        command.arguments.push_back("@libcxxabi@");
-        command.arguments.push_back("@libcxx@");
-        recipe.commands.push_back(std::move(command));
     } else {
         PieceArchive archive;
         archive.name = request.name;

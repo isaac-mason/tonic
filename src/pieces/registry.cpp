@@ -1,8 +1,12 @@
 #include "pieces/registry.h"
 
 #include "clang/Basic/Version.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/Support/FileSystem.h"
 
+#include "mingw_implibs.h"
+#include "pieces.h"
+#include "pieces/common.h"
 #include "sysroot.h"
 #include "target.h"
 
@@ -75,5 +79,58 @@ bool resolvePiece(PieceSession &session, const Sysroot &sysroot, const PieceRequ
     entry.lock.release();
     session.entries.push_back(std::move(entry));
     session.resolved.emplace_back(std::move(key), path);
+    return true;
+}
+
+bool addSharedLink(const PieceContext &context, const Target &target, const std::vector<std::string> &flags,
+                   const std::vector<std::string> &objects, PieceRecipe &recipe, std::string &error) {
+    PieceCommand command;
+    command.arguments = {"cc", "-target", recipe.target, "-shared", "-nostdlib"};
+    command.arguments.insert(command.arguments.end(), flags.begin(), flags.end());
+    auto addFile = [&](const std::string &path) {
+        std::string name = fileNameOf(path);
+        recipe.dependencies.push_back({name, path});
+        command.arguments.push_back("@" + name + "@");
+    };
+    auto addPieces = [&](std::initializer_list<const char *> names) {
+        for (const char *name : names) {
+            std::string path;
+            if (!resolvePiece(context.session, context.sysroot, PieceRequest{name, target, true, false, true}, path, error))
+                return false;
+            addFile(path);
+        }
+        return true;
+    };
+
+    bool mingw = target.libc == Libc::Mingw;
+    if (mingw && !addPieces({"dllcrt2.o"}))
+        return false;
+    for (const std::string &object : objects)
+        command.arguments.push_back("@work@/obj/" + object);
+    if (!addPieces({"libc++abi.a", "libc++.a"}))
+        return false;
+    if (mingw) {
+        if (!addPieces({"libunwind.a", "libmingw32.a"}))
+            return false;
+    } else {
+        addFile(context.sysroot.libc + "/darwin/libSystem.tbd");
+    }
+    if (!addPieces({"libcompiler_rt.a"}))
+        return false;
+    if (mingw) {
+        std::vector<std::string> names(mingwAlwaysLinkedLibraries, mingwAlwaysLinkedLibraries + mingwAlwaysLinkedLibraryCount);
+        for (const char *name : {"psapi", "advapi32", "synchronization"}) {
+            if (!llvm::is_contained(names, name))
+                names.push_back(name);
+        }
+        std::vector<std::string> paths;
+        for (const std::string &name : names) {
+            if (!generateMingwImportLibrary(context.session, target, context.sysroot, context.self, "", name, paths, error))
+                return false;
+        }
+        for (const std::string &path : paths)
+            addFile(path);
+    }
+    recipe.commands.push_back(std::move(command));
     return true;
 }

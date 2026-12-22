@@ -27,7 +27,8 @@ if os.environ.get("SOURCE_DATE_EPOCH") != "0":
     sys.stderr.write("fake tonic: SOURCE_DATE_EPOCH is not 0\n")
     sys.exit(3)
 
-for name in ("LINK", "_LINK_", "LLD_VERSION", "SYM64_THRESHOLD", "MACOSX_DEPLOYMENT_TARGET", "SDKROOT", "CPATH"):
+for name in ("LINK", "_LINK_", "LLD_VERSION", "SYM64_THRESHOLD", "MACOSX_DEPLOYMENT_TARGET", "SDKROOT", "CPATH",
+             "HOME", "TONIC_CACHE_TRACE"):
     if name in os.environ:
         sys.stderr.write("fake tonic: " + name + " reached a piece build\n")
         sys.exit(3)

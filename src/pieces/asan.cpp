@@ -137,26 +137,15 @@ bool buildDarwin(const PieceContext &context, const PieceRequest &request, Cache
     addCompiles(listRoot, mainNames, flags, recipe, mainObjects, used);
     addCompiles(listRoot, cxxNames, flags, recipe, cxxObjects, used);
 
-    std::string cxxabiPath;
-    std::string cxxPath;
-    if (!resolvePiece(context.session, context.sysroot, PieceRequest{"libc++abi.a", target, true, false, true}, cxxabiPath, error))
-        return false;
-    if (!resolvePiece(context.session, context.sysroot, PieceRequest{"libc++.a", target, true, false, true}, cxxPath, error))
-        return false;
-    recipe.dependencies.push_back({"libcxxabi", cxxabiPath});
-    recipe.dependencies.push_back({"libcxx", cxxPath});
+    std::vector<std::string> objects = std::move(mainObjects);
+    objects.insert(objects.end(), cxxObjects.begin(), cxxObjects.end());
 
     std::string output = "libclang_rt.asan_osx_dynamic.dylib";
-    PieceCommand command;
-    command.arguments = {"cc", "-target", recipe.target, "-shared", "-o", "@work@/" + output,
-                         "-Wl,-install_name,@rpath/" + output, "-Wl,-undefined,dynamic_lookup", "-Wl,-headerpad,32"};
-    for (const std::string &object : mainObjects)
-        command.arguments.push_back("@work@/obj/" + object);
-    for (const std::string &object : cxxObjects)
-        command.arguments.push_back("@work@/obj/" + object);
-    command.arguments.push_back("@libcxxabi@");
-    command.arguments.push_back("@libcxx@");
-    recipe.commands.push_back(std::move(command));
+    if (!addSharedLink(context, target,
+                       {"-o", "@work@/" + output, "-Wl,-install_name,@rpath/" + output, "-Wl,-undefined,dynamic_lookup",
+                        "-Wl,-headerpad,32"},
+                       objects, recipe, error))
+        return false;
     recipe.outputs.push_back(output);
     return runRecipe(context, recipe, entry, error);
 }
@@ -183,32 +172,14 @@ bool buildWindowsDynamic(const PieceContext &context, const PieceRequest &reques
     flags.push_back("-DINTERCEPTION_DYNAMIC_CRT");
     addCompiles(listRoot, names, flags, recipe, objects, used);
 
-    std::string cxxabiPath;
-    std::string cxxPath;
-    std::string unwindPath;
-    if (!resolvePiece(context.session, context.sysroot, PieceRequest{"libc++abi.a", target, true, false, true}, cxxabiPath, error))
-        return false;
-    if (!resolvePiece(context.session, context.sysroot, PieceRequest{"libc++.a", target, true, false, true}, cxxPath, error))
-        return false;
-    if (!resolvePiece(context.session, context.sysroot, PieceRequest{"libunwind.a", target, true, false, true}, unwindPath, error))
-        return false;
-    recipe.dependencies.push_back({"libcxxabi", cxxabiPath});
-    recipe.dependencies.push_back({"libcxx", cxxPath});
-    recipe.dependencies.push_back({"libunwind", unwindPath});
-
     std::string dynamicName = std::string("libclang_rt.asan_dynamic-") + archName(target.arch);
     std::string dll = dynamicName + ".dll";
     std::string importLibrary = dynamicName + ".dll.a";
-    PieceCommand command;
-    command.arguments = {"cc", "-target", recipe.target, "-shared", "-o", "@work@/" + dll,
-                         "-Wl,--out-implib,@work@/" + importLibrary, "-Wl,/nodefaultlib:synchronization.lib",
-                         "-lpsapi", "-ladvapi32", "-lsynchronization"};
-    for (const std::string &object : objects)
-        command.arguments.push_back("@work@/obj/" + object);
-    command.arguments.push_back("@libcxxabi@");
-    command.arguments.push_back("@libcxx@");
-    command.arguments.push_back("@libunwind@");
-    recipe.commands.push_back(std::move(command));
+    if (!addSharedLink(context, target,
+                       {"-o", "@work@/" + dll, "-Wl,--out-implib,@work@/" + importLibrary,
+                        "-Wl,/nodefaultlib:synchronization.lib"},
+                       objects, recipe, error))
+        return false;
     recipe.outputs.push_back(dll);
     recipe.outputs.push_back(importLibrary);
     return runRecipe(context, recipe, entry, error);

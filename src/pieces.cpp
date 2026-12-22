@@ -119,15 +119,13 @@ bool isValidObjectName(const std::string &name) {
 bool isPieceVariable(llvm::StringRef name) {
 #ifdef _WIN32
     static constexpr llvm::StringRef names[] = {
-        "PATH", "SystemRoot", "TMP", "TEMP", "USERPROFILE", "LOCALAPPDATA", "LLVM_PROFILE_FILE",
-        "TONIC_GLOBAL_CACHE_DIR", "TONIC_CACHE_TRACE",
+        "PATH", "SystemRoot", "TMP", "TEMP", "USERPROFILE", "LLVM_PROFILE_FILE",
     };
     return llvm::any_of(names, [&](llvm::StringRef known) { return name.equals_insensitive(known); });
 #else
     static constexpr llvm::StringRef names[] = {
-        "PATH", "TMPDIR", "TMP", "TEMP", "HOME", "XDG_CACHE_HOME", "LLVM_PROFILE_FILE",
+        "PATH", "TMPDIR", "TMP", "TEMP", "LLVM_PROFILE_FILE",
         "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH",
-        "TONIC_GLOBAL_CACHE_DIR", "TONIC_CACHE_TRACE",
     };
     return llvm::is_contained(names, name);
 #endif
