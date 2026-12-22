@@ -25,8 +25,8 @@ ORDER = {
 }
 COMPARED = {
     "stage2.yml": ("update-failures.sh", "test_scoreboard.py", "results-*", "ci.sh collect", "bar.sh --summary --live",
-                   "cores-*", "compare-digests.sh", "require-chains.sh"),
-    "test.yml": ("update-failures.sh", "test_scoreboard.py", "results-*", "compare-digests.sh"),
+                   "cores-*", "compare-digests.sh", "coverage.py results --strict", "require-chains.sh"),
+    "test.yml": ("update-failures.sh", "test_scoreboard.py", "results-*", "compare-digests.sh", "coverage.py results --strict"),
 }
 TESTED = {
     "host": "HOST",

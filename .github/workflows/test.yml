@@ -131,3 +131,8 @@ jobs:
       - name: Compare digests across hosts
         if: ${{ !cancelled() }}
         run: .github/scripts/compare-digests.sh
+      - name: Show what has run
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          python3 -B tests/coverage.py results --strict | tee -a "$GITHUB_STEP_SUMMARY"
