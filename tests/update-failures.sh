@@ -203,7 +203,12 @@ EOF
 
 failed=0
 mkdir -p lib/libc/include/any-windows-any tools/pieces "build/upstream/mingw-w64-$mingw_commit/mingw-w64-headers"
-echo '#!/bin/sh' > "build/upstream/mingw-w64-$mingw_commit/mingw-w64-headers/configure"
+cat > "build/upstream/mingw-w64-$mingw_commit/mingw-w64-headers/configure" <<'EOF'
+#!/bin/sh
+case $0 in
+/*) echo "configure bakes in $0" >&2; exit 1 ;;
+esac
+EOF
 echo crt/fixture.c > tools/pieces/mingw-x86_64-sources.txt
 for component in glibc mingw; do
     echo original > "lib/libc/$component/header.h"

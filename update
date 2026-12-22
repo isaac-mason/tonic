@@ -350,8 +350,10 @@ generate_mingw() {
     commit=$2
     fetch_source mingw-w64 https://github.com/mingw-w64/mingw-w64.git "$commit" "$commit"
     build_tools update_mingw
-    headers=$(mktemp -d "$TMPDIR/tonic.XXXXXX")
-    (cd "$headers" && run_generator sh "$source_dir/mingw-w64-headers/configure" --host=x86_64-w64-mingw32 \
+    headers=$source_dir/mingw-w64-headers/configured
+    rm -rf "$headers"
+    mkdir "$headers"
+    (cd "$headers" && run_generator sh ../configure --host=x86_64-w64-mingw32 \
         --prefix=/ --with-default-msvcrt=ucrt CC=false && rm -f "$generator_log")
     run_generator "$build/tools/update_mingw" "$dest" "$source_dir" "$headers"
     rm -rf "$headers"
