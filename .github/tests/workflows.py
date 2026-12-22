@@ -26,7 +26,7 @@ ORDER = {
 COMPARED = {
     "stage2.yml": ("update-failures.sh", "test_scoreboard.py", "results-*", "ci.sh collect", "bar.sh --summary --live",
                    "cores-*", "compare-digests.sh", "coverage.py results --strict", "require-chains.sh"),
-    "test.yml": ("update-failures.sh", "test_scoreboard.py", "results-*", "compare-digests.sh", "coverage.py results --strict"),
+    "compare.yml": ("update-failures.sh", "test_scoreboard.py", "results-*", "compare-digests.sh", "coverage.py results --strict"),
 }
 TESTED = {
     "host": "HOST",
@@ -91,9 +91,9 @@ def expand(documents, name, inputs, prefix="", outer=frozenset()):
         for need in [needs] if isinstance(needs, str) else needs:
             before |= visit(need, (*active, job_id))
         ends = set()
-        for row in job.get("strategy", {}).get("matrix", {}).get("include", [{}]):
-            scope = {f"matrix.{key}": value for key, value in row.items()}
-            scope.update({f"inputs.{key}": value for key, value in inputs.items()})
+        given = {f"inputs.{key}": value for key, value in inputs.items()}
+        for row in resolve(job.get("strategy", {}).get("matrix", {}).get("include", [{}]), given):
+            scope = {f"matrix.{key}": value for key, value in row.items()} | given
             key = prefix + job_id + (f"[{row['host']}]" if "host" in row else "")
             uses = job.get("uses", "")
             if uses.startswith(LOCAL):
@@ -170,10 +170,34 @@ def faults(documents):
                 matches = [artifact for artifact in producers if re.fullmatch(pattern, artifact)]
                 if not matches or any(producers[artifact] not in job["before"] for artifact in matches):
                     found.append(f"{name}: {key} downloads {pattern}, which no earlier job uploads")
+        if name != "stage2.yml":
+            found += machine_faults(name, jobs, runners)
     try:
         found += chain_faults(expand(documents, "stage2.yml", {}), runners) + wiring_faults(documents)
     except ValueError:
         pass
+    return found
+
+
+def machine_faults(name, jobs, runners):
+    found, tested = [], {}
+    producers = {upload["name"]: key for key, job in jobs.items() for upload in artifacts(job, "upload")}
+    for key, job in jobs.items():
+        if any(step.get("uses") == "./.github/actions/test-host" for step in job["steps"]):
+            host = job["scope"]["inputs.host"]
+            tested[host] = key
+            builder = producers.get(f"tonic-{host}")
+            if job["before"] != {builder}:
+                found.append(f"{name}: {key} waits for {sorted(job['before'])}, not only for {builder}")
+            if job["job"]["runs-on"] != runners.get(host):
+                found.append(f"{name}: {key} is not tested on {runners.get(host)}")
+            if job["scope"].get("inputs.run-id") != "${{ github.run_id }}":
+                found.append(f"{name}: {key} does not test this run")
+    if set(tested) != set(BUILDERS):
+        found.append(f"{name}: tests {sorted(tested)}")
+    if any(not set(tested.values()) <= job["before"] for job in jobs.values()
+           if any("compare-digests.sh" in text(step) for step in job["steps"])):
+        found.append(f"{name}: compare does not wait for every host")
     return found
 
 
@@ -221,13 +245,13 @@ def wiring_faults(documents):
         if name.endswith("run-id") and value.get("required") is not True or \
                 value.get("type") == "boolean" and value.get("default") is not False:
             found.append(f"stage2.yml: {name} is not required or not off by default")
-    for name in ("stage1.yml", "check.yml"):
-        if documents[name]["jobs"]["test"].get("with", {}).get("run-id") != "${{ github.run_id }}":
-            found.append(f"{name}: test does not test this run")
+    for name in ("stage2.yml", "build.yml", "test.yml"):
+        if documents[name]["jobs"]["compare"].get("if") != "${{ !cancelled() }}":
+            found.append(f"{name}: compare does not run after a failed test")
+    if documents["machine.yml"]["jobs"]["test"].get("if") != "${{ !cancelled() }}":
+        found.append("machine.yml: test does not run after a failed build")
     for name, commands in COMPARED.items():
         compare = documents[name]["jobs"]["compare"]
-        if compare.get("if") != "${{ !cancelled() }}":
-            found.append(f"{name}: compare does not run after a failed test")
         for index, wanted in enumerate(commands):
             step = next((step for step in compare["steps"] if wanted in text(step)), None)
             if not step or index > 1 and step.get("if") != "${{ !cancelled() }}":
@@ -300,7 +324,7 @@ class Workflows(unittest.TestCase):
         self.reject("downloads raw", upload("name", "row-${{ inputs.host }}"))
 
         def part(_, jobs):
-            step = next(step for step in jobs["build.yml"]["build"]["steps"] if step.get("name") == "Package")
+            step = next(step for step in jobs["machine.yml"]["build"]["steps"] if step.get("name") == "Package")
             step["run"] = step["run"].replace("/out .", "/out tonic $(cat build/stage1/tonic-build/tool-names.txt) lib")
         self.reject("packages less than the whole output folder", part)
 
@@ -323,6 +347,12 @@ class Workflows(unittest.TestCase):
         self.reject("is not built on", row("host", 0, runner="ubuntu-24.04"))
         self.reject("is not tested on", row("mac", 1, test="macos-15"))
         self.reject("stage2.yml: builds", lambda _, jobs: jobs["stage2.yml"]["host"]["strategy"]["matrix"]["include"].pop())
+        self.reject("stage1.yml: tests", lambda _, jobs: jobs["build.yml"]["machine"]["strategy"]["matrix"]["include"].pop())
+        self.reject("not only for build/machine[x86_64-linux]/build",
+                    lambda _, jobs: jobs["build.yml"]["machine"].update(needs="scripts"))
+        self.reject("stage1.yml: compare does not wait", lambda _, jobs: jobs["build.yml"]["compare"].update(needs="scripts"))
+        self.reject("is not tested on windows-2025", lambda _, jobs:
+                    jobs["build.yml"]["machine"]["strategy"]["matrix"]["include"][0].update({"cross-runner": "windows-11-arm"}))
         self.reject("not every host", lambda _, jobs: jobs["test.yml"]["test"]["strategy"]["matrix"]["include"].pop())
 
         def seed(_, jobs):
@@ -344,10 +374,10 @@ class Workflows(unittest.TestCase):
     def test_uploads_after_failures(self):
         def edit(action):
             def change(_, jobs):
-                steps = jobs["build.yml"]["build"]["steps"]
-                action(steps, next(step for step in steps if step.get("with", {}).get("name") == "tonic-${{ matrix.cross }}"))
+                steps = jobs["machine.yml"]["build"]["steps"]
+                action(steps, next(step for step in steps if step.get("with", {}).get("name") == "tonic-${{ inputs.cross }}"))
             return change
-        self.reject("drops the upload of tonic-${{ matrix.cross }}", edit(lambda _, upload: upload.pop("if")))
+        self.reject("drops the upload of tonic-${{ inputs.cross }}", edit(lambda _, upload: upload.pop("if")))
         self.reject("reads cross, which is no earlier step",
                     edit(lambda steps, _: next(step for step in steps if step.get("id") == "cross").pop("id")))
 
@@ -379,11 +409,13 @@ class Workflows(unittest.TestCase):
                     steps = jobs[name]["compare"]["steps"]
                     steps[:] = [step for step in steps if wanted not in text(step)]
                 self.reject(f"{name}: compare may skip {wanted}", drop)
-            self.reject("after a failed test", lambda _, jobs: jobs[name]["compare"].pop("if"))
+        for name in ("stage2.yml", "build.yml", "test.yml"):
+            self.reject(f"{name}: compare does not run after a failed test", lambda _, jobs: jobs[name]["compare"].pop("if"))
+        self.reject("after a failed build", lambda _, jobs: jobs["machine.yml"]["test"].pop("if"))
         self.reject("check every result",
                     lambda _, jobs: jobs["stage2.yml"]["compare"]["steps"][-1]["env"].pop("RESULT_HOST"))
         self.reject("longer than 180", lambda _, jobs: jobs["stage2-host.yml"]["test"].pop("timeout-minutes"))
-        self.reject("does not test this run", lambda _, jobs: jobs["stage1.yml"]["test"]["with"].pop("run-id"))
+        self.reject("does not test this run", lambda _, jobs: jobs["machine.yml"]["test"]["with"].pop("run-id"))
         self.reject("may write", lambda documents, _: documents["stage2.yml"].update(permissions={"contents": "write"}))
         self.reject("may write", lambda documents, _: documents["stage2.yml"].pop("permissions"))
 

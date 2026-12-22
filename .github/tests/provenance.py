@@ -147,7 +147,7 @@ class ProducerRun(Fixture):
         self.write("tests/check.sh", "changed")
         self.write("update", "changed")
         self.accept(self.verify(GITHUB_SHA=self.commit()))
-        for name in ("src/main.cpp", "lib/data", "tests/cache.cpp", "README.md", STAGE1, "brand/new"):
+        for name in ("src/main.cpp", "lib/data", "tests/cache.cpp", "README.md", STAGE1, ".github/workflows/machine.yml", "brand/new"):
             with self.subTest(name):
                 self.write(name, "changed")
                 self.reject(self.verify(GITHUB_SHA=self.commit()), f"stage 1 input differs: {name}")

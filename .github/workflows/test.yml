@@ -26,130 +26,28 @@ permissions:
 
 jobs:
   scripts:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-      - name: Test the CI scripts
-        run: .github/tests/run.sh
-      - name: Test the repository scripts
-        if: ${{ !cancelled() }}
-        run: |
-          tests/llvm-source.sh
-          tests/notices.sh
-          python3 -B tests/upstream/test_commands.py
-          python3 -B tests/upstream/test_results.py
+    uses: ./.github/workflows/scripts.yml
 
   test:
+    name: ${{ matrix.host }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { host: x86_64-macos, runner: macos-15-intel, extension: tar.xz }
-          - { host: aarch64-macos, runner: macos-15, extension: tar.xz }
-          - { host: x86_64-linux, runner: ubuntu-24.04, extension: tar.xz }
-          - { host: aarch64-linux, runner: ubuntu-24.04-arm, extension: tar.xz }
-          - { host: x86_64-windows, runner: windows-2025, extension: zip }
-          - { host: aarch64-windows, runner: windows-11-arm, extension: zip }
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 180
-    defaults:
-      run:
-        shell: bash
-    env:
-      GH_TOKEN: ${{ github.token }}
-      TONIC_REAL_SECONDS: 20
-      GIT_CONFIG_COUNT: 2
-      GIT_CONFIG_KEY_0: core.autocrlf
-      GIT_CONFIG_VALUE_0: "false"
-      GIT_CONFIG_KEY_1: core.longpaths
-      GIT_CONFIG_VALUE_1: "true"
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-
-      - name: Fetch tonic
-        id: fetch
-        env:
-          RUN_ID: ${{ inputs.run-id }}
-          RELEASE: ${{ inputs.release }}
-        run: |
-          mkdir -p dist results
-          if [ -n "$RUN_ID" ] || [ -z "$RELEASE" ]; then
-            gh run download "${RUN_ID:-$GITHUB_RUN_ID}" --repo "$GITHUB_REPOSITORY" --name "tonic-${{ matrix.host }}" --dir dist
-          else
-            tag="$RELEASE"
-            name="tonic-${{ matrix.host }}-${tag#v}.${{ matrix.extension }}"
-            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$name" --pattern "$name.sha256" --dir dist
-            (cd dist && if command -v sha256sum >/dev/null; then sha256sum -c "$name.sha256"; else shasum -a 256 -c "$name.sha256"; fi)
-          fi
-          archive=$(ls dist/*.tar dist/*.tar.xz dist/*.zip 2>/dev/null | head -n 1 || true)
-          if [ -z "$archive" ]; then
-            echo "no tonic for ${{ matrix.host }}" | tee -a "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
-          mkdir -p dist/tree
-          (cd dist/tree && cmake -E tar xf "../../$archive")
-          tonic=$(find "$PWD/dist/tree" -maxdepth 2 -type f \( -name tonic -o -name tonic.exe \) | head -n 1)
-          test -n "$tonic"
-          .github/scripts/install.sh "$tonic"
-
-      - name: Fetch the LLVM sources
-        run: |
-          . ./pins
-          . tools/llvm_source.sh
-          llvm_checkout "$PWD/llvm-project" "$llvm_tag" "$llvm_commit"
-
-      - uses: ./.github/actions/test-host
-        with:
-          host: ${{ matrix.host }}
-          tonic: ${{ steps.fetch.outputs.tonic }}
-          stage: stage1
-          keep-going: "true"
-
-      - name: Report
-        if: always() && steps.fetch.outcome == 'success'
-        run: |
-          for name in build-systems determinism programs program-runs ubsan asan tsan runtimes real; do
-            [ -f "results/$name.txt" ] || continue
-            printf '### %s %s\n```\n' "${{ matrix.host }}" "$name" >> "$GITHUB_STEP_SUMMARY"
-            cat "results/$name.txt" >> "$GITHUB_STEP_SUMMARY"
-            printf '```\n' >> "$GITHUB_STEP_SUMMARY"
-          done
-
-      - uses: actions/upload-artifact@v4
-        if: always() && steps.fetch.outcome == 'success'
-        with:
-          name: results-${{ matrix.host }}
-          path: results
-          if-no-files-found: ignore
+          - { host: x86_64-macos, runner: macos-15-intel }
+          - { host: aarch64-macos, runner: macos-15 }
+          - { host: x86_64-linux, runner: ubuntu-24.04 }
+          - { host: aarch64-linux, runner: ubuntu-24.04-arm }
+          - { host: x86_64-windows, runner: windows-2025 }
+          - { host: aarch64-windows, runner: windows-11-arm }
+    uses: ./.github/workflows/test-host.yml
+    with:
+      host: ${{ matrix.host }}
+      runner: ${{ matrix.runner }}
+      run-id: ${{ inputs.run-id }}
+      release: ${{ inputs.release }}
 
   compare:
     needs: test
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-      - name: Reject failed source generators
-        run: tests/update-failures.sh
-      - name: Reject corrupted measurements
-        run: python3 -B tests/bar/test_scoreboard.py
-      - uses: actions/download-artifact@v4
-        if: ${{ !cancelled() }}
-        with:
-          pattern: results-*
-          path: results
-
-      - name: Compare digests across hosts
-        if: ${{ !cancelled() }}
-        run: .github/scripts/compare-digests.sh
-      - name: Show what has run
-        if: ${{ !cancelled() }}
-        run: |
-          set -o pipefail
-          python3 -B tests/coverage.py results --strict | tee -a "$GITHUB_STEP_SUMMARY"
+    uses: ./.github/workflows/compare.yml

@@ -1,0 +1,89 @@
+name: test-host
+
+on:
+  workflow_call:
+    inputs:
+      host: { type: string, required: true }
+      runner: { type: string, required: true }
+      run-id: { type: string, default: "" }
+      release: { type: string, default: "" }
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  test:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TONIC_REAL_SECONDS: 20
+      GIT_CONFIG_COUNT: 2
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: "false"
+      GIT_CONFIG_KEY_1: core.longpaths
+      GIT_CONFIG_VALUE_1: "true"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Fetch tonic
+        id: fetch
+        env:
+          RUN_ID: ${{ inputs.run-id }}
+          RELEASE: ${{ inputs.release }}
+        run: |
+          mkdir -p dist results
+          if [ -n "$RUN_ID" ] || [ -z "$RELEASE" ]; then
+            gh run download "${RUN_ID:-$GITHUB_RUN_ID}" --repo "$GITHUB_REPOSITORY" --name "tonic-${{ inputs.host }}" --dir dist
+          else
+            tag="$RELEASE"
+            name="tonic-${{ inputs.host }}-${tag#v}.${{ endsWith(inputs.host, '-windows') && 'zip' || 'tar.xz' }}"
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$name" --pattern "$name.sha256" --dir dist
+            (cd dist && if command -v sha256sum >/dev/null; then sha256sum -c "$name.sha256"; else shasum -a 256 -c "$name.sha256"; fi)
+          fi
+          archive=$(ls dist/*.tar dist/*.tar.xz dist/*.zip 2>/dev/null | head -n 1 || true)
+          if [ -z "$archive" ]; then
+            echo "no tonic for ${{ inputs.host }}" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          mkdir -p dist/tree
+          (cd dist/tree && cmake -E tar xf "../../$archive")
+          tonic=$(find "$PWD/dist/tree" -maxdepth 2 -type f \( -name tonic -o -name tonic.exe \) | head -n 1)
+          test -n "$tonic"
+          .github/scripts/install.sh "$tonic"
+
+      - name: Fetch the LLVM sources
+        run: |
+          . ./pins
+          . tools/llvm_source.sh
+          llvm_checkout "$PWD/llvm-project" "$llvm_tag" "$llvm_commit"
+
+      - uses: ./.github/actions/test-host
+        with:
+          host: ${{ inputs.host }}
+          tonic: ${{ steps.fetch.outputs.tonic }}
+          stage: stage1
+          keep-going: "true"
+
+      - name: Report
+        if: always() && steps.fetch.outcome == 'success'
+        run: |
+          for name in build-systems determinism programs program-runs ubsan asan tsan runtimes real; do
+            [ -f "results/$name.txt" ] || continue
+            printf '### %s %s\n```\n' "${{ inputs.host }}" "$name" >> "$GITHUB_STEP_SUMMARY"
+            cat "results/$name.txt" >> "$GITHUB_STEP_SUMMARY"
+            printf '```\n' >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.fetch.outcome == 'success'
+        with:
+          name: results-${{ inputs.host }}
+          path: results
+          if-no-files-found: ignore

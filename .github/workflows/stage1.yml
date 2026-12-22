@@ -20,10 +20,3 @@ jobs:
     uses: ./.github/workflows/build.yml
     with:
       llvm: ${{ inputs.llvm }}
-
-  test:
-    needs: build
-    if: ${{ !cancelled() }}
-    uses: ./.github/workflows/test.yml
-    with:
-      run-id: ${{ github.run_id }}

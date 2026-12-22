@@ -1,0 +1,34 @@
+name: compare
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Reject failed source generators
+        run: tests/update-failures.sh
+      - name: Reject corrupted measurements
+        run: python3 -B tests/bar/test_scoreboard.py
+      - uses: actions/download-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          pattern: results-*
+          path: results
+
+      - name: Compare digests across hosts
+        if: ${{ !cancelled() }}
+        run: .github/scripts/compare-digests.sh
+      - name: Show what has run
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          python3 -B tests/coverage.py results --strict | tee -a "$GITHUB_STEP_SUMMARY"

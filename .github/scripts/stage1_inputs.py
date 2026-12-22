@@ -6,7 +6,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-KEPT = {"tests/cache.cpp", "tests/piece-runner.cpp", ".github/workflows/build.yml", ".github/workflows/stage1.yml"}
+KEPT = {"tests/cache.cpp", "tests/piece-runner.cpp", ".github/workflows/build.yml", ".github/workflows/machine.yml",
+        ".github/workflows/stage1.yml"}
 EXCLUDED = {"cmake/tonic.cmake", "package", "update"}
 
 

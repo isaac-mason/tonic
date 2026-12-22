@@ -43,13 +43,7 @@ jobs:
     uses: ./.github/workflows/build.yml
     with:
       llvm: prebuilt
-
-  test:
-    needs: build
-    if: ${{ !cancelled() }}
-    uses: ./.github/workflows/test.yml
-    with:
-      run-id: ${{ github.run_id }}
+      pieces: true
 
   pieces:
     strategy:
@@ -114,33 +108,3 @@ jobs:
           ./bootstrap
       - name: Rebuild every piece after the compiler changes
         run: tests/cache-compiler.sh build/stage1/out/tonic build/stage1/out/lib
-
-  windows-pieces:
-    needs: build
-    if: ${{ !cancelled() }}
-    runs-on: windows-2025
-    timeout-minutes: 90
-    defaults:
-      run:
-        shell: bash
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GIT_CONFIG_COUNT: 1
-      GIT_CONFIG_KEY_0: core.longpaths
-      GIT_CONFIG_VALUE_0: "true"
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-      - name: Fetch tonic
-        id: fetch
-        run: |
-          mkdir -p dist/tree /d/t
-          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name tonic-x86_64-windows --dir dist
-          (cd dist/tree && cmake -E tar xf ../tonic-x86_64-windows.tar)
-      - name: Build pieces under another environment
-        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
-        run: TMPDIR=/d/t tests/cache-environment.sh dist/tree/tonic.exe dist/tree/lib
-      - name: Change the files that sanitizer libraries link
-        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
-        run: TMPDIR=/d/t tests/cache-link-inputs.sh dist/tree/tonic.exe dist/tree/lib
