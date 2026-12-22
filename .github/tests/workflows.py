@@ -145,8 +145,7 @@ def faults(documents):
     if documents["test.yml"]["on"]["workflow_dispatch"]["inputs"]["hosts"].get("default") != "" or \
             "hosts" in documents["test.yml"]["on"]["workflow_call"]["inputs"]:
         found.append("test.yml: leaves out a host without being asked")
-    if "verify-release" not in text(documents["release.yml"]["jobs"]["verify"]["steps"][-1]):
-        found.append("release.yml: does not require every job to have passed")
+    found += release_faults(documents)
     training = documents["profile.yml"]["jobs"]["build"]["steps"]
     order = [next((index for index, step in enumerate(training) if wanted in text(step)), -1)
              for wanted in ("verify-run", "llvm-tools.sh", "./cross", "tools/train.sh")]
@@ -191,6 +190,30 @@ def faults(documents):
         found += chain_faults(expand(documents, "stage2.yml", {}), runners) + wiring_faults(documents)
     except ValueError:
         pass
+    return found
+
+
+def release_faults(documents):
+    found = []
+    for name, document in documents.items():
+        for job_id, job in document.get("jobs", {}).items():
+            if (name, job_id) != ("release.yml", "publish") and any(re.search(r"gh release (create|edit|upload|delete)", text(step)) for step in job.get("steps", [])):
+                found.append(f"{name}: {job_id} may publish")
+    jobs = documents["release.yml"]["jobs"]
+    checked = [step for step in jobs["verify"]["steps"] if "release.py plan" in text(step) and "if" not in step]
+    if not checked or "if" in jobs["verify"] or not text(checked[0]).startswith("\nset -o pipefail\n"):
+        found.append("release.yml: does not require every job to have passed")
+    publish = jobs["publish"]
+    if publish.get("needs") != "verify" or publish.get("environment") != "release" or publish.get("if") != "inputs.publish":
+        found.append("release.yml: publishes without the checks or without being asked")
+    if documents["release.yml"]["on"]["workflow_dispatch"]["inputs"]["publish"].get("default") is not False:
+        found.append("release.yml: publishes by default")
+    steps = [text(step) for step in publish["steps"] if "if" not in step and not step.get("continue-on-error")]
+    order = [next((index for index, step in enumerate(steps) if wanted in step), -1)
+             for wanted in ("release.py approved", "check-files plan.json packages", "gh release create",
+                            "check-files plan.json uploaded", "--draft=false")]
+    if -1 in order or order != sorted(order) or "--draft" not in steps[order[2]]:
+        found.append("release.yml: uploads before the owner has approved, or publishes unchecked files")
     return found
 
 
@@ -383,7 +406,24 @@ class Workflows(unittest.TestCase):
                     lambda _, jobs: jobs["build.yml"]["compare"].update({"with": {"hosts": "x86_64-linux"}}))
         self.reject("test.yml: leaves out a host", lambda documents, _:
                     documents["test.yml"]["on"]["workflow_dispatch"]["inputs"]["hosts"].update(default="x86_64-linux"))
-        self.reject("release.yml: does not require", lambda _, jobs: jobs["release.yml"]["verify"]["steps"].pop())
+
+    def test_release(self):
+        self.reject("release.yml: does not require", lambda _, jobs: jobs["release.yml"]["verify"]["steps"].pop(2))
+        self.reject("without the checks", lambda _, jobs: jobs["release.yml"]["publish"].pop("needs"))
+        self.reject("without the checks", lambda _, jobs: jobs["release.yml"]["publish"].update({"if": "always()"}))
+        self.reject("without the checks", lambda _, jobs: jobs["release.yml"]["publish"].pop("environment"))
+        self.reject("publishes by default", lambda documents, _:
+                    documents["release.yml"]["on"]["workflow_dispatch"]["inputs"]["publish"].update(default=True))
+        self.reject("release.yml: publish may write", lambda _, jobs:
+                    jobs["release.yml"]["publish"].update(permissions={"contents": "write"}))
+        self.reject("stage2.yml: compare may publish", lambda _, jobs:
+                    jobs["stage2.yml"]["compare"]["steps"].append({"run": "gh release create v1"}))
+        for index, step in enumerate(self.documents["release.yml"]["jobs"]["publish"]["steps"]):
+            if "run" in step:
+                self.reject("before the owner has approved", lambda _, jobs: jobs["release.yml"]["publish"]["steps"].pop(index))
+                self.reject("before the owner has approved",
+                            lambda _, jobs: jobs["release.yml"]["publish"]["steps"][index].update({"if": "always()"}))
+        self.reject("before the owner has approved", lambda _, jobs: jobs["release.yml"]["publish"]["steps"].reverse())
 
     def test_training(self):
         for wanted in ("verify-run", "llvm-tools.sh"):

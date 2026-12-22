@@ -269,7 +269,7 @@ def check_manifest(args):
         warn_of_another_commit(seed)
 
 
-def require_green(run_id, producer):
+def require_green(run_id, producer, names=None):
     repository = os.environ["GITHUB_REPOSITORY"]
     run = api(f"repos/{repository}/actions/runs/{run_id}")
     require(run.get("id") == run_id and run.get("path") == producer, f"run {run_id} is {run.get('path')!r}, not {producer!r}")
@@ -280,7 +280,7 @@ def require_green(run_id, producer):
     for job in jobs:
         optional = producer == STAGE1 and job["name"].endswith(" / windows-pieces") and job["conclusion"] == "skipped"
         require(job["conclusion"] == "success" or optional, f"{job['name']} of run {run_id} is {job['conclusion']!r}, not successful")
-    for name in [f"{host} / test" for host in sorted(BUILDERS)] + ["compare"]:
+    for name in names or [f"{host} / test" for host in sorted(BUILDERS)] + ["compare"]:
         found = [job for job in jobs if job["name"] == name or job["name"].endswith(f" / {name}")]
         require(len(found) == 1, f"run {run_id} has {len(found)} jobs named {name}")
     return run
@@ -314,10 +314,6 @@ def main():
     command.add_argument("output")
     command.add_argument("artifacts", nargs="+")
     command.set_defaults(run_command=verify_run)
-    command = commands.add_parser("verify-release")
-    command.add_argument("run")
-    command.add_argument("manifests")
-    command.set_defaults(run_command=verify_release)
     for name, function, paths in (("write-raw", write_raw, ("seed", "output")),
                                   ("check-raw", check_raw, ("metadata",)),
                                   ("write-manifest", write_manifest, ("metadata", "compiler", "archive", "output")),
