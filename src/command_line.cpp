@@ -15,6 +15,7 @@
 #include "mingw_implibs.h"
 #include "runtimes.h"
 
+#include <cstdlib>
 #include <utility>
 
 using llvm::opt::Arg;
@@ -311,8 +312,15 @@ SystemHeaders systemHeaders(const CommandLine &line) {
     return headers;
 }
 
-void applyMacosMinimum(const CommandLine &line, Target &target) {
-    if (target.isDarwin && !target.hasOsVersion && line.parsed.hasArg(options::OPT_mmacos_version_min_EQ, options::OPT_mtargetos_EQ)) {
+void applyMacosMinimum(const CommandLine &line, Target &target, bool usesHost) {
+    if (!target.isDarwin || target.hasOsVersion) {
+        return;
+    }
+    bool option = line.parsed.hasArg(options::OPT_mmacos_version_min_EQ, options::OPT_mtargetos_EQ);
+    const char *environment = std::getenv("MACOSX_DEPLOYMENT_TARGET");
+    if (usesHost && (option || (environment && *environment))) {
+        target.clangTriple = std::string(archName(target.arch)) + "-apple-darwin";
+    } else if (option) {
         target.clangTriple = std::string(archName(target.arch)) + "-apple-macos";
     }
 }

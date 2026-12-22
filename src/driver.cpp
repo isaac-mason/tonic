@@ -132,6 +132,14 @@ int runJob(const Command &job, const std::string &self, llvm::IntrusiveRefCntPtr
     return status;
 }
 
+void clearVariable(const char *variable) {
+#ifdef _WIN32
+    _putenv_s(variable, "");
+#else
+    unsetenv(variable);
+#endif
+}
+
 void clearHostEnvironment() {
     const char *variables[] = {
         "SDKROOT",
@@ -144,18 +152,17 @@ void clearHostEnvironment() {
         "COMPILER_PATH",
         "GCC_EXEC_PREFIX",
         "CCC_OVERRIDE_OPTIONS",
-        "MACOSX_DEPLOYMENT_TARGET",
         "IPHONEOS_DEPLOYMENT_TARGET",
+        "TVOS_DEPLOYMENT_TARGET",
+        "WATCHOS_DEPLOYMENT_TARGET",
+        "DRIVERKIT_DEPLOYMENT_TARGET",
+        "XROS_DEPLOYMENT_TARGET",
         "CC_PRINT_OPTIONS",
         "CC_PRINT_HEADERS",
         "CC_LOG_DIAGNOSTICS",
     };
     for (const char *variable : variables) {
-#ifdef _WIN32
-        _putenv_s(variable, "");
-#else
-        unsetenv(variable);
-#endif
+        clearVariable(variable);
     }
 }
 
@@ -295,7 +302,7 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     }
 
     target.hasOsVersion = target.hasOsVersion && !usesHost;
-    applyMacosMinimum(line, target);
+    applyMacosMinimum(line, target, usesHost);
 
     Sysroot sysroot = locateSysroot(self, target);
     bool linking = !stopsBeforeLinking(line);
@@ -394,6 +401,7 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     llvm::CrashRecoveryContext::Enable(true);
 
     std::unique_ptr<Compilation> compilation(driver.BuildCompilation(pointers));
+    clearVariable("MACOSX_DEPLOYMENT_TARGET");
     if (!compilation || compilation->containsError()) {
         return 1;
     }

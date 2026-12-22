@@ -2,6 +2,9 @@
 set -eu
 
 tonic=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
+here=$(cd "$(dirname "$0")" && pwd)
+. "$here/host.sh"
+python=$(command -v python3 || command -v python)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cd "$work"
@@ -63,25 +66,64 @@ if [ "$code" -ne 1 ] || ! grep -Fq 'recursive template instantiation exceeded ma
 fi
 
 minimum() {
-    target=$1
+    arch=$1
     expected=$2
     shift 2
-    "$tonic" cc -target "$target" "$@" -S -emit-llvm "with spaces/input.c" -DVALUE=42 -o minimum.ll 2> minimum.log
+    "$tonic" cc "$@" -S -emit-llvm "with spaces/input.c" -DVALUE=42 -o minimum.ll 2> minimum.log
     grep -Eq "^target triple = \"[^\"]*-apple-macosx?$expected\"" minimum.ll || {
-        echo "expected macOS $expected for $target $*" >&2
+        echo "expected macOS $expected for $*" >&2
         grep '^target triple' minimum.ll >&2
         exit 1
     }
-    "$tonic" cc -target "$target" "$@" -### minimum.o 2> trace
+    "$tonic" cc "$@" -### minimum.o 2> trace
     grep -Fq "\"-platform_version\" \"macos\" \"$expected\"" trace
+    "$tonic" cc "$@" main.c -o program 2> link.log
+    "$tonic" cc "$@" -shared main.c -o library 2> link.log
+    for output in program library; do
+        image=$("$python" -B "$here/image.py" "$output")
+        if [ "$image" != "macho $arch minos=$expected" ]; then
+            echo "expected macOS $expected for $* $output, not $image" >&2
+            exit 1
+        fi
+    done
 }
+rejects() {
+    expected=$1
+    shift
+    if "$tonic" cc "$@" -c main.c -o rejected.o 2> rejected.log; then
+        echo "accepted $*" >&2
+        exit 1
+    fi
+    grep -Fq -- "$expected" rejected.log
+}
+unset MACOSX_DEPLOYMENT_TARGET
 : > minimum.o
+echo 'int main(void) { return 0; }' > main.c
 for arch in x86_64 aarch64; do
-    minimum "$arch-macos" 15.0.0
+    minimum "$arch" 15.0.0 -target "$arch-macos"
+    minimum "$arch" 12.3.0 -target "$arch-macos.12.3"
     for option in -mmacos-version-min -mmacosx-version-min; do
-        minimum "$arch-macos" 11.0.0 "$option=11.0"
+        minimum "$arch" 11.0.0 -target "$arch-macos" "$option=11.0"
         test ! -s minimum.log
-        minimum "$arch-macos.12.0" 12.0.0 "$option=11.0"
+        minimum "$arch" 12.0.0 -target "$arch-macos.12.0" "$option=11.0"
         grep -Fq 'overriding' minimum.log
     done
+    rejects "cannot specify '-mtargetos=macos13.0' along with '-target" -target "$arch-macos" -mtargetos=macos13.0
+    export MACOSX_DEPLOYMENT_TARGET=12.0
+    minimum "$arch" 15.0.0 -target "$arch-macos"
+    minimum "$arch" 11.0.0 -target "$arch-macos" -mmacosx-version-min=11.0
+    minimum "$arch" 13.0.0 -target "$arch-macos.13.0"
+    unset MACOSX_DEPLOYMENT_TARGET
 done
+if [ "$host_os" = macos ]; then
+    minimum "$host_arch" 13.0.0 -mtargetos=macos13.0
+    minimum "$host_arch" 11.0.0 -mmacosx-version-min=11.0
+    rejects "along with '-mtargetos=macos13.0'" -mtargetos=macos13.0 -mmacosx-version-min=11.0
+    export MACOSX_DEPLOYMENT_TARGET=12.0 IPHONEOS_DEPLOYMENT_TARGET=17.0 TVOS_DEPLOYMENT_TARGET=17.0
+    minimum "$host_arch" 12.0.0
+    minimum "$host_arch" 11.0.0 -mmacosx-version-min=11.0
+    minimum "$host_arch" 13.0.0 -mtargetos=macos13.0
+    export MACOSX_DEPLOYMENT_TARGET=latest
+    rejects "invalid version number in 'MACOSX_DEPLOYMENT_TARGET="
+    unset MACOSX_DEPLOYMENT_TARGET IPHONEOS_DEPLOYMENT_TARGET TVOS_DEPLOYMENT_TARGET
+fi
