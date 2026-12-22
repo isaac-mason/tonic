@@ -1,0 +1,11 @@
+diff --git a/src/cache.cpp b/src/cache.cpp
+--- a/src/cache.cpp
++++ b/src/cache.cpp
+@@ -1986,6 +1986,7 @@
+         Manifest manifest;
+         if (!manifest.init(*this, error))
+             return false;
++        manifest.addUint(llvm::sys::Process::getProcessId());
+         for (const CacheInput &input : inputs) {
+             switch (input.kind) {
+             case CacheInput::Kind::FixedBytes:
