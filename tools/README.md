@@ -21,6 +21,8 @@ The generated data lives in `lib/libc`: `glibc`, `musl` and `mingw` hold upstrea
 
 `pins` lists every upstream input with its version and checksum or commit. `./update <component> [version]` fetches the pinned upstream, checks it and rewrites its data; without a version it fetches the pinned one again. `./update --check [component]` regenerates every component from `pins` in a scratch folder and compares it with the committed data. Components: `llvm`, `glibc`, `musl`, `mingw`, `linux`, `macos`, `zlib`, `zstd`, `sqlite`, `box2d`.
 
+After a change of version, compare the new licence with `NOTICES` and correct its heading. `tests/notices.sh` fails until it names the version in `pins`.
+
 ### LLVM
 
 1. `./update llvm <tag>` updates `llvm_tag` and `llvm_commit` in `pins` and the LLVM lists in `tools/pieces`. It needs a built `tonic` at `build/stage1/out/tonic` or `TONIC_EXECUTABLE`.

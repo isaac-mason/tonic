@@ -1,3 +1,4 @@
+llvm:libunwind/LICENSE.TXT llvm/libunwind/LICENSE.TXT
 llvm:libunwind/src llvm/libunwind/src
 llvm:libunwind/include llvm/libunwind/include
 tools/pieces/libunwind-sources.txt pieces/libunwind-sources.txt

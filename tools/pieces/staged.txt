@@ -29,6 +29,7 @@ libc/musl/include
 libc/musl/ldso
 libc/musl/libc.S
 libc/musl/src
+llvm/compiler-rt/LICENSE.TXT
 llvm/compiler-rt/include
 llvm/compiler-rt/lib/BlocksRuntime/Block.h
 llvm/compiler-rt/lib/asan
@@ -205,9 +206,12 @@ llvm/libc/src/__support/uint128.h
 llvm/libc/src/__support/wctype/wctype_classification_utils.h
 llvm/libc/src/__support/wctype/wctype_conversion_utils.h
 llvm/libc/src/__support/wctype_utils.h
+llvm/libcxx/LICENSE.TXT
 llvm/libcxx/src
+llvm/libcxxabi/LICENSE.TXT
 llvm/libcxxabi/include
 llvm/libcxxabi/src
+llvm/libunwind/LICENSE.TXT
 llvm/libunwind/include
 llvm/libunwind/src
 pieces/asan-cxx-sources.txt

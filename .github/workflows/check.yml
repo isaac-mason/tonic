@@ -42,6 +42,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           tests/llvm-source.sh
+          tests/notices.sh
           tests/profile.sh
           tests/update-failures.sh
           python3 -B tests/bar/test_scoreboard.py

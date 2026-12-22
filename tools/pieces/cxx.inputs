@@ -1,3 +1,5 @@
+llvm:libcxx/LICENSE.TXT llvm/libcxx/LICENSE.TXT
+llvm:libcxxabi/LICENSE.TXT llvm/libcxxabi/LICENSE.TXT
 llvm:libcxx/src llvm/libcxx/src
 llvm:libcxxabi/src llvm/libcxxabi/src
 llvm:libcxxabi/include llvm/libcxxabi/include
