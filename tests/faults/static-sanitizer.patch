@@ -1,7 +1,7 @@
 diff --git a/src/runtimes.cpp b/src/runtimes.cpp
 --- a/src/runtimes.cpp
 +++ b/src/runtimes.cpp
-@@ -233,10 +233,6 @@
+@@ -236,10 +236,6 @@
                             : sanitizers.needsAsanRt()  ? "AddressSanitizer"
                             : sanitizers.needsTsanRt()  ? "ThreadSanitizer"
                                                         : nullptr;
@@ -11,4 +11,4 @@ diff --git a/src/runtimes.cpp b/src/runtimes.cpp
 -        }
      }
      if (target.flavor != LinkerFlavor::Elf && defaultLibraries) {
-         if (target.libc == Libc::Darwin) planMacos(compilation, sanitizers, xray, plan);
+         if (target.libc == Libc::Darwin) planMacos(compilation, sanitizers, xray, cxx, plan);

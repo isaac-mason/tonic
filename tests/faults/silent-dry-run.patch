@@ -1,10 +1,10 @@
 diff --git a/src/driver.cpp b/src/driver.cpp
 --- a/src/driver.cpp
 +++ b/src/driver.cpp
-@@ -472,9 +472,9 @@
+@@ -475,9 +475,9 @@
      RuntimePlan runtimePlan;
      int status = 0;
-     if (!planRuntimes(*compilation, target, linkOptions.startFiles, linkOptions.defaultLibraries, runtimePlan, error)) {
+     if (!planRuntimes(*compilation, target, linkOptions.startFiles, linkOptions.defaultLibraries, linkOptions.cxx, runtimePlan, error)) {
 -        llvm::errs() << error << '\n';
 -        status = 1;
          if (!dryRun) {
