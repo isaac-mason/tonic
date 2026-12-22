@@ -189,6 +189,10 @@ build_autotools() {
     static) set -- --disable-shared ;;
     shared) set -- --disable-static ;;
     esac
+    case $target in
+    x86_64-windows-gnu) set -- "$@" LD="$tonic ld.lld -m i386pep" ;;
+    aarch64-windows-gnu) set -- "$@" LD="$tonic ld.lld -m arm64pe" ;;
+    esac
     mkdir "$work/build"
     cd "$work/build"
     checked configure "$autotools/configure" --host="$triple" --prefix="$work/install" "$@" \
