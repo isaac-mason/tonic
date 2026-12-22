@@ -47,6 +47,10 @@ for arch in x86_64 aarch64; do
         for library in gcc_s gcc_eh; do
             links "$target unwinding with -l$library" cc -target "$target" unwind.c "-l$library" -o main
         done
+        "$tonic" cc -target "$target" -### main.c -o main 2> trace
+        if grep -Eq '"-L/(usr/)?lib' trace; then
+            fail "$target searches the host's libraries"
+        fi
         for linker in mold bfd gold; do
             refuses "$target -fuse-ld=$linker" "invalid linker name in argument '-fuse-ld=$linker'" cc -target "$target" "-fuse-ld=$linker" main.c -o main
         done

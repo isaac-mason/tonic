@@ -295,6 +295,7 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     arguments.push_back("-Qunused-arguments");
     if (target.os == Os::Linux) {
         arguments.push_back("--gcc-toolchain=" + sysroot.library);
+        arguments.push_back("--sysroot=" + sysroot.library);
     }
     arguments.push_back("-no-canonical-prefixes");
     arguments.push_back("-fdebug-prefix-map=" + std::string(workingDirectory) + "=.");
