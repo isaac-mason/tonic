@@ -187,4 +187,55 @@ else
     cat "$work/log" >&2
     echo "the user's tools are not kept"
 fi
+
+if [ "$host_os" = macos ]; then
+    mkdir -p "$work/sdk" "$work/machine/bin" "$work/machine/lib" "$work/user/lib"
+    : > "$work/machine/lib/libtonic_machine.a"
+    : > "$work/user/lib/libtonic_user.a"
+    printf '#!/bin/sh\necho "%s"\n' "$work/machine" > "$work/machine/bin/brew"
+    chmod +x "$work/machine/bin/brew"
+    echo 'set(USER_FILE_WAS_READ TRUE)' > "$work/sdk/user.cmake"
+    cat > "$work/sdk/CMakeLists.txt" <<'EOF'
+cmake_minimum_required(VERSION 3.24)
+project(sdk C)
+find_package(ZLIB)
+find_library(CORE_FOUNDATION CoreFoundation)
+find_library(MACHINE tonic_machine)
+find_library(USER tonic_user)
+foreach(name ZLIB_LIBRARY ZLIB_INCLUDE_DIR CORE_FOUNDATION)
+    string(FIND "${${name}}" "${SDK}/" position)
+    if(NAMED AND NOT position EQUAL 0)
+        message(SEND_ERROR "${name} is ${${name}}, which is not in ${SDK}")
+    elseif(NOT NAMED AND ${name})
+        message(SEND_ERROR "${name} is ${${name}}, but no SDK was named")
+    endif()
+endforeach()
+if(MACHINE)
+    message(SEND_ERROR "found ${MACHINE} of this machine")
+endif()
+if(NOT USER)
+    message(SEND_ERROR "did not find the library in the user's folder")
+endif()
+if(NOT USER_FILE_WAS_READ)
+    message(SEND_ERROR "did not read the user's CMAKE_PROJECT_INCLUDE")
+endif()
+EOF
+    for target in aarch64-macos x86_64-macos; do
+        for named in ON OFF; do
+            sdk=$(host_sdk "$target")
+            set --
+            if [ $named = ON ]; then set -- -DCMAKE_OSX_SYSROOT="$sdk"; fi
+            if PATH="$work/machine/bin:$PATH" cmake -G Ninja -S "$work/sdk" -B "$work/sdk/$target-$named" \
+                -DCMAKE_TOOLCHAIN_FILE="$root/cmake/tonic.cmake" -DTONIC_EXECUTABLE="$tonic" -DTONIC_TARGET="$target" \
+                -DCMAKE_PREFIX_PATH="$work/user" -DCMAKE_FIND_ROOT_PATH="$work/user" -DCMAKE_PROJECT_INCLUDE="$work/sdk/user.cmake" \
+                -DSDK="$sdk" -DNAMED=$named "$@" > "$work/log" 2>&1; then
+                echo "$target finds the libraries of a named SDK only: $named"
+            else
+                failed=1
+                cat "$work/log" >&2
+                echo "$target does not search a named SDK correctly: $named"
+            fi
+        done
+    done
+fi
 exit $failed
