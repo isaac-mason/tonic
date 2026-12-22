@@ -47,7 +47,7 @@ void _start(void) { length = strlen(text); for (;;) {} }' > length.c
 echo 'int helper(void); int main(void) { return helper() - 7; }' > use_helper.c
 echo '#include <string>
 int main() { return static_cast<int>(std::to_string(1).size()) - 1; }' > string.cpp
-cat > raw.c <<'EOS'
+cat > syscall.h <<'EOS'
 static long call(long number, long first, const void *second, long third) {
 #if defined(__x86_64__)
     long result;
@@ -62,15 +62,36 @@ static long call(long number, long first, const void *second, long third) {
     return x0;
 #endif
 }
-void _start(void) {
+static void print(const char *text, long size) {
 #if defined(__x86_64__)
-    call(1, 1, "raw\n", 4);
-    call(60, 7, 0, 0);
+    call(1, 1, text, size);
 #else
-    call(64, 1, "raw\n", 4);
-    call(93, 7, 0, 0);
+    call(64, 1, text, size);
+#endif
+}
+static void leave(long status) {
+#if defined(__x86_64__)
+    call(60, status, 0, 0);
+#else
+    call(93, status, 0, 0);
 #endif
     for (;;) {}
+}
+EOS
+cat > raw.c <<'EOS'
+#include "syscall.h"
+void _start(void) {
+    print("raw\n", 4);
+    leave(7);
+}
+EOS
+cat > table.c <<'EOS'
+#include "syscall.h"
+static const char *const volatile table[] = {"ta", "ble\n"};
+void _start(void) {
+    print(table[0], 2);
+    print(table[1], 4);
+    leave(7);
 }
 EOS
 host_library=
@@ -151,6 +172,35 @@ for arch in x86_64 aarch64; do
         links "$target -r -lgcc" cc -target "$target" -r -nostdlib divide.o -lgcc -o part.o
         links "$target after -r -lgcc" cc -target "$target" -nostdlib part.o -o start
     done
+    target=$arch-linux-gnu
+    case $arch in
+    x86_64) interpreter=/lib64/ld-linux-x86-64.so.2 ;;
+    aarch64) interpreter=/lib/ld-linux-aarch64.so.1 ;;
+    esac
+    for option in -nostdlib '-nodefaultlibs -nostartfiles' '-nolibc -nostartfiles'; do
+        rm -f table
+        # shellcheck disable=SC2086
+        links "$target $option -pie" cc -target "$target" $option -fPIE -pie table.c -o table
+        image=$("$python" -B "$here/image.py" table 2>&1) || true
+        case $image in
+        *"interpreter=$interpreter "*) ;;
+        *) fail "$target $option -pie made $image" ;;
+        esac
+        status=0
+        printed=$(run_target "$target" "$work" ./table 2>&1) || status=$?
+        if [ "$status" -eq 77 ]; then
+            if [ "$arch-linux" = "$host_arch-$host_os" ]; then fail "$target $option -pie did not run on this host"; fi
+        elif [ "$status" -ne 7 ] || [ "$printed" != table ]; then
+            fail "$target $option -pie exited with $status and printed '$printed'"
+        fi
+    done
+    links "$target -nostdlib -static-pie" cc -target "$target" -nostdlib -fPIE -static-pie table.c -o table
+    image=$("$python" -B "$here/image.py" table 2>&1) || true
+    case $image in
+    *'interpreter=none '*) ;;
+    *) fail "$target -nostdlib -static-pie made $image" ;;
+    esac
+
     target=$arch-linux-musl
     links "$target -r -lc" cc -target "$target" -r -nostdlib -ffreestanding length.c -lc -o part.o
     links "$target after -r -lc" cc -target "$target" -nostdlib part.o -o start
