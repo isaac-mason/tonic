@@ -78,73 +78,25 @@ jobs:
           (cd dist/tree && cmake -E tar xf "../../$archive")
           tonic=$(find "$PWD/dist/tree" -maxdepth 2 -type f \( -name tonic -o -name tonic.exe \) | head -n 1)
           test -n "$tonic"
-          # Mach-O sanitizer links embed the install path. Windows resolves it with a drive prefix.
-          if [ "$RUNNER_OS" = Windows ]; then
-            install_dir=/d/opt/tonic
-            mkdir -p /d/opt
-            mkdir "$install_dir"
-          else
-            install_dir=/opt/tonic
-            sudo mkdir "$install_dir"
-            sudo chown "$(id -u):$(id -g)" "$install_dir"
-          fi
-          cp -R "$(dirname "$tonic")/." "$install_dir/"
-          tonic=$install_dir/$(basename "$tonic")
-          echo "archive=$archive" >> "$GITHUB_OUTPUT"
-          echo "tonic=$tonic" >> "$GITHUB_OUTPUT"
-
-      - name: Install the musl loader and Zstandard
-        if: runner.os == 'Linux'
-        run: sudo apt-get install -y musl zstd
-
-      - name: Version
-        run: tests/version.sh "${{ steps.fetch.outputs.tonic }}" "${{ matrix.host }}"
-
-      - name: Check compiler and archive commands
-        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
-        run: |
-          tests/frontend.sh "${{ steps.fetch.outputs.tonic }}"
-          tests/cmake-ar.sh "${{ steps.fetch.outputs.tonic }}"
-
-      - name: Determinism
-        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
-        run: tests/determinism.sh "${{ steps.fetch.outputs.tonic }}" | tee results/determinism.txt
-
-      - name: Programs
-        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
-        run: tests/programs.sh "${{ steps.fetch.outputs.tonic }}" "$RUNNER_TEMP/programs" | tee results/programs.txt
+          .github/scripts/install.sh "$tonic"
 
       - name: Fetch the LLVM sources
-        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
         run: |
           . ./pins
           . tools/llvm_source.sh
           llvm_checkout "$PWD/llvm-project" "$llvm_tag" "$llvm_commit" "$PWD/patches"
 
-      - name: Pieces on first use
-        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
-        run: tests/cache-all.sh "${{ steps.fetch.outputs.tonic }}" "$(dirname "${{ steps.fetch.outputs.tonic }}")/lib" | tee results/cache-all.txt
-
-      - name: UBSan
-        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
-        run: tests/ubsan.sh "${{ steps.fetch.outputs.tonic }}" "$RUNNER_TEMP/ubsan" | tee results/ubsan.txt
-
-      - name: ASan
-        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
-        run: tests/asan.sh "${{ steps.fetch.outputs.tonic }}" "$RUNNER_TEMP/asan" | tee results/asan.txt
-
-      - name: TSan
-        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
-        run: tests/tsan.sh "${{ steps.fetch.outputs.tonic }}" "$RUNNER_TEMP/tsan" | tee results/tsan.txt
-
-      - name: Real projects
-        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
-        run: tests/real/run.sh "${{ steps.fetch.outputs.tonic }}" "$RUNNER_TEMP/real" | tee results/real.txt
+      - uses: ./.github/actions/test-host
+        with:
+          host: ${{ matrix.host }}
+          tonic: ${{ steps.fetch.outputs.tonic }}
+          stage: stage1
+          keep-going: "true"
 
       - name: Report
         if: always() && steps.fetch.outcome == 'success'
         run: |
-          for name in determinism programs ubsan asan tsan real; do
+          for name in build-systems determinism programs program-runs ubsan asan tsan runtimes real; do
             [ -f "results/$name.txt" ] || continue
             printf '### %s %s\n```\n' "${{ matrix.host }}" "$name" >> "$GITHUB_STEP_SUMMARY"
             cat "results/$name.txt" >> "$GITHUB_STEP_SUMMARY"
@@ -178,53 +130,4 @@ jobs:
 
       - name: Compare digests across hosts
         if: ${{ !cancelled() }}
-        shell: bash
-        run: |
-          set -u
-          [ -d results ] || { echo 'no host produced results' | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; }
-          hosts=$(ls results | sed 's/^results-//')
-          echo "hosts with results: $hosts" | tee -a "$GITHUB_STEP_SUMMARY"
-          status=0
-          if [ "$(printf '%s\n' "$hosts" | wc -l)" -ne 6 ]; then
-            echo "expected results from all six hosts" | tee -a "$GITHUB_STEP_SUMMARY"
-            status=1
-          fi
-          for host in $hosts; do
-            for name in determinism programs ubsan asan tsan; do
-              file=results/results-$host/$name.txt
-              if [ ! -s "$file" ]; then
-                echo "missing $name results from $host" | tee -a "$GITHUB_STEP_SUMMARY"
-                status=1
-                continue
-              fi
-              case $name in
-              determinism | programs) awk '{ $1 = $1; print }' "$file" | sort > "results/$host-$name.digests" ;;
-              ubsan | asan | tsan) awk '{ print $1, $2, $4 }' "$file" | sort > "results/$host-$name.digests" ;;
-              esac
-            done
-          done
-          for name in determinism programs ubsan asan tsan; do
-            reference=
-            for host in $hosts; do
-              file=results/$host-$name.digests
-              [ -f "$file" ] || continue
-              if [ -z "$reference" ]; then
-                reference=$host
-                continue
-              fi
-              if diff "results/$reference-$name.digests" "$file" > "results/$reference-$host-$name.diff"; then
-                echo "$name: $host matches $reference" | tee -a "$GITHUB_STEP_SUMMARY"
-              else
-                echo "$name: $host differs from $reference" | tee -a "$GITHUB_STEP_SUMMARY"
-                cat "results/$reference-$host-$name.diff"
-                case "$name-$host" in
-                  asan-*-windows | tsan-*-windows)
-                    if grep -q 'macos' "results/$reference-$host-$name.diff"; then
-                      echo 'Mach-O sanitizer rpaths include the drive-qualified installation from GetModuleFileNameW (Windows/Path.inc:207-237).' >> "$GITHUB_STEP_SUMMARY"
-                    fi ;;
-                esac
-                status=1
-              fi
-            done
-          done
-          exit $status
+        run: .github/scripts/compare-digests.sh

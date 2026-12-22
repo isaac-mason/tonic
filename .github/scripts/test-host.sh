@@ -36,7 +36,19 @@ if [ "$host" = x86_64-windows ] && [ -n "${TONIC_WINDOWS_CLANG_RUN_ID:-}" ]; the
 fi
 control=${TONIC_CONTROL:-}
 compare_link=${TONIC_COMPARE_LINK:-0}
+build_systems="cmake meson autotools make cargo cgo"
+if [ "$host_os" = windows ]; then build_systems="cmake meson make cargo cgo"; fi
 strict_update=${TONIC_BAR_STRICT_UPDATE:-0}
+stage=${TONIC_STAGE:-stage2}
+case $stage in
+stage1 | stage2) ;;
+*)
+    echo "test-host: unsupported stage: $stage" >&2
+    exit 2
+    ;;
+esac
+keep_going=${TONIC_KEEP_GOING:-0}
+failed_phases=
 
 mkdir -p "$results" "$work"
 results=$(cd "$results" && pwd)
@@ -76,6 +88,11 @@ run_phase() {
     set -e
     end=$(date +%s)
     record_duration "$phase" "$((end - start))"
+    if [ "$status" -ne 0 ] && [ "$keep_going" = 1 ]; then
+        echo "test-host: $phase failed" >&2
+        failed_phases="$failed_phases $phase"
+        return 0
+    fi
     return "$status"
 }
 
@@ -83,10 +100,11 @@ phase_install() {
     if [ "$host_os" = linux ]; then
         sudo apt-get install -y musl zstd
     fi
+    .github/scripts/build-systems.sh
 }
 
 phase_version() {
-    tests/version.sh "$tonic" "$host" stage2
+    tests/version.sh "$tonic" "$host" "$stage"
 }
 
 phase_plugin() {
@@ -107,10 +125,25 @@ phase_update() {
 
 phase_frontend() {
     tests/frontend.sh "$tonic"
+    tests/link-defaults.sh "$tonic"
+    tests/driver-options.sh "$tonic"
+    tests/mingw-libc.sh "$tonic" "$host"
+    tests/libcxx-config.sh "$tonic"
+    tests/glibc-symbols.sh "$tonic"
+    "$(command -v python3 || command -v python)" -B tests/macos-images.py "$tonic"
 }
 
 phase_cmake_ar() {
     tests/cmake-ar.sh "$tonic"
+}
+
+phase_cache() {
+    tests/piece-identity.sh "$tonic"
+    tests/cache-use.sh "$tonic"
+}
+
+phase_build_systems() {
+    TONIC_BUILD_SYSTEMS_REQUIRED="$build_systems" tests/build-systems/run.sh "$tonic" "$work/build-systems" | tee "$results/build-systems.txt"
 }
 
 phase_determinism() {
@@ -119,6 +152,22 @@ phase_determinism() {
 
 phase_programs() {
     tests/programs.sh "$tonic" "$work/programs" | tee "$results/programs.txt"
+}
+
+phase_run_programs() {
+    tests/run-programs.sh "$work/programs" | tee "$results/program-runs.txt"
+}
+
+phase_cxx() {
+    tests/cxx.sh "$tonic" "$work/cxx" | tee "$results/cxx.txt"
+}
+
+phase_rc() {
+    tests/rc.sh "$tonic"
+}
+
+phase_pieces() {
+    tests/cache-all.sh "$tonic" "$(dirname "$tonic")/lib" | tee "$results/cache-all.txt"
 }
 
 phase_ubsan() {
@@ -131,6 +180,10 @@ phase_asan() {
 
 phase_tsan() {
     tests/tsan.sh "$tonic" "$work/tsan" | tee "$results/tsan.txt"
+}
+
+phase_runtimes() {
+    tests/runtimes.sh "$tonic" "$work/runtimes" | tee "$results/runtimes.txt"
 }
 
 phase_control() {
@@ -174,9 +227,10 @@ phase_bar() {
 if [ "$mode" = pre ]; then
     run_phase install phase_install
     run_phase version phase_version
-    if [ "$host_os" = macos ]; then
+    if [ "$host_os" = macos ] && [ "$stage" = stage2 ]; then
         run_phase plugin phase_plugin
     fi
+    [ -z "$failed_phases" ] || exit 1
     exit 0
 fi
 
@@ -185,11 +239,20 @@ if [ -n "$clang_run_id" ]; then
 fi
 run_phase frontend phase_frontend
 run_phase cmake-ar phase_cmake_ar
+run_phase build-systems phase_build_systems
+run_phase cache phase_cache
 run_phase determinism phase_determinism
 run_phase programs phase_programs
+run_phase run-programs phase_run_programs
+run_phase cxx phase_cxx
+run_phase rc phase_rc
+if [ "$stage" = stage1 ]; then
+    run_phase pieces phase_pieces
+fi
 run_phase ubsan phase_ubsan
 run_phase asan phase_asan
 run_phase tsan phase_tsan
+run_phase runtimes phase_runtimes
 case $compare_link in
 1 | true | yes | on) run_phase control phase_control ;;
 esac
@@ -197,4 +260,8 @@ run_phase real phase_real
 if [ -n "$clang_run_id" ]; then
     run_phase reference phase_reference
     run_phase bar phase_bar
+fi
+if [ -n "$failed_phases" ]; then
+    echo "test-host: failed phases:$failed_phases" >&2
+    exit 1
 fi

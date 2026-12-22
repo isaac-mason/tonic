@@ -54,11 +54,56 @@ write_stub tests/frontend.sh <<'EOF'
 echo "frontend $*" >> "$TEST_LOG"
 [ "${PHASE_FAIL:-}" != frontend ] || exit 1
 EOF
+write_stub tests/glibc-symbols.sh <<'EOF'
+#!/bin/sh
+exit 0
+EOF
+write_stub tests/macos-images.py <<'EOF'
+raise SystemExit(0)
+EOF
+write_stub tests/link-defaults.sh <<'EOF'
+#!/bin/sh
+exit 0
+EOF
+write_stub tests/driver-options.sh <<'EOF'
+#!/bin/sh
+exit 0
+EOF
+write_stub tests/mingw-libc.sh <<'EOF'
+#!/bin/sh
+exit 0
+EOF
+write_stub tests/libcxx-config.sh <<'EOF'
+#!/bin/sh
+exit 0
+EOF
 
 write_stub tests/cmake-ar.sh <<'EOF'
 #!/bin/sh
 echo "cmake-ar $*" >> "$TEST_LOG"
 [ "${PHASE_FAIL:-}" != cmake-ar ] || exit 1
+EOF
+
+write_stub tests/piece-identity.sh <<'EOF'
+#!/bin/sh
+echo "cache $*" >> "$TEST_LOG"
+[ "${PHASE_FAIL:-}" != cache ] || exit 1
+EOF
+write_stub tests/cache-use.sh <<'EOF'
+#!/bin/sh
+exit 0
+EOF
+
+write_stub .github/scripts/build-systems.sh <<'EOF'
+#!/bin/sh
+exit 0
+EOF
+
+write_stub tests/build-systems/run.sh <<'EOF'
+#!/bin/sh
+echo "build-systems $*" >> "$TEST_LOG"
+[ -n "${TONIC_BUILD_SYSTEMS_REQUIRED:-}" ] || { echo "build-systems: nothing is required" >&2; exit 1; }
+[ "${PHASE_FAIL:-}" != build-systems ] || exit 1
 EOF
 
 write_stub tests/determinism.sh <<'EOF'
@@ -77,6 +122,31 @@ echo program-output
 [ "${PHASE_FAIL:-}" != programs ] || exit 1
 EOF
 
+write_stub tests/run-programs.sh <<'EOF'
+#!/bin/sh
+echo "run-programs $*" >> "$TEST_LOG"
+[ -f "$1/marker" ] || { echo "run-programs: missing program binaries in $1" >&2; exit 1; }
+[ "${PHASE_FAIL:-}" != run-programs ] || exit 1
+EOF
+
+write_stub tests/cxx.sh <<'EOF'
+#!/bin/sh
+echo "cxx $*" >> "$TEST_LOG"
+[ "${PHASE_FAIL:-}" != cxx ] || exit 1
+EOF
+
+write_stub tests/rc.sh <<'EOF'
+#!/bin/sh
+echo "rc $*" >> "$TEST_LOG"
+[ "${PHASE_FAIL:-}" != rc ] || exit 1
+EOF
+
+write_stub tests/cache-all.sh <<'EOF'
+#!/bin/sh
+echo "pieces $*" >> "$TEST_LOG"
+[ "${PHASE_FAIL:-}" != pieces ] || exit 1
+EOF
+
 write_stub tests/ubsan.sh <<'EOF'
 #!/bin/sh
 echo "ubsan $*" >> "$TEST_LOG"
@@ -93,6 +163,12 @@ write_stub tests/tsan.sh <<'EOF'
 #!/bin/sh
 echo "tsan $*" >> "$TEST_LOG"
 [ "${PHASE_FAIL:-}" != tsan ] || exit 1
+EOF
+
+write_stub tests/runtimes.sh <<'EOF'
+#!/bin/sh
+echo "runtimes $*" >> "$TEST_LOG"
+[ "${PHASE_FAIL:-}" != runtimes ] || exit 1
 EOF
 
 write_stub .github/scripts/control.sh <<'EOF'
@@ -149,11 +225,11 @@ sequence_for() {
     local host=$1 compare=$2 strict=$3 clang_id=$4 out="install version"
     case $host in *-macos) out="$out plugin" ;; esac
     if [ -n "$clang_id" ]; then
-        out="$out update frontend cmake-ar determinism programs ubsan asan tsan"
+        out="$out update frontend cmake-ar build-systems cache determinism programs run-programs cxx rc ubsan asan tsan runtimes"
         if [ "$compare" = 1 ]; then out="$out control"; fi
         out="$out real reference bar"
     else
-        out="$out frontend cmake-ar determinism programs ubsan asan tsan"
+        out="$out frontend cmake-ar build-systems cache determinism programs run-programs cxx rc ubsan asan tsan runtimes"
         if [ "$compare" = 1 ]; then out="$out control"; fi
         out="$out real"
     fi
@@ -192,6 +268,8 @@ start_case() {
     export TONIC_COMPARE_LINK=$compare
     export TONIC_BAR_STRICT_UPDATE=$strict
     export TEST_LOG=$CASE_DIR/log
+    export TONIC_STAGE=stage2
+    export TONIC_KEEP_GOING=0
     export PHASE_FAIL=$phase_fail
     export UPDATE_LOG=$CASE_DIR/updates
     export ROOT=$stub
@@ -285,7 +363,7 @@ status=0
 expect_eq "$(log_phases "$CASE_DIR/log")" "version" "missing Mac headers stops before plugin"
 echo "ok: missing unpacked Mac headers stops before plugin"
 
-for phase in install version plugin update frontend cmake-ar determinism programs ubsan asan tsan control real reference bar; do
+for phase in install version plugin update frontend cmake-ar build-systems cache determinism programs run-programs cxx rc ubsan asan tsan runtimes control real reference bar; do
     host=x86_64-linux
     if [ "$phase" = plugin ]; then host=aarch64-macos; fi
     start_case "$host" "$phase" 1 0 123
@@ -298,5 +376,29 @@ for phase in install version plugin update frontend cmake-ar determinism program
     fi
     echo "ok: failing $phase fixture stops after $phase"
 done
+
+stage1_run=$(sequence_for aarch64-macos 0 0 "" | sed 's/^install version plugin //; s/ rc / rc pieces /')
+start_case aarch64-macos "" 0 0 ""
+export TONIC_STAGE=stage1 TONIC_KEEP_GOING=1
+status=0
+execute_case || status=$?
+expect_eq "$status" 0 "stage 1 run"
+expect_eq "$(log_phases "$CASE_DIR/log")" "version $stage1_run" "stage 1 phase order"
+grep -Fq "version $stub/tonic aarch64-macos stage1" "$CASE_DIR/log" || fail "stage 1 version argument missing"
+echo "ok: a stage 1 compiler builds its pieces and needs no plugin headers"
+
+for phase in frontend run-programs real; do
+    start_case aarch64-macos "$phase" 0 0 ""
+    export TONIC_STAGE=stage1 TONIC_KEEP_GOING=1
+    status=0
+    execute_case 2> "$CASE_DIR/err" || status=$?
+    [ "$status" -ne 0 ] || fail "failing $phase was hidden by TONIC_KEEP_GOING"
+    expect_eq "$(log_phases "$CASE_DIR/log")" "version $stage1_run" "failing $phase stopped a later phase"
+    grep -Fxq "test-host: failed phases: $phase" "$CASE_DIR/err" || fail "failing $phase was not named"
+done
+start_case aarch64-macos version 0 0 ""
+export TONIC_STAGE=stage1 TONIC_KEEP_GOING=1
+if execute_case 2> /dev/null; then fail "failing version was hidden by TONIC_KEEP_GOING"; fi
+echo "ok: TONIC_KEEP_GOING runs every phase and still fails"
 
 echo "all test-host fixtures passed"

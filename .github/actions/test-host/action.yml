@@ -43,6 +43,14 @@ inputs:
     description: Set TONIC_BAR_STRICT_UPDATE=1 to pass --strict to tests/bar/update.sh
     required: false
     default: "false"
+  stage:
+    description: stage1 or stage2, the compiler being tested
+    required: false
+    default: stage2
+  keep-going:
+    description: Run every phase and fail at the end when true
+    required: false
+    default: "false"
 runs:
   using: composite
   steps:
@@ -60,6 +68,8 @@ runs:
         TONIC_CONTROL: ${{ inputs.control }}
         TONIC_COMPARE_LINK: ${{ inputs.compare-link == 'true' && '1' || '0' }}
         TONIC_BAR_STRICT_UPDATE: ${{ inputs.bar-strict-update == 'true' && '1' || '0' }}
+        TONIC_STAGE: ${{ inputs.stage }}
+        TONIC_KEEP_GOING: ${{ inputs.keep-going == 'true' && '1' || '0' }}
       run: .github/scripts/test-host.sh pre
     - uses: actions/setup-node@v4
       if: inputs.clang-run-id != ''
@@ -83,4 +93,6 @@ runs:
         TONIC_CONTROL: ${{ inputs.control }}
         TONIC_COMPARE_LINK: ${{ inputs.compare-link == 'true' && '1' || '0' }}
         TONIC_BAR_STRICT_UPDATE: ${{ inputs.bar-strict-update == 'true' && '1' || '0' }}
+        TONIC_STAGE: ${{ inputs.stage }}
+        TONIC_KEEP_GOING: ${{ inputs.keep-going == 'true' && '1' || '0' }}
       run: .github/scripts/test-host.sh run
