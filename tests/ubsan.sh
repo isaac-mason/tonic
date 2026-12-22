@@ -65,6 +65,7 @@ for target in $targets; do
     esac
     case $target in
     *-linux-*)
+        exports_only_runtime undefined || failed=1
         "$tonic" c++ -target "$target" -O0 -g -fPIE -pie -fsanitize=undefined,vptr ubsan.cpp -o "$output/ubsan-pie-$target"
         check "$target" pie "$downcast" "$output/ubsan-pie-$target" || failed=1
         ;;

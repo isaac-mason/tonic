@@ -84,8 +84,14 @@ bool buildArchive(const PieceContext &context, const PieceRequest &request, cons
     PieceArchive archive;
     archive.name = request.name;
     archive.objects = std::move(objects);
-    recipe.archives.push_back(std::move(archive));
     recipe.outputs.push_back(request.name);
+    if (request.name != "libclang_rt.asan_static.a") {
+        archive.exports = request.name + ".syms";
+        if (request.name == "libclang_rt.asan.a")
+            archive.extraExports.push_back("@root@/llvm/compiler-rt/lib/asan/asan.syms.extra");
+        recipe.outputs.push_back(archive.exports);
+    }
+    recipe.archives.push_back(std::move(archive));
     return runRecipe(context, recipe, entry, error);
 }
 

@@ -1,5 +1,6 @@
 #include "pieces.h"
 #include "pieces/common.h"
+#include "runtime_exports.h"
 
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringRef.h"
@@ -394,6 +395,13 @@ bool buildRecipe(const PieceRecipe &recipe, const PieceRunnerOptions &options, c
         }
         if (!executeCommand(options, workDirectory, environment, responseCounter, arguments, archivePath, error))
             return false;
+        if (!archive.exports.empty()) {
+            std::vector<std::string> extra;
+            for (const std::string &file : archive.extraExports)
+                extra.push_back(expandPlaceholders(file, recipe, workDirectory));
+            if (!writeRuntimeExports(archivePath, extra, resolveWorkPath(workDirectory, archive.exports), error))
+                return false;
+        }
     }
 
     std::string commandOutput = resolveWorkPath(workDirectory, recipe.outputs.empty() ? "command" : recipe.outputs.front());
@@ -500,6 +508,9 @@ bool runPiece(Cache &cache, const PieceRecipe &recipe, const PieceRunnerOptions 
     for (const PieceArchive &archive : recipe.archives) {
         inputs.push_back(CacheInput::string(archive.name));
         inputs.push_back(CacheInput::stringsList(archive.objects));
+        inputs.push_back(CacheInput::string(archive.exports));
+        for (const std::string &file : archive.extraExports)
+            inputs.push_back(CacheInput::file(expandPlaceholders(file, recipe, ""), 1, false));
     }
     for (const PieceCommand &command : recipe.commands)
         inputs.push_back(CacheInput::stringsList(command.arguments));

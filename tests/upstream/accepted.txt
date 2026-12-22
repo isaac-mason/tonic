@@ -73,3 +73,5 @@ ubsan-macos * link.defaults ubsan none : the UndefinedBehaviorSanitizer runtime 
 ubsan-macos * link.flags none -force_load,<own> : the UndefinedBehaviorSanitizer runtime is linked statically
 ubsan-macos * link.defaults none c++ : the UndefinedBehaviorSanitizer runtime is linked statically
 ubsan-macos * link.rpath * none : the UndefinedBehaviorSanitizer runtime is linked statically
+asan-gnu,tsan-gnu,ubsan-gnu * link.flags --export-dynamic none : the reference has no runtime installed, so it finds no list of the runtime's exports
+asan-gnu,tsan-gnu,ubsan-gnu * link.flags none --dynamic-list=<own> : the reference has no runtime installed, so it finds no list of the runtime's exports

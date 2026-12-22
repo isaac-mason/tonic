@@ -48,6 +48,11 @@ std::string runtimeName(llvm::StringRef argument) {
     return name == "libclang_rt.profile_osx.a" ? profileName : name;
 }
 
+bool listsExports(llvm::StringRef name) {
+    return llvm::is_contained({"libclang_rt.asan.a", "libclang_rt.asan_cxx.a", "libclang_rt.tsan.a", "libclang_rt.tsan_cxx.a",
+                               "libclang_rt.ubsan_standalone.a", "libclang_rt.ubsan_standalone_cxx.a"}, name);
+}
+
 std::string displayName(llvm::StringRef name) {
     name.consume_front(runtimePrefix);
     static const std::pair<const char *, const char *> names[] = {
@@ -272,9 +277,20 @@ bool linkRuntimes(const RuntimePlan &plan, const Target &target, std::vector<std
                   ResolveRuntime resolve, RuntimeLink &link) {
     std::vector<std::string> placed;
     bool linked = false;
+    bool listed = false;
+    bool unlisted = false;
+    std::string exports;
     for (const std::string &argument : arguments) {
         if (!isRuntimePath(argument, plan.resourceDirectory)) {
+            if (listed && !unlisted && argument == "--export-dynamic") {
+                listed = false;
+                continue;
+            }
             if (!plan.cxxLibrary || argument != "-lc++") placed.push_back(argument);
+            if (!exports.empty() && argument == "--no-whole-archive") {
+                placed.push_back("--dynamic-list=" + exports);
+                exports.clear();
+            }
             continue;
         }
         std::string name = runtimeName(argument);
@@ -283,6 +299,12 @@ bool linkRuntimes(const RuntimePlan &plan, const Target &target, std::vector<std
         if (!resolve(name, piece)) return false;
         placed.push_back(piece);
         linked = linked || name != profileName;
+        if (listsExports(name)) {
+            exports = piece + ".syms";
+            listed = true;
+        } else if (name == "libclang_rt.lsan.a") {
+            unlisted = true;
+        }
     }
     arguments = std::move(placed);
 

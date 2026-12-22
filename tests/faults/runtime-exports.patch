@@ -1,0 +1,13 @@
+diff --git a/src/runtimes.cpp b/src/runtimes.cpp
+index 3876a7b..f167b98 100644
+--- a/src/runtimes.cpp
++++ b/src/runtimes.cpp
+@@ -299,7 +299,7 @@ bool linkRuntimes(const RuntimePlan &plan, const Target &target, std::vector<std
+         if (!resolve(name, piece)) return false;
+         placed.push_back(piece);
+         linked = linked || name != profileName;
+-        if (listsExports(name)) {
++        if (false) {
+             exports = piece + ".syms";
+             listed = true;
+         } else if (name == "libclang_rt.lsan.a") {

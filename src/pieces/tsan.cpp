@@ -111,8 +111,11 @@ bool buildTsan(const PieceContext &context, const PieceRequest &request, CacheEn
         PieceArchive archive;
         archive.name = archiveName;
         archive.objects = request.name == "libclang_rt.tsan.a" ? mainObjects : cxxObjects;
-        recipe.archives.push_back(std::move(archive));
+        archive.exports = archiveName + ".syms";
+        archive.extraExports.push_back("@root@/llvm/compiler-rt/lib/tsan/rtl/tsan.syms.extra");
         recipe.outputs.push_back(archiveName);
+        recipe.outputs.push_back(archive.exports);
+        recipe.archives.push_back(std::move(archive));
     }
 
     PieceRunnerOptions options;

@@ -30,6 +30,21 @@ names_runtime_source() {
     fi
 }
 
+exports_only_runtime() {
+    "$tonic" cc -target "$target" -Wl,-s "-fsanitize=$1" exports.c -o "$output/exports-$target" || return 1
+    "$tonic" cc -target "$target" -Wl,-s "-fsanitize=$1" -rdynamic exports.c -o "$output/exports-all-$target" || return 1
+    if LC_ALL=C grep -aq own_function "$output/exports-$target"; then
+        echo "$target $1: the program exports its own functions"
+        return 1
+    fi
+    for name in own_function __sanitizer_print_stack_trace; do
+        if ! LC_ALL=C grep -aq "$name" "$output/exports-all-$target"; then
+            echo "$target $1: -rdynamic does not export $name"
+            return 1
+        fi
+    done
+}
+
 target_os() {
     case $1 in
     *-macos*) echo macos ;;

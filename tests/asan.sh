@@ -134,6 +134,7 @@ for target in $targets; do
     case $target in
     *-linux-*)
         names_runtime_source asan "$output/asan-c-$target" || failed=1
+        exports_only_runtime address || failed=1
         "$tonic" cc -target "$target" -O0 -g -fPIE -pie -fsanitize=address asan.c -o "$output/asan-pie-$target"
         check "$target" pie "$output/asan-pie-$target" || failed=1
         ;;

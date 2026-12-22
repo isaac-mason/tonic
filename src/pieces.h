@@ -20,6 +20,8 @@ struct PieceCompile {
 struct PieceArchive {
     std::string name;
     std::vector<std::string> objects; // members in order
+    std::string exports; // when set, the file that lists what a program must export for this runtime
+    std::vector<std::string> extraExports; // files of further names for that list
 };
 
 struct PieceCommand {

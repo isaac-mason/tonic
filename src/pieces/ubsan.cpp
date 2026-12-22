@@ -142,8 +142,13 @@ bool buildUbsan(const PieceContext &context, const PieceRequest &request, CacheE
     archive.name = request.name;
     for (const PieceCompile &compile : recipe.compiles)
         archive.objects.push_back(compile.object);
-    recipe.archives.push_back(std::move(archive));
     recipe.outputs.push_back(request.name);
+    if (target.os == Os::Linux) {
+        archive.exports = request.name + ".syms";
+        archive.extraExports.push_back("@root@/llvm/compiler-rt/lib/ubsan/ubsan.syms.extra");
+        recipe.outputs.push_back(archive.exports);
+    }
+    recipe.archives.push_back(std::move(archive));
 
     PieceRunnerOptions options;
     options.tonic = context.self;
