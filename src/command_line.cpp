@@ -370,6 +370,9 @@ static std::string targetChosenByWidth(const Arg &argument, const Target &target
     if (matches(argument, {options::OPT_m32}) && (target.arch == Arch::X86_64 || target.arch == Arch::Aarch64)) {
         return (target.arch == Arch::X86_64 ? "i386-" : "arm-") + system.str();
     }
+    if (matches(argument, {options::OPT_m16}) && target.arch == Arch::X86_64 && target.isDarwin) {
+        return "i386-" + system.str();
+    }
     if (matches(argument, {options::OPT_mx32}) && target.arch == Arch::X86_64) {
         return "x86_64-" + system.split('-').first.str() + (target.libc == Libc::Musl ? "-muslx32" : "-gnux32");
     }
