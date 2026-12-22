@@ -10,6 +10,10 @@ on:
         description: Native hosts to train, as a JSON array
         type: string
         default: '["aarch64-macos","x86_64-macos","aarch64-linux","x86_64-linux","aarch64-windows","x86_64-windows"]'
+      practice:
+        description: Accept an unfinished, prebuilt-LLVM or other-commit stage 1, and build the LLVM tools that it does not hold
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -32,6 +36,8 @@ jobs:
       run:
         shell: bash
     env:
+      GH_TOKEN: ${{ github.token }}
+      PRACTICE: ${{ inputs.practice && '--practice' || '' }}
       TONIC_BUILD: ${{ github.workspace }}/build/profile
       GIT_CONFIG_COUNT: 2
       GIT_CONFIG_KEY_0: core.autocrlf
@@ -40,14 +46,20 @@ jobs:
       GIT_CONFIG_VALUE_1: "true"
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Verify the stage 1 seed run
+        run: |
+          python=$(command -v python3 || command -v python)
+          "$python" -B .github/scripts/provenance.py $PRACTICE verify-run "${{ inputs.run-id }}" .github/workflows/stage1.yml seed.json "tonic-${{ matrix.host }}"
       - name: Check pinned profile validation
         run: tests/profile.sh
       - uses: ./.github/actions/seed
         with:
           run-id: ${{ inputs.run-id }}
           host: ${{ matrix.host }}
-      - name: Build TableGen and llvm-profdata
-        run: tests/native-tools.sh --profile-tools
+      - name: Take the LLVM tools from stage 1
+        run: .github/scripts/llvm-tools.sh "${{ matrix.host }}" seed.json --profile-tools
       - name: Build the IR-instrumented compiler
         run: |
           case "$RUNNER_OS" in

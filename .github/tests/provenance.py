@@ -20,6 +20,7 @@ STAGE1, CLANG = ".github/workflows/stage1.yml", ".github/workflows/clang.yml"
 PRACTICE = ("--practice",)
 BUILT_LLVM = {
     "aarch64-macos": "llvm-aarch64-macos",
+    "x86_64-macos": "llvm-cross-x86_64-macos",
     "aarch64-linux": "llvm-aarch64-linux",
     "x86_64-linux": "llvm-x86_64-linux",
     "aarch64-windows": "llvm-cross-aarch64-windows",
@@ -171,7 +172,7 @@ class ProducerRun(Fixture):
     def test_release_refuses_a_seed_that_reused_llvm(self):
         stage1 = (REPO / ".github/workflows/build.yml").read_text()
         built = {f"llvm-{host}" for host in re.findall(r"\{ host: ([\w-]+)", stage1)}
-        crossed = {f"llvm-cross-{host}" for host in re.findall(r"cross: ([\w-]+-windows)", stage1)}
+        crossed = {f"llvm-cross-{host}" for host in re.findall(r"cross: ([\w-]+)", stage1)}
         self.assertEqual(built | crossed, set(BUILT_LLVM.values()))
         for builder, llvm in BUILT_LLVM.items():
             with self.subTest(builder):
@@ -666,15 +667,17 @@ class Prebuilt(Fixture):
 class Tools(Fixture):
     TOOLS = ("llvm-tblgen", "clang-tblgen", "llvm-ar", "llvm-ranlib", "llvm-rc")
 
-    def take(self, builder="x86_64-linux", recorded=True, corrupt=False, held=True, expired=False, missing=None, **env):
-        name = f"llvm-{builder}"
+    def take(self, builder="x86_64-linux", recorded=True, corrupt=False, held=True, expired=False, missing=None, mode=(), **env):
+        cross = builder.endswith("-windows") or builder == "x86_64-macos"
+        name = f"llvm-{'cross-' if cross else ''}{builder}"
+        suffix = ".exe" if builder.endswith("-windows") else ""
         tree = self.work / "install"
         shutil.rmtree(tree, ignore_errors=True)
-        for tool in (*self.TOOLS, "llvm-libtool-darwin", "llvm-nm", "clang"):
+        for tool in (*self.TOOLS, "llvm-libtool-darwin", "llvm-nm", "llvm-profdata", "clang"):
             if tool != missing:
                 (tree / "bin").mkdir(parents=True, exist_ok=True)
-                (tree / "bin" / tool).write_text(tool)
-                (tree / "bin" / tool).chmod(0o755)
+                (tree / "bin" / (tool + suffix)).write_text(tool)
+                (tree / "bin" / (tool + suffix)).chmod(0o755)
         subprocess.run(["tar", "-cf", self.work / f"{name}.tar", "-C", tree, "."], check=True)
         (self.fake / "zip").unlink(missing_ok=True)
         subprocess.run(["cmake", "-E", "tar", "cf", self.fake / "zip", "--format=zip", f"{name}.tar"], cwd=self.work, check=True)
@@ -685,10 +688,15 @@ class Tools(Fixture):
         (self.fake / "found").write_text(json.dumps({"artifacts": [entry]}))
         (self.work / "seed.json").write_text(json.dumps(
             {"run_id": 77, "head_sha": self.sha, "artifacts": {name: digest} if recorded else {}}))
+        (self.repo / "tools").mkdir(exist_ok=True)
         self.write("tests/native-tools.sh", "#!/bin/sh\necho built $*\n")
         (self.repo / "tests/native-tools.sh").chmod(0o755)
+        shutil.copy2(REPO / "tools/llvm_tools.sh", self.repo / "tools")
         shutil.rmtree(self.repo / "build", ignore_errors=True)
-        return self.run_script("bash", ".github/scripts/llvm-tools.sh", builder, self.work / "seed.json", **env)
+        return self.run_script("bash", ".github/scripts/llvm-tools.sh", builder, self.work / "seed.json", *mode, **env)
+
+    def taken(self):
+        return {path.name for path in (self.repo / "build/stage1/llvm/bin").iterdir()}
 
     def test_release_takes_the_recorded_tools(self):
         proc = self.take()
@@ -700,7 +708,19 @@ class Tools(Fixture):
 
     def test_macos_also_takes_its_own_tools(self):
         self.accept(self.take("aarch64-macos"))
-        self.assertEqual({path.name for path in (self.repo / "build/stage1/llvm/bin").iterdir()}, {*self.TOOLS, "llvm-libtool-darwin", "llvm-nm"})
+        self.assertEqual(self.taken(), {*self.TOOLS, "llvm-libtool-darwin", "llvm-nm"})
+
+    def test_a_cross_built_host_takes_the_tools_stored_with_its_llvm(self):
+        self.accept(self.take("x86_64-macos"))
+        self.assertEqual(self.taken(), {*self.TOOLS, "llvm-libtool-darwin", "llvm-nm"})
+        self.accept(self.take("x86_64-windows"))
+        self.assertEqual(self.taken(), {f"{tool}.exe" for tool in self.TOOLS})
+
+    def test_training_also_takes_the_profile_tool(self):
+        self.accept(self.take(mode=("--profile-tools",)))
+        self.assertEqual(self.taken(), {*self.TOOLS, "llvm-profdata"})
+        self.reject(self.take(mode=("--profile-tools",), missing="llvm-profdata"), "has no ./bin/llvm-profdata")
+        self.assertIn("built --profile-tools", self.take(mode=("--profile-tools",), recorded=False, PRACTICE="--practice").stdout)
 
     def test_release_refuses_any_other_tools(self):
         for changes, message in ((dict(corrupt=True), "recorded"), (dict(held=False), "no longer holds"),
@@ -712,7 +732,8 @@ class Tools(Fixture):
                 self.assertNotIn("built --tools", proc.stdout)
 
     def test_builds_the_tools_that_stage_1_does_not_have(self):
-        for proc in (self.take("x86_64-windows"), self.take(recorded=False, PRACTICE="--practice")):
+        for proc in (self.take("x86_64-windows", missing="llvm-rc", PRACTICE="--practice"),
+                     self.take(recorded=False, PRACTICE="--practice")):
             self.accept(proc)
             self.assertIn("built --tools", proc.stdout)
         self.assertNotIn("built --tools", self.take(PRACTICE="--practice").stdout)

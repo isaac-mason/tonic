@@ -3,18 +3,32 @@ set -euo pipefail
 
 builder=$1
 seed=$2
+mode=${3:---tools}
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/../.." && pwd)
-name=llvm-$builder
+. "$root/tools/llvm_tools.sh"
 
+name=llvm-$builder
+suffix=
 case $builder in
-*-windows) exec "$root/tests/native-tools.sh" --tools ;;
+*-windows) name=llvm-cross-$builder suffix=.exe ;;
+x86_64-macos) name=llvm-cross-$builder ;;
 esac
+wanted=$(llvm_tools "$builder")
+if [ "$mode" = --profile-tools ]; then wanted="$wanted llvm-profdata"; fi
+members=()
+for tool in $wanted; do members+=("./bin/$tool$suffix"); done
+
+build() {
+    echo "The practice seed has no $1, so the tools are built here."
+    exec "$root/tests/native-tools.sh" "$mode"
+}
 if [ -n "${PRACTICE:-}" ] && ! grep -Fq "\"$name\":" "$seed"; then
-    echo "The practice seed has no $name for this LLVM, so its tools are built here."
-    exec "$root/tests/native-tools.sh" --tools
+    build "$name for this LLVM"
 fi
-mac_tools=
-case $builder in *-macos) mac_tools="./bin/llvm-libtool-darwin ./bin/llvm-nm" ;; esac
-"$here/prebuilt.sh" --seed "$seed" "$name" "$TONIC_BUILD/stage1/llvm" \
-    ./bin/llvm-tblgen ./bin/clang-tblgen ./bin/llvm-ar ./bin/llvm-ranlib ./bin/llvm-rc $mac_tools
+status=0
+"$here/prebuilt.sh" --seed "$seed" "$name" "$TONIC_BUILD/stage1/llvm" "${members[@]}" || status=$?
+if [ "$status" = 3 ] && [ -n "${PRACTICE:-}" ]; then
+    build "tools in its $name"
+fi
+exit "$status"

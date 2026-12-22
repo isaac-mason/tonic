@@ -147,6 +147,11 @@ def faults(documents):
         found.append("test.yml: leaves out a host without being asked")
     if "verify-release" not in text(documents["release.yml"]["jobs"]["verify"]["steps"][-1]):
         found.append("release.yml: does not require every job to have passed")
+    training = documents["profile.yml"]["jobs"]["build"]["steps"]
+    order = [next((index for index, step in enumerate(training) if wanted in text(step)), -1)
+             for wanted in ("verify-run", "llvm-tools.sh", "./cross", "tools/train.sh")]
+    if -1 in order or order != sorted(order):
+        found.append("profile.yml: trains without checking its stage 1 run and taking its tools")
     for name, inputs in ENTRIES:
         try:
             jobs = expand(documents, name, inputs)
@@ -379,6 +384,13 @@ class Workflows(unittest.TestCase):
         self.reject("test.yml: leaves out a host", lambda documents, _:
                     documents["test.yml"]["on"]["workflow_dispatch"]["inputs"]["hosts"].update(default="x86_64-linux"))
         self.reject("release.yml: does not require", lambda _, jobs: jobs["release.yml"]["verify"]["steps"].pop())
+
+    def test_training(self):
+        for wanted in ("verify-run", "llvm-tools.sh"):
+            def drop(_, jobs):
+                steps = jobs["profile.yml"]["build"]["steps"]
+                steps[:] = [step for step in steps if wanted not in text(step)]
+            self.reject("trains without checking", drop)
 
     def test_keep_going(self):
         def edit(value):

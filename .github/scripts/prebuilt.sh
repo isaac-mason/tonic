@@ -62,5 +62,14 @@ fi
 (cd "$scratch" && cmake -E tar xf artifact.zip && rm artifact.zip)
 rm -rf "$directory"
 mkdir -p "$directory"
+if [ $# -gt 0 ]; then
+    tar -tf "$scratch/$name.tar" > "$scratch/members"
+    for member in "$@"; do
+        if ! grep -Fxq -- "$member" "$scratch/members"; then
+            echo "prebuilt: $name from run $run has no $member" >&2
+            exit 3
+        fi
+    done
+fi
 tar -xf "$scratch/$name.tar" -C "$directory" "$@"
 echo "$name from stage 1 run $run at $revision"

@@ -6,6 +6,7 @@ cd "$root"
 . ./pins
 . ./tools/llvm_source.sh
 . ./tests/host.sh
+. ./tools/llvm_tools.sh
 build=${TONIC_BUILD:-$root/build/native-tools}
 export TONIC_BUILD=$build
 host=$host_arch-$host_os
@@ -44,9 +45,9 @@ case ${1:-} in
             -DLLVM_ENABLE_LIBEDIT=OFF -DLLVM_ENABLE_LIBXML2=OFF -DLLVM_ENABLE_ZSTD=OFF \
             -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF \
             -DLLVM_INCLUDE_DOCS=OFF -DCLANG_INCLUDE_TESTS=OFF -DCLANG_INCLUDE_DOCS=OFF "$@"
-        set -- llvm-tblgen clang-tblgen llvm-ar llvm-ranlib llvm-rc
+        # shellcheck disable=SC2046
+        set -- $(llvm_tools "$host")
         if [ "$mode" = --profile-tools ]; then set -- "$@" llvm-profdata; fi
-        if [ "$host_os" = macos ]; then set -- "$@" llvm-libtool-darwin llvm-nm; fi
         cmake --build "$tools" --target "$@"
         ;;
     *)

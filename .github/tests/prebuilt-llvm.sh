@@ -11,6 +11,7 @@ prefix=$work/build/cross/x86_64-windows-gnu/prefix
 
 mkdir -p "$tree/tools" "$work/bin" "$install/bin" "$install/lib" "$work/build/stage1/out" \
     "$work/build/stage1/compression" "$prefix/lib" "$prefix/include"
+cp "$root/tools/llvm_tools.sh" "$tree/tools/"
 cp "$root/bootstrap" "$root/cross" "$root/pins" "$tree/"
 echo 'llvm_checkout() { :; }' > "$tree/tools/llvm_source.sh"
 echo 'extract_archive() { :; }' > "$tree/tools/fetch.sh"
@@ -24,12 +25,18 @@ cat > "$work/bin/cmake" <<'EOF'
 echo "$*" >> "$CMAKE_LOG"
 case "$*" in *tonic-build*) exit 9 ;; esac
 directory=
+targets=
 while [ "$#" -gt 0 ]; do
-    case $1 in -B | --build) directory=$2 ;; esac
+    case $1 in
+    -B | --build) directory=$2 ;;
+    --target) shift; targets=$*; break ;;
+    esac
     shift
 done
 mkdir -p "$directory/bin" "$LLVM_BIN"
 touch "$directory/bin/clang-tblgen"
+case $directory in *windows*) suffix=.exe ;; *) suffix= ;; esac
+for target in $targets; do touch "$directory/bin/$target$suffix"; done
 EOF
 chmod +x "$work/bin/cmake"
 export PATH="$work/bin:$PATH" TONIC_BUILD="$work/build" CMAKE_LOG="$work/log" LLVM_BIN="$install/bin"
@@ -69,6 +76,27 @@ done
 printf '#!/bin/sh\n' > "$work/build/stage1/out/tonic"
 chmod +x "$work/build/stage1/out/tonic"
 check cross x86_64-windows-gnu "$prefix/.llvm" x86_64-windows-gnu
+[ ! -d "$prefix/bin" ] || fail "cross stored tools without being asked"
+printf '#!/bin/sh\n' > "$install/bin/llvm-libtool-darwin"
+chmod +x "$install/bin/llvm-libtool-darwin"
+for target in x86_64-windows-gnu x86_64-macos; do
+    prefix=$work/build/cross/$target/prefix
+    mkdir -p "$prefix/lib"
+    echo "$zlib_sha256" > "$prefix/.zlib"
+    echo "$zstd_sha256" > "$prefix/.zstd"
+    touch "$prefix/lib/libz.a" "$prefix/lib/libzstd.a"
+    rm -f "$prefix/.llvm"
+    ! TONIC_KEEP_TOOLS=1 "$tree/cross" "$target" > "$work/output" 2>&1 || fail "cross finished without a compiler"
+    suffix= extra=
+    case $target in
+    *windows*) suffix=.exe ;;
+    *) extra="llvm-libtool-darwin llvm-nm" ;;
+    esac
+    for tool in llvm-tblgen clang-tblgen llvm-ar llvm-ranlib llvm-rc llvm-profdata $extra; do
+        [ -f "$prefix/bin/$tool$suffix" ] || fail "cross did not store $tool for $target"
+    done
+    echo "ok: cross stores the LLVM tools for $target when asked"
+done
 
 echo profile > "$work/clang.profdata"
 for target in x86_64-linux-musl aarch64-linux-gnu; do
