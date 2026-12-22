@@ -325,6 +325,9 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
         for (const std::string &argument : linkModeArguments(linkOptions, target)) {
             arguments.push_back(argument);
         }
+        if (linkOptions.cxx) {
+            arguments.push_back("-fsanitize-link-c++-runtime");
+        }
         if (target.flavor == LinkerFlavor::Wasm) {
             arguments.push_back("-Wl,--no-entry");
         }
