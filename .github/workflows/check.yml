@@ -91,7 +91,7 @@ jobs:
         run: |
           .github/scripts/prebuilt.sh "llvm-${{ matrix.host }}" build/stage1/llvm
           ./bootstrap
-      - name: Test the cache and every piece family
+      - name: Test the cache with a fake compiler and changed inputs
         run: tests/pieces-all.sh build/stage1
       - name: Regenerate the builtins lists
         if: ${{ !cancelled() }}

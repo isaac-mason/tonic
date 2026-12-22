@@ -187,11 +187,12 @@ grep -Fq 'program-output' "$5/programs.txt" || { echo "bar: missing program outp
 [ "${PHASE_FAIL:-}" != bar ] || exit 1
 EOF
 
+piece_scripts="tests/cache-builtins.sh tests/cache-musl.sh tests/cache-glibc.sh tests/cache-glibc-stubs.sh tests/cache-mingw.sh tests/cache-mingw-imports.sh tests/cache-unwind.sh tests/cache-cxx.sh tests/cache-ubsan.sh tests/cache-asan.sh tests/cache-tsan.sh"
 for script in .github/scripts/build-systems.sh tests/link-defaults.sh tests/macos-unwind.sh tests/driver-options.sh tests/linker-wrapper.py tests/unicode.py tests/compile-database.py tests/driver-jobs.sh tests/mingw-libc.sh \
     tests/libcxx-config.sh tests/glibc-symbols.sh tests/macos-images.py tests/cmake-checks.sh tests/piece-stale.sh tests/piece-rebuild.sh \
     tests/cache-use.sh \
     tests/cache-faults.sh \
-    tests/small-disk.sh; do
+    tests/small-disk.sh $piece_scripts; do
     write_stub "$script" < /dev/null
 done
 
@@ -460,7 +461,7 @@ run_scripts() {
 
 run_scripts aarch64-macos stage2 ""
 expect_eq "$status" 0 "stage 2 scripts on a Mac"
-expect_eq "$(sort "$SCRIPT_LOG")" "$(scripts_except bin/sudo tests/cache-all.sh $driver_scripts)" "stage 2 scripts on a Mac"
+expect_eq "$(sort "$SCRIPT_LOG")" "$(scripts_except bin/sudo tests/cache-all.sh $piece_scripts $driver_scripts)" "stage 2 scripts on a Mac"
 run_scripts x86_64-linux stage1 ""
 expect_eq "$status" 0 "stage 1 scripts on Linux"
 expect_eq "$(sort "$SCRIPT_LOG")" "$(scripts_except tests/plugin.sh $driver_scripts)" "stage 1 scripts on Linux"
@@ -470,7 +471,7 @@ running=
 for script in $scripts; do
     case $script in
     tests/bar/clang.sh) continue ;;
-    tests/plugin.sh) host=aarch64-macos stage=stage2 skipped="bin/sudo tests/cache-all.sh $driver_scripts" ;;
+    tests/plugin.sh) host=aarch64-macos stage=stage2 skipped="bin/sudo tests/cache-all.sh $piece_scripts $driver_scripts" ;;
     tests/upstream/tools/build.sh) continue ;;
     tests/upstream/driver/run.sh) host=aarch64-macos stage=stage1 skipped="bin/sudo tests/plugin.sh" ;;
     *) host=x86_64-linux stage=stage1 skipped="tests/plugin.sh $driver_scripts" ;;

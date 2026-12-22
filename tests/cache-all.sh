@@ -5,7 +5,7 @@ set -eu
 
 output=$out
 bootstrap_targets="x86_64-linux-none aarch64-linux-none x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linux-gnu x86_64-macos aarch64-macos x86_64-windows-gnu aarch64-windows-gnu wasm32-freestanding wasm64-freestanding"
-link_targets="x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu x86_64-linux-gnu.2.28 x86_64-linux-gnu.2.32 x86_64-linux-gnu.2.33 x86_64-linux-gnu.2.34 x86_64-linux-gnu.2.38 aarch64-linux-gnu aarch64-linux-gnu.2.28 aarch64-linux-gnu.2.32 aarch64-linux-gnu.2.33 aarch64-linux-gnu.2.34 aarch64-linux-gnu.2.38 x86_64-macos aarch64-macos x86_64-windows-gnu aarch64-windows-gnu"
+link_targets="x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu x86_64-linux-gnu.2.17 x86_64-linux-gnu.2.28 x86_64-linux-gnu.2.32 x86_64-linux-gnu.2.33 x86_64-linux-gnu.2.34 x86_64-linux-gnu.2.38 aarch64-linux-gnu aarch64-linux-gnu.2.18 aarch64-linux-gnu.2.28 aarch64-linux-gnu.2.32 aarch64-linux-gnu.2.33 aarch64-linux-gnu.2.34 aarch64-linux-gnu.2.38 x86_64-macos aarch64-macos x86_64-windows-gnu aarch64-windows-gnu"
 asan_targets="x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu.2.28 aarch64-linux-gnu.2.38 x86_64-macos aarch64-macos x86_64-windows-gnu"
 ubsan_targets="x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linux-gnu x86_64-macos aarch64-macos x86_64-windows-gnu aarch64-windows-gnu"
 tsan_targets="x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu.2.28 aarch64-linux-gnu.2.38 x86_64-macos aarch64-macos"
@@ -133,6 +133,59 @@ run_program() {
 export TONIC_GLOBAL_CACHE_DIR=$scratch/cache-all
 export TONIC_CACHE_TRACE=1
 run_links cold
+
+built() {
+    _bu_label=$1
+    shift
+    expect_entries "$_bu_label" "$scratch/cold/$_bu_label.trace" "$@"
+}
+
+for target in $link_targets; do
+    built "hello-$target" 0 0 libc++.a libc++abi.a
+    case $target in
+    *-gnu.*) built "cxx-$target" 0 2 libc++.a libc++abi.a ;;
+    *) built "cxx-$target" 2 0 libc++.a libc++abi.a ;;
+    esac
+    case $target in
+    *-macos) ;;
+    *-gnu.*) built "cxx-$target" 0 1 libunwind.a ;;
+    *) built "cxx-$target" 1 0 libunwind.a ;;
+    esac
+    case $target in
+    *-linux-gnu*) built "hello-$target" 1 0 libc.so ;;
+    esac
+done
+for target in $asan_targets; do
+    set -- libclang_rt.asan_static.a libclang_rt.asan.a libclang_rt.asan_cxx.a libclang_rt.asan_osx_dynamic.dylib \
+        libclang_rt.asan_dynamic_runtime_thunk_osx.a libclang_rt.asan_dynamic-x86_64.dll libclang_rt.asan_dynamic_runtime_thunk-x86_64.a
+    case $target in
+    *-macos)
+        built "asan-c-$target" 1 0 "$@"
+        built "asan-cxx-$target" 1 1 "$@"
+        ;;
+    *-windows-*)
+        built "asan-c-$target" 2 0 "$@"
+        built "asan-cxx-$target" 0 2 "$@"
+        ;;
+    *)
+        built "asan-c-$target" 2 0 "$@"
+        built "asan-cxx-$target" 1 2 "$@"
+        ;;
+    esac
+done
+for target in $ubsan_targets; do
+    built "ubsan-c-$target" 1 0 libclang_rt.ubsan_standalone.a libclang_rt.ubsan_standalone_cxx.a
+    built "ubsan-cxx-$target" 1 1 libclang_rt.ubsan_standalone.a libclang_rt.ubsan_standalone_cxx.a
+done
+for target in $tsan_targets; do
+    set -- libclang_rt.tsan.a libclang_rt.tsan_cxx.a libclang_rt.tsan_osx_dynamic.dylib
+    built "tsan-c-$target" 1 0 "$@"
+    case $target in
+    *-macos) built "tsan-cxx-$target" 0 1 "$@" ;;
+    *) built "tsan-cxx-$target" 1 1 "$@" ;;
+    esac
+done
+echo "cache-all: the cold pass built every piece once"
 
 cxx_expected="cxx shapes=7 a=3 caught=3 sum=1998"
 for target in $link_targets; do

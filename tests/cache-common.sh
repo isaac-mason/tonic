@@ -27,48 +27,18 @@ if [ -d "$llvm_source" ]; then
 fi
 hello_source=$repo/tests/programs/hello.c
 programs=$here/programs
-llvm_bin=${TONIC_LLVM_BIN:-$repo/build/stage1/llvm/bin}
 out=$scratch/out
 mkdir -p "$out"
-unwritable=$scratch/unwritable-cache
-unwritable_stderr=$scratch/unwritable-cache.stderr
+cache=$scratch/cache
 
 count_builds() {
     grep -c ' build ' "$1" 2>/dev/null || true
 }
 
-count_hits() {
-    grep -c ' hit ' "$1" 2>/dev/null || true
-}
-
-count_action_of() {
-    _cao_action=$1
-    _cao_trace=$2
-    shift 2
-    _cao_total=0
-    tr -d '\r' < "$_cao_trace" > "$scratch/trace-lines"
-    while IFS=' ' read -r _cao_digest _cao_action_got _cao_dir _cao_rest || [ -n "${_cao_digest:-}" ]; do
-        [ "$_cao_action_got" = "$_cao_action" ] || continue
-        for _cao_name in "$@"; do
-            if [ -f "$_cao_dir/$_cao_name" ]; then
-                _cao_total=$((_cao_total + 1))
-                break
-            fi
-        done
-    done < "$scratch/trace-lines"
-    printf '%s\n' "$_cao_total"
-}
-
 count_builds_of() {
-    _cbo_trace=$1
+    _cb_trace=$1
     shift
-    count_action_of build "$_cbo_trace" "$@"
-}
-
-count_hits_of() {
-    _cho_trace=$1
-    shift
-    count_action_of hit "$_cho_trace" "$@"
+    entries build "$_cb_trace" "$@" | grep -c . || true
 }
 
 expect_count() {
@@ -79,48 +49,156 @@ expect_count() {
     fi
 }
 
-check_lazy_commands() {
-    _lazy_target=$1
-    _lazy_source=$2
-    _lazy_bad=/nonexistent/x
-    if [ -e "$_lazy_bad" ]; then
-        echo "cache: $_lazy_bad unexpectedly exists" >&2
+entries() {
+    _en_action=$1
+    _en_trace=$2
+    shift 2
+    tr -d '\r' < "$_en_trace" | while IFS=' ' read -r _en_digest _en_found _en_directory _en_seconds; do
+        [ "$_en_found" = "$_en_action" ] || continue
+        for _en_name in "$@"; do
+            if [ -f "$_en_directory/$_en_name" ]; then
+                printf '%s\n' "$_en_directory"
+                break
+            fi
+        done
+    done | sort -u
+}
+
+expect_entries() {
+    _ee_label=$1
+    _ee_trace=$2
+    _ee_builds=$3
+    _ee_hits=$4
+    shift 4
+    entries build "$_ee_trace" "$@" > "$scratch/entries-built"
+    entries hit "$_ee_trace" "$@" > "$scratch/entries-hit"
+    _ee_built=$(grep -c . "$scratch/entries-built" || true)
+    _ee_found=$(grep -Fvxc -f "$scratch/entries-built" "$scratch/entries-hit" || true)
+    if [ "$_ee_built $_ee_found" != "$_ee_builds $_ee_hits" ]; then
+        echo "cache: $_ee_label: built $_ee_built and reused $_ee_found of $*, expected $_ee_builds and $_ee_hits" >&2
+        cat "$_ee_trace" >&2
         exit 1
     fi
-    _lazy_out=$scratch/lazy
-    rm -rf "$_lazy_out"
-    mkdir -p "$_lazy_out"
-    TONIC_GLOBAL_CACHE_DIR=$_lazy_bad "$tonic" --version >/dev/null
-    TONIC_GLOBAL_CACHE_DIR=$_lazy_bad "$tonic" cc -target "$_lazy_target" -### "$_lazy_source" >/dev/null 2>"$_lazy_out/hash.txt"
-    TONIC_GLOBAL_CACHE_DIR=$_lazy_bad "$tonic" cc -target "$_lazy_target" -E "$_lazy_source" -o "$_lazy_out/hello.i"
-    TONIC_GLOBAL_CACHE_DIR=$_lazy_bad "$tonic" cc -target "$_lazy_target" -S "$_lazy_source" -o "$_lazy_out/hello.s"
-    TONIC_GLOBAL_CACHE_DIR=$_lazy_bad "$tonic" cc -target "$_lazy_target" -c "$_lazy_source" -o "$_lazy_out/hello.o"
-    TONIC_GLOBAL_CACHE_DIR=$_lazy_bad "$tonic" cc -target "$_lazy_target" -r "$_lazy_out/hello.o" -o "$_lazy_out/hello.r"
-    if [ -e "$_lazy_bad" ]; then
-        echo "cache: cache path $_lazy_bad was created" >&2
+}
+
+expect_pieces() {
+    _ep_label=$1
+    shift
+    expect_entries "$_ep_label" "$out/$_ep_label/trace" "$@"
+}
+
+entry_of() {
+    _eo_found=$({ entries build "$out/$1/trace" "$2"; entries hit "$out/$1/trace" "$2"; } | sort -u)
+    if [ "$(printf '%s\n' "$_eo_found" | grep -c .)" -ne 1 ]; then
+        echo "cache: $1: expected one entry with $2, got: $_eo_found" >&2
+        exit 1
+    fi
+    printf '%s\n' "$_eo_found"
+}
+
+cached_link() {
+    _cl_label=$1
+    shift
+    mkdir -p "$out/$_cl_label"
+    TONIC_GLOBAL_CACHE_DIR=$cache TONIC_CACHE_TRACE=1 "$tonic" "$@" -o "$out/$_cl_label/program.exe" 2> "$out/$_cl_label/trace" || {
+        echo "cache: $_cl_label: the link failed" >&2
+        cat "$out/$_cl_label/trace" >&2
+        return 1
+    }
+}
+
+same_program() {
+    cmp "$out/$1/program.exe" "$out/$2/program.exe" || {
+        echo "cache: $1 and $2 are different programs" >&2
+        exit 1
+    }
+}
+
+cold_links() {
+    _co_label=$1
+    _co_pieces=$2
+    _co_names=$3
+    shift 3
+    _co_running=
+    for _co_index in 1 2 3 4; do
+        cached_link "$_co_label-$_co_index" "$@" &
+        _co_running="$_co_running $!"
+    done
+    for _co_process in $_co_running; do
+        wait "$_co_process" || exit 1
+    done
+    _co_builds=0
+    for _co_index in 1 2 3 4; do
+        _co_built=$(entries build "$out/$_co_label-$_co_index/trace" $_co_names | grep -c . || true)
+        expect_pieces "$_co_label-$_co_index" "$_co_built" $((_co_pieces - _co_built)) $_co_names
+        same_program "$_co_label-1" "$_co_label-$_co_index"
+        _co_builds=$((_co_builds + _co_built))
+    done
+    if [ "$_co_builds" -ne "$_co_pieces" ]; then
+        echo "cache: $_co_label: four links on a cold cache built $_co_builds pieces, expected $_co_pieces" >&2
+        exit 1
+    fi
+    cached_link "$_co_label" "$@"
+    expect_pieces "$_co_label" 0 "$_co_pieces" $_co_names
+    same_program "$_co_label-1" "$_co_label"
+    echo "$_co_label: four links at once on a cold cache built $_co_pieces pieces once, and a warm link reused them"
+}
+
+move_install() {
+    mv "$install" "$scratch/moved"
+    install=$scratch/moved
+    tonic=$install/$(basename "$tonic")
+}
+
+moved_link() {
+    _ml_label=$1
+    _ml_names=$2
+    shift 2
+    _ml_pieces=$({ entries build "$out/$_ml_label/trace" $_ml_names; entries hit "$out/$_ml_label/trace" $_ml_names; } | sort -u | grep -c .)
+    cached_link "$_ml_label-moved" "$@"
+    expect_pieces "$_ml_label-moved" 0 "$_ml_pieces" $_ml_names
+    same_program "$_ml_label" "$_ml_label-moved"
+    echo "$_ml_label: a moved install reuses its pieces"
+}
+
+check_no_cache() {
+    _nc_target=$1
+    _nc_source=$2
+    _nc_cache=$scratch/no-cache/x
+    mkdir -p "$out/no-cache"
+    (
+        export TONIC_GLOBAL_CACHE_DIR=$_nc_cache
+        "$tonic" --version > /dev/null
+        "$tonic" cc -target "$_nc_target" -### "$_nc_source" > /dev/null 2>&1
+        "$tonic" cc -target "$_nc_target" -E "$_nc_source" -o "$out/no-cache/program.i"
+        "$tonic" cc -target "$_nc_target" -S "$_nc_source" -o "$out/no-cache/program.s"
+        "$tonic" cc -target "$_nc_target" -c "$_nc_source" -o "$out/no-cache/program.o"
+        case $_nc_target in
+        *-linux-*) "$tonic" cc -target "$_nc_target" -r "$out/no-cache/program.o" -o "$out/no-cache/program.r" ;;
+        esac
+    )
+    if [ -e "$scratch/no-cache" ]; then
+        echo "cache: $_nc_target: a command that builds no piece made the cache" >&2
         exit 1
     fi
 }
 
 check_unwritable_cache() {
-    _unwritable_piece=$1
-    _unwritable_target=$2
-    _unwritable_source=$3
-    rm -f "$unwritable"
-    : >"$unwritable"
-    _unwritable_out=$scratch/unwritable-out
-    rm -rf "$_unwritable_out"
-    mkdir -p "$_unwritable_out"
-    if TONIC_GLOBAL_CACHE_DIR=$unwritable "$tonic" cc -target "$_unwritable_target" "$_unwritable_source" \
-        -o "$_unwritable_out/hello" >"$_unwritable_out/stdout" 2>"$unwritable_stderr"; then
-        echo "cache: link with unwritable cache root succeeded" >&2
+    _uc_target=$1
+    _uc_error=$2
+    shift 2
+    mkdir -p "$out/unwritable"
+    : > "$scratch/file"
+    if TONIC_GLOBAL_CACHE_DIR=$scratch/file "$tonic" cc -target "$_uc_target" "$@" -o "$out/unwritable/program.exe" 2> "$out/unwritable/trace"; then
+        echo "cache: $_uc_target: a link with a file for a cache succeeded" >&2
         exit 1
     fi
-    for _unwritable_needed in "$_unwritable_piece" "$unwritable" TONIC_GLOBAL_CACHE_DIR "$_unwritable_target"; do
-        if ! grep -F -q "$_unwritable_needed" "$unwritable_stderr"; then
-            echo "cache: unwritable cache error missing '$_unwritable_needed':" >&2
-            cat "$unwritable_stderr" >&2
+    for _uc_text in "$_uc_target: $_uc_error" "$(basename "$scratch")" TONIC_GLOBAL_CACHE_DIR; do
+        grep -Fq "$_uc_text" "$out/unwritable/trace" || {
+            echo "cache: the error for a cache that is a file does not say '$_uc_text':" >&2
+            cat "$out/unwritable/trace" >&2
             exit 1
-        fi
+        }
     done
+    echo "$_uc_target: a cache that is a file: $(cat "$out/unwritable/trace")"
 }

@@ -186,7 +186,21 @@ phase_rc() {
 }
 
 phase_pieces() {
-    tests/cache-all.sh "$tonic" "$(dirname "$tonic")/lib" | tee "$results/cache-all.txt"
+    local lib
+    lib=$(dirname "$tonic")/lib
+    export TONIC_LLVM_SOURCE=none
+    tests/cache-all.sh "$tonic" "$lib" | tee "$results/cache-all.txt" || failed_check=1
+    check tests/cache-builtins.sh "$tonic" "$lib"
+    check tests/cache-musl.sh "$tonic" "$lib"
+    check tests/cache-glibc.sh "$tonic" "$lib"
+    check tests/cache-glibc-stubs.sh "$tonic" "$lib"
+    check tests/cache-mingw.sh "$tonic" "$lib"
+    check tests/cache-mingw-imports.sh "$tonic" "$lib"
+    check tests/cache-unwind.sh "$tonic" "$lib"
+    check tests/cache-cxx.sh "$tonic" "$lib"
+    check tests/cache-ubsan.sh "$tonic" "$lib"
+    check tests/cache-asan.sh "$tonic" "$lib"
+    check tests/cache-tsan.sh "$tonic" "$lib"
 }
 
 phase_ubsan() {
