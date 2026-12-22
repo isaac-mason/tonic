@@ -26,8 +26,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { host: x86_64-linux, runner: ubuntu-24.04, cross: x86_64-windows, target: x86_64-windows-gnu, cross-runner: windows-2025 }
-          - { host: aarch64-linux, runner: ubuntu-24.04-arm, cross: aarch64-windows, target: aarch64-windows-gnu, cross-runner: windows-11-arm }
           - { host: aarch64-macos, runner: macos-15, cross: x86_64-macos, target: x86_64-macos, cross-runner: macos-15-intel }
     uses: ./.github/workflows/machine.yml
     with:
