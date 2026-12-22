@@ -1,22 +1,76 @@
-name: stage1
-
+name: speed
 on:
   workflow_dispatch:
     inputs:
-      llvm:
-        description: Build LLVM from source, or take it from the newest stage 1 run that did, on main or this branch
-        type: choice
-        options:
-          - build
-          - prebuilt
-        default: build
+      run-id:
+        description: Stage 2 run to measure
+        type: string
+        required: true
+      baseline-run-id:
+        description: Stage 2 run, or practice run, to compare it with
+        type: string
+        required: true
 
 permissions:
   contents: read
   actions: read
 
 jobs:
-  build:
-    uses: ./.github/workflows/build.yml
-    with:
-      llvm: ${{ inputs.llvm }}
+  speed:
+    name: speed (${{ matrix.host }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { host: aarch64-macos, runner: macos-15 }
+          - { host: x86_64-macos, runner: macos-15-intel }
+          - { host: x86_64-linux, runner: ubuntu-24.04 }
+          - { host: aarch64-windows, runner: windows-11-arm }
+          - { host: x86_64-windows, runner: windows-2025 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      HOST: ${{ matrix.host }}
+      GIT_CONFIG_COUNT: 1
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: "false"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Fetch both packages and the projects
+        run: |
+          fetch() {
+              mkdir -p "$1/tree"
+              gh run download "$2" --repo "$GITHUB_REPOSITORY" --name "tonic-$HOST" --dir "$1" ||
+                  { gh run download "$2" --repo "$GITHUB_REPOSITORY" --name "practice-tonic-$HOST" --dir "$1"; }
+              for archive in "$1"/tonic-*.tar.xz "$1"/tonic-*.zip; do
+                  if [ -f "$archive" ]; then (cd "$1/tree" && cmake -E tar xf "../${archive##*/}"); fi
+              done
+          }
+          fetch new "${{ inputs.run-id }}"
+          mkdir -p old/tree/seed
+          gh run download "${{ inputs.baseline-run-id }}" --repo "$GITHUB_REPOSITORY" --name "tonic-$HOST" --dir old
+          (cd old/tree/seed && cmake -E tar xf "../../tonic-$HOST.tar")
+          echo '{"id": ${{ inputs.baseline-run-id }}, "head_sha": "seed", "archive": "seed"}' > old/seed.build.json
+          exe=
+          case $HOST in *-windows) exe=.exe ;; esac
+          new=$(ls new/tree/*/tonic$exe)
+          echo "NEW=$new" >> "$GITHUB_ENV"
+          echo "OLD=$(ls old/tree/*/tonic$exe)" >> "$GITHUB_ENV"
+          TONIC_REAL_FETCH_ONLY=1 TONIC_REAL_PROJECTS="zstd sqlite box2d" tests/real/run.sh "$new" "$PWD/real"
+      - name: Measure
+        run: |
+          set -o pipefail
+          python=$(command -v python3 || command -v python)
+          "$python" -B .github/scripts/speed.py "$HOST" new/*.build.json old/*.build.json "$NEW" "$OLD" real/source results | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: speed-${{ matrix.host }}
+          path: results/speed-${{ matrix.host }}.json
+          if-no-files-found: error
