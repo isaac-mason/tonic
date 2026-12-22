@@ -72,3 +72,4 @@ asan-macos-new | aarch64-macos | TONIC_ASAN_TARGETS=aarch64-macos tests/asan.sh 
 asan-macos-exports | aarch64-macos | TONIC_ASAN_TARGETS=aarch64-macos tests/asan.sh "$tonic" "$work/asan" | aarch64-macos mismatch failed(0)
 runtime-line-tables | any | TONIC_RUNTIMES=leak TONIC_RUNTIMES_TARGETS=x86_64-linux-musl tests/runtimes.sh "$tonic" "$work/runtimes" | leak has no line table for compiler-rt/lib/lsan
 runtime-exports | aarch64-macos | TONIC_UBSAN_TARGETS="aarch64-macos x86_64-linux-musl" tests/ubsan.sh "$tonic" "$work/ubsan" | x86_64-linux-musl undefined: the program exports its own functions
+driver-mode | any | tests/driver-options.sh "$tonic" | driver-options: cc --driver-mode=g++ and an object: ld.lld: error: undefined symbol

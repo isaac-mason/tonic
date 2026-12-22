@@ -291,6 +291,7 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
         llvm::errs() << "tonic: " << toString(std::move(error)) << '\n';
         return 1;
     }
+    cpp = getDriverMode(program, llvm::ArrayRef(expanded).drop_front()) == "g++";
     if (expanded.size() > 1 && expanded[1] && llvm::StringRef(expanded[1]).starts_with("-cc1")) {
         expanded[0] = self.c_str();
         return runIntegratedTool(expanded, fileSystem);

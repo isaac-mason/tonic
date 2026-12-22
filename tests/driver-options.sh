@@ -78,6 +78,13 @@ for target in x86_64-linux-musl aarch64-linux-gnu aarch64-macos x86_64-windows-g
         runs "$target header $first used in one step" cc -target "$target" -include-pch pre.pch use_pre.c -o use_pre.exe
     done
 done
+echo '#include <string>
+int main(int count, char **) { return std::string(count, 0).size() == 0; }' > uses_string.cpp
+runs 'an object that uses std::string' cc -target x86_64-linux-musl -c uses_string.cpp -o uses_string.o
+runs 'cc --driver-mode=g++ and an object' cc -target x86_64-linux-musl --driver-mode=g++ uses_string.o -o uses_string
+if "$tonic" c++ -target x86_64-linux-musl --driver-mode=gcc uses_string.o -o uses_string > out 2> log; then
+    fail 'c++ --driver-mode=gcc links the C++ library'
+fi
 executable=
 case $tonic in *.exe) executable=.exe ;; esac
 for linker in $(tr -d '\r' < "$root/cmake/linker-names.txt"); do
