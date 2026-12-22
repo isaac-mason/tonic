@@ -41,7 +41,8 @@ build() {
     cmake -C "$work/libraries.cmake" -S "$work/source" -B "$work/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_PREFIX_PATH="$llvm" -DTONIC_PINNED_LLVM=ON &&
         cmake --build "$work/build" --target tonic piece-runner-exe ${TONIC_JOBS:+-j "$TONIC_JOBS"} &&
-        rm -f "$tonic" && cp "$work/build/tonic$extension" "$tonic"
+        rm -f "$tonic" && cp "$work/build/tonic$extension" "$tonic" &&
+        cmake -DLLVM_SOURCE="$sources" -DOUTPUT="$work/out/lib/libcxx/include/__config_site" -P "$work/source/tools/config_site.cmake"
 }
 
 trim() {

@@ -1,3 +1,31 @@
+diff --git a/src/pieces/cxx.cpp b/src/pieces/cxx.cpp
+--- a/src/pieces/cxx.cpp
++++ b/src/pieces/cxx.cpp
+@@ -40,8 +40,8 @@
+              "-D_LIBCPP_HAS_WIDE_CHARACTERS",
+              "-D_LIBCPP_HAS_NO_STD_MODULES",
+              "-D_LIBCPP_PSTL_BACKEND_SERIAL",
+-             "-D_LIBCPP_HARDENING_MODE_DEFAULT=_LIBCPP_HARDENING_MODE_NONE",
+-             "-D_LIBCPP_ASSERTION_SEMANTIC_DEFAULT=_LIBCPP_ASSERTION_SEMANTIC_HARDENING_DEPENDENT",
++             "-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_NONE",
++             "-D_LIBCPP_ASSERTION_SEMANTIC_DEFAULT=_LIBCPP_ASSERTION_SEMANTIC_IGNORE",
+              "-w",
+              "-DNDEBUG",
+              "-D_LIBCPP_BUILDING_LIBRARY",
+diff --git a/src/pieces/ubsan.cpp b/src/pieces/ubsan.cpp
+--- a/src/pieces/ubsan.cpp
++++ b/src/pieces/ubsan.cpp
+@@ -55,8 +55,8 @@
+              "-D_LIBCPP_HAS_WIDE_CHARACTERS",
+              "-D_LIBCPP_HAS_NO_STD_MODULES",
+              "-D_LIBCPP_PSTL_BACKEND_SERIAL",
+-             "-D_LIBCPP_HARDENING_MODE_DEFAULT=_LIBCPP_HARDENING_MODE_NONE",
+-             "-D_LIBCPP_ASSERTION_SEMANTIC_DEFAULT=_LIBCPP_ASSERTION_SEMANTIC_HARDENING_DEPENDENT",
++             "-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_NONE",
++             "-D_LIBCPP_ASSERTION_SEMANTIC_DEFAULT=_LIBCPP_ASSERTION_SEMANTIC_IGNORE",
+              "-w",
+              "-DNDEBUG",
+              "-D_LIBCPP_BUILDING_LIBRARY",
 diff --git a/src/sysroot.cpp b/src/sysroot.cpp
 --- a/src/sysroot.cpp
 +++ b/src/sysroot.cpp
@@ -6,7 +34,20 @@ diff --git a/src/sysroot.cpp b/src/sysroot.cpp
      }
      defines.push_back("-D_LIBCPP_PSTL_BACKEND_SERIAL");
 -    defines.push_back("-D_LIBCPP_HARDENING_MODE_DEFAULT=_LIBCPP_HARDENING_MODE_NONE");
+-    defines.push_back("-D_LIBCPP_ASSERTION_SEMANTIC_DEFAULT=_LIBCPP_ASSERTION_SEMANTIC_HARDENING_DEPENDENT");
 +    defines.push_back("-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_NONE");
-     defines.push_back("-D_LIBCPP_ASSERTION_SEMANTIC_DEFAULT=_LIBCPP_ASSERTION_SEMANTIC_HARDENING_DEPENDENT");
++    defines.push_back("-D_LIBCPP_ASSERTION_SEMANTIC_DEFAULT=_LIBCPP_ASSERTION_SEMANTIC_IGNORE");
      return defines;
  }
+diff --git a/tools/config_site.cmake b/tools/config_site.cmake
+--- a/tools/config_site.cmake
++++ b/tools/config_site.cmake
+@@ -10,7 +10,7 @@
+ set(_LIBCPP_ABI_VERSION 1)
+ set(_LIBCPP_ABI_NAMESPACE __1)
+ set(_LIBCPP_HARDENING_MODE_DEFAULT _LIBCPP_HARDENING_MODE_NONE)
+-set(_LIBCPP_ASSERTION_SEMANTIC_DEFAULT _LIBCPP_ASSERTION_SEMANTIC_HARDENING_DEPENDENT)
++set(_LIBCPP_ASSERTION_SEMANTIC_DEFAULT _LIBCPP_ASSERTION_SEMANTIC_IGNORE)
+ foreach(feature THREADS MONOTONIC_CLOCK FILESYSTEM RANDOM_DEVICE LOCALIZATION UNICODE WIDE_CHARACTERS)
+     set(_LIBCPP_HAS_${feature} ON)
+ endforeach()
