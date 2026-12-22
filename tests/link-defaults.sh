@@ -94,6 +94,15 @@ void _start(void) {
     leave(7);
 }
 EOS
+cat > wide.c <<'EOS'
+#include <windows.h>
+int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command, int show) {
+    (void)instance; (void)previous; (void)command;
+    return show == -1;
+}
+EOS
+echo '#include <wchar.h>
+int wmain(int count, wchar_t **arguments) { return count == 1 && arguments[0][0] ? 7 : 1; }' > wide_main.c
 host_library=
 if [ "$host_os" = linux ]; then
     for directory in "/usr/lib/$host_arch-linux-gnu" "/lib/$host_arch-linux-gnu" /usr/lib64 /lib64 /usr/lib /lib; do
@@ -251,6 +260,14 @@ for arch in x86_64 aarch64; do
         refuses "$arch-windows-gnu $flag" puts cc -target "$arch-windows-gnu" "$flag" -nostartfiles uses.c -o main.exe
         refuses "$arch-macos $flag" puts cc -target "$arch-macos" "$flag" uses.c -o main
     done
+    links "$arch-windows-gnu -municode wWinMain" cc -target "$arch-windows-gnu" -municode wide.c -o wide.exe
+    refuses "$arch-windows-gnu wWinMain without -municode" WinMain cc -target "$arch-windows-gnu" wide.c -o wide.exe
+    links "$arch-windows-gnu -municode wmain" cc -target "$arch-windows-gnu" -municode wide_main.c -o wide_main.exe
+    if [ "$arch-$host_os" = "$host_arch-windows" ]; then
+        status=0
+        ./wide_main.exe || status=$?
+        [ "$status" -eq 7 ] || fail "$arch-windows-gnu wmain exited with $status"
+    fi
     refuses "$arch-windows-gnu -nostartfiles" mainCRTStartup cc -target "$arch-windows-gnu" -nostartfiles main.c -o main.exe
     links "$arch-macos -nostartfiles" cc -target "$arch-macos" -nostartfiles main.c -o main
     refuses "$arch-windows-gnu -nostdlib++" 'undefined symbol' c++ -target "$arch-windows-gnu" -nostdlib++ string.cpp -o main.exe

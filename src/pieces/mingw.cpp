@@ -42,7 +42,7 @@ std::vector<std::string> mingwFlags(const Target &target, bool runtime) {
 } // namespace
 
 bool providesMingw(const PieceRequest &request) {
-    if (request.name != "crt2.o" && request.name != "dllcrt2.o" && request.name != "libmingw32.a")
+    if (request.name != "crt2.o" && request.name != "crt2u.o" && request.name != "dllcrt2.o" && request.name != "libmingw32.a")
         return false;
     return request.target.name == "x86_64-windows-gnu" || request.target.name == "aarch64-windows-gnu";
 }
@@ -55,13 +55,15 @@ bool buildMingw(const PieceContext &context, const PieceRequest &request, CacheE
     recipe.identity = pieceIdentity();
     std::set<std::string> used;
 
-    if (request.name == "crt2.o" || request.name == "dllcrt2.o") {
-        bool executable = request.name == "crt2.o";
+    if (request.name != "libmingw32.a") {
+        bool executable = request.name != "dllcrt2.o";
         recipe.kind = executable ? "mingw-crt2" : "mingw-dllcrt2";
         PieceCompile compile;
         compile.source = executable ? "@root@/libc/mingw/crt/crtexe.c" : "@root@/libc/mingw/crt/crtdll.c";
-        compile.object = executable ? "@work@/crt2.o" : "@work@/dllcrt2.o";
+        compile.object = "@work@/" + request.name;
         compile.flags = mingwFlags(target, true);
+        if (request.name == "crt2u.o")
+            compile.flags.insert(compile.flags.end(), {"-DUNICODE", "-D_UNICODE"});
         recipe.compiles.push_back(std::move(compile));
         recipe.outputs.push_back(request.name);
     } else {

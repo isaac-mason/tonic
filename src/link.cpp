@@ -256,7 +256,7 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
     case Libc::Mingw: {
         if (options.startFiles) {
             std::string crt;
-            if (!resolve(options.shared ? "dllcrt2.o" : "crt2.o", crt)) {
+            if (!resolve(options.shared ? "dllcrt2.o" : options.unicodeEntry ? "crt2u.o" : "crt2.o", crt)) {
                 return 1;
             }
             leading.push_back(crt);

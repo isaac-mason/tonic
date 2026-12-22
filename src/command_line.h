@@ -40,6 +40,7 @@ struct LinkOptions {
     bool cxxLibrary = true;
     bool cxx = false;
     bool unwinder = false;
+    bool unicodeEntry = false;
     bool verbose = false;
     bool staticMacro = true;
     std::vector<std::string> importLibraries;

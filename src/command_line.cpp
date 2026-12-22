@@ -343,6 +343,7 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
     link.shared = parsed.hasArg(options::OPT_shared, options::OPT_dynamiclib, options::OPT_bundle, options::OPT_mdll);
     link.relocatable = linksRelocatable(line);
     link.pie = parsed.hasArg(options::OPT_static_pie) || parsed.hasFlag(options::OPT_pie, options::OPT_no_pie, false);
+    link.unicodeEntry = parsed.hasArg(options::OPT_municode);
     link.verbose = parsed.hasArg(options::OPT_v);
 
     bool noLibraries = parsed.hasArg(options::OPT_nostdlib, options::OPT_nodefaultlibs);
