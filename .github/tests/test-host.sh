@@ -269,6 +269,43 @@ for name, seconds in data.items():
 PY
 }
 
+named_scripts() {
+    git -C "$1" grep -hoE '(^|[^A-Za-z0-9_./}-])(\./)?((\.github|tests|tools)/[A-Za-z0-9_./-]+\.(sh|py|ps1)|\./(bootstrap|cross|package|pins|update))' \
+        -- .github/workflows .github/actions .github/scripts |
+        sed -E 's#^[^A-Za-z0-9_./-]##; s#^\./##' | sort -u
+}
+
+check_named_scripts() {
+    local script mode result=0
+    for script in $(named_scripts "$1"); do
+        if ! mode=$(git -C "$1" ls-files --error-unmatch --format='%(objectmode)' -- "$script" 2> /dev/null); then
+            echo "$script is not tracked"
+            result=1
+            continue
+        fi
+        case $script in
+        *.py | *.ps1 | pins | tools/llvm_source.sh) ;;
+        *) [ "$mode" = 100755 ] || { echo "$script is not executable"; result=1; } ;;
+        esac
+    done
+    return $result
+}
+
+check_named_scripts "$repo" || fail "CI names a script that a checkout cannot run"
+named=$tmp/named
+mkdir -p "$named/.github/workflows" "$named/.github/actions" "$named/.github/scripts" "$named/tests"
+git -C "$named" init -q
+echo 'run: tests/kept.sh tests/untracked.sh' > "$named/.github/workflows/check.yml"
+printf '%s\n' 'check tests/plain.sh' '. ./pins' > "$named/.github/scripts/test-host.sh"
+touch "$named/pins" "$named/tests/kept.sh" "$named/tests/untracked.sh" "$named/tests/plain.sh"
+git -C "$named" add .github pins tests/kept.sh tests/plain.sh
+git -C "$named" update-index --chmod=+x tests/kept.sh
+status=0
+found=$(check_named_scripts "$named") || status=$?
+expect_eq "$status $found" "1 tests/plain.sh is not executable
+tests/untracked.sh is not tracked" "scripts that a checkout cannot run"
+echo "ok: a checkout has every script that CI names"
+
 grep -Fq 'for guard in 0 1' "$repo/tests/plugin.sh" || fail "tests/plugin.sh lost its two ABI guards"
 
 start_case x86_64-linux "" 1 0 123
