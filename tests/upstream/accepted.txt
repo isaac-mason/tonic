@@ -40,6 +40,11 @@ environment-options * cc1.flags none -mframe-pointer=all : the host's environmen
 environment-options * cc1.flags -vectorize-* none : the host's environment does not change the output
 environment-library * link.search lib none : the host's environment does not change the output
 
+mingw-triple * cc1.triple x86_64-w64-windows-gnu x86_64-unknown-windows-gnu : every spelling of a target gives the same output, so the vendor is dropped
+gnu-triple-pc * cc1.triple x86_64-pc-linux-gnu x86_64-unknown-linux-gnu : every spelling of a target gives the same output, so the vendor is dropped
+minimum-version-both * diagnostics warning:_overriding_*_option_with_'-target_arm64-apple-macos13' none : the same warning, with tonic's spelling of the target
+minimum-version-both * diagnostics none warning:_overriding_*_option_with_'-target_aarch64-apple-macos13.0.0' : the same warning, with tonic's spelling of the target
+
 link-gnu,link-gnu-arm,link-cxx-gnu,link-cxx-no-library,link-order,link-group,search-dirs,shared-input,shared-search,no-stdlib-libc,no-start-files,unwind-exceptions,debug-one-step-gnu,strip,linker-options,lto-link,unwind-library,gcc-libraries,openmp,asan-gnu,ubsan-gnu,leak-gnu,profile-gnu,link-host,environment-library,minimum-environment-link *linux* link.mode pie dynamic : Linux programs are position independent only when asked, as in Zig
 link-musl,link-cxx-musl,search-dirs-musl *-linux-musl link.mode pie static : musl links statically unless a shared library is named, as in Zig
 link-musl,link-cxx-musl,search-dirs-musl,link-pie-musl *-linux-musl link.loader /lib/ld-musl-aarch64.so.1 none : musl links statically unless a shared library is named, as in Zig
@@ -50,7 +55,7 @@ link-pie-musl * link.flags none --no-dynamic-linker : musl links statically unle
 link-pie-musl * link.flags none -z,text : musl links statically unless a shared library is named, as in Zig
 * * link.startup crt*.o none : initialisers run from init_array and the frame table is found through its header, so GCC's objects are not needed
 link-gnu,link-gnu-arm,link-musl,link-cxx-no-library,link-order,link-group,search-dirs,search-dirs-musl,shared-input,shared-search,shared-static,shared-gnu,link-pie,link-no-pie,link-static-pie,link-pie-musl,no-start-files,no-libc,debug-one-step-gnu,strip,linker-options,lto-link,openmp,profile-gnu,link-host,environment-library,minimum-environment-link *linux* link.defaults unwinder none : a C link takes the unwinder only when it needs one, as in Zig
-link-windows,link-windows-arm,shared-windows,gui-windows,console-windows,static-windows,link-host,environment-library,minimum-environment-link *-windows-gnu link.defaults unwinder none : a C link takes the unwinder only when it needs one, as in Zig
+link-windows,link-windows-arm,shared-windows,gui-windows,console-windows,wide-windows,static-windows,link-host,environment-library,minimum-environment-link *-windows-gnu link.defaults unwinder none : a C link takes the unwinder only when it needs one, as in Zig
 minimum-link,link-macos,link-macos-intel,link-cxx-macos,shared-macos,bundle-macos,debug-one-step,linker-options-macos,framework,sysroot-link,lto-link-macos,asan-macos,ubsan-macos,link-host,environment-library,minimum-environment-link *-macos link.defaults none builtins : macOS programs link compiler-rt, as in Zig
 * * link.flags none -adhoc_codesign : macOS outputs are signed on every host
 * * link.flags none --no-insert-timestamp : Windows outputs carry no build time

@@ -20,6 +20,7 @@ EXE = ".exe" if os.name == "nt" else ""
 TRIPLES = {
     "x86_64-macos": "x86_64-apple-macos",
     "aarch64-macos": "arm64-apple-macos",
+    "aarch64-macos.13": "arm64-apple-macos13",
     "x86_64-linux-gnu.2.28": "x86_64-linux-gnu",
     "x86_64-linux-none": "x86_64-unknown-linux-unknown",
     "wasm32-freestanding": "wasm32-unknown-unknown",

@@ -67,10 +67,21 @@ missing-input           c        x86_64-linux-gnu          -c missing.c
 ubsan-compile           c        x86_64-linux-gnu          -fsanitize=undefined -c a.c
 ubsan-recover           c        aarch64-macos             -fsanitize=undefined -fsanitize-recover=undefined -c a.c
 
+gnu-triple              c        x86_64-unknown-linux-gnu  -c a.c
+gnu-triple-pc           c        x86_64-pc-linux-gnu       -c a.c
+musl-triple             c        aarch64-unknown-linux-musl -c a.c
+darwin-triple           c        arm64-apple-darwin23      -c a.c
+apple-triple            c        x86_64-apple-macosx13.0.0 -c a.c
+mingw-triple            c        x86_64-w64-mingw32        -c a.c
+wasm-triple             c        wasm32-unknown-unknown    -c a.c
 target-twice            c        aarch64-linux-gnu         --target=x86_64-linux-gnu -c a.c
 
+minimum-target          c        aarch64-macos.13          -c a.c
 minimum-version         c        aarch64-macos             -mmacosx-version-min=12.0 -c a.c
+minimum-version-both    c        aarch64-macos.13          -mmacos-version-min=12.0 -c a.c
 minimum-environment     c        aarch64-macos             MACOSX_DEPLOYMENT_TARGET=12.0 -c a.c
+minimum-environment-versioned c  aarch64-macos.13          MACOSX_DEPLOYMENT_TARGET=12.0 -c a.c
+minimum-environment-darwin c     arm64-apple-darwin        MACOSX_DEPLOYMENT_TARGET=12.0 -c a.c
 minimum-environment-host c       -                         MACOSX_DEPLOYMENT_TARGET=12.0 -c a.c
 minimum-environment-flag c       -                         MACOSX_DEPLOYMENT_TARGET=12.0 -mmacos-version-min=14.0 -c a.c
 minimum-environment-empty c      -                         MACOSX_DEPLOYMENT_TARGET= -c a.c
@@ -130,6 +141,7 @@ framework               c        aarch64-macos             -isysroot sdk main.o 
 sysroot-link            c        aarch64-macos             --sysroot=sdk main.o -lextra
 gui-windows             c        x86_64-windows-gnu        -mwindows main.o
 console-windows         c        x86_64-windows-gnu        -mconsole main.o -lws2_32
+wide-windows            c        x86_64-windows-gnu        -municode main.o
 static-windows          c        x86_64-windows-gnu        -static main.o
 lto-link                c        x86_64-linux-gnu          -flto=thin -O2 a.c
 lto-link-macos          c        aarch64-macos             -flto a.c
