@@ -107,7 +107,7 @@ def fixture(root):
         step = dict(name=f"Cross-compile for {host}", conclusion="success",
                     startedAt="2026-01-01T12:00:00Z", completedAt="2026-01-01T12:15:00Z")
         runner = "macos-15" if host.endswith("-macos") else "runner"
-        jobs.append(dict(name=f"build ({builder}, {host}, {runner})", status="completed",
+        jobs.append(dict(name=f"{host} / build ({builder}, {host}, {runner})", status="completed",
                          conclusion="success", databaseId=job_id, steps=[step]))
         (root / f"cores-{job_id}").write_text("12\n")
     (root / "run.json").write_text(json.dumps(dict(databaseId=123, headSha=COMMIT, workflowName="stage2",

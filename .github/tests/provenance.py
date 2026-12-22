@@ -1,0 +1,286 @@
+#!/usr/bin/env python3
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+HOSTS = ["aarch64-macos", "x86_64-macos", "aarch64-linux", "x86_64-linux", "aarch64-windows", "x86_64-windows"]
+A, B = "sha256:" + "a" * 64, "sha256:" + "b" * 64
+STAGE1, CLANG = ".github/workflows/stage1.yml", ".github/workflows/clang.yml"
+GH = """#!/usr/bin/env python3
+import os, sys
+path = sys.argv[-1]
+name = "zip" if path.endswith("/zip") else "found" if "/artifacts?" in path else \\
+    "artifacts" if path.endswith("/artifacts") else "run"
+sys.stdout.buffer.write(open(os.path.join(os.environ["FAKE"], name), "rb").read())
+"""
+
+
+class Fixture(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.work = Path(self.directory.name).resolve()
+        self.repo = self.work / "repo"
+        shutil.copytree(REPO / ".github" / "scripts", self.repo / ".github" / "scripts",
+                        ignore=shutil.ignore_patterns("__pycache__"))
+        for name in ("package", "LICENSE", "NOTICES", "README.md", "cmake/tonic.cmake"):
+            (self.repo / name).parent.mkdir(exist_ok=True)
+            shutil.copy2(REPO / name, self.repo / name)
+        self.write("src/main.cpp", "main")
+        self.write("lib/data", "data")
+        self.write("tests/check.sh", "check")
+        self.write("tests/cache.cpp", "cache")
+        self.write(STAGE1, "stage1")
+        self.write("update", "update")
+        self.git("init", "-q")
+        self.git("config", "user.name", "Test")
+        self.git("config", "user.email", "test@example.org")
+        self.sha = self.commit()
+        self.fake = self.work / "fake"
+        self.fake.mkdir()
+        (self.fake / "gh").write_text(GH)
+        (self.fake / "gh").chmod(0o755)
+        self.output = self.work / "output"
+        self.env = dict(os.environ, PATH=f"{self.fake}{os.pathsep}{os.environ['PATH']}", FAKE=str(self.fake),
+                        GITHUB_REPOSITORY="owner/tonic", GITHUB_SHA=self.sha, GITHUB_RUN_ID="9001",
+                        GITHUB_RUN_ATTEMPT="3", GITHUB_OUTPUT=str(self.output),
+                        GITHUB_STEP_SUMMARY=str(self.work / "summary"), TONIC_BUILD=str(self.repo / "build"))
+        self.env.pop("GITHUB_ACTIONS", None)
+
+    def write(self, name, text):
+        path = self.repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    def git(self, *arguments):
+        return subprocess.run(["git", *arguments], cwd=self.repo, check=True, stdout=subprocess.PIPE,
+                              text=True).stdout.strip()
+
+    def commit(self):
+        self.git("add", "-A")
+        self.git("commit", "-qm", "fixture", "--allow-empty")
+        return self.git("rev-parse", "HEAD")
+
+    def run_script(self, *command, **env):
+        return subprocess.run([str(item) for item in command], cwd=self.repo, env=dict(self.env, **env),
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+    def python(self, script, *arguments, **env):
+        return self.run_script(sys.executable, "-B", self.repo / ".github/scripts" / script, *arguments, **env)
+
+    def accept(self, proc):
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+
+    def reject(self, proc, message):
+        self.assertNotEqual(proc.returncode, 0, f"accepted: {message}")
+        self.assertIn(message, proc.stdout)
+
+
+class ProducerRun(Fixture):
+    def verify(self, producer=STAGE1, names=("tonic-aarch64-macos",), run=None, artifact=None, **env):
+        (self.fake / "run").write_text(json.dumps(dict(
+            {"id": 123, "path": producer, "head_sha": self.sha, "status": "completed", "conclusion": "success"},
+            **(run or {}))))
+        entries = [dict({"name": name, "expired": False, "digest": A}, **(artifact or {})) for name in names]
+        pages = [{"artifacts": entries[:1]}, {"artifacts": entries[1:]}]
+        (self.fake / "artifacts").write_text("\n".join(json.dumps(page) for page in pages))
+        return self.python("provenance.py", "verify-run", "123", producer, self.work / "seed.json",
+                           *names, **env)
+
+    def test_accepts_a_seed_at_this_revision(self):
+        self.accept(self.verify())
+        seed = json.loads((self.work / "seed.json").read_text())
+        self.assertEqual((seed["head_sha"], seed["artifacts"]), (self.sha, {"tonic-aarch64-macos": A}))
+
+    def test_accepts_a_seed_whose_test_jobs_failed(self):
+        self.accept(self.verify(run={"conclusion": "failure"}))
+
+    def test_rejects_an_unusable_seed(self):
+        self.reject(self.verify(run={"id": 124}), "run id is 124")
+        self.reject(self.verify(run={"path": ".github/workflows/check.yml"}), "check.yml")
+        self.reject(self.verify(run={"status": "in_progress", "conclusion": None}), "not completed")
+        self.reject(self.verify(run={"head_sha": "main"}), "has revision")
+        self.reject(self.verify(artifact={"expired": True}), "is expired")
+        self.reject(self.verify(artifact={"digest": "bad"}), "has no digest")
+        self.reject(self.verify(artifact={"name": "other"}), "appears 0 times")
+        self.reject(self.verify(names=("tonic-aarch64-macos",) * 2), "appears 2 times")
+
+    def test_seed_from_another_commit_needs_identical_inputs(self):
+        self.write("tests/check.sh", "changed")
+        self.write("update", "changed")
+        self.accept(self.verify(GITHUB_SHA=self.commit()))
+        for name in ("src/main.cpp", "lib/data", "tests/cache.cpp", "README.md", STAGE1, "brand/new"):
+            with self.subTest(name):
+                self.write(name, "changed")
+                self.reject(self.verify(GITHUB_SHA=self.commit()), f"stage 1 input differs: {name}")
+                self.git("reset", "-q", "--hard", self.sha)
+        (self.repo / "src/main.cpp").chmod(0o755)
+        self.reject(self.verify(GITHUB_SHA=self.commit()), "stage 1 input differs: src/main.cpp")
+        self.git("reset", "-q", "--hard", self.sha)
+        self.git("rm", "-q", "lib/data")
+        self.reject(self.verify(GITHUB_SHA=self.commit()), "stage 1 input differs: lib/data")
+
+    def test_fetches_a_seed_commit_missing_from_a_shallow_checkout(self):
+        self.write("tests/check.sh", "changed")
+        head = self.commit()
+        self.git("config", "uploadpack.allowAnySHA1InWant", "true")
+        origin = self.work / "origin"
+        self.repo.rename(origin)
+        subprocess.run(["git", "clone", "-q", "--depth", "1", origin.as_uri(), self.repo], check=True)
+        self.accept(self.verify(GITHUB_SHA=head))
+
+    def test_reference_run_may_be_at_any_revision_but_must_pass(self):
+        names = ("clang-aarch64-macos", "clang-x86_64-macos")
+        other = {"head_sha": "f" * 40}
+        self.accept(self.verify(CLANG, names, run=other))
+        self.reject(self.verify(CLANG, names, run=dict(other, conclusion="failure")), "not successful")
+        self.reject(self.verify(CLANG, names, run=other, artifact={"expired": True}), "is expired")
+
+    def test_reference_per_host(self):
+        for host, producer, name in (("x86_64-macos", CLANG, "clang-aarch64-macos clang-x86_64-macos"),
+                                     ("x86_64-windows", ".github/workflows/clang-windows.yml", "clang-x86_64-windows")):
+            self.accept(self.verify(producer, name.split()))
+            output = self.work / host
+            self.accept(self.run_script("bash", ".github/scripts/verify-reference.sh", host, output,
+                                        CLANG_RUN_ID="123", WINDOWS_CLANG_RUN_ID="123"))
+            self.assertEqual(sorted(json.loads(output.read_text())["artifacts"]), name.split())
+        self.accept(self.run_script("bash", ".github/scripts/verify-reference.sh", "x86_64-linux", "none"))
+        self.reject(self.run_script("bash", ".github/scripts/verify-reference.sh", "x86_64-freebsd", "none"), "unknown host")
+
+
+class Inputs(Fixture):
+    def test_isolate_leaves_only_the_inputs(self):
+        self.reject(self.python("stage1_inputs.py", "isolate"), "only in CI")
+        self.write("lib/data", "changed")
+        self.reject(self.python("stage1_inputs.py", "isolate", GITHUB_ACTIONS="true"), "has changes")
+        self.write("lib/data", "data")
+        self.accept(self.python("stage1_inputs.py", "isolate", GITHUB_ACTIONS="true"))
+        left = {path.relative_to(self.repo).as_posix() for path in self.repo.rglob("*")
+                if path.is_file() and ".git" not in path.relative_to(self.repo).parts}
+        self.assertEqual(left, {"src/main.cpp", "lib/data", "tests/cache.cpp", STAGE1, "LICENSE", "NOTICES", "README.md"})
+
+
+class Package(Fixture):
+    def package(self, host, builder, target, executable):
+        seed = {"run_id": 77, "path": STAGE1, "head_sha": self.sha, "inputs": "c" * 64,
+                "artifacts": {f"tonic-{builder}": B}}
+        (self.work / "seed.json").write_text(json.dumps(seed))
+        self.accept(self.python("provenance.py", "write-raw", host, self.work / "seed.json", "raw.json"))
+        self.assertEqual(json.loads((self.repo / "raw.json").read_text())["target"], target)
+        tree = self.work / "tree"
+        (tree / "lib").mkdir(parents=True)
+        (tree / executable).write_bytes(b"compiler")
+        (tree / "lib" / "marker").write_text("lib")
+        subprocess.run(["tar", "-cf", self.repo / "raw.tar", "-C", tree, "."], check=True)
+        return self.run_script("bash", ".github/scripts/package.sh", host, "raw.tar", "raw.json")
+
+    def corrupted(self, path, host, command, message, changes):
+        saved = path.read_text()
+        path.write_text(json.dumps(dict(json.loads(saved), **changes)))
+        self.reject(self.run_script(*command, host), message)
+        path.write_text(saved)
+
+    def check_host(self, host, builder, target, executable):
+        self.accept(self.package(host, builder, target, executable))
+        shutil.copytree(self.repo / "build/package", self.repo / "dist", dirs_exist_ok=True)
+        verify = ("bash", ".github/scripts/verify-release.sh")
+        self.accept(self.run_script(*verify, host))
+        self.assertIn(f"/{executable}\n", self.output.read_text())
+        manifest = self.repo / "dist" / f"tonic-{host}.build.json"
+        for key, value in (("head_sha", "f" * 40), ("attempt", 4), ("id", 9002), ("builder", "other"),
+                           ("compiler", "0" * 64), ("archive", "1" * 64), ("path", STAGE1)):
+            self.corrupted(manifest, host, verify, f"manifest {key}", {key: value})
+        self.corrupted(manifest, host, verify, "manifest fields", {"extra": 1})
+        checksum = next((self.repo / "dist").glob("*.sha256"))
+        saved = checksum.read_text()
+        checksum.write_text("0" * 64 + saved[64:])
+        self.reject(self.run_script(*verify, host), "checksum")
+        checksum.write_text(saved)
+        shutil.copy2(checksum.with_suffix(""), self.repo / "dist" / f"tonic-{host}-9.9.9.zip")
+        self.reject(self.run_script(*verify, host), "2 release archives")
+        raw = json.loads((self.repo / "raw.json").read_text())
+        for changes, message in ((dict(head_sha="e" * 40), "manifest head_sha"), (dict(target="other"), "manifest target"),
+                                 (dict(seed=dict(raw["seed"], artifact="tonic-other")), "seed artifact"),
+                                 (dict(seed=dict(raw["seed"], inputs="bad")), "seed inputs")):
+            (self.repo / "raw.json").write_text(json.dumps(dict(raw, **changes)))
+            self.reject(self.run_script("bash", ".github/scripts/package.sh", host, "raw.tar", "raw.json"), message)
+
+    def test_macos(self):
+        self.check_host("x86_64-macos", "aarch64-macos", "x86_64-macos", "tonic")
+
+    def test_linux(self):
+        self.check_host("aarch64-linux", "aarch64-linux", "aarch64-linux-musl", "tonic")
+
+    def test_windows(self):
+        self.check_host("x86_64-windows", "x86_64-windows", "x86_64-windows-gnu", "tonic.exe")
+
+
+class Prebuilt(Fixture):
+    def fetch(self, run=STAGE1, corrupt=False, **changes):
+        (self.work / "llvm").mkdir(exist_ok=True)
+        (self.work / "llvm" / ".configuration").write_text("configuration")
+        subprocess.run(["tar", "-cf", self.work / "llvm-host.tar", "-C", self.work / "llvm", "."], check=True)
+        subprocess.run(["cmake", "-E", "tar", "cf", self.fake / "zip", "--format=zip", "llvm-host.tar"],
+                       cwd=self.work, check=True)
+        digest = "sha256:" + hashlib.sha256((self.fake / "zip").read_bytes()).hexdigest()
+        artifact = dict({"id": 5, "created_at": "2026-01-02", "expired": False, "digest": B if corrupt else digest,
+                         "workflow_run": {"id": 123, "head_branch": "main", "head_sha": self.sha, "repository_id": 1,
+                                          "head_repository_id": changes.pop("fork", 1)}}, **changes)
+        (self.fake / "found").write_text(json.dumps({"artifacts": [artifact]}))
+        (self.fake / "run").write_text(json.dumps({"path": run}))
+        return self.run_script("bash", ".github/scripts/prebuilt.sh", "llvm-host", "build/llvm")
+
+    def test_unpacks_a_stage_1_build(self):
+        self.accept(self.fetch())
+        self.assertEqual((self.repo / "build/llvm/.configuration").read_text(), "configuration")
+
+    def test_rejects_anything_else(self):
+        self.reject(self.fetch(corrupt=True), "recorded")
+        for changes in (dict(expired=True), dict(fork=2), dict(run=".github/workflows/check.yml")):
+            self.reject(self.fetch(**changes), "dispatch stage1")
+
+
+class Compare(Fixture):
+    def results(self):
+        for host in HOSTS:
+            for name in ("determinism", "programs", "ubsan", "asan", "tsan"):
+                self.write(f"results/results-{host}/{name}.txt", "target test passed digest\n")
+
+    def test_digests(self):
+        script = ("bash", ".github/scripts/compare-digests.sh")
+        self.reject(self.run_script(*script), "no host produced results")
+        self.results()
+        self.accept(self.run_script(*script))
+        shutil.rmtree(self.repo / "results")
+        self.results()
+        self.write("results/results-x86_64-linux/programs.txt", "target test passed other\n")
+        self.reject(self.run_script(*script), "programs: x86_64-linux differs")
+        shutil.rmtree(self.repo / "results")
+        self.results()
+        (self.repo / "results/results-x86_64-windows/tsan.txt").unlink()
+        self.reject(self.run_script(*script), "missing tsan results from x86_64-windows")
+        shutil.rmtree(self.repo / "results")
+        self.results()
+        shutil.rmtree(self.repo / "results/results-x86_64-windows")
+        self.reject(self.run_script(*script), "all six hosts")
+
+    def test_chains(self):
+        script = ("bash", ".github/scripts/require-chains.sh")
+        self.results()
+        self.accept(self.run_script(*script, RESULT_MAC="success", RESULT_HOST="success"))
+        for result in ("failure", "skipped", "cancelled", ""):
+            self.reject(self.run_script(*script, RESULT_MAC=result, RESULT_HOST="success"), "did not succeed")
+            self.reject(self.run_script(*script, RESULT_MAC="success", RESULT_HOST=result), "did not succeed")
+        shutil.rmtree(self.repo / "results/results-x86_64-windows")
+        self.reject(self.run_script(*script, RESULT_MAC="success", RESULT_HOST="success"), "missing results")
+
+
+if __name__ == "__main__":
+    unittest.main()

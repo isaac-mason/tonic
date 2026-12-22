@@ -287,6 +287,7 @@ def build_scores(run_file, run, directories, scores, errors, live=False):
         if not isinstance(name, str):
             errors.add("R7 malformed build job")
             continue
+        name = name.rsplit(" / ", 1)[-1]
         if not name.startswith("build ("):
             continue
         match = re.fullmatch(r"build \(([^,]+), ([^,]+), ([^)]+)\)", name)

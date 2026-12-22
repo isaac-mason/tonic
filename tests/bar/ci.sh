@@ -13,7 +13,7 @@ case "$1" in
         if gh api --help | grep -F -- '--allow-escape-sequences' > /dev/null; then
           set -- --allow-escape-sequences
         fi
-        for id in $(jq -r '.jobs[] | select(.name | startswith("build (")) | select(.status == "completed") | .databaseId' run.json); do
+        for id in $(jq -r '.jobs[] | select(.name | split(" / ") | last | startswith("build (")) | select(.status == "completed") | .databaseId' run.json); do
           gh api "$@" "repos/$GITHUB_REPOSITORY/actions/jobs/$id/logs" \
             | sed -n 's/.*TONIC_JOBS: \([0-9]*\).*/\1/p' | awk 'NR==1 {print}' > "cores-$id" || status=1
           test -s "cores-$id" || status=1

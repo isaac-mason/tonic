@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+import argparse
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import stage1_inputs
+
+ROOT = Path(__file__).resolve().parents[2]
+STAGE1 = ".github/workflows/stage1.yml"
+STAGE2 = ".github/workflows/stage2.yml"
+COMMIT = re.compile("[0-9a-f]{40}")
+SHA256 = re.compile("[0-9a-f]{64}")
+ARTIFACT = re.compile("sha256:[0-9a-f]{64}")
+BUILDERS = {
+    "aarch64-macos": ("aarch64-macos", "aarch64-macos"),
+    "x86_64-macos": ("aarch64-macos", "x86_64-macos"),
+    "aarch64-linux": ("aarch64-linux", "aarch64-linux-musl"),
+    "x86_64-linux": ("x86_64-linux", "x86_64-linux-musl"),
+    "aarch64-windows": ("aarch64-windows", "aarch64-windows-gnu"),
+    "x86_64-windows": ("x86_64-windows", "x86_64-windows-gnu"),
+}
+
+
+def require(condition, message):
+    if not condition:
+        raise SystemExit(f"provenance: {message}")
+
+
+def digest(path):
+    with open(path, "rb") as source:
+        return hashlib.file_digest(source, "sha256").hexdigest() if hasattr(hashlib, "file_digest") else \
+            hashlib.sha256(source.read()).hexdigest()
+
+
+def read_object(path):
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise SystemExit(f"provenance: invalid {path}: {error}")
+    require(isinstance(data, dict), f"{path} is not an object")
+    return data
+
+
+def write_object(path, data):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def this_run():
+    run, attempt, sha = (os.environ.get(name, "") for name in ("GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_SHA"))
+    require(run.isdigit() and attempt.isdigit(), "GITHUB_RUN_ID and GITHUB_RUN_ATTEMPT must be numeric")
+    require(COMMIT.fullmatch(sha), "GITHUB_SHA is not a commit")
+    return {"id": int(run), "path": STAGE2, "head_sha": sha, "attempt": int(attempt)}
+
+
+def expect(data, expected, extra):
+    require(set(data) == set(expected) | extra, f"manifest fields are {sorted(data)}")
+    for key, value in expected.items():
+        require(type(data[key]) is type(value) and data[key] == value,
+                f"manifest {key} is {data[key]!r}, expected {value!r}")
+
+
+def api(path, paginate=False):
+    command = ["gh", "api", *(["--paginate"] if paginate else []), path]
+    text = subprocess.run(command, check=True, stdout=subprocess.PIPE, encoding="utf-8").stdout
+    decoder = json.JSONDecoder()
+    pages, index = [], 0
+    while text[index:].strip():
+        index += len(text[index:]) - len(text[index:].lstrip())
+        page, index = decoder.raw_decode(text, index)
+        pages.append(page)
+    return pages if paginate else pages[0]
+
+
+def require_same_inputs(seed, current):
+    present = subprocess.run(["git", "cat-file", "-e", seed + "^{commit}"], cwd=ROOT, stderr=subprocess.DEVNULL)
+    if present.returncode:
+        subprocess.run(["git", "fetch", "-q", "--depth", "1", "origin", seed], cwd=ROOT, check=True)
+    before, after = stage1_inputs.inputs(seed), stage1_inputs.inputs(current)
+    for path in sorted(before.keys() | after.keys()):
+        if before.get(path) != after.get(path):
+            print(f"stage 1 input differs: {path}", file=sys.stderr)
+    require(stage1_inputs.digest(seed) == stage1_inputs.digest(current),
+            f"stage 1 inputs of {seed} are not those of {current}")
+    return stage1_inputs.digest(current)
+
+
+def verify_run(args):
+    repository, sha = os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_SHA"]
+    require(args.run.isdigit(), f"input run id {args.run!r} is not numeric")
+    run = api(f"repos/{repository}/actions/runs/{args.run}")
+    require(type(run.get("id")) is int and run["id"] == int(args.run), f"run id is {run.get('id')!r}, not {args.run}")
+    require(run.get("path") == args.producer, f"run {args.run} is {run.get('path')!r}, not {args.producer!r}")
+    require(run.get("status") == "completed", f"run {args.run} is {run.get('status')!r}, not completed")
+    head = run.get("head_sha")
+    require(isinstance(head, str) and COMMIT.fullmatch(head), f"run {args.run} has revision {head!r}")
+    seed = args.producer == STAGE1
+    if not seed:
+        require(run.get("conclusion") == "success", f"run {args.run} is {run.get('conclusion')!r}, not successful")
+    artifacts = [entry for page in api(f"repos/{repository}/actions/runs/{args.run}/artifacts", paginate=True)
+                 for entry in page.get("artifacts", [])]
+    digests = {}
+    for name in args.artifacts:
+        matches = [entry for entry in artifacts if entry.get("name") == name]
+        require(len(matches) == 1, f"artifact {name} appears {len(matches)} times in run {args.run}")
+        require(not matches[0].get("expired"), f"artifact {name} of run {args.run} is expired")
+        value = matches[0].get("digest")
+        require(isinstance(value, str) and ARTIFACT.fullmatch(value), f"artifact {name} of run {args.run} has no digest")
+        digests[name] = value
+    data = {"run_id": int(args.run), "path": args.producer, "head_sha": head, "artifacts": digests}
+    if seed:
+        data["inputs"] = require_same_inputs(head, sha)
+    write_object(args.output, data)
+    for name, value in digests.items():
+        print(f"{name} {value}")
+
+
+def write_raw(args):
+    builder, target = BUILDERS[args.host]
+    seed = read_object(args.seed)
+    require(seed.get("path") == STAGE1, "the seed did not come from stage 1")
+    artifact = f"tonic-{builder}"
+    write_object(args.output, dict(this_run(), builder=builder, host=args.host, target=target, seed={
+        "run_id": seed["run_id"],
+        "head_sha": seed["head_sha"],
+        "inputs": seed["inputs"],
+        "artifact": artifact,
+        "digest": seed["artifacts"][artifact],
+    }))
+
+
+def check_raw(args):
+    builder, target = BUILDERS[args.host]
+    data = read_object(args.metadata)
+    expect(data, dict(this_run(), builder=builder, host=args.host, target=target), {"seed"})
+    seed = data["seed"]
+    require(isinstance(seed, dict) and set(seed) == {"run_id", "head_sha", "inputs", "artifact", "digest"},
+            "seed fields are invalid")
+    require(type(seed["run_id"]) is int and seed["run_id"] > 0, "seed run id is invalid")
+    require(seed["artifact"] == f"tonic-{builder}", f"seed artifact is {seed['artifact']!r}")
+    for key, pattern in (("head_sha", COMMIT), ("inputs", SHA256), ("digest", ARTIFACT)):
+        require(isinstance(seed[key], str) and pattern.fullmatch(seed[key]), f"seed {key} is invalid")
+
+
+def checksum(archive):
+    try:
+        fields = Path(f"{archive}.sha256").read_text(encoding="utf-8").split()
+    except OSError as error:
+        raise SystemExit(f"provenance: missing checksum: {error}")
+    actual = digest(archive)
+    require(fields == [actual, Path(archive).name], f"checksum of {archive} does not match")
+    return actual
+
+
+def write_manifest(args):
+    write_object(args.output, dict(this_run(), builder=BUILDERS[args.host][0], host=args.host,
+                                   compiler=digest(args.compiler), archive=checksum(args.archive)))
+
+
+def check_manifest(args):
+    data = read_object(args.manifest)
+    expect(data, dict(this_run(), builder=BUILDERS[args.host][0], host=args.host, compiler=digest(args.compiler),
+                      archive=checksum(args.archive)), set())
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    commands = parser.add_subparsers(dest="command", required=True)
+    command = commands.add_parser("verify-run")
+    command.add_argument("run")
+    command.add_argument("producer")
+    command.add_argument("output")
+    command.add_argument("artifacts", nargs="+")
+    command.set_defaults(run_command=verify_run)
+    for name, function, paths in (("write-raw", write_raw, ("seed", "output")),
+                                  ("check-raw", check_raw, ("metadata",)),
+                                  ("write-manifest", write_manifest, ("compiler", "archive", "output")),
+                                  ("check-manifest", check_manifest, ("compiler", "archive", "manifest"))):
+        command = commands.add_parser(name)
+        command.add_argument("host", choices=sorted(BUILDERS))
+        for path in paths:
+            command.add_argument(path)
+        command.set_defaults(run_command=function)
+    args = parser.parse_args()
+    args.run_command(args)
+
+
+if __name__ == "__main__":
+    main()

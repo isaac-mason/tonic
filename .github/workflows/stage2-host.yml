@@ -1,0 +1,211 @@
+name: stage2-host
+
+on:
+  workflow_call:
+    inputs:
+      host: { type: string, required: true }
+      builder: { type: string, required: true }
+      target: { type: string, required: true }
+      build-runner: { type: string, required: true }
+      test-runner: { type: string, required: true }
+      run-id: { type: string, required: true }
+      clang-run-id: { type: string, required: true }
+      windows-clang-run-id: { type: string, required: true }
+      compare-link: { type: boolean, required: true }
+      mac-tools-digest: { type: string, default: "" }
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  TONIC_HOST: ${{ inputs.host }}
+  TONIC_TARGET: ${{ inputs.target }}
+  CLANG_RUN_ID: ${{ inputs.clang-run-id }}
+  WINDOWS_CLANG_RUN_ID: ${{ inputs.windows-clang-run-id }}
+  GIT_CONFIG_COUNT: 2
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: "false"
+  GIT_CONFIG_KEY_1: core.longpaths
+  GIT_CONFIG_VALUE_1: "true"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: build (${{ inputs.builder }}, ${{ inputs.host }}, ${{ inputs.build-runner }})
+    runs-on: ${{ inputs.build-runner }}
+    timeout-minutes: 360
+    env:
+      TONIC_BUILD: ${{ github.workspace }}/build/stage2
+      TONIC_KEEP_BUILD: ${{ inputs.compare-link && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Verify the stage 1 seed run
+        run: |
+          python=$(command -v python3 || command -v python)
+          "$python" -B .github/scripts/provenance.py verify-run "${{ inputs.run-id }}" .github/workflows/stage1.yml seed.json "tonic-${{ inputs.builder }}"
+      - name: Verify the Clang reference run
+        run: .github/scripts/verify-reference.sh "$TONIC_HOST" "$RUNNER_TEMP/reference.json"
+      - name: Require the pinned training profile
+        run: |
+          test -s "profiles/$TONIC_TARGET.txt"
+          test -s "profiles/$TONIC_TARGET.tar.xz"
+      - uses: ./.github/actions/seed
+        with:
+          run-id: ${{ inputs.run-id }}
+          host: ${{ inputs.builder }}
+      - uses: actions/download-artifact@v4
+        if: endsWith(inputs.host, '-macos')
+        with:
+          name: mac-tools
+          path: mac-tools
+      - name: Verify and unpack the Mac helper tools
+        if: endsWith(inputs.host, '-macos')
+        env:
+          MAC_TOOLS_DIGEST: ${{ inputs.mac-tools-digest }}
+        run: |
+          test "$(shasum -a 256 mac-tools/mac-tools.tar | cut -d' ' -f1)" = "$MAC_TOOLS_DIGEST"
+          .github/scripts/mac-tools.sh verify-unpack mac-tools/mac-tools.tar mac-tools/mac-tools.json "$TONIC_BUILD" "$TONIC_HOST"
+          tests/native-tools.sh --source-only
+      - name: Build native tools at the patched LLVM pin
+        if: ${{ !endsWith(inputs.host, '-macos') }}
+        run: tests/native-tools.sh --tools
+      - name: Cross-compile for ${{ inputs.host }}
+        run: ./cross "$TONIC_TARGET"
+      - name: Relink the control executable
+        if: inputs.compare-link
+        run: |
+          suffix=
+          case "$TONIC_TARGET" in *windows*) suffix=.exe ;; esac
+          .github/scripts/control.sh relink true "$TONIC_TARGET" "$suffix" --out "control-$TONIC_HOST.tar"
+      - name: Archive the raw target output
+        run: |
+          python=$(command -v python3 || command -v python)
+          tar -cf "raw-$TONIC_HOST.tar" -C "$TONIC_BUILD/cross/$TONIC_TARGET/out" .
+          "$python" -B .github/scripts/provenance.py write-raw "$TONIC_HOST" seed.json "raw-$TONIC_HOST.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: raw-${{ inputs.host }}
+          path: |
+            raw-${{ inputs.host }}.tar
+            raw-${{ inputs.host }}.json
+          if-no-files-found: error
+          compression-level: 9
+      - name: Archive the Clang headers
+        if: endsWith(inputs.host, '-macos')
+        run: tar -cf "headers-$TONIC_HOST.tar" -C "$TONIC_BUILD/cross/$TONIC_TARGET/prefix/include" .
+      - uses: actions/upload-artifact@v4
+        if: endsWith(inputs.host, '-macos')
+        with:
+          name: headers-${{ inputs.host }}
+          path: headers-${{ inputs.host }}.tar
+          if-no-files-found: error
+          compression-level: 9
+      - uses: actions/upload-artifact@v4
+        if: inputs.compare-link
+        with:
+          name: control-${{ inputs.host }}
+          path: control-${{ inputs.host }}.tar
+          if-no-files-found: error
+          compression-level: 0
+
+  package:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: raw-${{ inputs.host }}
+          path: raw
+      - name: Package ${{ inputs.host }}
+        run: .github/scripts/package.sh "$TONIC_HOST" "raw/raw-$TONIC_HOST.tar" "raw/raw-$TONIC_HOST.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tonic-${{ inputs.host }}
+          path: build/package/tonic-*
+          if-no-files-found: error
+          compression-level: 0
+
+  test:
+    needs: package
+    runs-on: ${{ inputs.test-runner }}
+    timeout-minutes: 180
+    env:
+      TONIC_REAL_SECONDS: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Verify the Clang reference run
+        run: .github/scripts/verify-reference.sh "$TONIC_HOST" results/inputs.json
+      - uses: actions/download-artifact@v4
+        id: download
+        with:
+          name: tonic-${{ inputs.host }}
+          path: dist
+      - uses: actions/download-artifact@v4
+        if: inputs.compare-link
+        with:
+          name: control-${{ inputs.host }}
+          path: control
+      - uses: actions/download-artifact@v4
+        if: endsWith(inputs.host, '-macos')
+        with:
+          name: headers-${{ inputs.host }}
+          path: headers-artifact
+      - name: Verify the packaged release
+        id: verify
+        run: .github/scripts/verify-release.sh "$TONIC_HOST"
+      - name: Install the release
+        id: install
+        run: .github/scripts/install.sh "${{ steps.verify.outputs.tonic }}"
+      - name: Unpack the Clang headers
+        if: endsWith(inputs.host, '-macos')
+        run: |
+          mkdir -p "$RUNNER_TEMP/headers"
+          tar -xf "headers-artifact/headers-$TONIC_HOST.tar" -C "$RUNNER_TEMP/headers"
+      - id: test
+        uses: ./.github/actions/test-host
+        with:
+          host: ${{ inputs.host }}
+          tonic: ${{ steps.install.outputs.tonic }}
+          archive: ${{ steps.verify.outputs.archive }}
+          results: results
+          headers: ${{ endsWith(inputs.host, '-macos') && format('{0}/headers', runner.temp) || '' }}
+          clang-run-id: ${{ inputs.clang-run-id }}
+          windows-clang-run-id: ${{ inputs.windows-clang-run-id }}
+          compare-link: ${{ inputs.compare-link }}
+          control: control/control-${{ inputs.host }}.tar
+          bar-strict-update: "true"
+      - name: Record the failure stage
+        if: failure()
+        run: |
+          mkdir -p results
+          if [ -s results/.durations.tsv ]; then
+            tail -n 1 results/.durations.tsv | awk '{print $1}' > results/failure-stage
+          elif [ "${{ steps.download.outcome }}" != success ]; then
+            echo download > results/failure-stage
+          elif [ "${{ steps.verify.outcome }}" != success ]; then
+            echo verify > results/failure-stage
+          elif [ "${{ steps.install.outcome }}" != success ]; then
+            echo install > results/failure-stage
+          elif [ "${{ steps.test.outcome }}" != success ]; then
+            echo test > results/failure-stage
+          else
+            echo setup > results/failure-stage
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-${{ inputs.host }}
+          path: results
+          if-no-files-found: error
