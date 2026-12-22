@@ -370,6 +370,12 @@ static std::string targetChosenByWidth(const Arg &argument, const Target &target
     if (matches(argument, {options::OPT_mx32}) && target.arch == Arch::X86_64) {
         return "x86_64-" + system.split('-').first.str() + (target.libc == Libc::Musl ? "-muslx32" : "-gnux32");
     }
+    if (matches(argument, {options::OPT_m64}) && target.arch == Arch::Wasm32) {
+        return "wasm64-" + system.str();
+    }
+    if (matches(argument, {options::OPT_m32}) && target.arch == Arch::Wasm64) {
+        return "wasm32-" + system.str();
+    }
     return "";
 }
 
@@ -394,10 +400,18 @@ static std::string targetChosenByVersion(const Arg &argument, const Target &targ
 
 bool checkTargetOptions(const CommandLine &line, const Target &target, std::string &error) {
     auto refuses = [&](const Arg &argument, const std::string &name) {
-        if (!name.empty()) {
-            error = "unsupported target '" + name + "' chosen by '" + argument.getAsString(line.parsed) + "'";
+        if (name.empty()) {
+            return false;
         }
-        return !name.empty();
+        std::string option = argument.getAsString(line.parsed);
+        Target chosen;
+        std::string unsupported;
+        if (parseTarget(name, chosen, unsupported)) {
+            error = "'" + option + "' chooses another target than '" + target.name + "'; use -target " + name;
+        } else {
+            error = "unsupported target '" + name + "' chosen by '" + option + "'";
+        }
+        return true;
     };
     const Arg *width = line.parsed.getLastArg(options::OPT_m64, options::OPT_mx32, options::OPT_m32, options::OPT_m16);
     if (width && refuses(*width, targetChosenByWidth(*width, target))) {

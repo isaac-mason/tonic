@@ -302,7 +302,14 @@ refuses 'x86_64-linux-musl -mx32' "unsupported target 'x86_64-linux-muslx32' cho
 refuses 'x86_64-linux-gnu -mx32' "unsupported target 'x86_64-linux-gnux32' chosen by '-mx32'" cc -target x86_64-linux-gnu -mx32 -c main.c -o refused
 runs 'x86_64-linux-gnu -m32 -m64' cc -target x86_64-linux-gnu -m32 -m64 -c main.c -o main.o
 runs 'aarch64-macos -m64' cc -target aarch64-macos -m64 -c main.c -o main.o
-runs 'wasm32-freestanding -m32' cc -target wasm32-freestanding -m32 -c main.c -o main.o
+for pair in 32:64 64:32; do
+    width=${pair%:*}
+    other=${pair#*:}
+    refuses "wasm$width-freestanding -m$other" "'-m$other' chooses another target than 'wasm$width-freestanding'; use -target wasm$other-freestanding" \
+        cc -target "wasm$width-freestanding" "-m$other" -c main.c -o refused
+    runs "wasm$width-freestanding -m$width" cc -target "wasm$width-freestanding" "-m$width" -c main.c -o main.o
+    runs "wasm$width-freestanding -m$other -m$width" cc -target "wasm$width-freestanding" "-m$other" "-m$width" -c main.c -o main.o
+done
 for option in -miphoneos-version-min=15 -mios-version-min=15 -mios-simulator-version-min=15 -mtvos-version-min=15 -mwatchos-version-min=8 \
     -mtargetos=ios15 -mtargetos=ios15-simulator -mtargetos=ios15-macabi -mtargetos=tvos15 -mtargetos=watchos8 -mtargetos=xros1; do
     refuses "$option" "unsupported target 'aarch64-.*' chosen by '$option'" cc -target arm64-apple-darwin "$option" -c main.c -o refused
