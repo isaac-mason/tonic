@@ -113,6 +113,7 @@ cmake -S "$root" -B "$stage1/tonic-build" -G Ninja \
     -DZLIB_INCLUDE_DIR="$zlib_build" -DZLIB_LIBRARY="$zlib_build/libz.a" \
     -Dzstd_INCLUDE_DIR="$sources/zstd-$zstd_version/lib" -Dzstd_LIBRARY="$zstd_build/lib/libzstd.a" \
     -Dzstd_STATIC_LIBRARY="$zstd_build/lib/libzstd.a" \
+    -DTONIC_PINNED_LLVM=ON \
     -DTONIC_BUILD_TOOLS=ON
 
 nice -n 10 cmake --build "$stage1/tonic-build" --target install -j "$jobs"

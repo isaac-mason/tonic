@@ -302,7 +302,7 @@ case $system in
     Darwin) link_flags=-Wl,-dead_strip,-S,-x ;;
     *) link_flags=-Wl,--gc-sections,--strip-all ;;
 esac
-set -- "-DLLVM_TABLEGEN=$host_install/bin/llvm-tblgen$host_exe"
+set -- "-DLLVM_TABLEGEN=$host_install/bin/llvm-tblgen$host_exe" -DTONIC_PINNED_LLVM=ON
 if [ -n "$driver_flags" ]; then
     set -- "$@" "$driver_flags"
     if [ "$system" != Windows ] && [ -n "${CMAKE_BUILD_PARALLEL_LEVEL:-}" ]; then

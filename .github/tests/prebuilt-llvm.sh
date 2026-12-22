@@ -57,6 +57,7 @@ check() {
     ! TONIC_LLVM=prebuilt "$tree/$script" "$@" > "$work/output" 2>&1 || fail "$script did not reach the tonic build"
     grep -Fq tonic-build "$work/log" || fail "$script refused a matching LLVM"
     ! grep -Fq "$marker/llvm-build" "$work/log" || fail "$script rebuilt a matching LLVM"
+    grep -F tonic-build "$work/log" | grep -Fq -e "-DTONIC_PINNED_LLVM=ON" || fail "$script does not say that LLVM is pinned"
     echo "ok: $script uses a matching prebuilt LLVM and refuses any other"
 }
 

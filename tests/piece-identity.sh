@@ -19,7 +19,7 @@ fail() {
 identity() {
     (
         cd "$scratch"
-        cmake "-DSOURCE=$1" -DOUTPUT=identity.cpp -P "$repo/cmake/PieceIdentity.cmake"
+        cmake "-DSOURCE=$1" "-DLLVM_PREFIXES=${2:-}" -DOUTPUT=identity.cpp -P "$repo/cmake/PieceIdentity.cmake" || exit 1
         sed 's/.*"\(.*\)".*/\1/' identity.cpp
     )
 }
@@ -61,6 +61,23 @@ for file in CMakeLists.txt bootstrap cross pins tools/config_site.cmake tools/st
     cp "$scratch/saved" "$tree/$file"
 done
 [ "$(identity "$tree")" = "$original" ]
+
+mkdir -p "$scratch/llvm/lib/cmake" "$scratch/clang/lib64" "$scratch/moved"
+echo one > "$scratch/llvm/lib/libLLVMCore.a"
+echo one > "$scratch/clang/lib64/clangBasic.lib"
+prefixes="$scratch/llvm;$scratch/clang"
+one=$(identity "$tree" "$prefixes")
+[ "${one%% *}" = "$original" ] && [ "${#one}" -eq 129 ] || fail "LLVM is not beside the identity of the sources"
+cp -R "$scratch/llvm" "$scratch/clang" "$scratch/moved/"
+[ "$(identity "$tree" "$scratch/moved/clang;$scratch/moved/llvm")" = "$one" ] || fail "the place of LLVM changes the identity"
+echo other > "$scratch/llvm/lib/libunrelated.a"
+[ "$(identity "$tree" "$prefixes")" = "$one" ] || fail "a library outside LLVM changes the identity"
+echo two > "$scratch/clang/lib64/clangBasic.lib"
+[ "$(identity "$tree" "$prefixes")" != "$one" ] || fail "another LLVM has the same identity"
+mkdir "$scratch/empty"
+if identity "$tree" "$scratch/empty" > /dev/null 2>&1; then
+    fail "an LLVM without libraries has an identity"
+fi
 
 mv "$tree/src/driver.cpp" "$tree/src/renamed.cpp"
 [ "$(identity "$tree")" != "$original" ]
