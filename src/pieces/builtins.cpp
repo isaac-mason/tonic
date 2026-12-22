@@ -71,6 +71,7 @@ bool loadBuiltinsRecipe(const PieceContext &context, const Target &target, Piece
         compile.object = tokens[0];
         compile.flags.assign(tokens.begin() + 2, tokens.end());
         compile.flags.push_back("-ffile-prefix-map=@root@/llvm=llvm-project");
+        compile.flags.push_back("-w");
         archive.objects.push_back(compile.object);
         recipe.compiles.push_back(std::move(compile));
     }

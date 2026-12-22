@@ -72,6 +72,11 @@ for target in $targets; do
     program=$out/program-$target
     TONIC_GLOBAL_CACHE_DIR=$cachedir TONIC_CACHE_TRACE=1 \
         "$tonic" cc -target "$target" $extra "$source" -o "$program" 2>"$scratch/trace-$target"
+    if grep -q 'warning:' "$scratch/trace-$target"; then
+        echo "cache-builtins: building libcompiler_rt.a for $target printed warnings" >&2
+        grep 'warning:' "$scratch/trace-$target" >&2
+        exit 1
+    fi
     cache_archive "$cachedir" >/dev/null
     if [ "$target" = "$host_arch-$host_os" ]; then
         set +e
