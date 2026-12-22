@@ -2,14 +2,38 @@
 
 differs ubsan * TestCases/Misc/deduplication.cpp,TestCases/Misc/log-path_test.cpp,TestCases/Misc/print_summary.c : undefined behaviour stops the program unless the user asks to go on, as in Zig
 
-differs asan *-linux-gnu TestCases/replaceable_new_delete_shared.cpp : the shared runtime is not shipped, as in refuse-shared-asan of commands.txt
-differs ubsan *-linux-gnu TestCases/Misc/Posix/sigaction.cpp : the shared runtime is not shipped, as in refuse-shared-asan of commands.txt
+differs asan *-linux-* TestCases/replaceable_new_delete_shared.cpp : the shared runtime is not shipped, as in refuse-shared-asan of commands.txt
+differs ubsan *-linux-* TestCases/Misc/Posix/sigaction.cpp : the shared runtime is not shipped, as in refuse-shared-asan of commands.txt
 differs ubsan *-linux-gnu TestCases/Misc/Posix/static-link.cpp : glibc needs dynamic linking, as in refuse-glibc-static of commands.txt
-differs asan *-linux-gnu TestCases/Linux/global-overflow-bfd.cpp : lld is the only linker, as in refuse-bfd of commands.txt
+differs asan *-linux-* TestCases/Linux/global-overflow-bfd.cpp : lld is the only linker, as in refuse-bfd of commands.txt
 differs asan *-linux-gnu TestCases/intercept-rethrow-exception.cpp : the test needs a shared libc++abi, and tonic links it statically
 differs asan *-linux-gnu TestCases/Linux/check_memcpy.c : the test needs a shared libunwind, and tonic links it statically
 differs tsan *-linux-gnu Linux/check_memcpy.c : the test needs a shared libunwind, and tonic links it statically
-differs asan *-linux-gnu TestCases/Linux/dlopen-mixed-c-cxx.c : the library carries its own libc++abi, so its exceptions work where the test expects a failure
+differs asan *-linux-* TestCases/Linux/dlopen-mixed-c-cxx.c : the library carries its own hidden libc++abi, as in Zig, so its exceptions work where the test expects a failure
+
+fails asan *-linux-musl TestCases/intercept-rethrow-exception.cpp : the test needs a shared libc++abi, and both compilers link it statically
+fails asan *-linux-musl TestCases/Linux/check_memcpy.c : the test needs a shared libunwind, and both compilers link it statically
+fails tsan *-linux-musl Linux/check_memcpy.c : the test needs a shared libunwind, and both compilers link it statically
+fails asan *-linux-musl TestCases/Linux/init_fini_sections.cpp : musl does not run .preinit_array
+fails tsan *-linux-musl Linux/check_preinit.cpp : musl does not run .preinit_array
+fails asan *-linux-musl TestCases/Linux/odr_indicator_unregister.cpp,TestCases/Linux/stack-trace-dlclose.cpp,TestCases/Posix/dlclose-test.cpp : musl's dlclose does not unload the library
+fails tsan *-linux-musl ignore_lib3.cpp : musl's dlclose does not unload the library
+fails asan *-linux-musl TestCases/Linux/interception_readdir_r_test.cpp : musl has no readdir64_r
+fails asan *-linux-musl TestCases/Linux/ptrace.cpp : musl has no enum __ptrace_request
+fails asan *-linux-musl TestCases/Linux/malloc-in-qsort.cpp : musl has no unwind tables, so the stack trace ends in its qsort
+fails asan *-linux-musl TestCases/null_deref.cpp : musl's signal return has no unwind table, so the stack trace ends in the signal handler
+fails asan *-linux-musl TestCases/strcat-overlap.cpp : musl's strcat does not stop when source and destination overlap
+fails tsan *-linux-musl exceptions.cpp,ignore_lib4.cpp,longjmp.cpp,longjmp2.cpp,longjmp3.cpp,longjmp4.cpp,signal_longjmp.cpp : the runtime expects the stack pointer in a jmp_buf to be mangled as in glibc, and musl stores it plain
+fails tsan *-linux-musl fiber_from_thread.cpp,fiber_longjmp.cpp,fiber_race.cpp,fiber_simple.cpp,fiber_two_threads.cpp : musl has no getcontext, makecontext and swapcontext
+fails tsan *-linux-musl Linux/thread_tryjoin.c,java_finalizer2.cpp : musl has no pthread_yield
+fails tsan *-linux-musl Linux/dlopen_static_tls.cpp : musl refuses to open a library with initial-exec thread-local variables
+fails tsan *-linux-musl debugging.cpp : musl prints a null pointer without 0x
+fails tsan *-linux-musl dtls.c : musl's dlerror still returns an earlier error after a successful dlsym
+fails tsan *-linux-musl mutex_lock_destroyed.cpp : musl's pthread_mutex_lock accepts a destroyed mutex
+fails tsan *-linux-musl on_exit.cpp : musl has no on_exit
+fails tsan *-linux-musl strerror_r.cpp : musl has only the POSIX strerror_r, which returns an int
+fails tsan *-linux-musl thread_name.cpp : musl has no __GLIBC_PREREQ
+fails tsan *-linux-musl thread_name2.cpp : the runtime intercepts pthread_setname_np only on glibc
 
 skip asan *-linux-gnu TestCases/Linux/printf-fortify-5.c : upstream leaves the test out from glibc 2.40 on, and tonic's glibc headers are newer
 
