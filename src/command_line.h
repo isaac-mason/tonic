@@ -14,6 +14,7 @@ struct Word {
     std::string text;
     bool lineEnd = false;
     bool dropped = false;
+    bool silent = false;
 };
 
 struct CommandLine {
@@ -21,8 +22,10 @@ struct CommandLine {
     std::vector<Word> words;
     bool cxxMode = false;
 
+    size_t endOf(const llvm::opt::Arg &argument) const;
     void drop(const llvm::opt::Arg &argument);
     void drop(llvm::ArrayRef<unsigned> ids);
+    void silence(llvm::ArrayRef<unsigned> ids);
     void replace(const llvm::opt::Arg &argument, const std::string &text);
     std::vector<std::string> remaining() const;
 };
@@ -55,6 +58,7 @@ struct SystemHeaders {
 CommandLine parseCommandLine(llvm::ArrayRef<const char *> arguments, bool clMode, bool cxxMode);
 bool stopsBeforeLinking(const CommandLine &line);
 bool compilesCxx(const CommandLine &line);
+void silenceHandledOptions(CommandLine &line, const Target &target, bool linking);
 bool enablesSanitizer(const CommandLine &line, llvm::StringRef name);
 bool definesMacro(const CommandLine &line, llvm::StringRef define);
 std::string takeTargetName(CommandLine &line);

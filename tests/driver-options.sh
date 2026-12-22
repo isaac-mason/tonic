@@ -161,6 +161,27 @@ for target in aarch64-macos x86_64-macos; do
     runs "$target -flat_namespace -c" cc -target "$target" -flat_namespace -Wl,-flat_namespace -c helper.c -o helper.o
 done
 
+runs 'unused library' cc -target x86_64-linux-gnu -c helper.c -lm -o helper.o
+grep -q "warning: -lm: 'linker' input unused" log || fail "an unused library prints $(cat log)"
+for option in -Llib -fuse-ld=lld -Wl,-z,now -rtlib=compiler-rt -unwindlib=libunwind -static-libgcc; do
+    refuses "unused $option" unused cc -target x86_64-linux-gnu -Werror -c helper.c "$option" -o helper.o
+done
+runs 'unused options allowed' cc -target x86_64-linux-gnu -Werror -Qunused-arguments -c helper.c -Llib -lm -o helper.o
+for target in x86_64-linux-gnu aarch64-linux-musl aarch64-macos x86_64-windows-gnu; do
+    options='-rtlib=compiler-rt -pthread -nostdinc++ -nobuiltininc'
+    case $target in
+    *-linux-*) options="$options -unwindlib=libunwind -static-libgcc -shared-libgcc -nolibc -rdynamic" ;;
+    *-windows-*) options="$options -unwindlib=libunwind -static-libgcc -nolibc -mthreads" ;;
+    esac
+    # shellcheck disable=SC2086
+    runs "$target options tonic handles" cc -target "$target" -Werror $options helper.c -o helper '-###'
+    runs "$target C++ options tonic handles" c++ -target "$target" -Werror -stdlib=libc++ -c other.cpp -o other.o
+done
+runs 'unused options in a region' cc -target aarch64-linux-musl -Werror --start-no-unused-arguments -pthread -current_version 1 --end-no-unused-arguments helper.c -o helper '-###'
+echo '.globl word
+word:' > plain.s
+runs 'assembly' cc -target aarch64-linux-gnu -Werror -c plain.s -o plain.o
+
 links_pie() {
     label=$1
     expected=$2

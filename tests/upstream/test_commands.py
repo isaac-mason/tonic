@@ -21,6 +21,10 @@ REGRESSIONS = [
     ("no-start-files", "link.mode", "pie", "static"),
     ("no-start-files", "link.loader", "/lib64/ld-linux-x86-64.so.2", "none"),
     ("tsan-gnu", "link.mode", "pie", "dynamic"),
+    ("unused-argument", "diagnostics", "warning:_-lm:_'linker'_input_unused", "none"),
+    ("unwind-library", "link.defaults", "unwinder", "none"),
+    ("gui-windows", "link.defaults", "gdi32", "none"),
+    ("gui-windows", "link.defaults", "comdlg32", "none"),
 ]
 
 ACCEPTED = [

@@ -101,6 +101,14 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command, int s
     return show == -1;
 }
 EOS
+cat > gui.c <<'EOS'
+#include <windows.h>
+#include <commdlg.h>
+int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, PSTR command, int show) {
+    (void)instance; (void)previous; (void)command; (void)show;
+    return GetStockObject(NULL_BRUSH) && CommDlgExtendedError() == 0 ? 7 : 1;
+}
+EOS
 echo '#include <wchar.h>
 int wmain(int count, wchar_t **arguments) { return count == 1 && arguments[0][0] ? 7 : 1; }' > wide_main.c
 host_library=
@@ -146,6 +154,7 @@ for arch in x86_64 aarch64; do
         for library in gcc_s gcc_eh; do
             links "$target unwinding with -l$library" cc -target "$target" unwind.c "-l$library" -o main
         done
+        links "$target -unwindlib=libunwind" cc -target "$target" unwind.c -rtlib=compiler-rt -unwindlib=libunwind -o main
         "$tonic" cc -target "$target" -### main.c -o main 2> trace
         if grep -Eq '"-L/(usr/)?lib' trace; then
             fail "$target searches the host's libraries"
@@ -263,7 +272,12 @@ for arch in x86_64 aarch64; do
     links "$arch-windows-gnu -municode wWinMain" cc -target "$arch-windows-gnu" -municode wide.c -o wide.exe
     refuses "$arch-windows-gnu wWinMain without -municode" WinMain cc -target "$arch-windows-gnu" wide.c -o wide.exe
     links "$arch-windows-gnu -municode wmain" cc -target "$arch-windows-gnu" -municode wide_main.c -o wide_main.exe
+    links "$arch-windows-gnu -mwindows" cc -target "$arch-windows-gnu" -mwindows gui.c -o gui.exe
+    refuses "$arch-windows-gnu without -mwindows" 'undefined symbol' cc -target "$arch-windows-gnu" gui.c -o no-gui.exe
     if [ "$arch-$host_os" = "$host_arch-windows" ]; then
+        status=0
+        ./gui.exe || status=$?
+        [ "$status" -eq 7 ] || fail "$arch-windows-gnu -mwindows exited with $status"
         status=0
         ./wide_main.exe || status=$?
         [ "$status" -eq 7 ] || fail "$arch-windows-gnu wmain exited with $status"

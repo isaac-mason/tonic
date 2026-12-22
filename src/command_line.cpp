@@ -195,14 +195,17 @@ bool namesSharedLibrary(llvm::StringRef path) {
 
 }
 
-void CommandLine::drop(const Arg &argument) {
-    size_t end = words.size();
+size_t CommandLine::endOf(const Arg &argument) const {
     for (const Arg *other : parsed) {
         if (other->getIndex() > argument.getIndex()) {
-            end = other->getIndex();
-            break;
+            return other->getIndex();
         }
     }
+    return words.size();
+}
+
+void CommandLine::drop(const Arg &argument) {
+    size_t end = endOf(argument);
     for (size_t i = argument.getIndex(); i < end; i++) {
         words[i].dropped = !words[i].lineEnd;
     }
@@ -212,6 +215,20 @@ void CommandLine::drop(llvm::ArrayRef<unsigned> ids) {
     for (const Arg *argument : parsed) {
         if (matches(*argument, ids)) {
             drop(*argument);
+        }
+    }
+}
+
+void CommandLine::silence(llvm::ArrayRef<unsigned> ids) {
+    bool ignored = false;
+    for (const Arg *argument : parsed) {
+        if (matches(*argument, {options::OPT_start_no_unused_arguments, options::OPT_end_no_unused_arguments})) {
+            ignored = argument->getOption().matches(options::OPT_start_no_unused_arguments);
+        } else if (!ignored && matches(*argument, ids)) {
+            size_t end = endOf(*argument);
+            for (size_t i = argument->getIndex(); i < end; i++) {
+                words[i].silent = true;
+            }
         }
     }
 }
@@ -266,6 +283,36 @@ bool compilesCxx(const CommandLine &line) {
     });
 }
 
+void silenceHandledOptions(CommandLine &line, const Target &target, bool linking) {
+    bool cxx = compilesCxx(line);
+    if (llvm::any_of(inputTypes(line), [](types::ID type) { return type != types::TY_INVALID && types::getPreprocessedType(type) != types::TY_INVALID; })) {
+        line.silence({options::OPT_nostdinc, options::OPT_nobuiltininc, options::OPT_nostdlibinc, options::OPT_nostdincxx, options::OPT_stdlibxx_isystem});
+        if (cxx) {
+            line.silence({options::OPT_stdlib_EQ});
+        }
+    }
+    if (!linking) {
+        return;
+    }
+    line.silence({options::OPT_rtlib_EQ, options::OPT_static_libgcc, options::OPT_pthread, options::OPT_pg});
+    if (cxx) {
+        line.silence({options::OPT_stdlib_EQ});
+    }
+    if (target.isDarwin) {
+        line.silence({options::OPT_shared_libgcc, options::OPT_static_libsan, options::OPT_pthreads});
+        return;
+    }
+    line.silence({options::OPT_unwindlib_EQ, options::OPT_nolibc});
+    if (cxx) {
+        line.silence({options::OPT_static_libstdcxx});
+    }
+    if (target.isWindows) {
+        line.silence({options::OPT_mthreads, options::OPT_coverage});
+    } else {
+        line.silence({options::OPT_shared_libgcc, options::OPT_rdynamic, options::OPT_pthreads});
+    }
+}
+
 bool enablesSanitizer(const CommandLine &line, llvm::StringRef name) {
     bool enabled = false;
     for (const Arg *argument : line.parsed) {
@@ -299,7 +346,6 @@ std::string takeTargetName(CommandLine &line) {
 
 bool chooseLinker(CommandLine &line, const std::string &self, bool linking, std::string &error) {
     if (!linking) {
-        line.drop({options::OPT_ld_path_EQ, options::OPT_fuse_ld_EQ});
         return true;
     }
     if (const Arg *argument = line.parsed.getLastArg(options::OPT_ld_path_EQ)) {
@@ -364,6 +410,11 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
     link.libc = !noLibraries && !parsed.hasArg(options::OPT_nolibc);
     link.cxxLibrary = !noLibraries && !parsed.hasArg(options::OPT_nostdlibxx);
     link.cxx = link.cxxLibrary && compilesCxx(line);
+    link.unwinder = !noLibraries && !link.relocatable && parsed.getLastArgValue(options::OPT_unwindlib_EQ) == "libunwind";
+    if (target.libc == Libc::Mingw && link.libc && parsed.hasArg(options::OPT_mwindows) &&
+        !llvm::is_contained(parsed.getAllArgValues(options::OPT_l), "windowsapp")) {
+        link.importLibraries = {"gdi32", "comdlg32"};
+    }
     if (link.relocatable) {
         link.defaultLibraries = link.compilerRuntime = link.libc = link.cxxLibrary = link.cxx = false;
     }

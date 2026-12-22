@@ -346,11 +346,11 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
 
     std::vector<std::string> arguments;
     arguments.push_back(program);
+    arguments.push_back("--start-no-unused-arguments");
     arguments.push_back("--no-default-config");
     arguments.push_back("-target");
     arguments.push_back(target.clangTriple);
     arguments.push_back("-nostdinc");
-    arguments.push_back("-Qunused-arguments");
     if (target.os == Os::Linux) {
         arguments.push_back("--gcc-toolchain=" + sysroot.library);
         arguments.push_back("--sysroot=" + sysroot.library);
@@ -391,15 +391,24 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
         arguments.push_back("-fno-sanitize-recover=all");
     }
 
+    arguments.push_back("--end-no-unused-arguments");
+
     llvm::SmallVector<const char *, 256> pointers;
     for (const std::string &argument : arguments) {
         pointers.push_back(argument.c_str());
     }
 
+    silenceHandledOptions(line, target, linking);
+    bool silent = false;
     for (const Word &word : line.words) {
-        if (!word.dropped) {
-            pointers.push_back(word.lineEnd ? nullptr : word.text.c_str());
+        if (word.dropped) {
+            continue;
         }
+        if (word.silent != silent) {
+            silent = word.silent;
+            pointers.push_back(silent ? "--start-no-unused-arguments" : "--end-no-unused-arguments");
+        }
+        pointers.push_back(word.lineEnd ? nullptr : word.text.c_str());
     }
 
     std::unique_ptr<DiagnosticOptions> diagnosticOptions = CreateAndPopulateDiagOpts(pointers);
