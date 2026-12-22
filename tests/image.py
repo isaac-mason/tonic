@@ -53,7 +53,10 @@ def macho(data):
     return [f"macho {cpu} minos=none"]
 
 
-contents = pathlib.Path(sys.argv[1]).read_bytes()
+try:
+    contents = pathlib.Path(sys.argv[1]).read_bytes()
+except OSError as error:
+    sys.exit(f"image: {error}")
 if contents[:4] == b"\x7fELF":
     report = elf(contents)
 elif contents[:4] in (b"\xca\xfe\xba\xbe", b"\xcf\xfa\xed\xfe"):

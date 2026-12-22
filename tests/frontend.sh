@@ -80,7 +80,7 @@ minimum() {
     "$tonic" cc "$@" main.c -o program 2> link.log
     "$tonic" cc "$@" -shared main.c -o library 2> link.log
     for output in program library; do
-        image=$("$python" -B "$here/image.py" "$output")
+        image=$("$python" -B "$here/image.py" "$output" 2>&1) || true
         if [ "$image" != "macho $arch minos=$expected" ]; then
             echo "expected macOS $expected for $* $output, not $image" >&2
             exit 1
