@@ -16,14 +16,46 @@ LOCAL = "./.github/workflows/"
 ENTRIES = (("stage1.yml", {}), ("stage2.yml", {"practice": False}), ("stage2.yml", {"practice": True}), ("check.yml", {}))
 
 
+ORDER = {
+    "build": ("verify-run", "verify-reference.sh", "profiles/$TONIC_TARGET.txt", "./.github/actions/seed",
+              ('= "$MAC_TOOLS_DIGEST"', None), ("mac-tools.sh verify-unpack", "native-tools.sh --tools"), ("native-tools.sh --source-only", None),
+              './cross "$TONIC_TARGET"', "write-raw", "raw-HOST.json", ("headers-HOST.tar", None)),
+    "package": ("raw-HOST", "package.sh", "tonic-HOST"),
+    "test": ("verify-reference.sh", "tonic-HOST", ("headers-HOST", None), "verify-release.sh", "steps.verify.outputs.tonic",
+             ("$RUNNER_TEMP/headers", None), "./.github/actions/test-host"),
+}
+COMPARED = {
+    "stage2.yml": ("update-failures.sh", "test_scoreboard.py", "results-*", "ci.sh collect", "bar.sh --summary --live",
+                   "cores-*", "compare-digests.sh", "require-chains.sh"),
+    "test.yml": ("update-failures.sh", "test_scoreboard.py", "results-*", "compare-digests.sh"),
+}
+TESTED = {
+    "host": "HOST",
+    "tonic": "${{ steps.install.outputs.tonic }}",
+    "archive": "${{ steps.verify.outputs.archive }}",
+    "results": "results",
+    "clang-run-id": "${{ inputs.clang-run-id }}",
+    "windows-clang-run-id": "${{ inputs.windows-clang-run-id }}",
+    "compare-link": "${{ inputs.compare-link }}",
+    "control": "control/control-HOST.tar",
+    "bar-strict-update": "true",
+}
+
+
+def text(step):
+    return "\n".join(str(value) for value in (step.get("uses", ""), step.get("run", ""), *step.get("with", {}).values()))
+
+
 def load(path):
     try:
         import yaml
+        document = yaml.safe_load(path.read_text(encoding="utf-8"))
     except ImportError:
-        text = subprocess.run(["ruby", "-ryaml", "-rjson", "-e", "puts JSON.generate(YAML.load_file(ARGV[0]))", path],
-                              check=True, stdout=subprocess.PIPE, encoding="utf-8").stdout
-        return json.loads(text)
-    return yaml.safe_load(path.read_text(encoding="utf-8"))
+        document = json.loads(subprocess.run(
+            ["ruby", "-ryaml", "-rjson", "-e", "puts JSON.generate(YAML.load_file(ARGV[0]))", path],
+            check=True, stdout=subprocess.PIPE, encoding="utf-8").stdout)
+    document["on"] = document.pop(True, None) or document.pop("true", None)
+    return document
 
 
 def resolve(value, scope):
@@ -137,7 +169,7 @@ def faults(documents):
                 if not matches or any(producers[artifact] not in job["before"] for artifact in matches):
                     found.append(f"{name}: {key} downloads {pattern}, which no earlier job uploads")
     try:
-        found += chain_faults(expand(documents, "stage2.yml", {}), runners)
+        found += chain_faults(expand(documents, "stage2.yml", {}), runners) + wiring_faults(documents)
     except ValueError:
         pass
     return found
@@ -177,9 +209,73 @@ def chain_faults(jobs, runners):
     return found
 
 
+def wiring_faults(documents):
+    found = []
+    for name, document in documents.items():
+        for job_id, job in [("", document), *document["jobs"].items()]:
+            granted = job.get("permissions", {} if job_id else None)
+            if not isinstance(granted, dict) or set(granted.values()) - {"read", "none"}:
+                found.append(f"{name}: {job_id or 'the workflow'} may write to the repository")
+    inputs = documents["stage2.yml"]["on"]["workflow_dispatch"]["inputs"]
+    for name, value in inputs.items():
+        if name.endswith("run-id") and value.get("required") is not True or \
+                value.get("type") == "boolean" and value.get("default") is not False:
+            found.append(f"stage2.yml: {name} is not required or not off by default")
+    for name in ("stage1.yml", "check.yml"):
+        if documents[name]["jobs"]["test"].get("with", {}).get("run-id") != "${{ github.run_id }}":
+            found.append(f"{name}: test does not test this run")
+    for name, commands in COMPARED.items():
+        compare = documents[name]["jobs"]["compare"]
+        if compare.get("if") != "${{ !cancelled() }}":
+            found.append(f"{name}: compare does not run after a failed test")
+        for index, wanted in enumerate(commands):
+            step = next((step for step in compare["steps"] if wanted in text(step)), None)
+            if not step or index > 1 and step.get("if") != "${{ !cancelled() }}":
+                found.append(f"{name}: compare may skip {wanted}")
+            elif wanted == "require-chains.sh" and step.get("env") != {
+                    f"RESULT_{need.upper()}": f"${{{{ needs.{need}.result }}}}" for need in compare["needs"]}:
+                found.append(f"{name}: compare does not check every result")
+    for key, job in expand(documents, "stage2.yml", {}).items():
+        host, kind = job["scope"].get("inputs.host"), key.rpartition("/")[2]
+        if not host or kind not in ORDER:
+            continue
+        mac = host.endswith("-macos")
+        if kind == "test" and job["job"].get("timeout-minutes", 360) > 180:
+            found.append(f"stage2.yml: {key} may run longer than 180 minutes")
+        position = -1
+        for wanted in ORDER[kind]:
+            if isinstance(wanted, tuple):
+                wanted = wanted[0 if mac else 1]
+            wanted = wanted and wanted.replace("HOST", host)
+            matches = [index for index, step in enumerate(job["steps"]) if wanted and wanted in text(step)]
+            if not wanted:
+                continue
+            if not matches or matches[0] < position:
+                found.append(f"stage2.yml: {key} does not run {wanted} in order")
+                continue
+            position = matches[0]
+            condition = str(job["steps"][position].get("if", ""))
+            if condition and not re.fullmatch(r"(\$\{\{ )?!?endsWith\(inputs\.host, '-macos'\)( \}\})?", condition):
+                found.append(f"stage2.yml: {key} may skip {wanted}")
+        if kind == "build" and mac and any("native-tools.sh --tools" in text(step) for step in job["steps"]):
+            found.append(f"stage2.yml: {key} builds the tools mac_tools made")
+        if kind == "test":
+            options = next((step["with"] for step in job["steps"] if step.get("uses") == "./.github/actions/test-host"), {})
+            for name, value in TESTED.items():
+                if options.get(name) != value.replace("HOST", host):
+                    found.append(f"stage2.yml: {key} passes {options.get(name)!r} as {name}")
+            if not re.fullmatch(r"\$\{\{ endsWith.*/headers.*\}\}", str(options.get("headers", ""))):
+                found.append(f"stage2.yml: {key} does not pass the Clang headers")
+            if not any(step.get("if") == "always()" and step.get("with", {}).get("name") == f"results-{host}"
+                       for step in job["steps"]):
+                found.append(f"stage2.yml: {key} may lose its results")
+    return found
+
+
 class Workflows(unittest.TestCase):
-    def setUp(self):
-        self.documents = {path.name: load(path) for path in sorted((GITHUB / "workflows").glob("*.yml"))}
+    @classmethod
+    def setUpClass(cls):
+        cls.documents = {path.name: load(path) for path in sorted((GITHUB / "workflows").glob("*.yml"))}
 
     def reject(self, message, change):
         broken = copy.deepcopy(self.documents)
@@ -252,6 +348,47 @@ class Workflows(unittest.TestCase):
         self.reject("drops the upload of tonic-${{ matrix.cross }}", edit(lambda _, upload: upload.pop("if")))
         self.reject("reads cross, which is no earlier step",
                     edit(lambda steps, _: next(step for step in steps if step.get("id") == "cross").pop("id")))
+
+    def test_wiring(self):
+        def edit(job, wanted, change):
+            def apply(_, jobs):
+                steps = jobs["stage2-host.yml"][job]["steps"]
+                change(steps, next(index for index, step in enumerate(steps) if wanted in text(step)))
+            return apply
+
+        def option(name, value):
+            return edit("test", "actions/test-host", lambda steps, index: steps[index]["with"].update({name: value}))
+        for job, wanted in (("build", "verify-run"), ("build", "verify-reference.sh"), ("build", "profiles/"),
+                            ("build", "--source-only"), ("build", "native-tools.sh --tools"), ("build", "write-raw"),
+                            ("package", "package.sh"), ("test", "verify-reference.sh"), ("test", "verify-release.sh")):
+            with self.subTest(wanted):
+                self.reject("does not run", edit(job, wanted, lambda steps, index: steps.pop(index)))
+                self.reject("may skip", edit(job, wanted, lambda steps, index: steps[index].update({"if": "inputs.practice"})))
+        self.reject("does not run verify-release.sh in order",
+                    edit("test", "verify-release.sh", lambda steps, index: steps.insert(0, steps.pop(index))))
+        self.reject("builds the tools", edit("build", "native-tools.sh --tools", lambda steps, index: steps[index].pop("if")))
+        self.reject("as tonic", option("tonic", "${{ steps.verify.outputs.tonic }}"))
+        self.reject("as bar-strict-update", option("bar-strict-update", "false"))
+        self.reject("as windows-clang-run-id", option("windows-clang-run-id", ""))
+        self.reject("Clang headers", option("headers", ""))
+        self.reject("lose its results", edit("test", "results-${{", lambda steps, index: steps[index].pop("if")))
+        for name, commands in COMPARED.items():
+            for wanted in commands:
+                def drop(_, jobs):
+                    steps = jobs[name]["compare"]["steps"]
+                    steps[:] = [step for step in steps if wanted not in text(step)]
+                self.reject(f"{name}: compare may skip {wanted}", drop)
+            self.reject("after a failed test", lambda _, jobs: jobs[name]["compare"].pop("if"))
+        self.reject("check every result",
+                    lambda _, jobs: jobs["stage2.yml"]["compare"]["steps"][-1]["env"].pop("RESULT_HOST"))
+        self.reject("longer than 180", lambda _, jobs: jobs["stage2-host.yml"]["test"].pop("timeout-minutes"))
+        self.reject("does not test this run", lambda _, jobs: jobs["stage1.yml"]["test"]["with"].pop("run-id"))
+        self.reject("may write", lambda documents, _: documents["stage2.yml"].update(permissions={"contents": "write"}))
+        self.reject("may write", lambda documents, _: documents["stage2.yml"].pop("permissions"))
+
+        def optional(documents, _):
+            documents["stage2.yml"]["on"]["workflow_dispatch"]["inputs"]["clang-run-id"]["required"] = False
+        self.reject("clang-run-id is not required", optional)
 
     def test_pins(self):
         def step(**changes):
