@@ -415,17 +415,14 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     addSystemHeaders(*compilation, line, target, sysroot, linkOptions.staticMacro);
     dropToolchainLibraryDirectories(*compilation, line, target);
 
-    if (compilation->getArgs().hasArg(options::OPT__HASH_HASH_HASH)) {
-        llvm::SmallVector<std::pair<int, const Command *>, 4> printed;
-        return driver.ExecuteCompilation(*compilation, printed);
-    }
-    if (diagnostics.hasErrorOccurred()) {
+    bool dryRun = compilation->getArgs().hasArg(options::OPT__HASH_HASH_HASH);
+    if (diagnostics.hasErrorOccurred() && !dryRun) {
         compilation->CleanupFileList(compilation->getTempFiles(), true);
         return 1;
     }
 
     RuntimePlan runtimePlan;
-    if (!planRuntimes(*compilation, target, linkOptions.compilerRuntime, runtimePlan, error)) {
+    if (!planRuntimes(*compilation, target, linkOptions.compilerRuntime, runtimePlan, error) && !dryRun) {
         llvm::errs() << error << '\n';
         compilation->CleanupFileList(compilation->getTempFiles(), true);
         return 1;
@@ -434,10 +431,19 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     JobList::list_type jobs = compilation->getJobs().takeJobs();
     auto runTool = [&](const Command &job) { return runJob(job, self, fileSystem); };
     auto runLink = [&](const Command &job, const Target &linked, bool omitDebugMap) {
-        return link({linked, locateSysroot(self, linked), self, linkOptions, runtimePlan, omitDebugMap}, job.getArguments());
+        return link({linked, locateSysroot(self, linked), self, linkOptions, runtimePlan, omitDebugMap, dryRun}, job.getArguments());
     };
     int status = 0;
-    if (target.isDarwin) {
+    if (dryRun) {
+        for (const std::unique_ptr<Command> &job : jobs) {
+            if (!runsLinker(*job)) {
+                job->Print(llvm::errs(), "\n", true);
+            } else if (runLink(*job, target.isDarwin ? linkTarget(target, *job) : target, false) != 0) {
+                status = 1;
+            }
+        }
+        status = diagnostics.hasErrorOccurred() ? 1 : status;
+    } else if (target.isDarwin) {
         status = runMacosJobs(*compilation, target, jobs, runTool, runLink);
     } else {
         for (const std::unique_ptr<Command> &job : jobs) {

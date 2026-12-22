@@ -287,11 +287,12 @@ bool linkRuntimes(const RuntimePlan &plan, const Target &target, std::vector<std
         case RuntimePlacement::DYNAMIC: {
             link.trailing.push_back(piece);
             llvm::SmallString<256> directory = path::parent_path(piece);
+            if (searchPaths.empty()) searchPaths.push_back("@executable_path");
+            if (directory.empty()) break;
             if (std::error_code code = llvm::sys::fs::make_absolute(directory)) {
                 llvm::errs() << "tonic: " << directory << ": " << code.message() << '\n';
                 return false;
             }
-            if (searchPaths.empty()) searchPaths.push_back("@executable_path");
             if (plan.runtimeSearchPath && !llvm::is_contained(searchPaths, directory.str())) {
                 searchPaths.push_back(std::string(directory));
             }

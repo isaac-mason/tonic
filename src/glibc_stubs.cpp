@@ -113,6 +113,16 @@ bool generateGlibcStubs(PieceSession &session, const Target &target, const Sysro
         !readGlibcChanges(changeContents, abilists, changes, error) || !findGlibcTarget(abilists, target.arch, targetIndex, error)) {
         return false;
     }
+    std::vector<std::string> names;
+    for (const GlibcLibrary &library : glibcLibraries) {
+        if (!isGlibcLibraryMerged(library, target.glibc)) {
+            names.push_back("lib" + std::string(library.name) + ".so." + std::to_string(library.sover));
+        }
+    }
+    if (session.dryRun) {
+        outputs = names;
+        return true;
+    }
     unsigned targetVersionIndex = 0;
     while (targetVersionIndex < abilists.versions.size() && compareVersions(abilists.versions[targetVersionIndex], target.glibc) != 0) {
         targetVersionIndex++;
@@ -205,12 +215,8 @@ bool generateGlibcStubs(PieceSession &session, const Target &target, const Sysro
     }
     entry.lock.release();
 
-    for (unsigned index = 0; index < glibcLibraries.size(); index++) {
-        const GlibcLibrary &library = glibcLibraries[index];
-        if (isGlibcLibraryMerged(library, target.glibc)) {
-            continue;
-        }
-        outputs.push_back(entry.path("lib" + std::string(library.name) + ".so." + std::to_string(library.sover)));
+    for (const std::string &name : names) {
+        outputs.push_back(entry.path(name));
     }
     return true;
 }

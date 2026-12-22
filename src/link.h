@@ -17,6 +17,7 @@ struct LinkRequest {
     const LinkOptions &options;
     const RuntimePlan &runtimePlan;
     bool omitDebugMap = false;
+    bool dryRun = false;
 };
 
 const char *linkerName(LinkerFlavor flavor);

@@ -75,23 +75,6 @@ bool isDebugVerifyJob(const Command &job) {
     return job.getSource().getKind() == Action::VerifyDebugInfoJobClass;
 }
 
-Target linkTarget(const Target &target, const Command &job) {
-    Target result = target;
-    llvm::ArrayRef<const char *> arguments = job.getArguments();
-    for (size_t i = 0; i + 1 < arguments.size(); i++) {
-        if (llvm::StringRef(arguments[i]) == "-arch") {
-            result.arch = llvm::StringRef(arguments[i + 1]) == "x86_64" ? Arch::X86_64 : Arch::Aarch64;
-            break;
-        }
-    }
-    auto withArch = [&](const std::string &text) {
-        return archName(result.arch) + text.substr(text.find('-'));
-    };
-    result.name = withArch(target.name);
-    result.clangTriple = withArch(target.clangTriple);
-    return result;
-}
-
 bool mayHoldDebugInfo(llvm::StringRef path) {
     llvm::Expected<OwningBinary<ObjectFile>> object = ObjectFile::createObjectFile(path);
     if (!object) {
@@ -284,6 +267,23 @@ int copyIdentities(llvm::StringRef image, llvm::StringRef dwarf) {
     return 0;
 }
 
+}
+
+Target linkTarget(const Target &target, const Command &job) {
+    Target result = target;
+    llvm::ArrayRef<const char *> arguments = job.getArguments();
+    for (size_t i = 0; i + 1 < arguments.size(); i++) {
+        if (llvm::StringRef(arguments[i]) == "-arch") {
+            result.arch = llvm::StringRef(arguments[i + 1]) == "x86_64" ? Arch::X86_64 : Arch::Aarch64;
+            break;
+        }
+    }
+    auto withArch = [&](const std::string &text) {
+        return archName(result.arch) + text.substr(text.find('-'));
+    };
+    result.name = withArch(target.name);
+    result.clangTriple = withArch(target.clangTriple);
+    return result;
 }
 
 bool checkMacosArchitectures(const Compilation &compilation, std::string &error) {

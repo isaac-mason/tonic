@@ -66,6 +66,7 @@ bool addNamedLibraries(const LinkRequest &request, std::vector<std::string> &arg
     }
     PieceSession session;
     session.self = request.self;
+    session.dryRun = request.dryRun;
     session.jobs = static_cast<int>(llvm::hardware_concurrency().compute_thread_count());
     for (const std::string &name : names) {
         std::string path;
@@ -101,6 +102,13 @@ int runLinker(LinkerFlavor flavor, const std::vector<std::string> &linkerArgumen
     return result.retCode;
 }
 
+static int runLink(const LinkRequest &request, const std::vector<std::string> &arguments) {
+    if (request.dryRun || request.options.verbose) {
+        printLink(request.self, request.target.flavor, arguments);
+    }
+    return request.dryRun ? 0 : runLinker(request.target.flavor, arguments);
+}
+
 int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArguments) {
     const Target &target = request.target;
     const Sysroot &sysroot = request.sysroot;
@@ -115,10 +123,7 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
             return 1;
         }
         removeRuntimes(request.runtimePlan, arguments);
-        if (options.verbose) {
-            printLink(self, target.flavor, arguments);
-        }
-        return runLinker(target.flavor, arguments);
+        return runLink(request, arguments);
     }
 
     bool cxx = options.cxx;
@@ -128,6 +133,7 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
     Temporary temporary;
     PieceSession session;
     session.self = self;
+    session.dryRun = request.dryRun;
     session.jobs = static_cast<int>(llvm::hardware_concurrency().compute_thread_count());
     bool pic = options.shared || options.pie;
 
@@ -135,6 +141,10 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
         PieceRequest pieceRequest{name, target, pic, options.pie, options.dynamic};
         std::string error;
         if (!resolvePiece(session, sysroot, pieceRequest, path, error)) {
+            if (request.dryRun) {
+                path = name;
+                return true;
+            }
             llvm::errs() << error << "\n";
             return false;
         }
@@ -222,7 +232,7 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
         if (!options.libc) {
             break;
         }
-        if (!temporary.create()) {
+        if (!request.dryRun && !temporary.create()) {
             llvm::errs() << "tonic: unable to create a temporary directory\n";
             return 1;
         }
@@ -270,12 +280,12 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
         break;
     }
 
-    if (!compilerRuntime.empty() && llvm::sys::fs::exists(compilerRuntime)) {
+    if (!compilerRuntime.empty() && (request.dryRun || llvm::sys::fs::exists(compilerRuntime))) {
         trailing.push_back(compilerRuntime);
     }
 
     if (target.libc == Libc::Mingw) {
-        if (temporary.directory.empty() && !temporary.create()) {
+        if (!request.dryRun && temporary.directory.empty() && !temporary.create()) {
             llvm::errs() << "tonic: unable to create a temporary directory\n";
             return 1;
         }
@@ -303,18 +313,17 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
             trailing.insert(trailing.end(), paths.begin(), paths.end());
             for (const std::string &path : paths) {
                 std::string searchDirectory = "-L" + llvm::sys::path::parent_path(path).str();
-                if (!llvm::is_contained(trailing, searchDirectory)) {
+                if (!request.dryRun && !llvm::is_contained(trailing, searchDirectory)) {
                     trailing.push_back(searchDirectory);
                 }
             }
         }
-        trailing.push_back("-L" + temporary.directory);
+        if (!request.dryRun) {
+            trailing.push_back("-L" + temporary.directory);
+        }
     }
 
     arguments.insert(arguments.begin(), leading.begin(), leading.end());
     arguments.insert(arguments.end(), trailing.begin(), trailing.end());
-    if (options.verbose) {
-        printLink(self, target.flavor, arguments);
-    }
-    return runLinker(target.flavor, arguments);
+    return runLink(request, arguments);
 }

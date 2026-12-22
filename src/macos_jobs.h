@@ -13,6 +13,7 @@
 using MacosToolRunner = llvm::function_ref<int(const clang::driver::Command &job)>;
 using MacosLinkRunner = llvm::function_ref<int(const clang::driver::Command &job, const Target &target, bool omitDebugMap)>;
 
+Target linkTarget(const Target &target, const clang::driver::Command &job);
 bool checkMacosArchitectures(const clang::driver::Compilation &compilation, std::string &error);
 int runMacosJobs(const clang::driver::Compilation &compilation, const Target &target,
                  llvm::ArrayRef<std::unique_ptr<clang::driver::Command>> jobs,

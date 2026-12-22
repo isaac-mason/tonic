@@ -125,6 +125,12 @@ bool generateMingwImportLibrary(PieceSession &session, const Target &target, con
         definitions.push_back(definition);
     }
 
+    if (session.dryRun) {
+        for (const std::string &part : parts)
+            paths.push_back(part + ".lib");
+        return true;
+    }
+
     std::string openError;
     if (!openPieceCache(session, sysroot, openError)) {
         error = target.name + ": failed to build " + name + ": " + openError;

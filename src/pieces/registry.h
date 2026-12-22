@@ -38,6 +38,7 @@ struct PieceSession {
     bool cacheOpened = false;
     std::string self;
     int jobs = 1;
+    bool dryRun = false;
     std::vector<CacheEntry> entries;
     std::vector<std::pair<std::string, std::string>> resolved;
 };

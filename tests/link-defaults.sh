@@ -207,6 +207,25 @@ for target in x86_64-linux-musl aarch64-linux-gnu x86_64-windows-gnu aarch64-mac
     [ "$(grep -o '"-L[^"]*"' log)" = '"-L/usr/lib"' ] || fail "$target -L/usr/lib searches $(grep -o '"-L[^"]*"' log | tr '\n' ' ')"
 done
 
+arguments() {
+    grep '"-o" "dry.exe"' "$1" | tr ' ' '\n' | grep -v '^"-L' | sed 's|.*[/\\]||; s|"||g'
+}
+for target in x86_64-linux-musl aarch64-linux-gnu x86_64-windows-gnu aarch64-macos wasm32-freestanding; do
+    links "$target dry.o" cc -target "$target" -c main.c -o dry.o
+    for option in -O0 -shared -r; do
+        case $target$option in *windows*-r | *macos*-r | wasm*-shared) continue ;; esac
+        rm -f dry.exe
+        TONIC_GLOBAL_CACHE_DIR=$work/untouched "$tonic" cc -target "$target" "$option" dry.o -o dry.exe '-###' 2> dry.log || fail "$target $option -###: $(head -n 3 dry.log)"
+        if [ -e dry.exe ] || [ -e untouched ]; then
+            fail "$target $option -### writes files"
+        fi
+        links "$target $option -v" cc -target "$target" "$option" dry.o -o dry.exe -v
+        arguments dry.log > dry.arguments
+        arguments log > real.arguments
+        [ -s dry.arguments ] && cmp dry.arguments real.arguments || fail "$target $option -### prints another link: $(diff dry.arguments real.arguments | head -n 5)"
+    done
+done
+
 mkdir optimizer
 path=$PATH
 printf '#!/bin/sh\nexit 9\n' > optimizer/wasm-opt

@@ -48,6 +48,10 @@ bool resolvePiece(PieceSession &session, const Sysroot &sysroot, const PieceRequ
         }
         return true;
     }
+    if (session.dryRun) {
+        path = request.name;
+        return true;
+    }
     std::string key = request.name + '\0' + request.target.name + (request.pic ? "P" : "-") + (request.pie ? "E" : "-") +
                       (request.dynamic ? "D" : "-");
     for (const auto &known : session.resolved) {
