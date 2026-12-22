@@ -109,17 +109,19 @@ def main():
     program, folder = sys.argv[1:3]
     data = Path(program).read_bytes()
     sections = dict(elf_sections(data) if data[:4] == b"\x7fELF" else pe_sections(data))
-    names = set()
-    if ".debug_line" in sections:
-        for folders, files in tables(sections):
-            names.update(folders)
-            names.update(f"{folders[index]}/{name}" if folders[index] else name for name, index in files)
-    described = {name for name in sections.get(".debug_str", b"").decode("utf-8", "replace").split("\0") if "compiler-rt" in name}
     label = Path(program).name
-    wrong = sorted(name for name in names | described if re.search(r"\\|(?:^|[ (])(?:/|[A-Za-z]:)", name))
+    source = f"llvm-project/compiler-rt/lib/{folder}/"
+    if ".debug_line" not in sections or ".debug_str" not in sections:
+        print(f"{label} has no line table for compiler-rt/lib/{folder}")
+        return 1
+    names = set()
+    for folders, files in tables(sections):
+        names.update(folders)
+        names.update(f"{folders[index]}/{name}" if folders[index] else name for name, index in files)
+    described = {name for name in sections[".debug_str"].decode("utf-8", "replace").split("\0") if "compiler-rt" in name}
+    wrong = sorted(name for name in names | described if re.search(r"\\|(?:^|[ (])(?:/|[A-Za-z]:|\.\./)", name))
     for name in wrong[:10]:
         print(f"{label} names {name} in its debug information")
-    source = f"llvm-project/compiler-rt/lib/{folder}/"
     if not any(name.startswith(source) for name in names):
         print(f"{label} has no line table for compiler-rt/lib/{folder}")
         return 1
