@@ -92,10 +92,18 @@ def api(path, paginate=False):
     return pages if paginate else pages[0]
 
 
-def seed_inputs(seed, current, practice):
-    present = subprocess.run(["git", "cat-file", "-e", seed + "^{commit}"], cwd=ROOT, stderr=subprocess.DEVNULL)
+def git(*arguments):
+    return subprocess.run(["git", *arguments], cwd=ROOT, check=True, stdout=subprocess.PIPE, encoding="utf-8").stdout
+
+
+def fetch(commit):
+    present = subprocess.run(["git", "cat-file", "-e", commit + "^{commit}"], cwd=ROOT, stderr=subprocess.DEVNULL)
     if present.returncode:
-        subprocess.run(["git", "fetch", "-q", "--depth", "1", "origin", seed], cwd=ROOT, check=True)
+        git("fetch", "-q", "--depth", "1", "origin", commit)
+
+
+def seed_inputs(seed, current, practice):
+    fetch(seed)
     before, after = stage1_inputs.inputs(seed), stage1_inputs.inputs(current)
     for path in sorted(before.keys() | after.keys()):
         if before.get(path) != after.get(path):
@@ -105,6 +113,13 @@ def seed_inputs(seed, current, practice):
     return stage1_inputs.digest(seed), before.get("pins") == after.get("pins")
 
 
+def warn(title, message):
+    print(f"::warning title={title}::{message}")
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+            summary.write(f"> [!WARNING]\n> **{title}.** {message}\n\n")
+
+
 def warn_of_another_commit(seed):
     current = os.environ["GITHUB_SHA"]
     if seed["inputs"] == stage1_inputs.digest(current):
@@ -112,10 +127,20 @@ def warn_of_another_commit(seed):
     title = "lib comes from another commit"
     message = f"This practice build takes lib from stage 1 at {seed['head_sha']} and tonic from {current}, and their " \
               "stage 1 inputs differ. A failed test may come from that mix and is not proof of a fault in tonic."
-    print(f"::warning title={title}::{message}")
-    if os.environ.get("GITHUB_STEP_SUMMARY"):
-        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
-            summary.write(f"> [!WARNING]\n> **{title}.** {message}\n\n")
+    warn(title, message)
+
+
+def warn_of_old_profiles(commit):
+    fetch(commit)
+    pinned = re.search("^llvm_commit=(.*)$", git("show", f"{commit}:pins"), re.MULTILINE)[1]
+    for _, target in sorted(BUILDERS.values()):
+        fields = dict(line.split(None, 1) for line in git("show", f"{commit}:profiles/{target}.txt").splitlines())
+        fetch(fields["source"])
+        changed = git("diff", "--name-only", fields["source"], commit, "--", "src").splitlines()
+        if changed:
+            warn("The profile is older than src", f"{len(changed)} files of src changed after {target} was trained.")
+        if fields["llvm"] != pinned:
+            warn("The profile is of another LLVM", f"{target} was trained on {fields['llvm']}, and pins names {pinned}.")
 
 
 def verify_run(args):
@@ -274,6 +299,7 @@ def verify_release(args):
         seeds.add(check_seed(data, builder, False)["run_id"])
     require(len(seeds) == 1, f"the hosts were built from different seeds: {sorted(seeds)}")
     require_green(seeds.pop(), STAGE1)
+    warn_of_old_profiles(run["head_sha"])
     print(f"every job of run {args.run} and of its seed passed")
 
 

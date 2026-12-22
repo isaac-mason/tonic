@@ -12,6 +12,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 HOSTS = ["aarch64-macos", "x86_64-macos", "aarch64-linux", "x86_64-linux", "aarch64-windows", "x86_64-windows"]
+TARGETS = ["aarch64-macos", "x86_64-macos", "aarch64-linux-musl", "x86_64-linux-musl", "aarch64-windows-gnu", "x86_64-windows-gnu"]
 A, B = "sha256:" + "a" * 64, "sha256:" + "b" * 64
 STAGE2 = ".github/workflows/stage2.yml"
 STAGE1, CLANG = ".github/workflows/stage1.yml", ".github/workflows/clang.yml"
@@ -254,6 +255,11 @@ class ProducerRun(Fixture):
 class Release(Fixture):
     def setUp(self):
         super().setUp()
+        trained = self.sha
+        self.write("pins", "llvm_commit=first\n")
+        for target in TARGETS:
+            self.write(f"profiles/{target}.txt", f"target {target}\nllvm first\nsource {trained}\n")
+        self.sha = self.commit()
         self.runs = {"9001": {"id": 9001, "path": STAGE2, "head_sha": self.sha, "status": "completed", "conclusion": "success"},
                      "77": {"id": 77, "path": STAGE1, "head_sha": self.sha, "status": "completed", "conclusion": "success"}}
         self.jobs = {"9001": {f"{host} / {job}": "success" for host in HOSTS for job in ("build", "package", "test")},
@@ -294,6 +300,20 @@ class Release(Fixture):
 
     def test_accepts_a_run_and_a_seed_where_every_job_passed(self):
         self.accept(self.release())
+
+    def test_reports_a_profile_older_than_what_ships(self):
+        self.assertNotIn("::warning", self.release().stdout)
+        self.write("src/main.cpp", "changed")
+        self.write("pins", "llvm_commit=second\n")
+        head = self.commit()
+        self.runs["9001"]["head_sha"] = head
+        for data in self.manifests.values():
+            data["head_sha"] = head
+        proc = self.release()
+        self.accept(proc)
+        for target in TARGETS:
+            self.assertIn(f"1 files of src changed after {target} was trained", proc.stdout)
+            self.assertIn(f"{target} was trained on first, and pins names second", proc.stdout)
 
     def test_refuses_any_job_that_did_not_pass(self):
         for run, jobs in self.jobs.items():
