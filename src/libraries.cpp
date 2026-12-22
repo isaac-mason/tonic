@@ -27,7 +27,7 @@ bool isLibcName(const Target &target, llvm::StringRef name, bool ignoreCase) {
     case Libc::None:
         return false;
     case Libc::Mingw:
-        return contains({"adsiid", "amstrmid", "bits", "delayimp", "dloadhelper", "dmoguids", "dxerr8", "dxerr9", "dxguid", "ksguid", "largeint", "m", "mfuuid", "mingw32", "mingwex", "mingwthrd", "moldname", "msvcrt-os", "portabledeviceguids", "pthread", "strmiids", "uuid", "wbemuuid", "wiaguid", "winpthread", "wmcodecdspuuid"}, name, ignoreCase);
+        return contains({"adsiid", "amstrmid", "bits", "delayimp", "dloadhelper", "dmoguids", "dxerr8", "dxerr9", "dxguid", "ksguid", "largeint", "m", "mfuuid", "mingw32", "mingwex", "mingwthrd", "moldname", "msvcrt", "msvcrt-os", "portabledeviceguids", "pthread", ":libpthread.a", "strmiids", "uuid", "wbemuuid", "wiaguid", "winpthread", "wmcodecdspuuid"}, name, ignoreCase);
     case Libc::Musl:
         return contains({"m", "rt", "pthread", "util", "resolv", "dl", "crypt", "xnet"}, name, ignoreCase);
     case Libc::Glibc:
