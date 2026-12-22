@@ -1,33 +1,33 @@
 # feature | results | line | targets that must run it on their own host | targets that refuse it | hosts without it
 
-C program | program-runs.txt | * hello | linux-musl linux-gnu linux-gnu.old macos aarch64-macos.11.0 windows-gnu wasm |
-C program with debug info | program-runs.txt | * hello-debug | linux-musl linux-gnu linux-gnu.old macos aarch64-macos.11.0 windows-gnu |
-C program with threads | program-runs.txt | * threads | linux-musl linux-gnu linux-gnu.old macos aarch64-macos.11.0 windows-gnu wasm |
+C program | program-runs.txt | * hello | linux-musl linux-gnu linux-gnu.old macos macos.11.0 windows-gnu wasm |
+C program with debug info | program-runs.txt | * hello-debug | linux-musl linux-gnu linux-gnu.old macos macos.11.0 windows-gnu |
+C program with threads | program-runs.txt | * threads | linux-musl linux-gnu linux-gnu.old macos macos.11.0 windows-gnu wasm |
 C program, PIE | program-runs.txt | * pie | linux-musl linux-gnu |
-C program using a shared library | program-runs.txt | * use-library | linux-musl linux-gnu |
-C++ program with exceptions | program-runs.txt | * cxx | linux-musl linux-gnu linux-gnu.old macos aarch64-macos.11.0 windows-gnu |
+C program using a shared library | program-runs.txt | * use-library | linux-musl linux-gnu macos windows-gnu |
+C++ program with exceptions | program-runs.txt | * cxx | linux-musl linux-gnu linux-gnu.old macos macos.11.0 windows-gnu |
 C++ shared library | cxx.txt | * shared | linux-musl linux-gnu linux-gnu.old macos windows-gnu |
 C++ program, PIE | cxx.txt | * pie | linux-musl linux-gnu linux-gnu.old |
 C++ program, dynamic PIE | cxx.txt | * pie-dynamic | |
-C++ exception across a shared library | - | - | |
+C++ exception across a shared library | documented limit | - | |
 libc++ hardening | cxx.txt | * hardening-FAST | linux-musl linux-gnu linux-gnu.old macos windows-gnu |
 libc++ debug hardening | cxx.txt | * hardening-DEBUG | linux-musl linux-gnu linux-gnu.old macos windows-gnu |
 atomics library | cxx.txt | * atomics | linux-musl linux-gnu linux-gnu.old macos windows-gnu |
-AddressSanitizer, C | asan.txt | * c | linux-musl linux-gnu.old macos x86_64-windows-gnu | aarch64-windows-gnu
-AddressSanitizer, C++ | asan.txt | * cxx | linux-musl linux-gnu.old macos x86_64-windows-gnu | aarch64-windows-gnu
-ThreadSanitizer, C | tsan.txt | * c | linux-musl linux-gnu.old macos |
-ThreadSanitizer, C++ | tsan.txt | * cxx | linux-musl linux-gnu.old macos |
+AddressSanitizer, C | asan.txt | * c | linux-musl linux-gnu linux-gnu.old macos x86_64-windows-gnu | aarch64-windows-gnu
+AddressSanitizer, C++ | asan.txt | * cxx | linux-musl linux-gnu linux-gnu.old macos x86_64-windows-gnu | aarch64-windows-gnu
+ThreadSanitizer, C | tsan.txt | * c | linux-musl linux-gnu linux-gnu.old macos |
+ThreadSanitizer, C++ | tsan.txt | * cxx | linux-musl linux-gnu linux-gnu.old macos |
 ThreadSanitizer refused | runtimes.txt | * thread | | windows-gnu
-UndefinedBehaviorSanitizer, C | ubsan.txt | * c | linux-musl linux-gnu.old macos aarch64-macos.11.0 windows-gnu |
-UndefinedBehaviorSanitizer, C++ | ubsan.txt | * cxx | linux-musl linux-gnu.old macos aarch64-macos.11.0 windows-gnu |
-UndefinedBehaviorSanitizer, minimal | runtimes.txt | * minimal | macos | linux-musl linux-gnu.old windows-gnu
-LeakSanitizer | runtimes.txt | * leak | linux-musl linux-gnu.old macos | windows-gnu
-RealtimeSanitizer | runtimes.txt | * realtime | macos | linux-musl linux-gnu.old windows-gnu
-TypeSanitizer | runtimes.txt | * type | macos | linux-musl linux-gnu.old windows-gnu
-MemorySanitizer | runtimes.txt | * memory | | linux-musl linux-gnu.old macos windows-gnu
-fuzzer | runtimes.txt | * fuzzer | macos | linux-musl linux-gnu.old windows-gnu
-profile | runtimes.txt | * profile | linux-musl linux-gnu.old macos windows-gnu |
-coverage | runtimes.txt | * coverage | linux-musl linux-gnu.old macos windows-gnu |
+UndefinedBehaviorSanitizer, C | ubsan.txt | * c | linux-musl linux-gnu linux-gnu.old macos macos.11.0 windows-gnu |
+UndefinedBehaviorSanitizer, C++ | ubsan.txt | * cxx | linux-musl linux-gnu linux-gnu.old macos macos.11.0 windows-gnu |
+UndefinedBehaviorSanitizer, minimal | runtimes.txt | * minimal | macos | linux-musl linux-gnu linux-gnu.old windows-gnu
+LeakSanitizer | runtimes.txt | * leak | linux-musl linux-gnu linux-gnu.old macos | windows-gnu
+RealtimeSanitizer | runtimes.txt | * realtime | macos | linux-musl linux-gnu linux-gnu.old windows-gnu
+TypeSanitizer | runtimes.txt | * type | macos | linux-musl linux-gnu linux-gnu.old windows-gnu
+MemorySanitizer | runtimes.txt | * memory | | linux-musl linux-gnu linux-gnu.old macos windows-gnu
+fuzzer | runtimes.txt | * fuzzer | macos | linux-musl linux-gnu linux-gnu.old windows-gnu
+profile | runtimes.txt | * profile | linux-musl linux-gnu linux-gnu.old macos windows-gnu |
+coverage | runtimes.txt | * coverage | linux-musl linux-gnu linux-gnu.old macos windows-gnu |
 CMake, static | build-systems.txt | cmake * static | linux-musl linux-gnu macos windows-gnu |
 CMake, shared | build-systems.txt | cmake * shared | linux-musl linux-gnu macos windows-gnu |
 Meson, static | build-systems.txt | meson * static | linux-musl linux-gnu macos windows-gnu |
@@ -36,12 +36,12 @@ autotools, static | build-systems.txt | autotools * static | linux-musl linux-gn
 autotools, shared | build-systems.txt | autotools * shared | linux-musl linux-gnu macos | | windows
 make | build-systems.txt | make * both | linux-musl linux-gnu macos windows-gnu |
 Cargo | build-systems.txt | cargo * release | linux-musl linux-gnu macos windows-gnu |
-cgo program | build-systems.txt | cgo * exe | linux-musl linux-gnu windows-gnu |
-cgo program, PIE | build-systems.txt | cgo * pie | linux-musl linux-gnu windows-gnu |
+cgo program | build-systems.txt | cgo * exe | linux-musl linux-gnu macos windows-gnu |
+cgo program, PIE | build-systems.txt | cgo * pie | linux-musl linux-gnu macos windows-gnu |
 cgo shared library | build-systems.txt | cgo * c-shared | |
 zstd | real.txt | zstd * | linux-musl linux-gnu.old macos windows-gnu |
 SQLite | real.txt | sqlite * | linux-musl linux-gnu.old macos windows-gnu |
 Box2D | real.txt | box2d * | linux-musl linux-gnu.old macos windows-gnu |
-curl | real.txt | curl * | linux-musl linux-gnu.old |
-jq | real.txt | jq * | linux-musl linux-gnu.old |
-yaml-cpp | real.txt | yaml-cpp * | linux-musl linux-gnu.old windows-gnu |
+curl | real.txt | curl * | linux-musl linux-gnu.old macos |
+jq | real.txt | jq * | linux-musl linux-gnu.old macos |
+yaml-cpp | real.txt | yaml-cpp * | linux-musl linux-gnu.old macos windows-gnu |

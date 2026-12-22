@@ -7,7 +7,7 @@ output=${2:-$(mktemp -d)}
 mkdir -p "$output"
 output=$(cd "$output" && pwd)
 . "$here/host.sh"
-targets=${TONIC_UBSAN_TARGETS:-"x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu.2.28 aarch64-linux-gnu.2.38 x86_64-macos aarch64-macos aarch64-macos.11.0 x86_64-windows-gnu aarch64-windows-gnu"}
+targets=${TONIC_UBSAN_TARGETS:-"x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linux-gnu x86_64-linux-gnu.2.28 aarch64-linux-gnu.2.38 x86_64-macos aarch64-macos x86_64-macos.11.0 aarch64-macos.11.0 x86_64-windows-gnu aarch64-windows-gnu"}
 overflow="runtime error: signed integer overflow: 2147483647 + 1 cannot be represented in type 'int'"
 downcast="runtime error: downcast of address"
 

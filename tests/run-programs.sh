@@ -89,7 +89,7 @@ fi
 for file in "$output"/*; do
     path=${file##*/}
     case $path in
-    library-*.so | *.wasm | *.pdb | *.dSYM) continue ;;
+    library-* | *.wasm | *.pdb | *.dSYM) continue ;;
     *-x86_64-*) program=${path%%-x86_64-*} ;;
     *-aarch64-*) program=${path%%-aarch64-*} ;;
     *)
@@ -106,14 +106,17 @@ for target in wasm32-freestanding wasm64-freestanding; do
 done
 
 case $host_os in
-macos) native=$host_arch-macos ;;
+macos) native="$host_arch-macos $host_arch-macos.11.0" ;;
 linux) native="$host_arch-linux-musl $host_arch-linux-gnu" ;;
 windows) native=$host_arch-windows-gnu ;;
 *) native=unknown ;;
 esac
 for target in $native; do
     programs="hello hello-debug threads cxx"
-    case $target in *-linux-*) programs="$programs use-library pie" ;; esac
+    case $target in
+    *-linux-*) programs="$programs use-library pie" ;;
+    *-macos | *-windows-gnu) programs="$programs use-library" ;;
+    esac
     for program in $programs; do
         case "$seen " in
         *" $target/$program "*) ;;

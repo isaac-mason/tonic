@@ -39,6 +39,15 @@ target_platform() {
     esac
 }
 
+host_sdk() {
+    if [ "$host_os" = macos ] && [ "$(target_os "$1")" = macos ]; then xcrun --show-sdk-path; fi
+}
+
+sdk_options() {
+    sdk=$(host_sdk "$1")
+    echo "${sdk:+ -isysroot $sdk -F$sdk/System/Library/Frameworks -idirafter $sdk/usr/include}"
+}
+
 target_image() {
     case $1 in
     *-linux-musl*) echo "${TONIC_MUSL_IMAGE:-alpine:3.20}" ;;

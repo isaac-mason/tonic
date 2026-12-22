@@ -257,10 +257,11 @@ build_cgo() {
     macos) system_name=darwin ;;
     *) system_name=$(target_os "$target") ;;
     esac
+    options=$(sdk_options "$target")
     cp -R "$here/cgo" "$work/source"
     cd "$work/source"
     checked build env CGO_ENABLED=1 GOOS=$system_name GOARCH=$architecture GOTOOLCHAIN=local GOFLAGS=-trimpath \
-        GOCACHE="$output/cgo/cache" GOPATH="$output/cgo/path" CC="$tonic cc -target $target" CXX="$tonic c++ -target $target" \
+        GOCACHE="$output/cgo/cache" GOPATH="$output/cgo/path" CC="$tonic cc -target $target$options" CXX="$tonic c++ -target $target$options" \
         "$go" build -p "$jobs" -buildmode="$mode" -o "$work/main$extension" . || return 1
     if [ "$mode" = c-shared ]; then return 77; fi
     run_program "$work" "main$extension"
@@ -289,7 +290,7 @@ for system in $required; do
     cmake | meson | autotools) wanted="$wanted $system-static $system-shared" ;;
     make) wanted="$wanted make-both" ;;
     cargo) wanted="$wanted cargo-release" ;;
-    cgo) [ "$host_os" = macos ] || wanted="$wanted cgo-exe cgo-pie" ;;
+    cgo) wanted="$wanted cgo-exe cgo-pie" ;;
     esac
 done
 for system in $systems; do
@@ -346,8 +347,10 @@ for system in $systems; do
             case $target in
             *windows*) extension=.exe ;;
             *macos*)
-                echo "cgo $target not run: Go links CoreFoundation, which tonic does not supply"
-                continue
+                if [ "$host_os" != macos ]; then
+                    echo "cgo $target not run: Go links CoreFoundation, which only the SDK of a macOS host has"
+                    continue
+                fi
                 ;;
             esac
             for mode in exe pie c-shared; do case_of cgo build_cgo; done

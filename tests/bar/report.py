@@ -18,7 +18,7 @@ BUILDERS = {"aarch64-macos": "aarch64-macos", "x86_64-macos": "aarch64-macos",
             "aarch64-windows": "aarch64-windows", "x86_64-windows": "x86_64-windows"}
 ALLOWED_BUILDERS = {(builder, host) for host, builder in BUILDERS.items()}
 TARGETS = [h + {"macos": "", "linux": "-musl", "windows": "-gnu"}[h.split("-")[1]] for h in HOSTS]
-UBSAN = TARGETS + ["x86_64-linux-gnu.2.28", "aarch64-linux-gnu.2.38"]
+UBSAN = TARGETS + ["x86_64-linux-gnu", "aarch64-linux-gnu", "x86_64-linux-gnu.2.28", "aarch64-linux-gnu.2.38"]
 PROGRAMS = ["hello", "threads", "cxx", "debug"]
 SHA = re.compile("[0-9a-f]{64}")
 PINS = dict(line.split("=", 1) for line in (Path(__file__).resolve().parents[2] / "pins").read_text().splitlines()
@@ -31,7 +31,7 @@ BINARIES = {
 }
 TOOLS = set("cc c++ ld.lld ld64.lld lld-link wasm-ld ar ranlib objcopy rc dlltool lib".split())
 WASM = {"wasm32-freestanding", "wasm64-freestanding"}
-MAC11 = "aarch64-macos.11.0"
+MAC11 = ["x86_64-macos.11.0", "aarch64-macos.11.0"]
 CORPORA = {"sqlite": 1, "cxx": 9, "real": 125}
 LIBRARIES = ["x86_64-linux-musl", "aarch64-linux-musl", "x86_64-linux-gnu", "aarch64-linux-gnu"]
 
@@ -41,13 +41,13 @@ def sanitizer_rows(names, *linux):
 
 
 EXPECTED = {
-    "programs": ({(t, p) for t in UBSAN + [MAC11] + LIBRARIES[2:] for p in PROGRAMS}
-                 | {(t, "library") for t in LIBRARIES} | {(t, "wasm") for t in WASM}),
-    "ubsan": sanitizer_rows(UBSAN + [MAC11], "pie"),
+    "programs": ({(t, p) for t in UBSAN + MAC11 for p in PROGRAMS}
+                 | {(t, "library") for t in LIBRARIES} | {(t, "shared") for t in TARGETS if "-linux-" not in t} | {(t, "wasm") for t in WASM}),
+    "ubsan": sanitizer_rows(UBSAN + MAC11, "pie"),
     "asan": sanitizer_rows([t for t in UBSAN if t != "aarch64-windows-gnu"], "pie", "mismatch"),
     "tsan": sanitizer_rows([t for t in UBSAN if "windows" not in t], "pie", "new"),
 }
-SANITIZERS = {suite: {key for key in EXPECTED[suite] if key[0] != MAC11} for suite in ("asan", "tsan", "ubsan")}
+SANITIZERS = {suite: {key for key in EXPECTED[suite] if key[0] not in MAC11} for suite in ("asan", "tsan", "ubsan")}
 REJECTIONS = {
     "asan": {("aarch64-windows-gnu", p) for p in ("c", "cxx")},
     "tsan-negative": {(t, p) for t in TARGETS if "windows" in t for p in ("cc", "c++")},
@@ -195,7 +195,7 @@ def read_sizes(directory):
 def valid_hashes(name, hashes):
     if isinstance(hashes, str):
         hashes = [hashes]
-    return len(hashes) == {"library": 3, "wasm": 2}.get(name, 1) and all(map(SHA.fullmatch, hashes))
+    return len(hashes) == {"library": 3, "shared": 2, "wasm": 2}.get(name, 1) and all(map(SHA.fullmatch, hashes))
 
 
 def suite_results(directory, suite, check):

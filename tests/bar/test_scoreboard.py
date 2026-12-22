@@ -50,14 +50,16 @@ def fixture(root):
         hashes = {str(i): dict(tonic=GOOD, clang=GOOD) for i in range(count)}
         compiles[name] = dict(hashes=hashes, times=dict(tonic=[1.0], clang=[1.0]))
     programs = []
-    for target in UBSAN + ["x86_64-linux-gnu", "aarch64-linux-gnu", "aarch64-macos.11.0"]:
+    for target in UBSAN + ["x86_64-macos.11.0", "aarch64-macos.11.0"]:
         for test in ["hello", "threads", "cxx", "debug"]:
             programs.append(f"{target} {test} {GOOD}\n")
         if target.endswith(("-musl", "-linux-gnu")):
             programs.append(f"{target} library {GOOD} {GOOD} {GOOD}\n")
+        if target.endswith(("-macos", "-windows-gnu")):
+            programs.append(f"{target} shared {GOOD} {GOOD}\n")
     for arch in ["wasm32", "wasm64"]:
         programs.append(f"{arch}-freestanding wasm {GOOD} {GOOD}\n")
-    assert len(programs) == 50
+    assert len(programs) == 58
     for host in HOSTS:
         directory = root / ("results-" + host)
         directory.mkdir()

@@ -7,7 +7,7 @@ output=${2:-$(mktemp -d)}
 mkdir -p "$output"
 output=$(cd "$output" && pwd)
 . "$here/host.sh"
-targets=${TONIC_TSAN_TARGETS:-"x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu.2.28 aarch64-linux-gnu.2.38 x86_64-macos aarch64-macos"}
+targets=${TONIC_TSAN_TARGETS:-"x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linux-gnu x86_64-linux-gnu.2.28 aarch64-linux-gnu.2.38 x86_64-macos aarch64-macos"}
 report="ThreadSanitizer: data race"
 out_of_memory="ThreadSanitizer: out of memory: allocator is trying to allocate"
 emulated="ThreadSanitizer: .*memory layout"

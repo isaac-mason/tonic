@@ -11,7 +11,7 @@ output=$PWD
 
 . "$here/host.sh"
 
-for target in x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linux-gnu x86_64-linux-gnu.2.28 aarch64-linux-gnu.2.38 x86_64-macos aarch64-macos aarch64-macos.11.0 x86_64-windows-gnu aarch64-windows-gnu; do
+for target in x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linux-gnu x86_64-linux-gnu.2.28 aarch64-linux-gnu.2.38 x86_64-macos aarch64-macos x86_64-macos.11.0 aarch64-macos.11.0 x86_64-windows-gnu aarch64-windows-gnu; do
     extension=
     case $target in
     *windows*) extension=.exe ;;
@@ -35,6 +35,26 @@ for target in x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linu
     "$tonic" cc -target "$target" -O2 $dynamic "$programs/use_library.c" "library-$target.so" -o "use-library-$target"
     "$tonic" cc -target "$target" -O2 -fPIE -pie "$programs/hello.c" -o "pie-$target"
     printf '%s library %s %s %s\n' "$target" "$(digest "library-$target.so")" "$(digest "use-library-$target")" "$(digest "pie-$target")"
+done
+
+for target in x86_64-macos aarch64-macos x86_64-windows-gnu aarch64-windows-gnu; do
+    case $target in
+    *-macos)
+        extension=
+        library=library-$target.dylib
+        import=$library
+        set -- -dynamiclib "-Wl,-install_name,@executable_path/$library"
+        ;;
+    *)
+        extension=.exe
+        library=library-$target.dll
+        import=$library.a
+        set -- -shared "-Wl,--out-implib,$import"
+        ;;
+    esac
+    "$tonic" cc -target "$target" -O2 "$@" "$programs/library.c" -o "$library"
+    "$tonic" cc -target "$target" -O2 "$programs/use_library.c" "$import" -o "use-library-$target$extension"
+    printf '%s shared %s %s\n' "$target" "$(digest "$library")" "$(digest "use-library-$target$extension")"
 done
 
 for target in wasm32-freestanding wasm64-freestanding; do

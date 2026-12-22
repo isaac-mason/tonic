@@ -7,7 +7,7 @@ output=${2:-$(mktemp -d)}
 mkdir -p "$output"
 output=$(cd "$output" && pwd)
 . "$here/host.sh"
-targets=${TONIC_ASAN_TARGETS:-"x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu.2.28 aarch64-linux-gnu.2.38 x86_64-macos aarch64-macos x86_64-windows-gnu aarch64-windows-gnu"}
+targets=${TONIC_ASAN_TARGETS:-"x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linux-gnu x86_64-linux-gnu.2.28 aarch64-linux-gnu.2.38 x86_64-macos aarch64-macos x86_64-windows-gnu aarch64-windows-gnu"}
 report="AddressSanitizer: heap-use-after-free"
 mismatch="AddressSanitizer: alloc-dealloc-mismatch (operator new vs free)"
 cache_base=${TONIC_GLOBAL_CACHE_DIR:-$output/tonic-cache}

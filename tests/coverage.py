@@ -9,6 +9,7 @@ TARGETS = [f"{arch}-{system}" for system in SYSTEMS for arch in ("x86_64", "aarc
 OLDEST = {"x86_64-linux-gnu.2.28": "x86_64-linux-gnu.old", "aarch64-linux-gnu.2.38": "aarch64-linux-gnu.old"}
 STATUS = {"passed": "ran", "built": "built", "compiled": "built", "refused": "refused", "rejected": "refused", "not": "skipped"}
 EMPTY = "not tested"
+LIMIT = "documented limit"
 
 
 def features():
@@ -33,8 +34,10 @@ def runs(host, target):
 
 
 def read(directory, results, pattern):
+    if results == LIMIT:
+        return dict.fromkeys(TARGETS, (LIMIT, ""))
     path = directory / results
-    if results == "-" or not path.is_file():
+    if not path.is_file():
         return {}
     before, after = pattern.split("*")
     row = re.compile(re.escape(before) + r"(\S+)" + re.escape(after) + r" (\S+)(.*)")
@@ -76,12 +79,13 @@ def main():
 
     print("# What has run\n")
     print("Each cell is the target's own host. `ran`: built and run there. `built`: built, and nothing ran it.")
-    print("`refused`: tonic says it is not supported. `not tested`: no test said anything.\n")
+    print("`refused`: tonic says it is not supported. `not tested`: no test said anything.")
+    print("`documented limit`: README.md says tonic does not support it reliably.\n")
     absent = [host for host in HOSTS if host not in present]
     if absent:
         print(f"No results from {', '.join(absent)}: every cell of theirs is not tested.\n")
     print("| | " + " | ".join(TARGETS) + " |\n|---|" + "---|" * len(TARGETS))
-    order = ("failed", EMPTY, "skipped", "built", "refused", "ran")
+    order = ("failed", EMPTY, "skipped", "built", LIMIT, "refused", "ran")
     for name, *_ in rows:
         line = []
         for target in TARGETS:
@@ -100,4 +104,5 @@ def main():
         raise SystemExit(1)
 
 
-main()
+if __name__ == "__main__":
+    main()

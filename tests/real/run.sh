@@ -12,7 +12,7 @@ output=$(cd "$output" && pwd)
 host_projects=
 case $host_os in
 linux) host_projects="jq yaml-cpp curl" ;;
-macos) host_projects="jq yaml-cpp" ;;
+macos) host_projects="jq yaml-cpp curl" ;;
 windows) host_projects="yaml-cpp" ;;
 esac
 projects=${TONIC_REAL_PROJECTS:-"zstd sqlite box2d $host_projects"}
