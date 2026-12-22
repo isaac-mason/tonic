@@ -218,12 +218,23 @@ rust_target() {
     esac
 }
 
+cargo_builds() {
+    log=$1
+    flags=$2
+    shift 2
+    checked "$log" env RUSTFLAGS="$flags" "$variable=$wrapper" ANSWER_PROJECT="$project" TONIC="$tonic" TONIC_TARGET="$target" \
+        CARGO_TARGET_DIR="$work/target" cargo build --offline --locked --release -j "$jobs" --target "$triple" \
+        --manifest-path "$work/source/Cargo.toml" "$@"
+}
+
 build_cargo() {
     write_wrapper "$work/cc" cc -target "$target"
     variable=CARGO_TARGET_$(printf %s "$triple" | tr 'a-z-' 'A-Z_')_LINKER
     cp -R "$here/cargo" "$work/source"
-    checked build env "$variable=$wrapper" ANSWER_PROJECT="$project" TONIC="$tonic" TONIC_TARGET="$target" CARGO_TARGET_DIR="$work/target" \
-        cargo build --offline --locked --release -j "$jobs" --target "$triple" --manifest-path "$work/source/Cargo.toml" || return 1
+    cargo_builds build '' --bin main || return 1
+    flags=
+    case $target in *-musl) flags='-C target-feature=-crt-static' ;; esac
+    cargo_builds library "$flags" --lib || return 1
     run_program "$work/target/$triple/release" "main$extension"
 }
 
