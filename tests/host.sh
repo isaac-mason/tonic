@@ -46,6 +46,35 @@ target_image() {
     esac
 }
 
+require_native() {
+    ran=$1
+    shift
+    if [ "${TONIC_HOST:-$host_arch-$host_os}" != "$host_arch-$host_os" ]; then
+        echo "host: detected $host_arch-$host_os on $TONIC_HOST" >&2
+        return 1
+    fi
+    natives=0
+    absent=0
+    for candidate in $targets; do
+        if [ "$(target_os "$candidate")" != "$host_os" ] || [ "${candidate%%-*}" != "$host_arch" ]; then continue; fi
+        natives=$((natives + 1))
+        for wanted in "$@"; do
+            case "$ran " in
+            *" $candidate/$wanted "*) ;;
+            *)
+                echo "host: $wanted for $candidate did not run and pass on this host" >&2
+                absent=1
+                ;;
+            esac
+        done
+    done
+    if [ "$natives" -eq 0 ]; then
+        echo "host: no target in the list runs on $host_arch-$host_os" >&2
+        return 1
+    fi
+    return "$absent"
+}
+
 run_target() {
     target=$1
     directory=$2
