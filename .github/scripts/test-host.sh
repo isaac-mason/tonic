@@ -200,6 +200,7 @@ phase_pieces() {
     local lib
     lib=$(dirname "$tonic")/lib
     export TONIC_LLVM_SOURCE=none
+    check "$(command -v python3 || command -v python)" -B tests/test_move.py "$tonic"
     tests/cache-all.sh "$tonic" "$lib" | tee "$results/cache-all.txt" || failed_check=1
     check tests/cache-builtins.sh "$tonic" "$lib"
     check tests/cache-musl.sh "$tonic" "$lib"

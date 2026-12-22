@@ -61,8 +61,8 @@ if old.encode() not in contents:
 with open(path + ".new", "wb") as file:
     file.write(contents.replace(old.encode(), new.encode()))
 os.chmod(path + ".new", 0o755)
-os.replace(path + ".new", path)
 EOF
+    "$python" -B "$here/move.py" "$tonic.new" "$tonic"
     if [ "$host_os" = macos ]; then
         codesign --force --sign - "$tonic" 2> "$scratch/codesign" || fail "$(cat "$scratch/codesign")"
     fi

@@ -62,6 +62,10 @@ def run(program, line, status=0, data=b""):
                           env=dict(os.environ, PROBE_STATUS=str(status)))
 
 
+def move(source, destination):
+    subprocess.run([sys.executable, "-B", pathlib.Path(__file__).with_name("move.py"), source, destination], check=True)
+
+
 def seen(process):
     line, count, *rest = process.stdout.decode("ascii").split("\n")
     text = [bytes.fromhex(value).decode("utf-16-le") for value in (line, *rest[:int(count)])]
@@ -99,7 +103,7 @@ def pass_through(work):
         expect("a short name", seen(run(short.value, f"{short.value} a"))[0], f"tonic {name} a")
     else:
         print("linker-wrapper: this drive has no short names")
-    (directory / "tonic.exe").unlink()
+    move(directory / "tonic.exe", work / "moved.exe")
     process = run(wrapper, name)
     expect("no tonic.exe", (process.returncode, b"tonic.exe" in process.stderr), (1, True))
 

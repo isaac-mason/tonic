@@ -145,7 +145,7 @@ cold_links() {
 }
 
 move_install() {
-    mv "$install" "$scratch/moved"
+    "$(command -v python3 || command -v python)" -B "$here/move.py" "$install" "$scratch/moved" || exit 1
     install=$scratch/moved
     tonic=$install/$(basename "$tonic")
 }
