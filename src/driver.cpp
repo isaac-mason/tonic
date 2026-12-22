@@ -263,6 +263,9 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
         return 1;
     }
 
+    target.hasOsVersion = target.hasOsVersion && !usesHost;
+    applyMacosMinimum(line, target);
+
     Sysroot sysroot = locateSysroot(self, target);
     bool linking = !stopsBeforeLinking(line);
     LinkOptions linkOptions;

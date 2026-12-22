@@ -307,6 +307,12 @@ SystemHeaders systemHeaders(const CommandLine &line) {
     return headers;
 }
 
+void applyMacosMinimum(const CommandLine &line, Target &target) {
+    if (target.isDarwin && !target.hasOsVersion && line.parsed.hasArg(options::OPT_mmacos_version_min_EQ, options::OPT_mtargetos_EQ)) {
+        target.clangTriple = std::string(archName(target.arch)) + "-apple-macos";
+    }
+}
+
 bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &sysroot, bool linking, LinkOptions &link, std::string &error) {
     const llvm::opt::InputArgList &parsed = line.parsed;
     if (!linking) {

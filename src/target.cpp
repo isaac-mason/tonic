@@ -126,6 +126,7 @@ bool parseTarget(const std::string &name, Target &target, std::string &error) {
     }
     target.glibc = {0, 0, 0};
     target.isDarwin = false;
+    target.hasOsVersion = !osVersion.empty();
     target.isWindows = false;
     const std::string arch_text = archName(arch);
 

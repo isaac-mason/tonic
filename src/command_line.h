@@ -58,5 +58,6 @@ bool definesMacro(const CommandLine &line, llvm::StringRef define);
 std::string takeTargetName(CommandLine &line);
 bool chooseLinker(CommandLine &line, const std::string &self, bool linking, std::string &error);
 SystemHeaders systemHeaders(const CommandLine &line);
+void applyMacosMinimum(const CommandLine &line, Target &target);
 bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &sysroot, bool linking, LinkOptions &link, std::string &error);
 std::vector<std::string> linkModeArguments(const LinkOptions &link, const Target &target);
