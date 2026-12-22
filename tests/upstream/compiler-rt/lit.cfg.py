@@ -131,6 +131,7 @@ def fill(source, output):
 
 fill("lit.common.configured.in", work / "test/lit.common.configured")
 lit_config.load_config(config, fill(template, work / "lit.site.cfg.py"))
+config.available_features.add("lld")
 config.test_exec_root = str(work / "tests")
 entries = [] if kind == "clang" else expectations.read_entries(HERE / "excluded.txt", suite, target, config.test_source_root)
 config.test_format = expectations.Expecting(config.test_format, entries, lit_config.params.get("only"))
