@@ -109,7 +109,7 @@ for case in x86_64-linux-gnu:ld.lld aarch64-linux-musl:ld.lld aarch64-macos:ld64
     runs "${case%:*} -print-prog-name=ld" cc -target "${case%:*}" -print-prog-name=ld
     linker=$(tr -d '\r' < out)
     case $linker in
-    */"${case#*:}" | *\\"${case#*:}".exe) "$linker" --version 2>&1 | grep -q LLD || fail "$linker does not run" ;;
+    */"${case#*:}" | *[/\\]"${case#*:}".exe) "$linker" --version 2>&1 | grep -q LLD || fail "$linker does not run" ;;
     *) fail "${case%:*} names the linker $linker" ;;
     esac
 done
