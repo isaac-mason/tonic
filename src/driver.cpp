@@ -208,6 +208,36 @@ void addSystemHeaders(Compilation &compilation, const CommandLine &line, const T
     }
 }
 
+void dropToolchainLibraryDirectories(Compilation &compilation, const CommandLine &line, const Target &target) {
+    if (target.flavor == LinkerFlavor::MachO) {
+        return;
+    }
+    llvm::StringRef userSysroot = line.parsed.getLastArgValue(options::OPT__sysroot_EQ);
+    for (Command &job : compilation.getJobs()) {
+        if (!job.getCreator().isLinkJob()) {
+            continue;
+        }
+        llvm::opt::ArgStringList arguments = job.getArguments();
+        for (llvm::StringRef directory : job.getCreator().getToolChain().getFilePaths()) {
+            if (directory.empty() || (!userSysroot.empty() && directory.starts_with(userSysroot))) {
+                continue;
+            }
+            for (size_t i = arguments.size(); i-- > 0;) {
+                llvm::StringRef argument = arguments[i];
+                if (argument.consume_front("-L") && argument == directory) {
+                    arguments.erase(arguments.begin() + i);
+                    break;
+                }
+            }
+        }
+        job.replaceArguments(std::move(arguments));
+    }
+}
+
+bool runsLinker(const Command &job) {
+    return job.getCreator().isLinkJob() && llvm::sys::path::stem(job.getExecutable()) != "wasm-opt";
+}
+
 }
 
 int runCompiler(const std::string &compiler, const std::vector<std::string> &arguments) {
@@ -330,6 +360,7 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
         }
         if (target.flavor == LinkerFlavor::Wasm) {
             arguments.push_back("-Wl,--no-entry");
+            arguments.push_back("--no-wasm-opt");
         }
     }
     if (enablesSanitizer(line, "undefined")) {
@@ -374,6 +405,7 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     }
 
     addSystemHeaders(*compilation, line, target, sysroot, linkOptions.staticMacro);
+    dropToolchainLibraryDirectories(*compilation, line, target);
 
     if (compilation->getArgs().hasArg(options::OPT__HASH_HASH_HASH)) {
         llvm::SmallVector<std::pair<int, const Command *>, 4> printed;
@@ -401,7 +433,7 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
         status = runMacosJobs(*compilation, target, jobs, runTool, runLink);
     } else {
         for (const std::unique_ptr<Command> &job : jobs) {
-            status = job->getCreator().isLinkJob() ? runLink(*job, target, false) : runTool(*job);
+            status = runsLinker(*job) ? runLink(*job, target, false) : runTool(*job);
             if (status != 0) break;
         }
     }

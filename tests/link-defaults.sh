@@ -2,7 +2,10 @@
 set -eu
 
 tonic=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
+here=$(cd "$(dirname "$0")" && pwd)
+. "$here/host.sh"
 work=$(mktemp -d)
+export MSYS2_ARG_CONV_EXCL=-L
 trap 'rm -rf "$work"' EXIT
 cd "$work"
 
@@ -38,6 +41,15 @@ echo 'int helper(void) { return 7; }' > helper.c
 echo 'int helper(void); int main(void) { return helper() - 7; }' > use_helper.c
 echo '#include <string>
 int main() { return static_cast<int>(std::to_string(1).size()) - 1; }' > string.cpp
+host_library=
+if [ "$host_os" = linux ]; then
+    for directory in "/usr/lib/$host_arch-linux-gnu" "/lib/$host_arch-linux-gnu" /usr/lib64 /lib64 /usr/lib /lib; do
+        for name in libcrypt.so.1 libselinux.so.1 libzstd.so.1 libz.so.1; do
+            if [ -z "$host_library" ] && [ -f "$directory/$name" ]; then host_library=$name; fi
+        done
+    done
+    if [ -z "$host_library" ]; then fail 'this host has no library to look for'; fi
+fi
 cat > unwind.c <<'EOS'
 int _Unwind_Backtrace(int (*)(void *, void *), void *);
 static int frame(void *context, void *data) { (void)context; (void)data; return 0; }
@@ -62,6 +74,9 @@ for arch in x86_64 aarch64; do
         "$tonic" cc -target "$target" -### main.c -o main 2> trace
         if grep -Eq '"-L/(usr/)?lib' trace; then
             fail "$target searches the host's libraries"
+        fi
+        if [ -n "$host_library" ]; then
+            refuses "$target -l:$host_library" 'unable to find library' cc -target "$target" main.c "-l:$host_library" -o main
         fi
         for linker in mold bfd gold; do
             refuses "$target -fuse-ld=$linker" "invalid linker name in argument '-fuse-ld=$linker'" cc -target "$target" "-fuse-ld=$linker" main.c -o main
@@ -108,6 +123,30 @@ for arch in x86_64 aarch64; do
 
     refuses "$arch-windows-gnu -nostdlib" puts cc -target "$arch-windows-gnu" -nostdlib uses.c -o main.exe
     refuses "$arch-macos -nostdlib" puts cc -target "$arch-macos" -nostdlib uses.c -o main
+done
+
+for target in x86_64-linux-musl aarch64-linux-gnu x86_64-windows-gnu aarch64-macos wasm32-freestanding wasm64-freestanding; do
+    for option in -O0 --sysroot=; do
+        links "$target $option -###" cc -target "$target" "$option" -### main.c -o main
+        if grep -q '"-L' log; then
+            fail "$target $option searches $(grep -o '"-L[^"]*"' log | tr '\n' ' ')"
+        fi
+    done
+    links "$target -L/usr/lib -###" cc -target "$target" -L/usr/lib -### main.c -o main
+    [ "$(grep -o '"-L[^"]*"' log)" = '"-L/usr/lib"' ] || fail "$target -L/usr/lib searches $(grep -o '"-L[^"]*"' log | tr '\n' ' ')"
+done
+
+mkdir optimizer
+path=$PATH
+printf '#!/bin/sh\nexit 9\n' > optimizer/wasm-opt
+cp optimizer/wasm-opt optimizer/wasm-opt.exe
+chmod +x optimizer/wasm-opt optimizer/wasm-opt.exe
+for target in wasm32-freestanding wasm64-freestanding; do
+    links "$target -O2" cc -target "$target" -O2 -Wl,--export-all helper.c -o plain.wasm
+    PATH=$work/optimizer:$path
+    links "$target -O2 with wasm-opt on PATH" cc -target "$target" -O2 -Wl,--export-all helper.c -o other.wasm
+    PATH=$path
+    cmp plain.wasm other.wasm || fail "$target depends on the host's wasm-opt"
 done
 
 if [ "$failures" -ne 0 ]; then

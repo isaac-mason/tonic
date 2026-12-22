@@ -223,6 +223,9 @@ CommandLine parseCommandLine(llvm::ArrayRef<const char *> arguments, bool clMode
     for (const char *argument : arguments) {
         line.words.push_back({argument ? argument : "", argument == nullptr, false});
     }
+    if (line.parsed.getLastArgValue(options::OPT__sysroot_EQ).empty()) {
+        line.drop({options::OPT__sysroot_EQ});
+    }
     return line;
 }
 
