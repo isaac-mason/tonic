@@ -72,7 +72,6 @@ runs:
         TONIC_KEEP_GOING: ${{ inputs.keep-going == 'true' && '1' || '0' }}
       run: .github/scripts/test-host.sh pre
     - uses: actions/setup-node@v4
-      if: inputs.clang-run-id != ''
       with:
         node-version: '24'
     - name: Set Windows build environment for the update tools
