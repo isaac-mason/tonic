@@ -12,6 +12,8 @@
 
 namespace {
 
+const char darwinThunk[] = "libclang_rt.asan_dynamic_runtime_thunk_osx.a";
+
 bool readSourceLists(const std::string &root, std::initializer_list<const char *> lists, std::vector<std::string> &names,
                      std::string &error) {
     for (const char *list : lists) {
@@ -113,6 +115,7 @@ bool buildDarwin(const PieceContext &context, const PieceRequest &request, Cache
     std::vector<std::string> mainObjects;
     std::vector<std::string> cxxObjects;
     addCompiles(listRoot, mainNames, flags, recipe, mainObjects, used);
+    flags.push_back("-fvisibility=default");
     addCompiles(listRoot, cxxNames, flags, recipe, cxxObjects, used);
 
     std::vector<std::string> objects = std::move(mainObjects);
@@ -121,10 +124,33 @@ bool buildDarwin(const PieceContext &context, const PieceRequest &request, Cache
     std::string output = "libclang_rt.asan_osx_dynamic.dylib";
     if (!addSharedLink(context, target,
                        {"-o", "@work@/" + output, "-Wl,-install_name,@rpath/" + output, "-Wl,-undefined,dynamic_lookup",
-                        "-Wl,-headerpad,32"},
+                        "-Wl,-headerpad,32", "-Wl,-unexported_symbol,__Znw*", "-Wl,-unexported_symbol,__Zna*",
+                        "-Wl,-unexported_symbol,__Zdl*", "-Wl,-unexported_symbol,__Zda*"},
                        objects, recipe, error))
         return false;
     recipe.outputs.push_back(output);
+    return runRecipe(context, recipe, entry, error);
+}
+
+bool buildDarwinThunk(const PieceContext &context, const PieceRequest &request, CacheEntry &entry, std::string &error) {
+    PieceRecipe recipe;
+    recipe.kind = "asan-" + request.name;
+    recipe.target = recipeTarget(request.target);
+    recipe.sourceRoot = context.sysroot.library;
+    recipe.identity = pieceIdentity();
+
+    PieceCompile compile;
+    compile.source = "@root@/pieces/asan-macos-thunk.cpp";
+    std::set<std::string> used;
+    compile.object = pieceObjectName(compile.source, used);
+    compile.flags = runtimeFlags(request.target);
+
+    PieceArchive archive;
+    archive.name = request.name;
+    archive.objects.push_back(compile.object);
+    recipe.compiles.push_back(std::move(compile));
+    recipe.archives.push_back(std::move(archive));
+    recipe.outputs.push_back(request.name);
     return runRecipe(context, recipe, entry, error);
 }
 
@@ -214,7 +240,7 @@ bool providesAsan(const PieceRequest &request) {
                request.name == "libclang_rt.asan_cxx.a";
     if (target.os == Os::Macos && target.libc == Libc::Darwin &&
         (target.arch == Arch::X86_64 || target.arch == Arch::Aarch64))
-        return request.name == "libclang_rt.asan_osx_dynamic.dylib";
+        return request.name == "libclang_rt.asan_osx_dynamic.dylib" || request.name == darwinThunk;
     if (target.os == Os::Windows && target.libc == Libc::Mingw && target.arch == Arch::X86_64) {
         std::string dynamicName = std::string("libclang_rt.asan_dynamic-") + archName(target.arch);
         return request.name == dynamicName + ".dll" || request.name == dynamicName + ".dll.a" ||
@@ -226,7 +252,8 @@ bool providesAsan(const PieceRequest &request) {
 bool buildAsan(const PieceContext &context, const PieceRequest &request, CacheEntry &entry, std::string &error) {
     const Target &target = request.target;
     if (target.os == Os::Macos)
-        return buildDarwin(context, request, entry, error);
+        return request.name == darwinThunk ? buildDarwinThunk(context, request, entry, error)
+                                           : buildDarwin(context, request, entry, error);
     if (target.os == Os::Windows) {
         std::string thunk = std::string("libclang_rt.asan_dynamic_runtime_thunk-") + archName(target.arch) + ".a";
         if (request.name == thunk)

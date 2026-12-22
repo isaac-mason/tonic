@@ -1,0 +1,14 @@
+diff --git a/src/runtimes.cpp b/src/runtimes.cpp
+index 2fa5787..bc63fd0 100644
+--- a/src/runtimes.cpp
++++ b/src/runtimes.cpp
+@@ -114,9 +114,6 @@ void planMacos(const Compilation &compilation, const SanitizerArgs &sanitizers,
+             add("fuzzer.a", RuntimePlacement::PLAIN);
+             plan.cxxLibrary = true;
+         }
+-        if (sanitizers.needsAsanRt() && !sanitizers.needsStableAbi() && (cxx || plan.cxxLibrary || sanitizers.linkCXXRuntimes())) {
+-            add("asan_dynamic_runtime_thunk_osx.a", RuntimePlacement::WHOLE);
+-        }
+         if (sanitizers.needsNsanRt()) addDynamic("nsan");
+         if (sanitizers.needsUbsanLoopDetectRt()) add("ubsan_loop_detect.a", RuntimePlacement::WHOLE);
+         if (sanitizers.needsCfiCrossDsoRt() || sanitizers.needsCfiCrossDsoDiagRt()) add("cfi.a", RuntimePlacement::WHOLE);

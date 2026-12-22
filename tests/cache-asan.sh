@@ -4,7 +4,7 @@ set -eu
 . "$(cd "$(dirname "$0")" && pwd)/cache-common.sh"
 
 targets='x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu.2.28 aarch64-linux-gnu.2.38 x86_64-macos aarch64-macos x86_64-windows-gnu'
-asan_names='libclang_rt.asan_static.a libclang_rt.asan.a libclang_rt.asan_cxx.a libclang_rt.asan_osx_dynamic.dylib libclang_rt.asan_dynamic-x86_64.dll libclang_rt.asan_dynamic-x86_64.dll.a libclang_rt.asan_dynamic_runtime_thunk-x86_64.a'
+asan_names='libclang_rt.asan_static.a libclang_rt.asan.a libclang_rt.asan_cxx.a libclang_rt.asan_osx_dynamic.dylib libclang_rt.asan_dynamic_runtime_thunk_osx.a libclang_rt.asan_dynamic-x86_64.dll libclang_rt.asan_dynamic-x86_64.dll.a libclang_rt.asan_dynamic_runtime_thunk-x86_64.a'
 
 piece_dir() {
     case $1 in
@@ -16,7 +16,7 @@ piece_dir() {
 
 pieces_for() {
     case $1 in
-    *-macos) echo libclang_rt.asan_osx_dynamic.dylib ;;
+    *-macos) echo libclang_rt.asan_osx_dynamic.dylib libclang_rt.asan_dynamic_runtime_thunk_osx.a ;;
     *-windows-*)
         echo libclang_rt.asan_dynamic-x86_64.dll libclang_rt.asan_dynamic-x86_64.dll.a libclang_rt.asan_dynamic_runtime_thunk-x86_64.a
         ;;
@@ -135,7 +135,7 @@ for target in $targets; do
     *-macos)
         c_builds=1
         c_hits=0
-        cxx_builds=0
+        cxx_builds=1
         cxx_hits=1
         ;;
     *-windows-*)

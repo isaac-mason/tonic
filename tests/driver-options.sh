@@ -151,6 +151,28 @@ for target in x86_64-linux-musl aarch64-linux-gnu; do
     done
 done
 
+target=aarch64-macos
+thunk='"-force_load" "libclang_rt.asan_dynamic_runtime_thunk_osx.a"'
+while read -r use compiler options; do
+    # shellcheck disable=SC2086
+    runs "$target $compiler $options" "$compiler" -target "$target" $options -### main.c -o main
+    if [ "$use" = with ]; then
+        grep -Fq "$thunk" log || fail "$target $compiler $options leaves out the operators of AddressSanitizer"
+    else
+        ! grep -Fq "$thunk" log || fail "$target $compiler $options links the operators of AddressSanitizer"
+    fi
+done << 'EOF'
+with c++ -fsanitize=address
+with c++ -fsanitize=address -nostdlib++
+with c++ -fsanitize=address -shared
+with cc -fsanitize=address -lc++
+with cc -fsanitize=address,fuzzer
+without cc -fsanitize=address
+without c++ -fsanitize=address -nodefaultlibs
+without c++ -fsanitize=thread
+without c++ -fsanitize=undefined
+EOF
+
 echo 'int value;' > empty.c
 triple_of() {
     "$tonic" cc "$@" -S -emit-llvm empty.c -o triple.ll 2> log || { head -n 1 log; return; }

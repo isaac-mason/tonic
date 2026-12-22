@@ -215,6 +215,7 @@ llvm/libunwind/LICENSE.TXT
 llvm/libunwind/include
 llvm/libunwind/src
 pieces/asan-cxx-sources.txt
+pieces/asan-macos-thunk.cpp
 pieces/asan-preinit-sources.txt
 pieces/asan-sources.txt
 pieces/asan-static-sources.txt

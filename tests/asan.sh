@@ -34,7 +34,7 @@ check() {
     program=$3
     wanted_report=${4:-$report}
     status=0
-    options=symbolize=0
+    options=symbolize=0${5:+:$5}
     if [ "$host_arch" = aarch64 ] && [ "$target" = x86_64-windows-gnu ]; then
         options=$options:windows_hook_rtl_allocators=true
     fi
@@ -79,6 +79,18 @@ check_in_place() {
     if [ $status -ne 77 ] && { [ $status -eq 0 ] || ! grep -q "$report" "$directory/asan.out"; }; then
         printf '%s in-place failed(%s)\n' "$target" "$status" >&2
         cat "$directory/asan.out" >&2
+        return 1
+    fi
+}
+
+check_own_new() {
+    program=$output/asan-own-new-$target
+    "$tonic" c++ -target "$target" -O0 -g -fsanitize=address $search_path own_new.cpp -o "$program" || return 1
+    status=0
+    run_target "$target" "$output" "$program" > "$program.out" 2>&1 || status=$?
+    if [ $status -ne 77 ] && { [ $status -ne 0 ] || ! grep -q '^own new 1, own delete 1$' "$program.out"; }; then
+        printf '%s own-new failed(%s)\n' "$target" "$status" >&2
+        cat "$program.out" >&2
         return 1
     fi
 }
@@ -128,15 +140,19 @@ for target in $targets; do
     "$tonic" c++ -target "$target" -O0 -g -fsanitize=address $search_path asan.cpp -o "$output/asan-cxx-$target$extension"
     check "$target" cxx "$output/asan-cxx-$target$extension" || failed=1
     case $target in
-    *-linux-*)
-        "$tonic" c++ -target "$target" -O0 -g -fsanitize=address asan_mismatch.cpp -o "$output/asan-mismatch-$target"
-        check "$target" mismatch "$output/asan-mismatch-$target" "$mismatch" || failed=1
+    *-linux-* | *-macos*)
+        "$tonic" c++ -target "$target" -O0 -g -fsanitize=address $search_path asan_mismatch.cpp -o "$output/asan-mismatch-$target"
+        check "$target" mismatch "$output/asan-mismatch-$target" "$mismatch" alloc_dealloc_mismatch=1 || failed=1
+        check_own_new || failed=1
         ;;
+    esac
+    case $target in
     *-macos*) check_in_place || failed=1 ;;
     esac
 done
 wanted="c cxx"
-if [ "$host_os" = linux ]; then wanted="$wanted pie mismatch"; fi
+if [ "$host_os" = linux ]; then wanted="$wanted pie"; fi
+if [ "$host_os" != windows ]; then wanted="$wanted mismatch"; fi
 if [ "$host_arch-$host_os" != aarch64-windows ]; then
     require_native "$passed" $wanted || failed=1
 fi

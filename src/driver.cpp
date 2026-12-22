@@ -474,7 +474,7 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
 
     RuntimePlan runtimePlan;
     int status = 0;
-    if (!planRuntimes(*compilation, target, linkOptions.startFiles, linkOptions.defaultLibraries, runtimePlan, error)) {
+    if (!planRuntimes(*compilation, target, linkOptions.startFiles, linkOptions.defaultLibraries, linkOptions.cxx, runtimePlan, error)) {
         llvm::errs() << error << '\n';
         status = 1;
         if (!dryRun) {

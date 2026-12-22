@@ -36,16 +36,16 @@ CORPORA = {"sqlite": 1, "cxx": 9, "real": 125}
 LIBRARIES = ["x86_64-linux-musl", "aarch64-linux-musl", "x86_64-linux-gnu", "aarch64-linux-gnu"]
 
 
-def sanitizer_rows(names, *linux):
-    return {(t, p) for t in names for p in ("c", "cxx", *(linux if "-linux-" in t else ()))}
+def sanitizer_rows(names, *linux, macos=()):
+    return {(t, p) for t in names for p in ("c", "cxx", *(linux if "-linux-" in t else macos if "macos" in t else ()))}
 
 
 EXPECTED = {
     "programs": ({(t, p) for t in UBSAN + MAC11 for p in PROGRAMS}
                  | {(t, "library") for t in LIBRARIES} | {(t, "shared") for t in TARGETS if "-linux-" not in t} | {(t, "wasm") for t in WASM}),
     "ubsan": sanitizer_rows(UBSAN + MAC11, "pie"),
-    "asan": sanitizer_rows([t for t in UBSAN if t != "aarch64-windows-gnu"], "pie", "mismatch"),
-    "tsan": sanitizer_rows([t for t in UBSAN if "windows" not in t], "pie", "new"),
+    "asan": sanitizer_rows([t for t in UBSAN if t != "aarch64-windows-gnu"], "pie", "mismatch", macos=("mismatch",)),
+    "tsan": sanitizer_rows([t for t in UBSAN if "windows" not in t], "pie", "new", macos=("new",)),
 }
 SANITIZERS = {suite: {key for key in EXPECTED[suite] if key[0] not in MAC11} for suite in ("asan", "tsan", "ubsan")}
 REJECTIONS = {

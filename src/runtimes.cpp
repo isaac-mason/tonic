@@ -83,7 +83,7 @@ bool isProvided(const std::string &name, const Target &target) {
     return providesPiece(PieceRequest{name, target, true, false, true});
 }
 
-void planMacos(const Compilation &compilation, const SanitizerArgs &sanitizers, const XRayArgs &xray, RuntimePlan &plan) {
+void planMacos(const Compilation &compilation, const SanitizerArgs &sanitizers, const XRayArgs &xray, bool cxx, RuntimePlan &plan) {
     const llvm::opt::DerivedArgList &arguments = compilation.getArgs();
     if (arguments.hasArg(options::OPT_static, options::OPT_fapple_kext, options::OPT_mkernel)) return;
 
@@ -113,6 +113,9 @@ void planMacos(const Compilation &compilation, const SanitizerArgs &sanitizers, 
         if (sanitizers.needsFuzzer() && !arguments.hasArg(options::OPT_dynamiclib, options::OPT_shared)) {
             add("fuzzer.a", RuntimePlacement::PLAIN);
             plan.cxxLibrary = true;
+        }
+        if (sanitizers.needsAsanRt() && !sanitizers.needsStableAbi() && (cxx || plan.cxxLibrary || sanitizers.linkCXXRuntimes())) {
+            add("asan_dynamic_runtime_thunk_osx.a", RuntimePlacement::WHOLE);
         }
         if (sanitizers.needsNsanRt()) addDynamic("nsan");
         if (sanitizers.needsUbsanLoopDetectRt()) add("ubsan_loop_detect.a", RuntimePlacement::WHOLE);
@@ -192,7 +195,7 @@ bool interposesLibc(const std::vector<std::string> &arguments) {
 }
 
 bool planRuntimes(const Compilation &compilation, const Target &target, bool startFiles, bool defaultLibraries,
-                  RuntimePlan &plan, std::string &error) {
+                  bool cxx, RuntimePlan &plan, std::string &error) {
     const ToolChain &toolChain = compilation.getDefaultToolChain();
     const llvm::opt::DerivedArgList &arguments = compilation.getArgs();
     plan.resourceDirectory = compilation.getDriver().ResourceDir;
@@ -239,7 +242,7 @@ bool planRuntimes(const Compilation &compilation, const Target &target, bool sta
         }
     }
     if (target.flavor != LinkerFlavor::Elf && defaultLibraries) {
-        if (target.libc == Libc::Darwin) planMacos(compilation, sanitizers, xray, plan);
+        if (target.libc == Libc::Darwin) planMacos(compilation, sanitizers, xray, cxx, plan);
         else {
             if (target.libc == Libc::Mingw) planMingw(target, sanitizers, plan);
             planOthers(sanitizers, xray, plan);

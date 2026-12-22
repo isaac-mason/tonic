@@ -3,6 +3,7 @@ tools/pieces/asan-cxx-sources.txt pieces/asan-cxx-sources.txt
 tools/pieces/asan-preinit-sources.txt pieces/asan-preinit-sources.txt
 tools/pieces/asan-static-sources.txt pieces/asan-static-sources.txt
 tools/pieces/asan-thunk-sources.txt pieces/asan-thunk-sources.txt
+tools/pieces/asan-macos-thunk.cpp pieces/asan-macos-thunk.cpp
 tools/pieces/sanitizer-common-sources.txt pieces/sanitizer-common-sources.txt
 tools/pieces/sanitizer-coverage-sources.txt pieces/sanitizer-coverage-sources.txt
 tools/pieces/sanitizer-thunk-sources.txt pieces/sanitizer-thunk-sources.txt

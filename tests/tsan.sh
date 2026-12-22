@@ -75,6 +75,18 @@ check_dispatch() {
     fi
 }
 
+check_own_new() {
+    program=$output/tsan-own-new-$target
+    "$tonic" c++ -target "$target" -O0 -g -fsanitize=thread $search_path own_new.cpp -o "$program" || return 1
+    status=0
+    run_target "$target" "$output" "$program" > "$program.out" 2>&1 || status=$?
+    if [ $status -ne 77 ] && { [ $status -ne 0 ] || ! grep -q '^own new 1, own delete 1$' "$program.out"; }; then
+        printf '%s own-new failed(%s)\n' "$target" "$status" >&2
+        cat "$program.out" >&2
+        return 1
+    fi
+}
+
 passed=
 cd "$here/programs"
 failed=0
@@ -109,19 +121,18 @@ for target in $targets; do
         test "$paths" = '@executable_path'
     fi
     check "$target" cxx "$output/tsan-cxx-$target" || failed=1
+    "$tonic" c++ -target "$target" -O0 -g -fsanitize=thread $search_path tsan_new.cpp -o "$output/tsan-new-$target"
+    check "$target" new "$output/tsan-new-$target" "$out_of_memory" allocator_may_return_null=1 || failed=1
     case $target in
-    *-linux-*)
-        "$tonic" c++ -target "$target" -O0 -g -fsanitize=thread tsan_new.cpp -o "$output/tsan-new-$target"
-        check "$target" new "$output/tsan-new-$target" "$out_of_memory" allocator_may_return_null=1 || failed=1
-        ;;
     *-macos*)
         check_in_place || failed=1
         check_dispatch || failed=1
+        check_own_new || failed=1
         ;;
     esac
 done
-wanted="c cxx"
-if [ "$host_os" = linux ]; then wanted="$wanted pie new"; fi
+wanted="c cxx new"
+if [ "$host_os" = linux ]; then wanted="$wanted pie"; fi
 if [ "$host_os" != windows ]; then
     require_native "$passed" $wanted || failed=1
 fi
