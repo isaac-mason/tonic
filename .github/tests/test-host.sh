@@ -84,6 +84,11 @@ echo "cmake-ar $*" >> "$TEST_LOG"
 [ "${PHASE_FAIL:-}" != cmake-ar ] || exit 1
 EOF
 
+write_stub tests/cmake-checks.sh <<'EOF'
+#!/bin/sh
+exit 0
+EOF
+
 write_stub tests/piece-identity.sh <<'EOF'
 #!/bin/sh
 echo "cache $*" >> "$TEST_LOG"

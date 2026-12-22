@@ -136,6 +136,7 @@ phase_frontend() {
 
 phase_cmake_ar() {
     tests/cmake-ar.sh "$tonic"
+    tests/cmake-checks.sh "$tonic"
 }
 
 phase_cache() {
