@@ -118,47 +118,7 @@ cmake -S "$root" -B "$stage1/tonic-build" -G Ninja \
 
 nice -n 10 cmake --build "$stage1/tonic-build" --target install -j "$jobs"
 
-mkdir -p "$output/lib"
-rm -rf "$output/lib/include"
-resource_include=$(find "$llvm_install/lib/clang" -type d -name include | head -n 1)
-cp -R "$resource_include" "$output/lib/include"
-
-rm -rf "$output/lib/libcxx" "$output/lib/libcxxabi"
-mkdir -p "$output/lib/libcxx" "$output/lib/libcxxabi"
-cp -R "$llvm_source/libcxx/include" "$output/lib/libcxx/include"
-cp -R "$llvm_source/libcxxabi/include" "$output/lib/libcxxabi/include"
-find "$output/lib/libcxx" "$output/lib/libcxxabi" \( -name CMakeLists.txt -o -name '*.in' \) -delete
-cp "$llvm_source/libcxx/vendor/llvm/default_assertion_handler.in" "$output/lib/libcxx/include/__assertion_handler"
-cmake -DLLVM_SOURCE="$llvm_source" -DOUTPUT="$output/lib/libcxx/include/__config_site" -P "$root/tools/config_site.cmake"
-cmake -DLLVM_SOURCE="$llvm_source" -DOUTPUT="$output/lib/libcxx" -P "$root/tools/libcxx_modules.cmake"
-
-libc_source=$root/lib/libc
-libc_output=$output/lib/libc
-rm -rf "$libc_output"
-mkdir -p "$libc_output/include" "$libc_output/darwin" "$libc_output/glibc" "$libc_output/mingw"
-for directory in any-darwin-any any-linux-any any-windows-any generic-glibc generic-musl x86-linux-any x86-linux-gnu x86_64-linux-musl aarch64-linux-any aarch64-linux-gnu aarch64-linux-musl; do
-    cp -R "$libc_source/include/$directory" "$libc_output/include/$directory"
-done
-cp "$libc_source/darwin/libSystem.tbd" "$libc_output/darwin/libSystem.tbd"
-cp "$libc_source/glibc/abilists" "$libc_output/glibc/abilists"
-mkdir -p "$libc_output/musl"
-sh "$root/tools/stage-pieces.sh" "$root" "$output/lib" "$llvm_source"
-licences=$(sh "$root/tools/licence_files.sh")
-for licence in $licences; do
-    case $licence in
-    lib/libc/*)
-        mkdir -p "$output/${licence%/*}"
-        cp "$root/$licence" "$output/$licence"
-        ;;
-    esac
-done
-cp "$root/LICENSE" "$root/NOTICES" "$output/"
-for entry in def-include lib-common lib64 merged-import-libs.txt; do
-    cp -R "$libc_source/mingw/$entry" "$libc_output/mingw/$entry"
-done
-if [ -d "$libc_source/mingw/libarm64" ]; then
-    cp -R "$libc_source/mingw/libarm64" "$libc_output/mingw/libarm64"
-fi
+sh "$root/tools/stage-install.sh" "$root" "$output" "$llvm_source" "$llvm_install"
 
 if [ "${TONIC_KEEP_BUILD:-0}" != 1 ]; then
     rm -rf "$stage1/tonic-build"

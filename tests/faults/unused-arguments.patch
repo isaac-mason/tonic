@@ -1,9 +1,10 @@
 diff --git a/src/driver.cpp b/src/driver.cpp
+index 7bcfbb6..95dfe4f 100644
 --- a/src/driver.cpp
 +++ b/src/driver.cpp
-@@ -400,6 +400,7 @@
+@@ -447,6 +447,7 @@ int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<st
+         }
      }
- 
      arguments.push_back("--end-no-unused-arguments");
 +    arguments.push_back("-Qunused-arguments");
  

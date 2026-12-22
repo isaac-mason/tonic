@@ -38,7 +38,7 @@ tr -d '\r' < "$scratch/inputs.txt" | LC_ALL=C sort > "$scratch/inputs"
 (
     cd "$repo"
     find lib/libc src tools/pieces -type f ! -name .DS_Store
-    printf '%s\n' CMakeLists.txt bootstrap cross pins tools/config_site.cmake tools/stage-pieces.sh
+    printf '%s\n' CMakeLists.txt bootstrap cross pins tools/config_site.cmake tools/stage-install.sh tools/stage-pieces.sh
 ) | LC_ALL=C sort > "$scratch/expected-inputs"
 diff "$scratch/expected-inputs" "$scratch/inputs" >&2 || fail "the identity does not cover every input"
 
@@ -47,13 +47,13 @@ mkdir -p "$tree/tools" "$tree/lib/libc/musl" "$tree/lib/libc/glibc"
 cp "$repo/CMakeLists.txt" "$repo/bootstrap" "$repo/cross" "$repo/pins" "$tree/"
 cp -R "$repo/src" "$tree/src"
 cp -R "$repo/tools/pieces" "$tree/tools/pieces"
-cp "$repo/tools/config_site.cmake" "$repo/tools/stage-pieces.sh" "$tree/tools/"
+cp "$repo/tools/config_site.cmake" "$repo/tools/stage-install.sh" "$repo/tools/stage-pieces.sh" "$tree/tools/"
 cp -R "$repo/lib/libc/musl/crt" "$tree/lib/libc/musl/crt"
 cp "$repo/lib/libc/glibc/abilists" "$tree/lib/libc/glibc/"
 original=$(identity "$tree")
 [ "${#original}" -eq 64 ]
 
-for file in CMakeLists.txt bootstrap cross pins tools/config_site.cmake tools/stage-pieces.sh \
+for file in CMakeLists.txt bootstrap cross pins tools/config_site.cmake tools/stage-install.sh tools/stage-pieces.sh \
     tools/pieces/asan-sources.txt tools/pieces/cxx.inputs src/driver.cpp \
     lib/libc/musl/crt/crt1.c lib/libc/glibc/abilists; do
     cp "$tree/$file" "$scratch/saved"

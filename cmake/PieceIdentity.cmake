@@ -4,7 +4,7 @@ function(tonic_piece_identity_inputs result source)
         "${source}/src/*"
         "${source}/tools/pieces/*")
     list(FILTER inputs EXCLUDE REGEX "(^|/)\\.DS_Store$")
-    list(APPEND inputs CMakeLists.txt bootstrap cross pins tools/config_site.cmake tools/stage-pieces.sh)
+    list(APPEND inputs CMakeLists.txt bootstrap cross pins tools/config_site.cmake tools/stage-install.sh tools/stage-pieces.sh)
     list(SORT inputs)
     set(${result} "${inputs}" PARENT_SCOPE)
 endfunction()

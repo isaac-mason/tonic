@@ -39,10 +39,10 @@ fi
 
 build() {
     cmake -C "$work/libraries.cmake" -S "$work/source" -B "$work/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
-        -DCMAKE_PREFIX_PATH="$llvm" -DTONIC_PINNED_LLVM=ON &&
+        -DCMAKE_PREFIX_PATH="$llvm" -DTONIC_PINNED_LLVM=ON -DCMAKE_INSTALL_PREFIX="$work/out" &&
         cmake --build "$work/build" --target tonic piece-runner-exe ${TONIC_JOBS:+-j "$TONIC_JOBS"} &&
-        rm -f "$tonic" && cp "$work/build/tonic$extension" "$tonic" &&
-        cmake -DLLVM_SOURCE="$sources" -DOUTPUT="$work/out/lib/libcxx/include/__config_site" -P "$work/source/tools/config_site.cmake"
+        find "$work/out" -mindepth 1 -maxdepth 1 ! -name lib ! -name LICENSE ! -name NOTICES -exec rm -f {} + &&
+        cmake --install "$work/build"
 }
 
 trim() {
@@ -56,14 +56,14 @@ run_test() {
     return $status
 }
 
-copy_headers() {
-    git apply --numstat "$patch" | while read -r _ _ file; do
-        case $file in lib/*) cp "$file" "$work/out/$file" ;; esac
-    done
+stage() {
+    [ "$way" = build ] || sh "$work/source/tools/stage-install.sh" "$work/source" "$work/out" "$sources" "$llvm"
 }
 
 check() {
     log=$work/logs/$fault
+    way=$(sh "$root/tests/faults/carry.sh" "$work/source" "$patch" 2>&1) || { reason=$way; return 1; }
+    way=${way##* }
     clean=$work/clean/$(printf '%s' "$command" | cksum | cut -d' ' -f1)
     if [ ! -f "$clean" ]; then
         build > "$log.build" 2>&1 || { reason="the clean source does not build"; return 1; }
@@ -72,9 +72,11 @@ check() {
     fi
     git apply --check "$patch" > "$log.patch" 2>&1 || { reason="$patch no longer applies"; return 1; }
     git apply "$patch"
-    copy_headers
     result=0
-    if ! build > "$log.build" 2>&1; then
+    if ! stage > "$log.stage" 2>&1; then
+        reason="the installed copy cannot be staged with the fault, see $log.stage"
+        result=1
+    elif ! build > "$log.build" 2>&1; then
         reason="the source does not build with the fault, see $log.build"
         result=1
     elif run_test "$command" "$log.log"; then
@@ -85,7 +87,10 @@ check() {
         result=1
     fi
     git apply -R "$patch"
-    copy_headers
+    if ! stage > "$log.stage" 2>&1; then
+        echo "faults: the installed copy cannot be staged without $fault, see $log.stage" >&2
+        exit 1
+    fi
     return $result
 }
 

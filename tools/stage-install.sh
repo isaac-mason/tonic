@@ -1,0 +1,66 @@
+#!/bin/sh
+set -eu
+
+if [ "$#" -ne 4 ] && { [ "$#" -ne 2 ] || [ "$1" != --list ]; }; then
+    echo "usage: $0 <repo> <install> <llvm-source> <llvm-install> | $0 --list <repo>" >&2
+    exit 2
+fi
+
+headers="any-darwin-any any-linux-any any-windows-any generic-glibc generic-musl x86-linux-any x86-linux-gnu x86_64-linux-musl aarch64-linux-any aarch64-linux-gnu aarch64-linux-musl"
+mingw="def-include lib-common lib64 merged-import-libs.txt"
+
+if [ "$1" = --list ]; then
+    root=$(cd "$2" && pwd)
+    if [ -d "$root/lib/libc/mingw/libarm64" ]; then mingw="$mingw libarm64"; fi
+    {
+        printf '%s\n' tools/stage-install.sh tools/config_site.cmake tools/libcxx_modules.cmake tools/stage-pieces.sh tools/licence_files.sh
+        printf '%s\n' tools/pieces LICENSE NOTICES lib/libc/darwin/libSystem.tbd lib/libc/glibc/abilists
+        printf 'lib/libc/include/%s\n' $headers
+        printf 'lib/libc/mingw/%s\n' $mingw
+        awk '$1 !~ /^llvm:/ { print $1 }' "$root"/tools/pieces/*.inputs
+        sh "$root/tools/licence_files.sh" | grep '^lib/libc/'
+    } | LC_ALL=C sort -u
+    exit 0
+fi
+
+root=$(cd "$1" && pwd)
+output=$(cd "$2" && pwd)
+llvm_source=$(cd "$3" && pwd)
+llvm_install=$(cd "$4" && pwd)
+
+rm -rf "$output/lib"
+mkdir -p "$output/lib"
+resource_include=$(find "$llvm_install/lib/clang" -type d -name include | head -n 1)
+cp -R "$resource_include" "$output/lib/include"
+
+mkdir -p "$output/lib/libcxx" "$output/lib/libcxxabi"
+cp -R "$llvm_source/libcxx/include" "$output/lib/libcxx/include"
+cp -R "$llvm_source/libcxxabi/include" "$output/lib/libcxxabi/include"
+find "$output/lib/libcxx" "$output/lib/libcxxabi" \( -name CMakeLists.txt -o -name '*.in' \) -delete
+cp "$llvm_source/libcxx/vendor/llvm/default_assertion_handler.in" "$output/lib/libcxx/include/__assertion_handler"
+cmake -DLLVM_SOURCE="$llvm_source" -DOUTPUT="$output/lib/libcxx/include/__config_site" -P "$root/tools/config_site.cmake"
+cmake -DLLVM_SOURCE="$llvm_source" -DOUTPUT="$output/lib/libcxx" -P "$root/tools/libcxx_modules.cmake"
+
+libc_source=$root/lib/libc
+libc_output=$output/lib/libc
+mkdir -p "$libc_output/include" "$libc_output/darwin" "$libc_output/glibc" "$libc_output/mingw" "$libc_output/musl"
+for directory in $headers; do
+    cp -R "$libc_source/include/$directory" "$libc_output/include/$directory"
+done
+cp "$libc_source/darwin/libSystem.tbd" "$libc_output/darwin/libSystem.tbd"
+cp "$libc_source/glibc/abilists" "$libc_output/glibc/abilists"
+sh "$root/tools/stage-pieces.sh" "$root" "$output/lib" "$llvm_source"
+licences=$(sh "$root/tools/licence_files.sh")
+for licence in $licences; do
+    case $licence in
+    lib/libc/*)
+        mkdir -p "$output/${licence%/*}"
+        cp "$root/$licence" "$output/$licence"
+        ;;
+    esac
+done
+cp "$root/LICENSE" "$root/NOTICES" "$output/"
+if [ -d "$libc_source/mingw/libarm64" ]; then mingw="$mingw libarm64"; fi
+for entry in $mingw; do
+    cp -R "$libc_source/mingw/$entry" "$libc_output/mingw/$entry"
+done
