@@ -11,8 +11,9 @@ mkdir -p "$output"
 output=$(cd "$output" && pwd)
 host_projects=
 case $host_os in
-linux) host_projects="jq" ;;
-macos) host_projects="jq" ;;
+linux) host_projects="jq yaml-cpp" ;;
+macos) host_projects="jq yaml-cpp" ;;
+windows) host_projects="yaml-cpp" ;;
 esac
 projects=${TONIC_REAL_PROJECTS:-"zstd sqlite box2d $host_projects"}
 targets=${TONIC_REAL_TARGETS:-"aarch64-macos x86_64-macos x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu.2.28 aarch64-linux-gnu.2.38 x86_64-windows-gnu aarch64-windows-gnu"}
@@ -184,6 +185,7 @@ shared_library() {
 }
 
 . "$root/tests/real/jq.sh"
+. "$root/tests/real/yaml-cpp.sh"
 
 failed=0
 for project in $projects; do
@@ -203,11 +205,14 @@ for project in $projects; do
     jq)
         fetch_source jq "jq-$jq_version.tar.gz" "$jq_sha256" "$(archive_url jq "$jq_version")"
         ;;
+    yaml-cpp)
+        fetch_source yaml-cpp "yaml-cpp-$yaml_cpp_version.tar.gz" "$yaml_cpp_sha256" "$(archive_url yaml_cpp "$yaml_cpp_version")"
+        ;;
     esac
     if [ "${TONIC_REAL_FETCH_ONLY:-0}" = 1 ]; then continue; fi
     for target in $targets; do
         case $project in
-        jq)
+        jq | yaml-cpp)
             if [ -z "${TONIC_REAL_TARGETS:-}" ] && [ "$(target_os "$target")" != "$host_os" ]; then continue; fi
             ;;
         esac

@@ -50,6 +50,7 @@ archive_url() {
         sqlite) printf 'https://sqlite.org/%s/sqlite-src-%s.zip\n' "${sqlite_year:?}" "$2" ;;
         sqlite_amalgamation) printf 'https://sqlite.org/%s/sqlite-amalgamation-%s.zip\n' "${sqlite_year:?}" "$2" ;;
         jq) printf 'https://github.com/jqlang/jq/releases/download/jq-%s/jq-%s.tar.gz\n' "$2" "$2" ;;
+        yaml_cpp) printf 'https://github.com/jbeder/yaml-cpp/archive/refs/tags/yaml-cpp-%s.tar.gz\n' "$2" ;;
         box2d) printf 'https://github.com/erincatto/box2d/archive/refs/tags/v%s.tar.gz\n' "$2" ;;
     esac
 }
