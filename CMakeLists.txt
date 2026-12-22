@@ -59,30 +59,19 @@ string(APPEND TONIC_PIECE_FAMILIES "const size_t kPieceFamilyCount = ${PIECE_FAM
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/piece_families.cpp" "${TONIC_PIECE_FAMILIES}")
 
 file(GLOB PIECE_RECIPE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/pieces/*.cpp")
-file(GLOB PIECE_HEADER_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/pieces/*.h")
-file(GLOB PIECE_INPUT_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tools/pieces/*.inputs")
 list(SORT PIECE_RECIPE_SOURCES)
-list(SORT PIECE_HEADER_SOURCES)
-list(SORT PIECE_INPUT_FILES)
-set(TONIC_PIECE_IDENTITY_INPUTS
-    ${PIECE_RECIPE_SOURCES}
-    ${PIECE_HEADER_SOURCES}
-    ${PIECE_INPUT_FILES}
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/pieces.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/pieces.h"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/cache.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/cache.h"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/glibc_stubs.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/mingw_implibs.cpp")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${TONIC_PIECE_IDENTITY_INPUTS})
-set(TONIC_PIECE_IDENTITY_CONTENTS "")
-foreach(input IN LISTS TONIC_PIECE_IDENTITY_INPUTS)
-    file(READ "${input}" contents)
-    string(APPEND TONIC_PIECE_IDENTITY_CONTENTS "${contents}")
-endforeach()
-file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/tonic-piece-identity" "${TONIC_PIECE_IDENTITY_CONTENTS}")
-file(SHA256 "${CMAKE_CURRENT_BINARY_DIR}/tonic-piece-identity" TONIC_PIECE_IDENTITY)
-file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/piece_identity.cpp" "extern const char *const kPieceIdentity = \"${TONIC_PIECE_IDENTITY}\";\n")
+
+include(cmake/PieceIdentity.cmake)
+tonic_piece_identity_inputs(PIECE_IDENTITY_INPUTS "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS)
+string(SHA256 PIECE_IDENTITY_INPUT_LIST "${PIECE_IDENTITY_INPUTS}")
+list(TRANSFORM PIECE_IDENTITY_INPUTS PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/" OUTPUT_VARIABLE PIECE_IDENTITY_FILES)
+add_custom_command(
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/piece_identity.cpp"
+    COMMAND "${CMAKE_COMMAND}" "-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}" -DOUTPUT=piece_identity.cpp
+        "-DINPUT_LIST=${PIECE_IDENTITY_INPUT_LIST}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/PieceIdentity.cmake"
+    WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
+    DEPENDS ${PIECE_IDENTITY_FILES} cmake/PieceIdentity.cmake
+    VERBATIM)
 
 # mimalloc readme.md:569-580. Its malloc definitions must precede libc.
 set(TONIC_MIMALLOC_OBJECT "" CACHE FILEPATH "Static malloc override built by ./cross for Linux")
