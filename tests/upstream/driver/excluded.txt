@@ -273,7 +273,6 @@ differs compilation_database.c -MD : the recorded command starts with tonic's cc
 differs cc1-spawnprocess.c CCC_OVERRIDE_OPTIONS=+-fno-integrated-cc1 : CCC_OVERRIDE_OPTIONS is ignored, like the other variables that change a build unseen
 
 fault dumpmachine.c -m32 : -m32 is accepted for a target that has no 32-bit libraries
-fault modules.m -fbuiltin-module-map : -print-resource-dir names a directory that does not exist
 fault DTLTO/dtlto.c =DEFAULT : a distributed ThinLTO link names tonic without cc as its compiler
 fault DTLTO/dtlto.c =FORWARD : a distributed ThinLTO link names tonic without cc as its compiler
 fault darwin-framework-search-paths.c %S/Inputs/MacOSX15.1.sdk -c : headers of an SDK or sysroot the user names are not searched

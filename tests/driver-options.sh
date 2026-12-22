@@ -281,6 +281,20 @@ runs '-alias _f -single_module' cc -target aarch64-macos -dynamiclib -Wl,-dead_s
 grep -q '"-alias" "_f" "-single_module"' log || fail '-alias _f -single_module loses the name'
 refuses 'x86_64-linux-gnu -single_module' 'argument unused' cc -target x86_64-linux-gnu -Werror -shared -single_module helper.c -o helper.so
 
+for target in x86_64-linux-musl aarch64-macos x86_64-windows-gnu; do
+    runs "$target -print-resource-dir" cc -target "$target" -print-resource-dir
+    resources=$(tr -d '\r' < out)
+    [ -f "$resources/include/stddef.h" ] || fail "$target -print-resource-dir names $resources"
+    runs "$target -print-search-dirs" cc -target "$target" -print-search-dirs
+    grep -Fq "libraries: =$resources" out || fail "$target -print-search-dirs: $(grep libraries out)"
+    runs "$target -print-file-name" cc -target "$target" -print-file-name=include
+    [ -f "$(tr -d '\r' < out)/stddef.h" ] || fail "$target -print-file-name=include names $(cat out)"
+    runs "$target -resource-dir" cc -target "$target" -resource-dir=elsewhere -print-resource-dir
+    [ "$(tr -d '\r' < out)" = elsewhere ] || fail "$target -resource-dir=elsewhere names $(cat out)"
+    runs "$target -fbuiltin-module-map" cc -target "$target" -fmodules -fbuiltin-module-map -c main.c -###
+    grep -q 'fmodule-map-file=.*module.modulemap' log || fail "$target -fbuiltin-module-map names no map"
+done
+
 if [ "$failures" -ne 0 ]; then
     echo "driver options: $failures failed" >&2
     exit 1
