@@ -125,6 +125,7 @@ jobs:
           compression-level: 9
 
       - name: Cross-compile for ${{ matrix.cross }}
+        id: cross
         if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
         run: |
           python3 -B .github/scripts/stage1_inputs.py isolate
@@ -132,6 +133,7 @@ jobs:
           tar -cf "tonic-${{ matrix.cross }}.tar" -C "build/cross/${{ matrix.target }}/out" .
 
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.cross.outcome == 'success' }}
         with:
           name: tonic-${{ matrix.cross }}
           path: tonic-${{ matrix.cross }}.tar

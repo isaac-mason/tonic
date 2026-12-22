@@ -89,8 +89,18 @@ def faults(documents):
     found = []
     for name, document in documents.items():
         for job in document.get("jobs", {}).values():
+            earlier, keeps_going = set(), False
             for step in job.get("steps", []):
                 uses = step.get("uses", "")
+                condition = str(step.get("if", ""))
+                always = re.search(r"\b(always|cancelled|failure)\(\)", condition)
+                if keeps_going and not always and uses.startswith("actions/upload-artifact@"):
+                    found.append(f"{name}: a failed check drops the upload of {step['with']['name']}")
+                keeps_going = keeps_going or bool(always)
+                for used in re.findall(r"\bsteps\.([\w-]+)", condition):
+                    if used not in earlier:
+                        found.append(f"{name}: a condition reads {used}, which is no earlier step")
+                earlier.add(step.get("id"))
                 if uses.startswith("actions/") and not uses.endswith("@v4"):
                     found.append(f"{name}: {uses} is not at v4")
     runners = {row["host"]: row["runner"] for row in documents["test.yml"]["jobs"]["test"]["strategy"]["matrix"]["include"]}
@@ -232,6 +242,16 @@ class Workflows(unittest.TestCase):
             return change
         self.reject("stops at the first failed phase", edit("false"))
         self.reject("stops at the first failed phase", edit("${{ inputs.practice }}"))
+
+    def test_uploads_after_failures(self):
+        def edit(action):
+            def change(_, jobs):
+                steps = jobs["build.yml"]["build"]["steps"]
+                action(steps, next(step for step in steps if step.get("with", {}).get("name") == "tonic-${{ matrix.cross }}"))
+            return change
+        self.reject("drops the upload of tonic-${{ matrix.cross }}", edit(lambda _, upload: upload.pop("if")))
+        self.reject("reads cross, which is no earlier step",
+                    edit(lambda steps, _: next(step for step in steps if step.get("id") == "cross").pop("id")))
 
     def test_pins(self):
         def step(**changes):
