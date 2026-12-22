@@ -7,6 +7,11 @@ here=$(cd "$(dirname "$0")" && pwd)
 . "$here/host.sh"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+if [ "$host_os" = windows ]; then
+    out=$(cygpath -am "$out")
+    work=$(cygpath -am "$work")
+    export MSYS2_ARG_CONV_EXCL='/list;/out:'
+fi
 
 check_usage() {
     if grep -Fq 'usage: tonic' "$1"; then
