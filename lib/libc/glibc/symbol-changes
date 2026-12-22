@@ -1,0 +1,740 @@
+moved c __dn_comp 2.34 resolv
+moved c __dn_expand 2.34 resolv
+moved c __dn_skipname 2.34 resolv
+moved c __isnanf128 2.34 m
+moved c __mq_open_2 2.34 rt
+moved c __pthread_cleanup_routine 2.34 pthread
+moved c __pthread_getspecific 2.34 pthread
+moved c __pthread_key_create 2.34 pthread
+moved c __pthread_mutex_destroy 2.34 pthread
+moved c __pthread_mutex_init 2.34 pthread
+moved c __pthread_mutex_lock 2.34 pthread
+moved c __pthread_mutex_trylock 2.34 pthread
+moved c __pthread_mutex_unlock 2.34 pthread
+moved c __pthread_mutexattr_destroy 2.34 pthread
+moved c __pthread_mutexattr_init 2.34 pthread
+moved c __pthread_mutexattr_settype 2.34 pthread
+moved c __pthread_once 2.34 pthread
+moved c __pthread_register_cancel 2.34 pthread
+moved c __pthread_register_cancel_defer 2.34 pthread
+moved c __pthread_rwlock_destroy 2.34 pthread
+moved c __pthread_rwlock_init 2.34 pthread
+moved c __pthread_rwlock_rdlock 2.34 pthread
+moved c __pthread_rwlock_tryrdlock 2.34 pthread
+moved c __pthread_rwlock_trywrlock 2.34 pthread
+moved c __pthread_rwlock_unlock 2.34 pthread
+moved c __pthread_rwlock_wrlock 2.34 pthread
+moved c __pthread_setspecific 2.34 pthread
+moved c __pthread_unregister_cancel 2.34 pthread
+moved c __pthread_unregister_cancel_restore 2.34 pthread
+moved c __pthread_unwind_next 2.34 pthread
+moved c __res_dnok 2.34 resolv
+moved c __res_hnok 2.34 resolv
+moved c __res_mailok 2.34 resolv
+moved c __res_mkquery 2.34 resolv
+moved c __res_nmkquery 2.34 resolv
+moved c __res_nquery 2.34 resolv
+moved c __res_nquerydomain 2.34 resolv
+moved c __res_nsearch 2.34 resolv
+moved c __res_nsend 2.34 resolv
+moved c __res_ownok 2.34 resolv
+moved c __res_query 2.34 resolv
+moved c __res_querydomain 2.34 resolv
+moved c __res_search 2.34 resolv
+moved c __res_send 2.34 resolv
+moved c __send 2.34 pthread
+moved c _pthread_cleanup_pop 2.34 pthread
+moved c _pthread_cleanup_pop_restore 2.34 pthread
+moved c _pthread_cleanup_push 2.34 pthread
+moved c _pthread_cleanup_push_defer 2.34 pthread
+moved c aio_cancel 2.34 rt
+moved c aio_cancel64 2.34 rt
+moved c aio_error 2.34 rt
+moved c aio_error64 2.34 rt
+moved c aio_fsync 2.34 rt
+moved c aio_fsync64 2.34 rt
+moved c aio_init 2.34 rt
+moved c aio_read 2.34 rt
+moved c aio_read64 2.34 rt
+moved c aio_return 2.34 rt
+moved c aio_return64 2.34 rt
+moved c aio_suspend 2.34 rt
+moved c aio_suspend64 2.34 rt
+moved c aio_write 2.34 rt
+moved c aio_write64 2.34 rt
+moved c call_once 2.34 pthread
+moved c clock_getcpuclockid 2.31 rt
+moved c clock_getres 2.31 rt
+moved c clock_gettime 2.31 rt
+moved c clock_nanosleep 2.31 rt
+moved c clock_settime 2.31 rt
+moved c cnd_broadcast 2.34 pthread
+moved c cnd_destroy 2.34 pthread
+moved c cnd_init 2.34 pthread
+moved c cnd_signal 2.34 pthread
+moved c cnd_timedwait 2.34 pthread
+moved c cnd_wait 2.34 pthread
+moved c dladdr 2.34 dl
+moved c dladdr1 2.34 dl
+moved c dlclose 2.34 dl
+moved c dlerror 2.34 dl
+moved c dlinfo 2.34 dl
+moved c dlmopen 2.34 dl
+moved c dlopen 2.34 dl
+moved c dlsym 2.34 dl
+moved c dlvsym 2.34 dl
+moved c forkpty 2.34 util
+moved c lio_listio 2.34 rt
+moved c lio_listio64 2.34 rt
+moved c login 2.34 util
+moved c login_tty 2.34 util
+moved c logout 2.34 util
+moved c logwtmp 2.34 util
+moved c mq_close 2.34 rt
+moved c mq_getattr 2.34 rt
+moved c mq_notify 2.34 rt
+moved c mq_open 2.34 rt
+moved c mq_receive 2.34 rt
+moved c mq_send 2.34 rt
+moved c mq_setattr 2.34 rt
+moved c mq_timedreceive 2.34 rt
+moved c mq_timedsend 2.34 rt
+moved c mq_unlink 2.34 rt
+moved c mtx_destroy 2.34 pthread
+moved c mtx_init 2.34 pthread
+moved c mtx_lock 2.34 pthread
+moved c mtx_timedlock 2.34 pthread
+moved c mtx_trylock 2.34 pthread
+moved c mtx_unlock 2.34 pthread
+moved c ns_name_compress 2.34 resolv
+moved c ns_name_ntop 2.34 resolv
+moved c ns_name_pack 2.34 resolv
+moved c ns_name_pton 2.34 resolv
+moved c ns_name_skip 2.34 resolv
+moved c ns_name_uncompress 2.34 resolv
+moved c ns_name_unpack 2.34 resolv
+moved c openpty 2.34 util
+moved c pthread_atfork 2.34 pthread
+moved c pthread_attr_getaffinity_np 2.34 pthread
+moved c pthread_attr_getguardsize 2.34 pthread
+moved c pthread_attr_getstack 2.34 pthread
+moved c pthread_attr_getstackaddr 2.34 pthread
+moved c pthread_attr_getstacksize 2.34 pthread
+moved c pthread_attr_setaffinity_np 2.32 pthread
+moved c pthread_attr_setguardsize 2.34 pthread
+moved c pthread_attr_setstack 2.34 pthread
+moved c pthread_attr_setstackaddr 2.34 pthread
+moved c pthread_attr_setstacksize 2.34 pthread
+moved c pthread_barrier_destroy 2.34 pthread
+moved c pthread_barrier_init 2.34 pthread
+moved c pthread_barrier_wait 2.34 pthread
+moved c pthread_barrierattr_destroy 2.34 pthread
+moved c pthread_barrierattr_getpshared 2.34 pthread
+moved c pthread_barrierattr_init 2.34 pthread
+moved c pthread_barrierattr_setpshared 2.34 pthread
+moved c pthread_cancel 2.34 pthread
+moved c pthread_clockjoin_np 2.34 pthread
+moved c pthread_cond_clockwait 2.34 pthread
+moved c pthread_condattr_getclock 2.34 pthread
+moved c pthread_condattr_getpshared 2.34 pthread
+moved c pthread_condattr_setclock 2.34 pthread
+moved c pthread_condattr_setpshared 2.34 pthread
+moved c pthread_create 2.34 pthread
+moved c pthread_detach 2.34 pthread
+moved c pthread_getaffinity_np 2.32 pthread
+moved c pthread_getattr_default_np 2.34 pthread
+moved c pthread_getattr_np 2.32 pthread
+moved c pthread_getconcurrency 2.34 pthread
+moved c pthread_getcpuclockid 2.34 pthread
+moved c pthread_getname_np 2.34 pthread
+moved c pthread_getspecific 2.34 pthread
+moved c pthread_join 2.34 pthread
+moved c pthread_key_create 2.34 pthread
+moved c pthread_key_delete 2.34 pthread
+moved c pthread_kill 2.34 pthread
+moved c pthread_kill_other_threads_np 2.34 pthread
+moved c pthread_mutex_clocklock 2.34 pthread
+moved c pthread_mutex_consistent 2.34 pthread
+moved c pthread_mutex_consistent_np 2.34 pthread
+moved c pthread_mutex_getprioceiling 2.34 pthread
+moved c pthread_mutex_setprioceiling 2.34 pthread
+moved c pthread_mutex_timedlock 2.34 pthread
+moved c pthread_mutex_trylock 2.34 pthread
+moved c pthread_mutexattr_destroy 2.34 pthread
+moved c pthread_mutexattr_getkind_np 2.34 pthread
+moved c pthread_mutexattr_getprioceiling 2.34 pthread
+moved c pthread_mutexattr_getprotocol 2.34 pthread
+moved c pthread_mutexattr_getpshared 2.34 pthread
+moved c pthread_mutexattr_getrobust 2.34 pthread
+moved c pthread_mutexattr_getrobust_np 2.34 pthread
+moved c pthread_mutexattr_gettype 2.34 pthread
+moved c pthread_mutexattr_init 2.34 pthread
+moved c pthread_mutexattr_setkind_np 2.34 pthread
+moved c pthread_mutexattr_setprioceiling 2.34 pthread
+moved c pthread_mutexattr_setprotocol 2.34 pthread
+moved c pthread_mutexattr_setpshared 2.34 pthread
+moved c pthread_mutexattr_setrobust 2.34 pthread
+moved c pthread_mutexattr_setrobust_np 2.34 pthread
+moved c pthread_mutexattr_settype 2.34 pthread
+moved c pthread_once 2.34 pthread
+moved c pthread_rwlock_clockrdlock 2.34 pthread
+moved c pthread_rwlock_clockwrlock 2.34 pthread
+moved c pthread_rwlock_destroy 2.34 pthread
+moved c pthread_rwlock_init 2.34 pthread
+moved c pthread_rwlock_rdlock 2.34 pthread
+moved c pthread_rwlock_timedrdlock 2.34 pthread
+moved c pthread_rwlock_timedwrlock 2.34 pthread
+moved c pthread_rwlock_tryrdlock 2.34 pthread
+moved c pthread_rwlock_trywrlock 2.34 pthread
+moved c pthread_rwlock_unlock 2.34 pthread
+moved c pthread_rwlock_wrlock 2.34 pthread
+moved c pthread_rwlockattr_destroy 2.34 pthread
+moved c pthread_rwlockattr_getkind_np 2.34 pthread
+moved c pthread_rwlockattr_getpshared 2.34 pthread
+moved c pthread_rwlockattr_init 2.34 pthread
+moved c pthread_rwlockattr_setkind_np 2.34 pthread
+moved c pthread_rwlockattr_setpshared 2.34 pthread
+moved c pthread_setaffinity_np 2.34 pthread
+moved c pthread_setattr_default_np 2.34 pthread
+moved c pthread_setconcurrency 2.34 pthread
+moved c pthread_setname_np 2.34 pthread
+moved c pthread_setschedprio 2.34 pthread
+moved c pthread_setspecific 2.34 pthread
+moved c pthread_sigmask 2.32 pthread
+moved c pthread_sigqueue 2.34 pthread
+moved c pthread_spin_destroy 2.34 pthread
+moved c pthread_spin_init 2.34 pthread
+moved c pthread_spin_lock 2.34 pthread
+moved c pthread_spin_trylock 2.34 pthread
+moved c pthread_spin_unlock 2.34 pthread
+moved c pthread_testcancel 2.34 pthread
+moved c pthread_timedjoin_np 2.34 pthread
+moved c pthread_tryjoin_np 2.34 pthread
+moved c pthread_yield 2.34 pthread
+moved c scalbln 2.11 m
+moved c sem_clockwait 2.34 pthread
+moved c sem_close 2.34 pthread
+moved c sem_destroy 2.34 pthread
+moved c sem_getvalue 2.34 pthread
+moved c sem_init 2.34 pthread
+moved c sem_open 2.34 pthread
+moved c sem_post 2.34 pthread
+moved c sem_timedwait 2.34 pthread
+moved c sem_trywait 2.34 pthread
+moved c sem_unlink 2.34 pthread
+moved c sem_wait 2.34 pthread
+moved c shm_open 2.34 rt
+moved c shm_unlink 2.34 rt
+moved c thrd_create 2.34 pthread
+moved c thrd_detach 2.34 pthread
+moved c thrd_exit 2.34 pthread
+moved c thrd_join 2.34 pthread
+moved c timer_create 2.34 rt
+moved c timer_delete 2.34 rt
+moved c timer_getoverrun 2.34 rt
+moved c timer_gettime 2.34 rt
+moved c timer_settime 2.34 rt
+moved c tss_create 2.34 pthread
+moved c tss_delete 2.34 pthread
+moved c tss_get 2.34 pthread
+moved c tss_set 2.34 pthread
+removed m __isnanf128 2.34
+removed c malloc_get_state 2.34
+removed c malloc_set_state 2.34
+removed c scalbln 2.15
+removed ld __libc_memalign 2.25
+removed ld calloc 2.32
+removed ld free 2.32
+removed ld malloc 2.32
+removed ld realloc 2.32
+removed resolv __dn_comp 2.34
+removed resolv __dn_expand 2.34
+removed resolv __dn_skipname 2.34
+removed resolv __res_dnok 2.34
+removed resolv __res_hnok 2.34
+removed resolv __res_mailok 2.34
+removed resolv __res_mkquery 2.34
+removed resolv __res_nmkquery 2.34
+removed resolv __res_nquery 2.34
+removed resolv __res_nquerydomain 2.34
+removed resolv __res_nsearch 2.34
+removed resolv __res_nsend 2.34
+removed resolv __res_ownok 2.34
+removed resolv __res_query 2.34
+removed resolv __res_querydomain 2.34
+removed resolv __res_search 2.34
+removed resolv __res_send 2.34
+removed resolv ns_name_compress 2.34
+removed resolv ns_name_ntop 2.34
+removed resolv ns_name_pack 2.34
+removed resolv ns_name_pton 2.34
+removed resolv ns_name_skip 2.34
+removed resolv ns_name_uncompress 2.34
+removed resolv ns_name_unpack 2.34
+removed pthread __nanosleep 2.31
+removed pthread __vfork 2.30
+removed pthread __wait 2.31
+removed pthread nanosleep 2.31
+removed pthread pthread_attr_destroy 2.31
+removed pthread pthread_attr_getdetachstate 2.31
+removed pthread pthread_attr_getinheritsched 2.31
+removed pthread pthread_attr_getschedparam 2.31
+removed pthread pthread_attr_getschedpolicy 2.32
+removed pthread pthread_attr_getscope 2.32
+removed pthread pthread_attr_init 2.31
+removed pthread pthread_attr_setaffinity_np 2.32
+removed pthread pthread_attr_setdetachstate 2.31
+removed pthread pthread_attr_setinheritsched 2.31
+removed pthread pthread_attr_setschedparam 2.31
+removed pthread pthread_attr_setschedpolicy 2.32
+removed pthread pthread_attr_setscope 2.32
+removed pthread pthread_cond_destroy 2.32
+removed pthread pthread_cond_init 2.32
+removed pthread pthread_condattr_destroy 2.32
+removed pthread pthread_condattr_init 2.32
+removed pthread pthread_equal 2.31
+removed pthread pthread_getaffinity_np 2.32
+removed pthread pthread_getattr_np 2.32
+removed pthread pthread_getschedparam 2.32
+removed pthread pthread_self 2.31
+removed pthread pthread_setschedparam 2.32
+removed pthread pthread_sigmask 2.32
+removed pthread vfork 2.30
+removed pthread wait 2.31
+removed pthread waitpid 2.31
+removed rt clock_getcpuclockid 2.31
+removed rt clock_getres 2.31
+removed rt clock_gettime 2.31
+removed rt clock_nanosleep 2.31
+removed rt clock_settime 2.31
+hidden m _LIB_VERSION 2.27
+hidden m __acos_finite 2.31
+hidden m __acosf128_finite 2.31
+hidden m __acosf_finite 2.31
+hidden m __acosh_finite 2.31
+hidden m __acoshf128_finite 2.31
+hidden m __acoshf_finite 2.31
+hidden m __acoshl_finite 2.31
+hidden m __acosl_finite 2.31
+hidden m __asin_finite 2.31
+hidden m __asinf128_finite 2.31
+hidden m __asinf_finite 2.31
+hidden m __asinl_finite 2.31
+hidden m __atan2_finite 2.31
+hidden m __atan2f128_finite 2.31
+hidden m __atan2f_finite 2.31
+hidden m __atan2l_finite 2.31
+hidden m __atanh_finite 2.31
+hidden m __atanhf128_finite 2.31
+hidden m __atanhf_finite 2.31
+hidden m __atanhl_finite 2.31
+hidden m __cosh_finite 2.31
+hidden m __coshf128_finite 2.31
+hidden m __coshf_finite 2.31
+hidden m __coshl_finite 2.31
+hidden m __exp10_finite 2.31
+hidden m __exp10f128_finite 2.31
+hidden m __exp10f_finite 2.31
+hidden m __exp10l_finite 2.31
+hidden m __exp2_finite 2.31
+hidden m __exp2f128_finite 2.31
+hidden m __exp2f_finite 2.31
+hidden m __exp2l_finite 2.31
+hidden m __exp_finite 2.31
+hidden m __expf128_finite 2.31
+hidden m __expf_finite 2.31
+hidden m __expl_finite 2.31
+hidden m __fmod_finite 2.31
+hidden m __fmodf128_finite 2.31
+hidden m __fmodf_finite 2.31
+hidden m __fmodl_finite 2.31
+hidden m __gamma_r_finite 2.31
+hidden m __gammaf128_r_finite 2.31
+hidden m __gammaf_r_finite 2.31
+hidden m __gammal_r_finite 2.31
+hidden m __hypot_finite 2.31
+hidden m __hypotf128_finite 2.31
+hidden m __hypotf_finite 2.31
+hidden m __hypotl_finite 2.31
+hidden m __j0_finite 2.31
+hidden m __j0f128_finite 2.31
+hidden m __j0f_finite 2.31
+hidden m __j0l_finite 2.31
+hidden m __j1_finite 2.31
+hidden m __j1f128_finite 2.31
+hidden m __j1f_finite 2.31
+hidden m __j1l_finite 2.31
+hidden m __jn_finite 2.31
+hidden m __jnf128_finite 2.31
+hidden m __jnf_finite 2.31
+hidden m __jnl_finite 2.31
+hidden m __lgamma_r_finite 2.31
+hidden m __lgammaf128_r_finite 2.31
+hidden m __lgammaf_r_finite 2.31
+hidden m __lgammal_r_finite 2.31
+hidden m __log10_finite 2.31
+hidden m __log10f128_finite 2.31
+hidden m __log10f_finite 2.31
+hidden m __log10l_finite 2.31
+hidden m __log2_finite 2.31
+hidden m __log2f128_finite 2.31
+hidden m __log2f_finite 2.31
+hidden m __log2l_finite 2.31
+hidden m __log_finite 2.31
+hidden m __logf128_finite 2.31
+hidden m __logf_finite 2.31
+hidden m __logl_finite 2.31
+hidden m __pow_finite 2.31
+hidden m __powf128_finite 2.31
+hidden m __powf_finite 2.31
+hidden m __powl_finite 2.31
+hidden m __remainder_finite 2.31
+hidden m __remainderf128_finite 2.31
+hidden m __remainderf_finite 2.31
+hidden m __remainderl_finite 2.31
+hidden m __scalb_finite 2.31
+hidden m __scalbf_finite 2.31
+hidden m __scalbl_finite 2.31
+hidden m __sinh_finite 2.31
+hidden m __sinhf128_finite 2.31
+hidden m __sinhf_finite 2.31
+hidden m __sinhl_finite 2.31
+hidden m __sqrt_finite 2.31
+hidden m __sqrtf128_finite 2.31
+hidden m __sqrtf_finite 2.31
+hidden m __sqrtl_finite 2.31
+hidden m __y0_finite 2.31
+hidden m __y0f128_finite 2.31
+hidden m __y0f_finite 2.31
+hidden m __y0l_finite 2.31
+hidden m __y1_finite 2.31
+hidden m __y1f128_finite 2.31
+hidden m __y1f_finite 2.31
+hidden m __y1l_finite 2.31
+hidden m __yn_finite 2.31
+hidden m __ynf128_finite 2.31
+hidden m __ynf_finite 2.31
+hidden m __ynl_finite 2.31
+hidden m matherr 2.27
+hidden m pow10 2.27
+hidden m pow10f 2.27
+hidden m pow10l 2.27
+hidden c _IO_vfscanf 2.29
+hidden c __after_morecore_hook 2.34
+hidden c __ctype32_b 2.3.3
+hidden c __ctype32_tolower 2.3.3
+hidden c __ctype32_toupper 2.3.3
+hidden c __ctype_b 2.3.3
+hidden c __ctype_tolower 2.3.3
+hidden c __ctype_toupper 2.3.3
+hidden c __default_morecore 2.34
+hidden c __dn_comp 2.34
+hidden c __dn_expand 2.34
+hidden c __dn_skipname 2.34
+hidden c __free_hook 2.34
+hidden c __ivaliduser 2.37
+hidden c __key_decryptsession_pk_LOCAL 2.32
+hidden c __key_encryptsession_pk_LOCAL 2.32
+hidden c __key_gendes_LOCAL 2.32
+hidden c __malloc_hook 2.34
+hidden c __malloc_initialize_hook 2.24
+hidden c __memalign_hook 2.34
+hidden c __mempcpy_small 2.24
+hidden c __morecore 2.34
+hidden c __nss_database_lookup 2.30
+hidden c __nss_group_lookup 2.27
+hidden c __nss_hosts_lookup 2.27
+hidden c __nss_next 2.30
+hidden c __nss_passwd_lookup 2.27
+hidden c __pthread_getspecific 2.34
+hidden c __pthread_mutex_destroy 2.34
+hidden c __pthread_mutex_init 2.34
+hidden c __pthread_mutex_lock 2.34
+hidden c __pthread_mutex_trylock 2.34
+hidden c __pthread_mutex_unlock 2.34
+hidden c __pthread_mutexattr_destroy 2.34
+hidden c __pthread_mutexattr_init 2.34
+hidden c __pthread_mutexattr_settype 2.34
+hidden c __pthread_once 2.34
+hidden c __pthread_rwlock_destroy 2.34
+hidden c __pthread_rwlock_init 2.34
+hidden c __pthread_rwlock_rdlock 2.34
+hidden c __pthread_rwlock_tryrdlock 2.34
+hidden c __pthread_rwlock_trywrlock 2.34
+hidden c __pthread_rwlock_unlock 2.34
+hidden c __pthread_rwlock_wrlock 2.34
+hidden c __pthread_setspecific 2.34
+hidden c __realloc_hook 2.34
+hidden c __res_dnok 2.34
+hidden c __res_hnok 2.34
+hidden c __res_mailok 2.34
+hidden c __res_mkquery 2.34
+hidden c __res_nmkquery 2.34
+hidden c __res_nquery 2.34
+hidden c __res_nquerydomain 2.34
+hidden c __res_nsearch 2.34
+hidden c __res_nsend 2.34
+hidden c __res_ownok 2.34
+hidden c __res_query 2.34
+hidden c __res_querydomain 2.34
+hidden c __res_search 2.34
+hidden c __res_send 2.34
+hidden c __rpc_thread_createerr 2.32
+hidden c __rpc_thread_svc_fdset 2.32
+hidden c __rpc_thread_svc_max_pollfd 2.32
+hidden c __rpc_thread_svc_pollfd 2.32
+hidden c __secure_getenv 2.17
+hidden c __sigaddset 2.26
+hidden c __sigdelset 2.26
+hidden c __sigismember 2.26
+hidden c __stpcpy_small 2.24
+hidden c __strcpy_small 2.24
+hidden c __strcspn_c1 2.24
+hidden c __strcspn_c2 2.24
+hidden c __strcspn_c3 2.24
+hidden c __strpbrk_c2 2.24
+hidden c __strpbrk_c3 2.24
+hidden c __strsep_1c 2.25
+hidden c __strsep_2c 2.25
+hidden c __strsep_3c 2.25
+hidden c __strspn_c1 2.24
+hidden c __strspn_c2 2.24
+hidden c __strspn_c3 2.24
+hidden c __strtok_r_1c 2.25
+hidden c __sysctl 2.32
+hidden c _authenticate 2.32
+hidden c _dl_mcount_wrapper 2.40
+hidden c _null_auth 2.32
+hidden c _obstack 2.3.4
+hidden c _pthread_cleanup_pop_restore 2.34
+hidden c _pthread_cleanup_push_defer 2.34
+hidden c _res 2.3.3
+hidden c _rpc_dtablesize 2.32
+hidden c _seterr_reply 2.32
+hidden c _sys_errlist 2.32
+hidden c _sys_nerr 2.32
+hidden c _sys_siglist 2.32
+hidden c advance 2.23
+hidden c authdes_create 2.32
+hidden c authdes_getucred 2.32
+hidden c authdes_pk_create 2.32
+hidden c authnone_create 2.32
+hidden c authunix_create 2.32
+hidden c authunix_create_default 2.32
+hidden c bdflush 2.23
+hidden c callrpc 2.32
+hidden c cbc_crypt 2.28
+hidden c cfree 2.26
+hidden c clnt_broadcast 2.32
+hidden c clnt_create 2.32
+hidden c clnt_pcreateerror 2.32
+hidden c clnt_perrno 2.32
+hidden c clnt_perror 2.32
+hidden c clnt_spcreateerror 2.32
+hidden c clnt_sperrno 2.32
+hidden c clnt_sperror 2.32
+hidden c clntraw_create 2.32
+hidden c clnttcp_create 2.32
+hidden c clntudp_bufcreate 2.32
+hidden c clntudp_create 2.32
+hidden c clntunix_create 2.32
+hidden c create_module 2.23
+hidden c des_setparity 2.28
+hidden c ecb_crypt 2.28
+hidden c fattach 2.30
+hidden c fdetach 2.30
+hidden c get_kernel_syms 2.23
+hidden c get_myaddress 2.32
+hidden c getmsg 2.30
+hidden c getnetname 2.32
+hidden c getpmsg 2.30
+hidden c getpublickey 2.32
+hidden c getrpcport 2.32
+hidden c getsecretkey 2.32
+hidden c host2netname 2.32
+hidden c isastream 2.30
+hidden c key_decryptsession 2.32
+hidden c key_decryptsession_pk 2.32
+hidden c key_encryptsession 2.32
+hidden c key_encryptsession_pk 2.32
+hidden c key_gendes 2.32
+hidden c key_get_conv 2.32
+hidden c key_secretkey_is_set 2.32
+hidden c key_setnet 2.32
+hidden c key_setsecret 2.32
+hidden c llseek 2.28
+hidden c loc1 2.23
+hidden c loc2 2.23
+hidden c locs 2.23
+hidden c malloc_get_state 2.25
+hidden c malloc_set_state 2.25
+hidden c mallwatch 2.34
+hidden c netname2host 2.32
+hidden c netname2user 2.32
+hidden c nfsservctl 2.28
+hidden c passwd2des 2.32
+hidden c pmap_getmaps 2.32
+hidden c pmap_getport 2.32
+hidden c pmap_rmtcall 2.32
+hidden c pmap_set 2.32
+hidden c pmap_unset 2.32
+hidden c pthread_atfork 2.34
+hidden c pthread_kill_other_threads_np 2.34
+hidden c pthread_mutex_consistent_np 2.34
+hidden c pthread_mutexattr_getkind_np 2.34
+hidden c pthread_mutexattr_getrobust_np 2.34
+hidden c pthread_mutexattr_setkind_np 2.34
+hidden c pthread_mutexattr_setrobust_np 2.34
+hidden c pthread_yield 2.34
+hidden c putmsg 2.30
+hidden c putpmsg 2.30
+hidden c query_module 2.23
+hidden c registerrpc 2.32
+hidden c rpc_createerr 2.32
+hidden c rtime 2.32
+hidden c sigvec 2.21
+hidden c sstk 2.32
+hidden c step 2.23
+hidden c stime 2.31
+hidden c svc_exit 2.32
+hidden c svc_fdset 2.32
+hidden c svc_getreq 2.32
+hidden c svc_getreq_common 2.32
+hidden c svc_getreq_poll 2.32
+hidden c svc_getreqset 2.32
+hidden c svc_max_pollfd 2.32
+hidden c svc_pollfd 2.32
+hidden c svc_register 2.32
+hidden c svc_run 2.32
+hidden c svc_sendreply 2.32
+hidden c svc_unregister 2.32
+hidden c svcauthdes_stats 2.27
+hidden c svcerr_auth 2.32
+hidden c svcerr_decode 2.32
+hidden c svcerr_noproc 2.32
+hidden c svcerr_noprog 2.32
+hidden c svcerr_progvers 2.32
+hidden c svcerr_systemerr 2.32
+hidden c svcerr_weakauth 2.32
+hidden c svcfd_create 2.32
+hidden c svcraw_create 2.32
+hidden c svctcp_create 2.32
+hidden c svcudp_bufcreate 2.32
+hidden c svcudp_create 2.32
+hidden c svcudp_enablecache 2.32
+hidden c svcunix_create 2.32
+hidden c svcunixfd_create 2.32
+hidden c sys_errlist 2.32
+hidden c sys_nerr 2.32
+hidden c sys_sigabbrev 2.32
+hidden c sys_siglist 2.32
+hidden c sysctl 2.32
+hidden c tr_break 2.34
+hidden c uimaxabs 2.43
+hidden c uselib 2.23
+hidden c user2netname 2.32
+hidden c ustat 2.28
+hidden c vtimes 2.33
+hidden c xdecrypt 2.32
+hidden c xdr_accepted_reply 2.32
+hidden c xdr_array 2.32
+hidden c xdr_authdes_cred 2.32
+hidden c xdr_authdes_verf 2.32
+hidden c xdr_authunix_parms 2.32
+hidden c xdr_bool 2.32
+hidden c xdr_bytes 2.32
+hidden c xdr_callhdr 2.32
+hidden c xdr_callmsg 2.32
+hidden c xdr_char 2.32
+hidden c xdr_cryptkeyarg 2.32
+hidden c xdr_cryptkeyarg2 2.32
+hidden c xdr_cryptkeyres 2.32
+hidden c xdr_des_block 2.32
+hidden c xdr_double 2.32
+hidden c xdr_enum 2.32
+hidden c xdr_float 2.32
+hidden c xdr_free 2.32
+hidden c xdr_getcredres 2.32
+hidden c xdr_hyper 2.32
+hidden c xdr_int 2.32
+hidden c xdr_int16_t 2.32
+hidden c xdr_int32_t 2.32
+hidden c xdr_int64_t 2.32
+hidden c xdr_int8_t 2.32
+hidden c xdr_key_netstarg 2.32
+hidden c xdr_key_netstres 2.32
+hidden c xdr_keybuf 2.32
+hidden c xdr_keystatus 2.32
+hidden c xdr_long 2.32
+hidden c xdr_longlong_t 2.32
+hidden c xdr_netnamestr 2.32
+hidden c xdr_netobj 2.32
+hidden c xdr_opaque 2.32
+hidden c xdr_opaque_auth 2.32
+hidden c xdr_pmap 2.32
+hidden c xdr_pmaplist 2.32
+hidden c xdr_pointer 2.32
+hidden c xdr_quad_t 2.32
+hidden c xdr_reference 2.32
+hidden c xdr_rejected_reply 2.32
+hidden c xdr_replymsg 2.32
+hidden c xdr_rmtcall_args 2.32
+hidden c xdr_rmtcallres 2.32
+hidden c xdr_short 2.32
+hidden c xdr_sizeof 2.32
+hidden c xdr_string 2.32
+hidden c xdr_u_char 2.32
+hidden c xdr_u_hyper 2.32
+hidden c xdr_u_int 2.32
+hidden c xdr_u_long 2.32
+hidden c xdr_u_longlong_t 2.32
+hidden c xdr_u_quad_t 2.32
+hidden c xdr_u_short 2.32
+hidden c xdr_uint16_t 2.32
+hidden c xdr_uint32_t 2.32
+hidden c xdr_uint64_t 2.32
+hidden c xdr_uint8_t 2.32
+hidden c xdr_union 2.32
+hidden c xdr_unixcred 2.32
+hidden c xdr_vector 2.32
+hidden c xdr_void 2.32
+hidden c xdr_wrapstring 2.32
+hidden c xdrmem_create 2.32
+hidden c xdrrec_create 2.32
+hidden c xdrrec_endofrecord 2.32
+hidden c xdrrec_eof 2.32
+hidden c xdrrec_skiprecord 2.32
+hidden c xdrstdio_create 2.32
+hidden c xencrypt 2.32
+hidden c xprt_register 2.32
+hidden c xprt_unregister 2.32
+hidden resolv __p_secstodate 2.27
+hidden resolv _gethtbyaddr 2.25
+hidden resolv _gethtbyname 2.25
+hidden resolv _gethtbyname2 2.25
+hidden resolv _gethtent 2.25
+hidden resolv _res_opcodes 2.40
+hidden resolv _sethtent 2.25
+hidden resolv res_gethostbyaddr 2.25
+hidden resolv res_gethostbyname 2.25
+hidden resolv res_gethostbyname2 2.25
+hidden resolv res_send_setqhook 2.25
+hidden resolv res_send_setrhook 2.25
+hidden pthread __fcntl 2.28
+hidden pthread __fork 2.22
+hidden pthread __vfork 2.20
+hidden pthread fcntl 2.28
+hidden pthread fork 2.22
+hidden pthread longjmp 2.22
+hidden pthread pthread_atfork 2.3.2
+hidden pthread pthread_kill_other_threads_np 2.3.4
+hidden pthread pthread_self 2.27
+hidden pthread siglongjmp 2.22
+hidden pthread system 2.22
+hidden pthread vfork 2.20
+hidden rt clock_getcpuclockid 2.30
+hidden rt clock_getres 2.30
+hidden rt clock_gettime 2.30
+hidden rt clock_nanosleep 2.30
+hidden rt clock_settime 2.30
+hidden c __send 2.34 aarch64-linux-gnu

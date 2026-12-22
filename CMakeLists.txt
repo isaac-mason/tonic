@@ -89,6 +89,7 @@ add_executable(tonic
     src/windows_paths.cpp
     src/sysroot.cpp
     src/glibc_stubs.cpp
+    src/glibc_symbols.cpp
     src/mingw_implibs.cpp
     src/cc1_main.cpp
     src/cc1as_main.cpp

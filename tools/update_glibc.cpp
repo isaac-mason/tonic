@@ -6,6 +6,7 @@ using namespace tool;
 
 static const char *const exempt_files[] = {
     "abilists",
+    "symbol-changes",
     "README.md",
     "include/libc-modules.h",
     "include/config.h",

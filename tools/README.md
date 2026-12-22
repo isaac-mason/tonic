@@ -5,6 +5,7 @@ These regenerate the data under `lib/libc`. They are built with `cmake -DTONIC_B
 | Tool | Input | Writes |
 |---|---|---|
 | `update_glibc <glibc source> <tonic>` | a glibc source tree | `lib/libc/glibc` and `lib/libc/include/generic-glibc` |
+| `update_glibc_symbols <dir> <tonic>` | the libraries of one glibc package per version and architecture, as `<dir>/<version>-<arch>` | `lib/libc/glibc/symbol-changes` |
 | `update_mingw <tonic> <mingw-w64 source>` | a mingw-w64 source tree | `lib/libc/mingw` |
 | `update_linux_headers --search-path <dir> --out <dir>` | `make headers_install` output per architecture, as `<dir>/<arch>/include` | `any-linux-any` and one `<arch>-linux-any` per architecture |
 | `extract_pkg <package> <directory> <path> [--only <path>]...` | a macOS installer package and a path in its payload | the files below `<path>` |
@@ -28,7 +29,8 @@ The generated data lives in `lib/libc`: `glibc`, `musl` and `mingw` hold upstrea
 ### glibc
 
 1. `./update glibc <version>` updates `glibc_version` and `glibc_commit` in `pins`, `lib/libc/glibc` and `lib/libc/include/generic-glibc`.
-2. `./update --check glibc`.
+2. Replace `lib/libc/glibc/abilists` with Zig's for that version, add a package of that version for each architecture to `tools/glibc-packages.txt`, and run `tools/update_glibc_symbols.sh`. It needs `bsdtar`.
+3. `./update --check glibc`.
 
 ### musl
 

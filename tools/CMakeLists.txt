@@ -10,5 +10,7 @@ foreach(tool gen_stubs process_headers update_glibc update_mingw update_linux_he
     add_executable(${tool} ${CMAKE_CURRENT_SOURCE_DIR}/${tool}.cpp)
 endforeach()
 
+add_executable(update_glibc_symbols update_glibc_symbols.cpp ../src/glibc_symbols.cpp)
+
 add_executable(extract_pkg extract_pkg.cpp vendor/puff/puff.c vendor/xz/standalone.c)
 target_include_directories(extract_pkg PRIVATE vendor/xz)
