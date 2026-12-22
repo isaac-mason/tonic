@@ -147,9 +147,15 @@ for target in $link_targets; do
     *) built "cxx-$target" 2 0 libc++.a libc++abi.a ;;
     esac
     case $target in
-    *-macos) ;;
-    *-gnu.*) built "cxx-$target" 0 1 libunwind.a ;;
-    *) built "cxx-$target" 1 0 libunwind.a ;;
+    *-macos) built "hello-$target" 0 0 libunwind.a ;;
+    *-gnu.*)
+        built "hello-$target" 0 1 libunwind.a
+        built "cxx-$target" 0 1 libunwind.a
+        ;;
+    *)
+        built "hello-$target" 1 0 libunwind.a
+        built "cxx-$target" 0 1 libunwind.a
+        ;;
     esac
     case $target in
     *-linux-gnu*) built "hello-$target" 1 0 libc.so ;;
