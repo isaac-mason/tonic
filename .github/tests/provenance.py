@@ -230,6 +230,19 @@ class Inputs(Fixture):
 
 
 class Package(Fixture):
+    def setUp(self):
+        super().setUp()
+        (self.repo / "tools").mkdir()
+        shutil.copy2(REPO / "tools/licence_files.sh", self.repo / "tools")
+        names = subprocess.run(["sh", "tools/licence_files.sh"], cwd=self.repo, check=True, stdout=subprocess.PIPE,
+                               text=True).stdout.split()
+        self.licences = {name: b"staged" if name.startswith("lib/llvm/") else (REPO / name).read_bytes()
+                         for name in names if name != "LICENSE"}
+        for name, text in self.licences.items():
+            if not name.startswith("lib/llvm/"):
+                (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
+                (self.repo / name).write_bytes(text)
+
     def package(self, host, builder, target, executable, practice=()):
         seed = {"run_id": 77, "path": STAGE1, "head_sha": self.sha, "inputs": "c" * 64,
                 "artifacts": {f"tonic-{builder}": A, BUILT_LLVM[builder]: B}}
@@ -243,6 +256,9 @@ class Package(Fixture):
         (tree / "lib").mkdir(parents=True)
         (tree / executable).write_bytes(b"compiler")
         (tree / "lib" / "marker").write_text("lib")
+        for name, text in self.licences.items():
+            (tree / name).parent.mkdir(parents=True, exist_ok=True)
+            (tree / name).write_bytes(text)
         subprocess.run(["tar", "-cf", self.repo / "raw.tar", "-C", tree, "."], check=True)
         return self.run_script("bash", ".github/scripts/package.sh", *practice, host, "raw.tar", "raw.json")
 
@@ -285,6 +301,27 @@ class Package(Fixture):
         shutil.copytree(self.repo / "build/package", self.repo / "dist", dirs_exist_ok=True)
         self.reject(self.run_script("bash", ".github/scripts/verify-release.sh", *PRACTICE, "aarch64-linux"),
                     "provenance:")
+
+    def check_licence(self, name, text, message):
+        if text is None:
+            del self.licences[name]
+        else:
+            self.licences[name] = text
+        self.accept(self.package("aarch64-linux", "aarch64-linux", "aarch64-linux-musl", "tonic"))
+        shutil.copytree(self.repo / "build/package", self.repo / "dist", dirs_exist_ok=True)
+        self.reject(self.run_script("bash", ".github/scripts/verify-release.sh", "aarch64-linux"), message)
+
+    def test_licence_missing(self):
+        name = "lib/libc/include/any-linux-any/LICENSES/preferred/GPL-2.0"
+        self.check_licence(name, None, f"has no {name}")
+
+    def test_licence_missing_from_llvm(self):
+        name = "lib/llvm/libunwind/LICENSE.TXT"
+        self.check_licence(name, None, f"has no {name}")
+
+    def test_licence_changed(self):
+        name = "lib/libc/glibc/COPYING.LIB"
+        self.check_licence(name, self.licences[name][:-9], f"verify: {name} in ")
 
     def corrupted(self, path, host, command, message, changes):
         saved = path.read_text()

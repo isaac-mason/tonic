@@ -282,7 +282,10 @@ c++ -std=c++17 tools/update_mingw.cpp -o windows/update_mingw
     crt=tree/mingw-w64-crt
     threads=tree/mingw-w64-libraries/winpthreads
     mkdir -p "$crt/crt" "$crt/lib-common" "$threads/src" "$threads/include" tree/mingw-w64-headers/include
-    echo license > tree/COPYING
+    mkdir tree/COPYING.MinGW-w64-runtime
+    for file in COPYING DISCLAIMER DISCLAIMER.PD COPYING.MinGW-w64-runtime/COPYING.MinGW-w64-runtime.txt; do
+        echo "license $file" > "tree/$file"
+    done
     echo 'int crt;' | tee "$crt/crt/crtexe.c" "$crt/crt/crtdll.c" "$crt/crt/main.c" > "$threads/src/thread.c"
     : > "$crt/config.h.in"
     for directory in lib64 libarm64; do
@@ -301,7 +304,8 @@ c++ -std=c++17 tools/update_mingw.cpp -o windows/update_mingw
     : > repository/lib/libc/mingw/include/config.h
     cp -R repository committed
     status=0
-    for missing in mingw-w64-headers/include/windows.h COPYING mingw-w64-crt/crt/main.c \
+    for missing in mingw-w64-headers/include/windows.h COPYING DISCLAIMER DISCLAIMER.PD \
+        COPYING.MinGW-w64-runtime/COPYING.MinGW-w64-runtime.txt mingw-w64-crt/crt/main.c \
         mingw-w64-libraries/winpthreads/src/thread.c mingw-w64-crt/lib-common/first.def; do
         mv "tree/$missing" missing
         if ./update_mingw repository tree configured > log 2>&1; then
@@ -323,6 +327,9 @@ c++ -std=c++17 tools/update_mingw.cpp -o windows/update_mingw
         echo "mingw: a complete source tree was not installed" >&2
         status=1
     fi
+    for file in COPYING DISCLAIMER DISCLAIMER.PD COPYING.MinGW-w64-runtime/COPYING.MinGW-w64-runtime.txt; do
+        cmp "tree/$file" "repository/lib/libc/mingw/${file##*/}" || status=1
+    done
     exit "$status"
 ) || failed=1
 
@@ -334,6 +341,63 @@ if build/tools/update_glibc source . > log 2>&1 || ! grep -q "unable to copy" lo
     cat log >&2
     failed=1
 fi
+rm -r source/header.h
+echo header > source/header.h
+mkdir -p source/sysdeps/x86_64/x32
+touch source/sysdeps/x86_64/x86-lp_size.h source/sysdeps/x86_64/x32/x86-lp_size.h
+for licence in COPYING.LIB LICENSES; do echo "license $licence" > "source/$licence"; done
+for licence in COPYING.LIB LICENSES; do
+    rm -f lib/libc/glibc/COPYING.LIB lib/libc/glibc/LICENSES
+    if ! build/tools/update_glibc source . > log 2>&1 || ! cmp source/COPYING.LIB lib/libc/glibc/COPYING.LIB ||
+        ! cmp source/LICENSES lib/libc/glibc/LICENSES; then
+        echo "glibc: the licences were not copied" >&2
+        cat log >&2
+        failed=1
+    fi
+    mv "source/$licence" licence
+    if build/tools/update_glibc source . > log 2>&1; then
+        echo "glibc: a source tree without $licence was accepted" >&2
+        failed=1
+    fi
+    mv licence "source/$licence"
+done
+
+# The headers carry the texts that their SPDX tags name, and no others.
+(
+    mkdir -p kernel-source/LICENSES/preferred kernel-source/LICENSES/exceptions
+    cd kernel-source
+    echo copying > COPYING
+    printf 'Valid-License-Identifier: GPL-2.0\nValid-License-Identifier: GPL-2.0+\ngpl\n' > LICENSES/preferred/GPL-2.0
+    printf 'Valid-License-Identifier: MIT\nmit\n' > LICENSES/preferred/MIT
+    printf 'Valid-License-Identifier: X11\nx11\n' > LICENSES/preferred/X11
+    printf 'SPDX-Exception-Identifier: Linux-syscall-note\nnote\n' > LICENSES/exceptions/Linux-syscall-note
+    printf 'headers_install:\n\tmkdir -p $(INSTALL_HDR_PATH)/include/linux\n\tcp *.h $(INSTALL_HDR_PATH)/include/linux\n' > Makefile
+    echo '/* SPDX-License-Identifier: ((GPL-2.0+ WITH Linux-syscall-note) OR MIT) */' > dual.h
+    echo '// SPDX-License-Identifier: GPL-2.0' > single.h
+    git init -q
+    commit() {
+        git add .
+        git -c user.name=Test -c user.email=test@example.org commit -qm fixture
+        git tag "$1"
+    }
+    commit known
+    echo '/* SPDX-License-Identifier: Unknown-1.0 */' > unknown.h
+    commit unknown
+    cd ..
+    for tag in known unknown; do
+        mkdir "kernel-$tag"
+        status=0
+        sh "$source_root/tools/linux_headers.sh" "file://$work/kernel-source" "$tag" \
+            "$(git -C kernel-source rev-parse "$tag^{commit}")" "$work/kernel-$tag" > "kernel-$tag.log" 2>&1 || status=$?
+        case $tag in
+        known) [ "$status" = 0 ] ;;
+        unknown) [ "$status" != 0 ] && grep -q 'no text for Unknown-1.0' kernel-unknown.log && [ -z "$(ls -A kernel-unknown)" ] ;;
+        esac || { echo "linux: headers with $tag licences exited with status $status" >&2; cat "kernel-$tag.log" >&2; exit 1; }
+    done
+    rm kernel-source/LICENSES/preferred/X11
+    diff -r kernel-source/LICENSES kernel-known/any-linux-any/LICENSES &&
+        cmp kernel-source/COPYING kernel-known/any-linux-any/COPYING
+) || failed=1
 
 # The Linux reference archive keeps llvm-dlltool and llvm-lib as links to llvm-ar,
 # and tools.sh also invokes llvm-objcopy, so the extraction must carry every target.

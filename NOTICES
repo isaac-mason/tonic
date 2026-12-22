@@ -24,27 +24,53 @@ mingw-w64 0f79e39c3e3f6ae4d7541337f684d52123730a90
     Zope Public License 2.1, with parts in the public domain, under BSD
     licences or under the LGPL, each marked in its file
     lib/libc/mingw/COPYING
+    lib/libc/mingw/COPYING.MinGW-w64-runtime.txt
+    lib/libc/mingw/DISCLAIMER
+    lib/libc/mingw/DISCLAIMER.PD
+    lib/libc/glibc/COPYING.LIB
+    lib/libc/include/any-linux-any/LICENSES/preferred/GPL-2.0
     Covers lib/libc/mingw and lib/libc/include/any-windows-any. The files of
     winpthreads (lib/libc/mingw/winpthreads) and gdtoa (lib/libc/mingw/gdtoa)
-    carry their own MIT, BSD and Lucent licences.
+    carry their own MIT, BSD and Lucent licences. The headers from Wine are
+    under the LGPL 2.1 or later. stdarg.h is from GCC, under the GPL 2.0 or
+    later with the exception it states.
 
 GNU C Library (glibc) 2.44
     LGPL 2.1 or later, with the third-party notices the library distributes
+    lib/libc/glibc/COPYING.LIB
     lib/libc/glibc/LICENSES
+    lib/libc/include/any-linux-any/LICENSES/preferred/GPL-2.0
+    lib/libc/include/any-linux-any/LICENSES/preferred/LGPL-2.0
     Covers lib/libc/glibc (start files, symbol lists) and the glibc header
     trees under lib/libc/include (generic-glibc and the *-linux-gnu
-    directories).
+    directories). Parts of the MIPS sys/user.h are under the GPL 2.0, and the
+    SPARC bits/pthread_stack_min.h is under the LGPL 2.0 or later.
 
 Linux kernel user-space headers v7.3
     GPL-2.0 WITH Linux-syscall-note, and the alternatives named by the
     SPDX-License-Identifier line of each file that has one
+    lib/libc/include/any-linux-any/COPYING
+    lib/libc/include/any-linux-any/LICENSES/deprecated/GPL-1.0
+    lib/libc/include/any-linux-any/LICENSES/deprecated/Linux-OpenIB
+    lib/libc/include/any-linux-any/LICENSES/dual/CDDL-1.0
+    lib/libc/include/any-linux-any/LICENSES/exceptions/Linux-syscall-note
+    lib/libc/include/any-linux-any/LICENSES/preferred/BSD-2-Clause
+    lib/libc/include/any-linux-any/LICENSES/preferred/BSD-3-Clause
+    lib/libc/include/any-linux-any/LICENSES/preferred/GPL-2.0
+    lib/libc/include/any-linux-any/LICENSES/preferred/LGPL-2.0
+    lib/libc/include/any-linux-any/LICENSES/preferred/LGPL-2.1
+    lib/libc/include/any-linux-any/LICENSES/preferred/MIT
     Covers the *-linux-any directories under lib/libc/include.
 
 Apple macOS SDK 27.3
     Apple Public Source License 2.0 and 1.1, and the BSD and other licences
     named in the headers
+    lib/libc/darwin/APPLE_LICENSE
+    lib/libc/darwin/APPLE_LICENSE-1.1
+    lib/libc/darwin/SWIFT-LICENSE.txt
     Covers lib/libc/include/any-darwin-any and lib/libc/darwin/libSystem.tbd.
-    libSystem.tbd names no licence.
+    libSystem.tbd names no licence. The Core Foundation headers are under the
+    Apache License 2.0 with Swift's Runtime Library Exception.
 
 xz-embedded and puff
     0BSD (tools/vendor/xz) and the zlib licence (tools/vendor/puff), each
@@ -148,6 +174,62 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+------------------------------------------------------------------------------
+
+rpmalloc (Windows compiler, llvm/lib/Support/rpmalloc)
+
+This is free and unencumbered software released into the public domain.
+
+Anyone is free to copy, modify, publish, use, compile, sell, or
+distribute this software, either in source code form or as a compiled
+binary, for any purpose, commercial or non-commercial, and by any
+means.
+
+In jurisdictions that recognize copyright laws, the author or authors
+of this software dedicate any and all copyright interest in the
+software to the public domain. We make this dedication for the benefit
+of the public at large and to the detriment of our heirs and
+successors. We intend this dedication to be an overt act of
+relinquishment in perpetuity of all present and future rights to this
+software under copyright law.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS BE LIABLE FOR ANY CLAIM, DAMAGES OR
+OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.
+
+For more information, please refer to <http://unlicense.org>
+
+
+You can also use this software under the MIT license if public domain is
+not recognized in your country
+
+
+The MIT License (MIT)
+
+Copyright (c) 2017 Mattias Jansson
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
 
 ------------------------------------------------------------------------------
 

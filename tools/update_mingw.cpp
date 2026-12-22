@@ -487,7 +487,10 @@ int main(int argc, char **argv) {
     }
     lists[repository / "tools/pieces/mingw-winpthreads-sources.txt"] = winpthreads_list;
 
-    add_copy(copies, source_root / "COPYING", destination_root / "COPYING");
+    for (const char *file : {"COPYING", "DISCLAIMER", "DISCLAIMER.PD"})
+        add_copy(copies, source_root / file, destination_root / file);
+    add_copy(copies, source_root / "COPYING.MinGW-w64-runtime/COPYING.MinGW-w64-runtime.txt",
+             destination_root / "COPYING.MinGW-w64-runtime.txt");
     for (const std::string &file : crt_files) add_copy(copies, source_crt / file, destination_root / file);
     for (const std::string &file : winpthreads_files)
         add_copy(copies, source_winpthreads / "src" / file, destination_root / "winpthreads" / file);

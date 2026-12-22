@@ -38,6 +38,20 @@ if [ "${#compilers[@]}" -ne 1 ]; then
     echo "verify: found ${#compilers[@]} compilers in $archive" >&2
     exit 1
 fi
+root=$(cd "$here/../.." && pwd)
+tree=${compilers[0]%/*}
+licences=$(sh "$root/tools/licence_files.sh")
+missing=
+for licence in $licences; do
+    if [ ! -s "$tree/$licence" ]; then
+        echo "verify: $archive has no $licence" >&2
+        missing=1
+    elif [ -f "$root/$licence" ] && ! cmp <(tr -d '\r' < "$root/$licence") <(tr -d '\r' < "$tree/$licence"); then
+        echo "verify: $licence in $archive is not the one in this checkout" >&2
+        missing=1
+    fi
+done
+[ -z "$missing" ] || exit 1
 "$python" -B "$here/provenance.py" $practice check-manifest "$host" "${compilers[0]}" "$archive" "$manifest"
 echo "archive=$archive" >> "$GITHUB_OUTPUT"
 echo "tonic=$PWD/${compilers[0]}" >> "$GITHUB_OUTPUT"

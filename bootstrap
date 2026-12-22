@@ -142,9 +142,15 @@ cp "$libc_source/darwin/libSystem.tbd" "$libc_output/darwin/libSystem.tbd"
 cp "$libc_source/glibc/abilists" "$libc_output/glibc/abilists"
 mkdir -p "$libc_output/musl"
 sh "$root/tools/stage-pieces.sh" "$root" "$output/lib" "$llvm_source"
-cp "$libc_source/ZIG-LICENSE" "$libc_output/ZIG-LICENSE"
-cp "$libc_source/glibc/LICENSES" "$libc_output/glibc/LICENSES"
-cp "$libc_source/mingw/COPYING" "$libc_output/mingw/COPYING"
+licences=$(sh "$root/tools/licence_files.sh")
+for licence in $licences; do
+    case $licence in
+    lib/libc/*)
+        mkdir -p "$output/${licence%/*}"
+        cp "$root/$licence" "$output/$licence"
+        ;;
+    esac
+done
 cp "$root/LICENSE" "$root/NOTICES" "$output/"
 for entry in def-include lib-common lib64 merged-import-libs.txt; do
     cp -R "$libc_source/mingw/$entry" "$libc_output/mingw/$entry"

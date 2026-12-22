@@ -18,6 +18,8 @@ static const char *const exempt_files[] = {
 };
 
 static const char *const added_files[] = {
+    "COPYING.LIB",
+    "LICENSES",
     "sysdeps/x86_64/x86-lp_size.h",
     "sysdeps/x86_64/x32/x86-lp_size.h",
 };

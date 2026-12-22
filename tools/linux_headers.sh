@@ -26,4 +26,5 @@ c++ -std=c++17 -O1 -o "$work/update_linux_headers" "$(cd "$(dirname "$0")" && pw
     tail -n 20 "$work/generator.log" >&2
     exit 1
 }
+sh "$(dirname "$0")/linux_licences.sh" "$work/linux" "$work/result" "$work/result/any-linux-any"
 cp -R "$work/result"/. "$out"/

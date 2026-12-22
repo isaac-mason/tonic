@@ -21,6 +21,8 @@ The generated data lives in `lib/libc`: `glibc`, `musl` and `mingw` hold upstrea
 
 `pins` lists every upstream input with its version and checksum or commit. `./update <component> [version]` fetches the pinned upstream, checks it and rewrites its data; without a version it fetches the pinned one again. `./update --check [component]` regenerates every component from `pins` in a scratch folder and compares it with the committed data. Components: `llvm`, `glibc`, `musl`, `mingw`, `linux`, `macos`, `zlib`, `zstd`, `sqlite`, `box2d`.
 
+`update` writes the licence texts of glibc, Linux, musl and mingw-w64 with their files; `linux_licences.sh <Linux source> <headers> <out>` copies the texts that the SPDX tags of the headers name. The three in `lib/libc/darwin` are not in the SDK: `APPLE_LICENSE` and `APPLE_LICENSE-1.1` are from Apple's xnu (`main` and `xnu-123.5`) and `SWIFT-LICENSE.txt` is `https://www.swift.org/LICENSE.txt`. Every path that `NOTICES` names on a line of its own is installed by `bootstrap` and required in a release.
+
 After a change of version, compare the new licence with `NOTICES` and correct its heading. `tests/notices.sh` fails until it names the version in `pins`.
 
 ### LLVM
