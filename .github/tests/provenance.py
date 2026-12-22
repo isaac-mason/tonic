@@ -49,7 +49,7 @@ class Fixture(unittest.TestCase):
         (self.fake / "gh").chmod(0o755)
         self.output = self.work / "output"
         self.env = dict(os.environ, PATH=f"{self.fake}{os.pathsep}{os.environ['PATH']}", FAKE=str(self.fake),
-                        GITHUB_REPOSITORY="owner/tonic", GITHUB_SHA=self.sha, GITHUB_RUN_ID="9001",
+                        GITHUB_REPOSITORY="owner/tonic", GITHUB_REF_NAME="next", GITHUB_SHA=self.sha, GITHUB_RUN_ID="9001",
                         GITHUB_RUN_ATTEMPT="3", GITHUB_OUTPUT=str(self.output),
                         GITHUB_STEP_SUMMARY=str(self.work / "summary"), TONIC_BUILD=str(self.repo / "build"))
         self.env.pop("GITHUB_ACTIONS", None)
@@ -223,7 +223,7 @@ class Package(Fixture):
 
 
 class Prebuilt(Fixture):
-    def fetch(self, run=STAGE1, corrupt=False, **changes):
+    def fetch(self, run=STAGE1, corrupt=False, branch="main", **changes):
         (self.work / "llvm").mkdir(exist_ok=True)
         (self.work / "llvm" / ".configuration").write_text("configuration")
         subprocess.run(["tar", "-cf", self.work / "llvm-host.tar", "-C", self.work / "llvm", "."], check=True)
@@ -231,19 +231,20 @@ class Prebuilt(Fixture):
                        cwd=self.work, check=True)
         digest = "sha256:" + hashlib.sha256((self.fake / "zip").read_bytes()).hexdigest()
         artifact = dict({"id": 5, "created_at": "2026-01-02", "expired": False, "digest": B if corrupt else digest,
-                         "workflow_run": {"id": 123, "head_branch": "main", "head_sha": self.sha, "repository_id": 1,
+                         "workflow_run": {"id": 123, "head_branch": branch, "head_sha": self.sha, "repository_id": 1,
                                           "head_repository_id": changes.pop("fork", 1)}}, **changes)
         (self.fake / "found").write_text(json.dumps({"artifacts": [artifact]}))
         (self.fake / "run").write_text(json.dumps({"path": run}))
         return self.run_script("bash", ".github/scripts/prebuilt.sh", "llvm-host", "build/llvm")
 
     def test_unpacks_a_stage_1_build(self):
+        self.accept(self.fetch(branch="next"))
         self.accept(self.fetch())
         self.assertEqual((self.repo / "build/llvm/.configuration").read_text(), "configuration")
 
     def test_rejects_anything_else(self):
         self.reject(self.fetch(corrupt=True), "recorded")
-        for changes in (dict(expired=True), dict(fork=2), dict(run=".github/workflows/check.yml")):
+        for changes in (dict(expired=True), dict(fork=2), dict(branch="other"), dict(run=".github/workflows/check.yml")):
             self.reject(self.fetch(**changes), "dispatch stage1")
 
 

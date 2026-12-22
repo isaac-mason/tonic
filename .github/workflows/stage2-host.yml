@@ -49,7 +49,9 @@ jobs:
       - name: Verify the stage 1 seed run
         run: |
           python=$(command -v python3 || command -v python)
-          "$python" -B .github/scripts/provenance.py verify-run "${{ inputs.run-id }}" .github/workflows/stage1.yml seed.json "tonic-${{ inputs.builder }}"
+          set -- "tonic-${{ inputs.builder }}"
+          case ${{ inputs.builder }} in *-windows) set -- "$@" "llvm-cross-${{ inputs.builder }}" ;; esac
+          "$python" -B .github/scripts/provenance.py verify-run "${{ inputs.run-id }}" .github/workflows/stage1.yml seed.json "$@"
       - name: Verify the Clang reference run
         run: .github/scripts/verify-reference.sh "$TONIC_HOST" "$RUNNER_TEMP/reference.json"
       - name: Require the pinned training profile

@@ -21,7 +21,7 @@ def api(path):
 artifacts = api(f"actions/artifacts?name={name}&per_page=100")["artifacts"]
 for artifact in sorted(artifacts, key=lambda entry: entry["created_at"], reverse=True):
     producer = artifact["workflow_run"]
-    if artifact["expired"] or producer["head_branch"] != "main" or \
+    if artifact["expired"] or producer["head_branch"] not in ("main", os.environ["GITHUB_REF_NAME"]) or \
             producer["head_repository_id"] != producer["repository_id"]:
         continue
     if api(f"actions/runs/{producer['id']}")["path"] != ".github/workflows/stage1.yml":
@@ -29,7 +29,7 @@ for artifact in sorted(artifacts, key=lambda entry: entry["created_at"], reverse
     print(artifact["id"], artifact["digest"].removeprefix("sha256:"), producer["id"], producer["head_sha"])
     break
 else:
-    raise SystemExit(f"prebuilt: no stage 1 run on main holds {name}; dispatch stage1")
+    raise SystemExit(f"prebuilt: no stage 1 run on main or this branch holds {name}; dispatch stage1")
 PY
 read -r id digest run revision < "$scratch/found"
 gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$scratch/artifact.zip"
