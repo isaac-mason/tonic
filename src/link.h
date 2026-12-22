@@ -14,6 +14,7 @@ struct LinkRequest {
     const Target &target;
     const Sysroot &sysroot;
     const std::string &self;
+    const std::string &sdk;
     const LinkOptions &options;
     const RuntimePlan &runtimePlan;
     bool omitDebugMap = false;

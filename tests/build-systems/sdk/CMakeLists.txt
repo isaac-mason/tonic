@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.24)
+project(sdk LANGUAGES C CXX)
+find_package(ZLIB REQUIRED)
+find_library(CORE_FOUNDATION CoreFoundation REQUIRED)
+add_executable(main main.cpp)
+target_link_libraries(main PRIVATE ZLIB::ZLIB ${CORE_FOUNDATION})
