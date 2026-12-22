@@ -61,10 +61,12 @@ differs linux-ld.c =CHECK-CLANG-NO-LIBGCC-STATIC : glibc needs dynamic linking, 
 differs darwin-ld.c =LINK_NEWER_NODEMANGLE : libSystem is named as a file tonic ships, not as files of a resource directory
 differs darwin-ld.c =LINK_OLDER_NODEMANGLE : libSystem is named as a file tonic ships, not as files of a resource directory
 differs fuzzer.c %clang -target : libc++ is linked as an archive, so -lc++ is not on the line
-differs modules-driver-dep-graph-stdlib-modules.cpp,modules-driver-import-std.cpp,modules-driver-malformed-manifest.cpp,modules-driver-manifest-input-args.cpp,modules-driver-manifest-not-found.cpp :g' : libc++'s module sources and manifest are not shipped
-differs modules-print-library-module-manifest-path.cpp libcxx-no-shared-lib.cpp : libc++'s module sources and manifest are not shipped
-differs modules-print-library-module-manifest-path.cpp libcxx.cpp : libc++'s module sources and manifest are not shipped
-differs modules-print-library-module-manifest-path.cpp libstdcxx.cpp : libc++'s module sources and manifest are not shipped
+differs modules-driver-import-std.cpp,modules-driver-manifest-not-found.cpp :g' : the remark starts with tonic, not clang
+differs modules-driver-dep-graph-stdlib-modules.cpp,modules-driver-malformed-manifest.cpp,modules-driver-manifest-input-args.cpp :g' : tonic links libc++ itself and passes clang -nostdlib, so clang's own module build looks for no manifest
+differs modules-print-library-module-manifest-path.cpp -stdlib=libc++*FileCheck libcxx-no-module-json.cpp : tonic names its own manifest when the folder the user names has none
+differs modules-print-library-module-manifest-path.cpp --target=x86_64-linux-gnu 2>&1 | FileCheck libcxx.cpp : tonic passes clang -nostdlib, so clang does not look for a manifest in the folder the user names
+differs modules-print-library-module-manifest-path.cpp libcxx-no-shared-lib.cpp : tonic passes clang -nostdlib, so clang does not look for a manifest in the folder the user names
+differs modules-print-library-module-manifest-path.cpp libstdcxx.cpp : tonic passes clang -nostdlib, so clang does not look for a manifest in the folder the user names
 differs experimental-library-flag.cpp %clangxx -fexperimental-library -stdlib=libc++ -### %s 2>&1 | FileCheck --check-prefixes=CHECK,CHECK-LIBCXX %s : libc++experimental is not shipped
 differs compiler-rt-unwind.c -###*-rtlib=libgcc : libgcc is taken as compiler-rt, as in Zig
 differs compiler-rt-unwind.c --unwindlib=libgcc -resource-dir=%S/Inputs/resource_dir : libgcc is taken as compiler-rt, as in Zig
@@ -88,13 +90,17 @@ differs instrprof-ld.c --target=x86_64-apple-darwin14 : runtimes are named as pi
 differs instrprof-ld.c --target=x86_64-mingw32*-fuse-ld=ld : runtimes are named as pieces that tonic builds, not as files of a resource directory
 differs instrprof-ld.c --target=x86_64-unknown-linux : runtimes are named as pieces that tonic builds, not as files of a resource directory
 differs linux-per-target-runtime-dir.c -### : runtimes are named as pieces that tonic builds, not as files of a resource directory
+differs linux-per-target-runtime-dir.c =CHECK-FILE-NAME-X8664 : runtimes are named as pieces that tonic builds, not as files of a resource directory
+differs print-file-name.c =CHECK-COMPILER-RT : runtimes are named as pieces that tonic builds, not as files of a resource directory
 differs mingw-sanitizers.c =ASAN-ALL,ASAN-X86_64 : runtimes are named as pieces that tonic builds, not as files of a resource directory
-differs sanitizer-ld.c %clang -fsanitize=leak : runtimes are named as pieces that tonic builds, not as files of a resource directory
-differs sanitizer-ld.c %clangxx*-fsanitize=thread : runtimes are named as pieces that tonic builds, not as files of a resource directory
+differs sanitizer-ld.c %clang -fsanitize=leak -fno-sanitize-link-runtime : runtimes are named as pieces that tonic builds, not as files of a resource directory
+differs sanitizer-ld.c %clangxx -fsanitize=thread,vptr : runtimes are named as pieces that tonic builds, not as files of a resource directory
+differs sanitizer-ld.c =CHECK-TSAN-LINUX-CXX : runtimes are named as pieces that tonic builds, not as files of a resource directory
+differs sanitizer-ld.c =CHECK-CFI-DIAG-LINUX : the runtime's list of exports is on the line, as with an installed clang, and the test's resource directory has no such list
+differs sanitizer-ld.c =CHECK-ASAN-DARWIN106-CXX : libc++ is linked statically, so an archive beside the runtime carries its new and delete
 differs sanitizer-ld.c -ffixed-x18 : runtimes are named as pieces that tonic builds, not as files of a resource directory
 differs sanitizer-ld.c -fuse-ld=ld -fsanitize=leak : runtimes are named as pieces that tonic builds, not as files of a resource directory
 differs sanitizer-ld.c =CHECK-ASAN-COV-LINUX : runtimes are named as pieces that tonic builds, not as files of a resource directory
-differs sanitizer-ld.c =CHECK-ASAN-EXECUTABLE-LINUX : runtimes are named as pieces that tonic builds, not as files of a resource directory
 differs sanitizer-ld.c =CHECK-ASAN-NO-LINK-RUNTIME-LINUX : runtimes are named as pieces that tonic builds, not as files of a resource directory
 differs sanitizer-ld.c =CHECK-COV-LINUX : runtimes are named as pieces that tonic builds, not as files of a resource directory
 differs sanitizer-ld.c =CHECK-SHADOWCALLSTACK-LINUX-X86-64 : runtimes are named as pieces that tonic builds, not as files of a resource directory
