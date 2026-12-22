@@ -61,7 +61,7 @@ jobs:
         with:
           run-id: ${{ inputs.run-id }}
           host: ${{ inputs.builder }}
-      - name: Take the LLVM tools from stage 1, or build them for Windows
+      - name: Take the LLVM tools from stage 1
         run: .github/scripts/llvm-tools.sh "${{ inputs.builder }}" seed.json
       - name: Cross-compile for ${{ inputs.host }}
         run: ./cross "$TONIC_TARGET" 2>&1 | tee "$RUNNER_TEMP/cross.log"

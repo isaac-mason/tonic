@@ -125,7 +125,7 @@ jobs:
         if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
         run: |
           python3 -B .github/scripts/stage1_inputs.py isolate
-          ./cross "${{ inputs.target }}"
+          TONIC_KEEP_TOOLS=${{ inputs.llvm == 'build' && '1' || '0' }} ./cross "${{ inputs.target }}"
           tar -cf "tonic-${{ inputs.cross }}.tar" -C "build/cross/${{ inputs.target }}/out" .
 
       - uses: actions/upload-artifact@v4

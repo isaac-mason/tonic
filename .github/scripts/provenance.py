@@ -18,6 +18,7 @@ SHA256 = re.compile("[0-9a-f]{64}")
 ARTIFACT = re.compile("sha256:[0-9a-f]{64}")
 BUILT_LLVM = {
     "tonic-aarch64-macos": "llvm-aarch64-macos",
+    "tonic-x86_64-macos": "llvm-cross-x86_64-macos",
     "tonic-aarch64-linux": "llvm-aarch64-linux",
     "tonic-x86_64-linux": "llvm-x86_64-linux",
     "tonic-aarch64-windows": "llvm-cross-aarch64-windows",
