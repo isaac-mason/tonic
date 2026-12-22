@@ -1,88 +1,12 @@
-diff --git b/src/command_line.cpp a/src/command_line.cpp
-index 33549a2..aa268fb 100644
---- b/src/command_line.cpp
-+++ a/src/command_line.cpp
-@@ -10,7 +10,6 @@
- #include "llvm/Option/OptTable.h"
- #include "llvm/Support/FileSystem.h"
- #include "llvm/Support/Path.h"
--#include "llvm/TargetParser/Triple.h"
- 
- #include "cache.h"
- #include "libraries.h"
-@@ -362,50 +361,6 @@ std::string takeTargetName(CommandLine &line) {
-     return name;
+diff --git a/src/command_line.cpp b/src/command_line.cpp
+--- a/src/command_line.cpp
++++ b/src/command_line.cpp
+@@ -423,7 +423,7 @@
+     if (width && refuses(*width, targetChosenByWidth(*width, target))) {
+         return false;
+     }
+-    return !target.isDarwin || llvm::none_of(line.parsed, [&](const Arg *argument) { return refuses(*argument, targetChosenByVersion(*argument, target)); });
++    return true;
  }
  
--static std::string targetChosenByWidth(const Arg &argument, const Target &target) {
--    llvm::StringRef system = llvm::StringRef(target.name).split('-').second;
--    if (matches(argument, {options::OPT_m32}) && (target.arch == Arch::X86_64 || target.arch == Arch::Aarch64)) {
--        return (target.arch == Arch::X86_64 ? "i386-" : "arm-") + system.str();
--    }
--    if (matches(argument, {options::OPT_mx32}) && target.arch == Arch::X86_64) {
--        return "x86_64-" + system.split('-').first.str() + (target.libc == Libc::Musl ? "-muslx32" : "-gnux32");
--    }
--    return "";
--}
--
--static std::string targetChosenByVersion(const Arg &argument, const Target &target) {
--    std::string arch = std::string(archName(target.arch)) + "-";
--    if (matches(argument, {options::OPT_mtargetos_EQ})) {
--        llvm::StringRef name = argument.getValue();
--        llvm::Triple triple("unknown-apple-" + name);
--        return triple.isiOS() || triple.isWatchOS() || triple.isXROS() ? arch + name.str() : "";
--    }
--    if (matches(argument, {options::OPT_mios_version_min_EQ, options::OPT_mios_simulator_version_min_EQ})) {
--        return arch + "ios";
--    }
--    if (matches(argument, {options::OPT_mtvos_version_min_EQ, options::OPT_mtvos_simulator_version_min_EQ})) {
--        return arch + "tvos";
--    }
--    if (matches(argument, {options::OPT_mwatchos_version_min_EQ, options::OPT_mwatchos_simulator_version_min_EQ})) {
--        return arch + "watchos";
--    }
--    return "";
--}
--
--bool checkTargetOptions(const CommandLine &line, const Target &target, std::string &error) {
--    auto refuses = [&](const Arg &argument, const std::string &name) {
--        if (!name.empty()) {
--            error = "unsupported target '" + name + "' chosen by '" + argument.getAsString(line.parsed) + "'";
--        }
--        return !name.empty();
--    };
--    const Arg *width = line.parsed.getLastArg(options::OPT_m64, options::OPT_mx32, options::OPT_m32, options::OPT_m16);
--    if (width && refuses(*width, targetChosenByWidth(*width, target))) {
--        return false;
--    }
--    return !target.isDarwin || llvm::none_of(line.parsed, [&](const Arg *argument) { return refuses(*argument, targetChosenByVersion(*argument, target)); });
--}
--
  bool chooseLinker(CommandLine &line, const std::string &self, bool linking, std::string &error) {
-     if (!linking) {
-         return true;
-diff --git b/src/command_line.h a/src/command_line.h
-index 17693d9..9bd2f9d 100644
---- b/src/command_line.h
-+++ a/src/command_line.h
-@@ -62,7 +62,6 @@ void silenceHandledOptions(CommandLine &line, const Target &target, bool linking
- bool enablesSanitizer(const CommandLine &line, llvm::StringRef name);
- bool definesMacro(const CommandLine &line, llvm::StringRef define);
- std::string takeTargetName(CommandLine &line);
--bool checkTargetOptions(const CommandLine &line, const Target &target, std::string &error);
- bool chooseLinker(CommandLine &line, const std::string &self, bool linking, std::string &error);
- SystemHeaders systemHeaders(const CommandLine &line);
- void applyMacosMinimum(const CommandLine &line, Target &target, bool usesHost);
-diff --git b/src/driver.cpp a/src/driver.cpp
-index ad41983..4f5aeef 100644
---- b/src/driver.cpp
-+++ a/src/driver.cpp
-@@ -315,7 +315,7 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
-     }
-     Target target;
-     std::string error;
--    if (!parseTarget(targetName, target, error) || !checkTargetOptions(line, target, error)) {
-+    if (!parseTarget(targetName, target, error)) {
-         llvm::errs() << "tonic: " << error << '\n';
-         return 1;
-     }

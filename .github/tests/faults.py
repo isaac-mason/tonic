@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -18,6 +19,12 @@ class Faults(unittest.TestCase):
         patches = sorted(path.stem for path in TABLE.parent.glob("*.patch"))
         self.assertEqual(sorted(named), patches)
         self.assertTrue({line.split("|")[1].strip() for line in lines} <= {"any", *HOSTS})
+
+    def test_every_patch_applies(self):
+        for path in sorted(TABLE.parent.glob("*.patch")):
+            with self.subTest(path.stem):
+                result = subprocess.run(["git", "apply", "--check", path], cwd=ROOT, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_every_row_runs_once(self):
         for host in HOSTS:
