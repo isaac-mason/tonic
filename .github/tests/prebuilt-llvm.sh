@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+work=$(cd "$work" && pwd -P)
+tree=$work/tree
+install=$work/build/stage1/llvm
+prefix=$work/build/cross/x86_64-windows-gnu/prefix
+
+mkdir -p "$tree/tools" "$work/bin" "$install/bin" "$install/lib" "$work/build/stage1/out" \
+    "$work/build/stage1/compression" "$prefix/lib" "$prefix/include"
+cp "$root/bootstrap" "$root/cross" "$root/pins" "$tree/"
+echo 'llvm_checkout() { :; }' > "$tree/tools/llvm_source.sh"
+echo 'extract_archive() { :; }' > "$tree/tools/fetch.sh"
+. "$root/pins"
+echo "$zlib_sha256 $zstd_sha256" > "$work/build/stage1/compression/.pins"
+echo "$zlib_sha256" > "$prefix/.zlib"
+echo "$zstd_sha256" > "$prefix/.zstd"
+touch "$prefix/lib/libz.a" "$prefix/lib/libzstd.a"
+cat > "$work/bin/cmake" <<'EOF'
+#!/bin/sh
+echo "$*" >> "$CMAKE_LOG"
+case "$*" in *tonic-build*) exit 9 ;; esac
+directory=
+while [ "$#" -gt 0 ]; do
+    case $1 in -B | --build) directory=$2 ;; esac
+    shift
+done
+mkdir -p "$directory/bin" "$LLVM_BIN"
+touch "$directory/bin/clang-tblgen"
+EOF
+chmod +x "$work/bin/cmake"
+export PATH="$work/bin:$PATH" TONIC_BUILD="$work/build" CMAKE_LOG="$work/log" LLVM_BIN="$install/bin"
+
+fail() {
+    echo "prebuilt-llvm: $*" >&2
+    cat "$work/log" "$work/output" >&2
+    exit 1
+}
+
+check() {
+    script=$1
+    marker=$2
+    stamp=$3
+    shift 3
+    echo stale > "$stamp"
+    : > "$work/log"
+    ! TONIC_LLVM=prebuilt "$tree/$script" "$@" > "$work/output" 2>&1 || fail "$script accepted another LLVM"
+    grep -Fq "does not match this checkout" "$work/output" || fail "$script did not name the mismatch"
+    [ ! -s "$work/log" ] || fail "$script built LLVM"
+    [ "$(cat "$stamp")" = stale ] || fail "$script changed the prebuilt LLVM"
+    ! "$tree/$script" "$@" > "$work/output" 2>&1 || fail "$script did not reach the tonic build"
+    grep -Fq "$marker/llvm-build" "$work/log" || fail "$script did not build LLVM"
+    : > "$work/log"
+    ! TONIC_LLVM=prebuilt "$tree/$script" "$@" > "$work/output" 2>&1 || fail "$script did not reach the tonic build"
+    grep -Fq tonic-build "$work/log" || fail "$script refused a matching LLVM"
+    ! grep -Fq "$marker/llvm-build" "$work/log" || fail "$script rebuilt a matching LLVM"
+    echo "ok: $script uses a matching prebuilt LLVM and refuses any other"
+}
+
+check bootstrap stage1 "$install/.configuration"
+for tool in llvm-tblgen clang-tblgen llvm-rc llvm-ar llvm-ranlib; do
+    printf '#!/bin/sh\n' > "$install/bin/$tool"
+    chmod +x "$install/bin/$tool"
+done
+printf '#!/bin/sh\n' > "$work/build/stage1/out/tonic"
+chmod +x "$work/build/stage1/out/tonic"
+check cross x86_64-windows-gnu "$prefix/.llvm" x86_64-windows-gnu

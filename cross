@@ -78,9 +78,6 @@ if [ -n "$host_exe" ]; then
     cc="$host_tonic;cc;$args"
     cxx="$host_tonic;c++;$args"
 fi
-tonic_ar=$work/ar
-printf '#!/bin/sh\nexec "%s" ar "$@"\n' "$host_tonic" > "$tonic_ar"
-chmod +x "$tonic_ar"
 
 cross_flags="
 -DCMAKE_BUILD_TYPE=Release
@@ -133,26 +130,13 @@ if [ ! -f "$prefix/lib/libz.a" ] || [ "$(cat "$prefix/.zlib" 2>/dev/null || true
 fi
 
 if [ ! -f "$prefix/lib/libzstd.a" ] || [ "$(cat "$prefix/.zstd" 2>/dev/null || true)" != "$zstd_sha256" ]; then
-    zstd=$sources/zstd-$zstd_version/lib
     rm -rf "$work/zstd-build"
-    mkdir -p "$work/zstd-build"
-    list=$work/zstd-build/files
-    for file in \
-        decompress/zstd_ddict.c decompress/zstd_decompress.c decompress/huf_decompress.c decompress/huf_decompress_amd64.S \
-        decompress/zstd_decompress_block.c compress/zstdmt_compress.c compress/zstd_opt.c compress/hist.c compress/zstd_ldm.c \
-        compress/zstd_fast.c compress/zstd_compress_literals.c compress/zstd_double_fast.c compress/huf_compress.c \
-        compress/fse_compress.c compress/zstd_lazy.c compress/zstd_compress.c compress/zstd_compress_sequences.c \
-        compress/zstd_compress_superblock.c deprecated/zbuff_compress.c deprecated/zbuff_decompress.c deprecated/zbuff_common.c \
-        common/entropy_common.c common/pool.c common/threading.c common/zstd_common.c common/xxhash.c common/debug.c \
-        common/fse_decompress.c common/error_private.c dictBuilder/zdict.c dictBuilder/divsufsort.c dictBuilder/fastcover.c \
-        dictBuilder/cover.c; do
-        printf '%s\n' "$file" >> "$list"
-    done
-    (cd "$work/zstd-build" && xargs -P "${CMAKE_BUILD_PARALLEL_LEVEL:-6}" -I '{}' sh -c 'mkdir -p "$(dirname "$1")" && "$2" -O2 -c "$3/$1" -o "$1.o"' sh '{}' "$work/cc" "$zstd" < "$list")
-    rm -f "$work/zstd-build/libzstd.a"
-    (cd "$work/zstd-build" && "$tonic_ar" rcs libzstd.a $(sed 's/$/.o/' "$list"))
-    cp "$zstd/zstd.h" "$prefix/include/zstd.h"
-    cp "$work/zstd-build/libzstd.a" "$prefix/lib/libzstd.a"
+    cmake_configure "$sources/zstd-$zstd_version/build/cmake" "$work/zstd-build" \
+        -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DZSTD_BUILD_PROGRAMS=OFF -DZSTD_BUILD_TESTS=OFF -DZSTD_BUILD_SHARED=OFF \
+        -DZSTD_BUILD_STATIC=ON -DZSTD_MULTITHREAD_SUPPORT=OFF
+    cmake --build "$work/zstd-build" --target libzstd_static
+    cp "$sources/zstd-$zstd_version/lib/zstd.h" "$prefix/include/zstd.h"
+    cp "$work/zstd-build/lib/libzstd.a" "$prefix/lib/libzstd.a"
     echo "$zstd_sha256" > "$prefix/.zstd"
 fi
 
@@ -294,6 +278,10 @@ else
     llvm_digest=$(printf '%s' "$llvm_digest" | shasum -a 256 | cut -d' ' -f1)
 fi
 if [ "$(cat "$prefix/.llvm" 2> /dev/null || true)" != "$llvm_digest" ]; then
+    if [ "${TONIC_LLVM:-build}" = prebuilt ]; then
+        echo "cross: the prebuilt LLVM in $prefix does not match this checkout" >&2
+        exit 1
+    fi
     if [ "$(cat "$work/llvm-build/.configuration" 2> /dev/null || true)" != "$llvm_digest" ]; then
         rm -rf "$work/llvm-build"
         set --
