@@ -350,14 +350,14 @@ bool generateGlibcStubs(PieceSession &session, const Target &target, const Sysro
         error = target.name + ": failed to build glibc stubs: " + buildError;
         return false;
     }
-    session.entries.push_back(std::move(entry));
+    entry.lock.release();
 
     for (unsigned index = 0; index < sizeof libraries / sizeof libraries[0]; index++) {
         const Library &library = libraries[index];
         if (library.removed && compareVersions(target.glibc, library.removedIn) >= 0) {
             continue;
         }
-        outputs.push_back(session.entries.back().path("lib" + std::string(library.name) + ".so." + std::to_string(library.sover)));
+        outputs.push_back(entry.path("lib" + std::string(library.name) + ".so." + std::to_string(library.sover)));
     }
     return true;
 }

@@ -236,9 +236,8 @@ bool generateMingwImportLibrary(PieceSession &session, const Target &target, con
         error = target.name + ": failed to build " + name + ": " + buildError;
         return false;
     }
-    session.entries.push_back(std::move(entry));
-    const CacheEntry &stored = session.entries.back();
+    entry.lock.release();
     for (const std::string &part : parts)
-        paths.push_back(stored.path(part + ".lib"));
+        paths.push_back(entry.path(part + ".lib"));
     return true;
 }
