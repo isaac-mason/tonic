@@ -77,6 +77,8 @@ jobs:
           ./bootstrap
       - name: Test the cache with a fake compiler and changed inputs
         run: tests/pieces-all.sh build/stage1
+      - name: Check the runtime of the training compiler
+        run: tests/profile-runtime.sh build/stage1/out/tonic llvm-project
       - name: Regenerate the builtins lists
         if: ${{ !cancelled() }}
         run: tests/update-builtins.sh

@@ -4,7 +4,7 @@ if(NOT WIN32)
     list(REMOVE_ITEM profile_sources "${compiler_rt}/lib/profile/WindowsMMap.c")
 endif()
 add_library(tonic_profile STATIC ${profile_sources} "${compiler_rt}/lib/profile/InstrProfilingRuntime.cpp")
-target_include_directories(tonic_profile PRIVATE "${compiler_rt}/lib" "${compiler_rt}/include")
+set_target_properties(tonic_profile PROPERTIES INCLUDE_DIRECTORIES "${compiler_rt}/lib;${compiler_rt}/include")
 target_compile_definitions(tonic_profile PRIVATE COMPILER_RT_HAS_ATOMICS=1)
 target_compile_options(tonic_profile PRIVATE -fno-lto -fno-profile-generate -fno-exceptions -fvisibility=hidden
     "$<$<COMPILE_LANGUAGE:CXX>:-nostdinc++>")
