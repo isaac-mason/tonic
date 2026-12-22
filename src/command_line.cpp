@@ -55,6 +55,20 @@ bool isLinkerFlag(llvm::StringRef token, llvm::ArrayRef<const char *> names) {
     return llvm::any_of(names, [&](const char *name) { return token == name; });
 }
 
+unsigned mostMacosLinkerValues(llvm::StringRef option) {
+    if (option == "-rename_section") {
+        return 4;
+    }
+    if (isLinkerFlag(option, {"-platform_version", "-sectalign", "-sectcreate", "-sectorder", "-segcreate", "-segprot"})) {
+        return 3;
+    }
+    if (isLinkerFlag(option, {"-add_empty_section", "-alias", "-move_to_ro_segment", "-move_to_rw_segment", "-rename_segment",
+                              "-sectobjectsymbols", "-section_order", "-seg_page_size", "-segaddr"})) {
+        return 2;
+    }
+    return 1;
+}
+
 struct LibraryScan {
     const Target &target;
     const Sysroot &sysroot;
@@ -427,6 +441,7 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
     bool wantsStatic = mode && !wantsDynamic;
 
     LibraryScan scan{target, sysroot, link, librarySearchDirectories(line, target), {}, wantsStatic};
+    unsigned pendingValues = 0;
     for (const Arg *argument : parsed) {
         if (matches(*argument, {options::OPT_INPUT})) {
             llvm::StringRef path = argument->getValue();
@@ -435,8 +450,22 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
             if (scan.provides(argument->getValue())) {
                 line.drop(*argument);
             }
+        } else if (target.isDarwin && matches(*argument, {options::OPT_single__module})) {
+            line.drop(*argument);
         } else if (matches(*argument, {options::OPT_Wl_COMMA, options::OPT_Xlinker})) {
-            std::vector<std::string> kept = scan.keep(argument->getValues());
+            std::vector<const char *> words;
+            for (const char *word : argument->getValues()) {
+                llvm::StringRef text(word);
+                if (!target.isDarwin || pendingValues || text != "-single_module") {
+                    words.push_back(word);
+                }
+                if (text.starts_with("-")) {
+                    pendingValues = mostMacosLinkerValues(text);
+                } else if (pendingValues) {
+                    pendingValues--;
+                }
+            }
+            std::vector<std::string> kept = scan.keep(words);
             if (kept.empty()) {
                 line.drop(*argument);
             } else if (kept.size() != argument->getNumValues()) {

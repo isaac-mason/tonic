@@ -221,6 +221,20 @@ prints_refusal 'Profiling with -pg is not supported' -target x86_64-linux-musl -
 prints_refusal 'MemorySanitizer is not supported' -target x86_64-linux-gnu -fsanitize=memory
 prints_refusal 'AddressSanitizer is not supported' -target aarch64-windows-gnu -fsanitize=address
 
+for option in -single_module -Wl,-single_module '-Xlinker -single_module' '-Wl,-undefined -Wl,dynamic_lookup -Wl,-single_module'; do
+    # shellcheck disable=SC2086
+    runs "$option" cc -target aarch64-macos -dynamiclib $option helper.c -o helper.dylib
+    [ ! -s log ] || fail "$option prints $(head -n 1 log)"
+done
+for option in -Wl,-install_name,-single_module '-Wl,-install_name -Wl,-single_module' '-Xlinker -install_name -Xlinker -single_module'; do
+    # shellcheck disable=SC2086
+    runs "$option" cc -target aarch64-macos -dynamiclib $option helper.c -o helper.dylib -###
+    grep -q '"-install_name" "-single_module"' log || fail "$option loses the name"
+done
+runs '-alias _f -single_module' cc -target aarch64-macos -dynamiclib -Wl,-dead_strip,-alias,_f,-single_module helper.c -o helper.dylib -###
+grep -q '"-alias" "_f" "-single_module"' log || fail '-alias _f -single_module loses the name'
+refuses 'x86_64-linux-gnu -single_module' 'argument unused' cc -target x86_64-linux-gnu -Werror -shared -single_module helper.c -o helper.so
+
 if [ "$failures" -ne 0 ]; then
     echo "driver options: $failures failed" >&2
     exit 1
