@@ -46,6 +46,7 @@ jobs:
           tests/profile.sh
           tests/update-failures.sh
           python3 -B tests/bar/test_scoreboard.py
+          python3 -B tests/upstream/test_commands.py
 
   build:
     uses: ./.github/workflows/build.yml

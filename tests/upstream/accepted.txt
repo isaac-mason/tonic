@@ -1,0 +1,78 @@
+# row, target, fact, clang's value and tonic's value, each a pattern : reason
+
+* * cc1.flags none -nostdsysteminc : tonic names its own header directories in place of clang's
+* * cc1.flags none -nobuiltininc : tonic names its own header directories in place of clang's
+* * cc1*.flags none -fdebug-prefix-map : debug information names no directory of the machine that built it
+* *-linux-gnu cc1.defines none -D__GLIBC_MINOR__=31 : one header tree serves every glibc, so the version is a define, as in Zig
+compile-gnu-floor * cc1.defines none -D__GLIBC_MINOR__=28 : one header tree serves every glibc, so the version is a define, as in Zig
+* * cc1.defines none -D_LIBCPP_HAS_* : one libc++ header tree serves every target, so its configuration is on the command line, as in Zig
+* * cc1.defines none -D_LIBCPP_ABI_* : one libc++ header tree serves every target, so its configuration is on the command line, as in Zig
+* * cc1.defines none -D_LIBCPP_PSTL_BACKEND_SERIAL : one libc++ header tree serves every target, so its configuration is on the command line, as in Zig
+* * cc1.defines none -D_LIBCPP_HARDENING_MODE_DEFAULT=_LIBCPP_HARDENING_MODE_NONE : libc++'s own default, which a user's mode overrides
+* * cc1.defines none -D_LIBCPP_ASSERTION_SEMANTIC_DEFAULT=_LIBCPP_ASSERTION_SEMANTIC_HARDENING_DEPENDENT : libc++'s own default, which follows the user's hardening mode
+* * cc1.defines none -D__MSVCRT_VERSION__=0xE00 : mingw-w64 is configured for the Universal CRT, as in Zig
+[!w]* * cc1.defines none -D_WIN32_WINNT=0x0a00 : the default Windows version is 10, as in Zig
+* * cc1.defines none -D__CRT__NO_INLINE : mingw-w64's inline functions come from its library, as in Zig
+* * cc1.flags none -mno-incremental-linker-compatible : Windows objects carry no build time
+* * cc1.includes none <c++> : the reference has an empty sysroot, so it finds no C++ headers
+* * cc1.includes <frameworks> none : tonic ships no frameworks, so they are searched only in an SDK the user names
+* * cc1.includes <local> none : tonic has no directory for locally installed headers and never reads the host's
+* wasm* cc1.includes <libc> none : freestanding targets have no libc
+* *-none cc1.includes <libc> none : freestanding targets have no libc
+* * cc1.includes <libc>,<builtin> <builtin>,<libc> : clang's headers come before musl's, as in Zig
+include-order-all * cc1.includes lib,.,inc,<libc>,<builtin>,sys lib,.,inc,<builtin>,<libc>,sys : clang's headers come before musl's, as in Zig
+cxx-no-headers * cc1.flags -nostdinc++ none : tonic leaves out its own C++ directories instead
+preprocessed-input * cc1.includes none <*> : preprocessed source includes nothing, so the directories are not read
+save-temps * cc1.includes none <*> : preprocessed source includes nothing, so the directories are not read
+ubsan-compile,ubsan-gnu,ubsan-macos * cc1.flags -fsanitize-recover=* none : undefined behaviour stops the program unless the user asks to go on, as in Zig
+
+cxx-c-source * diagnostics warning:_treating_'c'_input_as_'c++'_* none : a C source stays C under c++, as in Zig
+cxx-c-source * cc1.language c++ c : a C source stays C under c++, as in Zig
+cxx-c-source * cc1.flags -fcxx-exceptions none : a C source stays C under c++, as in Zig
+cxx-c-source * cc1.flags -fdeprecated-macro none : a C source stays C under c++, as in Zig
+cxx-c-source * cc1.flags -fexceptions none : a C source stays C under c++, as in Zig
+
+environment-include * cc1.includes inc none : the host's environment does not change the output
+environment-include * cc1.includes sys none : the host's environment does not change the output
+environment-options * cc1.optimize -O3 none : the host's environment does not change the output
+environment-options * cc1.flags -mframe-pointer=none none : the host's environment does not change the output
+environment-options * cc1.flags none -mframe-pointer=all : the host's environment does not change the output
+environment-options * cc1.flags -vectorize-* none : the host's environment does not change the output
+environment-library * link.search lib none : the host's environment does not change the output
+
+link-gnu,link-gnu-arm,link-cxx-gnu,link-cxx-no-library,link-order,link-group,search-dirs,shared-input,shared-search,no-stdlib-libc,no-start-files,unwind-exceptions,debug-one-step-gnu,strip,linker-options,lto-link,unwind-library,gcc-libraries,openmp,asan-gnu,ubsan-gnu,leak-gnu,profile-gnu,link-host,environment-library,minimum-environment-link *linux* link.mode pie dynamic : Linux programs are position independent only when asked, as in Zig
+link-musl,link-cxx-musl,search-dirs-musl *-linux-musl link.mode pie static : musl links statically unless a shared library is named, as in Zig
+link-musl,link-cxx-musl,search-dirs-musl,link-pie-musl *-linux-musl link.loader /lib/ld-musl-aarch64.so.1 none : musl links statically unless a shared library is named, as in Zig
+link-gnu,link-gnu-arm,link-musl,link-cxx-gnu,link-cxx-musl,link-cxx-no-library,link-order,link-group,search-dirs,search-dirs-musl,shared-input,shared-search,no-default-libs,no-libc,unwind-exceptions,debug-one-step-gnu,strip,linker-options,lto-link,unwind-library,gcc-libraries,openmp,asan-gnu,ubsan-gnu,leak-gnu,profile-gnu,link-host,environment-library,minimum-environment-link *linux* link.entry Scrt1.o crt1.o : Linux programs are position independent only when asked, as in Zig
+link-pie-musl * link.mode pie static-pie : musl links statically unless a shared library is named, as in Zig
+link-pie-musl * link.entry Scrt1.o rcrt1.o : musl links statically unless a shared library is named, as in Zig
+link-pie-musl * link.flags none --no-dynamic-linker : musl links statically unless a shared library is named, as in Zig
+link-pie-musl * link.flags none -z,text : musl links statically unless a shared library is named, as in Zig
+* * link.startup crt*.o none : initialisers run from init_array and the frame table is found through its header, so GCC's objects are not needed
+link-gnu,link-gnu-arm,link-musl,link-cxx-no-library,link-order,link-group,search-dirs,search-dirs-musl,shared-input,shared-search,shared-static,shared-gnu,link-pie,link-no-pie,link-static-pie,link-pie-musl,no-start-files,no-libc,debug-one-step-gnu,strip,linker-options,lto-link,openmp,profile-gnu,link-host,environment-library,minimum-environment-link *linux* link.defaults unwinder none : a C link takes the unwinder only when it needs one, as in Zig
+link-windows,link-windows-arm,shared-windows,gui-windows,console-windows,static-windows,link-host,environment-library,minimum-environment-link *-windows-gnu link.defaults unwinder none : a C link takes the unwinder only when it needs one, as in Zig
+minimum-link,link-macos,link-macos-intel,link-cxx-macos,shared-macos,bundle-macos,debug-one-step,linker-options-macos,framework,sysroot-link,lto-link-macos,asan-macos,ubsan-macos,link-host,environment-library,minimum-environment-link *-macos link.defaults none builtins : macOS programs link compiler-rt, as in Zig
+* * link.flags none -adhoc_codesign : macOS outputs are signed on every host
+* * link.flags none --no-insert-timestamp : Windows outputs carry no build time
+* *-windows-gnu link.defaults none ntdll : the import libraries every Windows link gets are Zig's list
+debug-one-step * link.flags none -S : the debug information is in the dSYM, so the last link drops the names of temporary objects
+lto-link-macos * link.flags none -S : without a dSYM job the debug map would name temporary objects
+link-order * link.inputs -lm none : libc's pieces follow every input, so the names libc provides are dropped
+link-order * link.inputs -lpthread none : libc's pieces follow every input, so the names libc provides are dropped
+link-order * link.inputs -ldl none : libc's pieces follow every input, so the names libc provides are dropped
+no-stdlib,no-default-libs,no-libc x86_64-linux-gnu link.mode pie static : a glibc program linked without libc has no loader
+no-stdlib,no-default-libs,no-libc x86_64-linux-gnu link.loader /lib64/ld-linux-x86-64.so.2 none : a glibc program linked without libc has no loader
+no-stdlib-libc * link.inputs -lc none : libc's pieces follow every input, so the names libc provides are dropped
+no-stdlib-libc * link.defaults none libc : libc's pieces follow every input, so the names libc provides are dropped
+no-stdlib-libc * link.placement none defaults : libc's pieces follow every input, so the names libc provides are dropped
+gcc-libraries * link.inputs -lgcc* none : compiler-rt and libunwind stand in for GCC's libraries, as in Zig
+console-windows * link.inputs -lws2_32 none : import libraries are generated and follow every input
+console-windows * link.defaults none ws2_32 : import libraries are generated and follow every input
+link-wasm * link.entry crt1.o none : freestanding targets have no libc
+link-wasm * link.defaults libc none : freestanding targets have no libc
+link-wasm * link.placement entry none : freestanding targets have no libc
+link-wasm * link.flags none --no-entry : freestanding targets have no libc to provide the entry
+ubsan-macos * link.defaults ubsan none : the UndefinedBehaviorSanitizer runtime is linked statically
+ubsan-macos * link.flags none -force_load,<own> : the UndefinedBehaviorSanitizer runtime is linked statically
+ubsan-macos * link.defaults none c++ : the UndefinedBehaviorSanitizer runtime is linked statically
+ubsan-macos * link.rpath * none : the UndefinedBehaviorSanitizer runtime is linked statically

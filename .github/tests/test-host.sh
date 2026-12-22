@@ -7,7 +7,7 @@ tmp=$(mktemp -d "${TMPDIR:-/tmp}/tonic-test-host.XXXXXX")
 tmp=$(cd "$tmp" && pwd)
 trap 'rm -rf "$tmp"' EXIT
 stub=$tmp/repo
-mkdir -p "$stub/.github/scripts" "$stub/tests/bar" "$stub/tests/real" "$stub/bin"
+mkdir -p "$stub/.github/scripts" "$stub/tests/bar" "$stub/tests/real" "$stub/tests/upstream" "$stub/bin"
 stub=$(cd "$stub" && pwd)
 cp "$repo/.github/scripts/test-host.sh" "$stub/.github/scripts/test-host.sh"
 chmod +x "$stub/.github/scripts/test-host.sh"
@@ -156,6 +156,14 @@ echo "$ROOT/fake-clang" > "$dir/path"
 [ "${PHASE_FAIL:-}" != reference ] || exit 1
 EOF
 
+write_stub tests/upstream/commands.py <<'EOF'
+with open(os.environ["TEST_LOG"], "a") as log:
+    print("commands", *sys.argv[1:], file=log)
+if sys.argv[2:] != [os.environ["ROOT"] + "/fake-clang"]:
+    sys.exit("commands: the reference clang is missing")
+sys.exit(os.environ.get("PHASE_FAIL") == "commands")
+EOF
+
 write_stub tests/bar.sh <<'EOF'
 echo "bar $*" >> "$TEST_LOG"
 [ "${TONIC_BAR_EARLY_UPDATE:-}" = 1 ] || { echo "bar: TONIC_BAR_EARLY_UPDATE is not 1" >&2; exit 1; }
@@ -194,7 +202,7 @@ sequence_for() {
     if [ -n "$clang_id" ]; then
         out="$out update frontend cmake-ar build-systems cache determinism programs run-programs cxx rc ubsan asan tsan runtimes"
         if [ "$compare" = 1 ]; then out="$out control"; fi
-        out="$out real reference bar"
+        out="$out real reference commands bar"
     else
         out="$out frontend cmake-ar build-systems cache determinism programs run-programs cxx rc ubsan asan tsan runtimes"
         if [ "$compare" = 1 ]; then out="$out control"; fi
@@ -370,7 +378,7 @@ status=0
 expect_eq "$(log_phases "$CASE_DIR/log")" "version" "missing Mac headers stops before plugin"
 echo "ok: missing unpacked Mac headers stops before plugin"
 
-for phase in install version plugin update frontend cmake-ar build-systems cache determinism programs run-programs cxx rc ubsan asan tsan runtimes control real reference bar; do
+for phase in install version plugin update frontend cmake-ar build-systems cache determinism programs run-programs cxx rc ubsan asan tsan runtimes control real reference commands bar; do
     host=x86_64-linux
     if [ "$phase" = plugin ]; then host=aarch64-macos; fi
     start_case "$host" "$phase" 1 0 123

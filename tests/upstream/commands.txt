@@ -1,0 +1,156 @@
+# name                  language target                    arguments, or arguments => the message tonic refuses them with
+
+compile-gnu             c        x86_64-linux-gnu          -c a.c
+compile-gnu-floor       c        x86_64-linux-gnu.2.28     -c a.c
+compile-musl            c        x86_64-linux-musl         -c a.c
+compile-macos           c        aarch64-macos             -c a.c
+compile-windows         c        x86_64-windows-gnu        -c a.c
+compile-wasm            c        wasm32-freestanding       -c a.c
+compile-none            c        x86_64-linux-none         -c a.c
+compile-host            c        -                         -c a.c
+
+cxx-gnu                 c++      x86_64-linux-gnu          -c a.cpp
+cxx-c-source            c++      x86_64-linux-gnu          -c a.c
+cxx-standard            c++      x86_64-linux-gnu          -std=c++20 -fno-exceptions -fno-rtti -c a.cpp
+cxx-no-headers          c++      x86_64-linux-gnu          -nostdinc++ -c a.cpp
+objc                    c        aarch64-macos             -c a.m
+objcxx                  c        aarch64-macos             -c a.mm
+objcxx-x                c        aarch64-macos             -x objective-c++ -c a.txt
+
+optimize-size           c        aarch64-macos             -Os -c a.c
+debug-dwarf4            c        x86_64-linux-gnu          -gdwarf-4 -c a.c
+debug-split             c        x86_64-linux-gnu          -g -gsplit-dwarf -c a.c
+debug-macos             c        aarch64-macos             -g -c a.c
+debug-codeview          c        x86_64-windows-gnu        -g -gcodeview -c a.c
+lto                     c        x86_64-linux-gnu          -flto -O2 -c a.c
+
+pic-off                 c        x86_64-linux-gnu          -fno-pic -c a.c
+pic                     c        x86_64-linux-musl         -fPIC -c a.c
+pie-off                 c        x86_64-linux-gnu          -fno-pie -c a.c
+pic-macos-off           c        x86_64-macos              -fno-pic -c a.c
+static-compile          c        x86_64-linux-musl         -static -c a.c
+
+cpu-arm                 c        aarch64-linux-gnu         -mcpu=neoverse-n1 -c a.c
+cpu-macos               c        aarch64-macos             -mcpu=apple-m4 -c a.c
+cpu-wasm                c        wasm32-freestanding       -msimd128 -matomics -mbulk-memory -c a.c
+
+defines                 c        x86_64-linux-gnu          -DONE -D TWO=2 -UONE '-DTEXT="a b"' -c a.c
+winver                  c        x86_64-windows-gnu        -Werror -D_WIN32_WINNT=0x0601 -c a.c
+hardening               c++      x86_64-linux-gnu          -D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST -c a.cpp
+fortify                 c        x86_64-linux-gnu          -O2 -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection -c a.c
+include-order           c        x86_64-linux-gnu          -isystem inc -c a.c
+include-order-all       c        aarch64-linux-musl        -idirafter sys -isystem inc -I. -iquote lib -c a.c
+include-order-macos     c        aarch64-macos             -isystem inc -Isys -c a.c
+include-order-windows   c        x86_64-windows-gnu        -isystem inc -Isys -c a.c
+include-none            c        x86_64-linux-gnu          -nostdinc -Iinc -c a.c
+include-no-libc         c        x86_64-linux-gnu          -nostdlibinc -c a.c
+framework-search        c        aarch64-macos             -Fsdk/System/Library/Frameworks -c a.c
+environment-include     c        x86_64-linux-gnu          CPATH=inc C_INCLUDE_PATH=sys -c a.c
+environment-options     c        x86_64-linux-gnu          CCC_OVERRIDE_OPTIONS=+-O3 -c a.c
+
+warnings                c        x86_64-linux-gnu          -Wall -Wextra -Wpedantic -Werror=return-type -Wno-unused-parameter -c a.c
+visibility              c        aarch64-linux-gnu         -fvisibility=hidden -ffunction-sections -fdata-sections -fno-plt -c a.c
+common-flags            c        x86_64-linux-gnu          -fno-strict-aliasing -fwrapv -fno-omit-frame-pointer -funwind-tables -pthread -c a.c
+freestanding            c        x86_64-linux-none         -ffreestanding -fno-stack-protector -mno-red-zone -mcmodel=kernel -c a.c
+dependencies            c        x86_64-linux-gnu          -MD -MT a.o -MF a.d -c a.c -o a.o
+preprocess              c        x86_64-linux-gnu          -E -dM a.c
+assembly                c        x86_64-linux-gnu          -S -masm=intel a.c -o -
+assemble                c        x86_64-linux-gnu          -c a.s
+assemble-preprocessed   c        aarch64-macos             -DVALUE=1 -c a.S
+preprocessed-input      c        x86_64-linux-gnu          -c a.i
+header                  c        x86_64-linux-gnu          -x c-header pre.h -o pre.pch
+response-file           c        x86_64-linux-gnu          @flags.rsp -c a.c
+save-temps              c        x86_64-linux-gnu          -save-temps -c a.c
+unused-argument         c        x86_64-linux-gnu          -lm -c a.c
+unknown-argument        c        x86_64-linux-gnu          -fno-such-flag -c a.c
+missing-input           c        x86_64-linux-gnu          -c missing.c
+ubsan-compile           c        x86_64-linux-gnu          -fsanitize=undefined -c a.c
+ubsan-recover           c        aarch64-macos             -fsanitize=undefined -fsanitize-recover=undefined -c a.c
+
+target-twice            c        aarch64-linux-gnu         --target=x86_64-linux-gnu -c a.c
+
+minimum-version         c        aarch64-macos             -mmacosx-version-min=12.0 -c a.c
+minimum-environment     c        aarch64-macos             MACOSX_DEPLOYMENT_TARGET=12.0 -c a.c
+minimum-environment-host c       -                         MACOSX_DEPLOYMENT_TARGET=12.0 -c a.c
+minimum-environment-flag c       -                         MACOSX_DEPLOYMENT_TARGET=12.0 -mmacos-version-min=14.0 -c a.c
+minimum-environment-empty c      -                         MACOSX_DEPLOYMENT_TARGET= -c a.c
+minimum-environment-bad c        -                         MACOSX_DEPLOYMENT_TARGET=twelve -c a.c
+minimum-environment-link c       -                         MACOSX_DEPLOYMENT_TARGET=12.0 main.o
+minimum-environment-linux c      x86_64-linux-gnu          MACOSX_DEPLOYMENT_TARGET=12.0 -c a.c
+minimum-targetos        c        -                         -mtargetos=macos12.0 -c a.c
+minimum-link            c        aarch64-macos             -mmacosx-version-min=12.0 main.o
+
+link-gnu                c        x86_64-linux-gnu          a.c
+link-gnu-arm            c        aarch64-linux-gnu         a.c -o program
+link-musl               c        aarch64-linux-musl        a.c
+link-macos              c        aarch64-macos             a.c
+link-macos-intel        c        x86_64-macos              a.c
+link-windows            c        x86_64-windows-gnu        a.c
+link-windows-arm        c        aarch64-windows-gnu       a.c
+link-wasm               c        wasm32-freestanding       a.c
+link-host               c        -                         a.c
+link-cxx-gnu            c++      x86_64-linux-gnu          a.cpp
+link-cxx-musl           c++      aarch64-linux-musl        a.cpp
+link-cxx-macos          c++      aarch64-macos             a.cpp
+link-cxx-windows        c++      x86_64-windows-gnu        a.cpp
+link-cxx-no-library     c++      x86_64-linux-gnu          -nostdlib++ a.cpp
+link-order              c        x86_64-linux-gnu          main.o -Llib -lx b.o -lm -lpthread -ldl
+link-group              c        x86_64-linux-gnu          main.o -Llib -Wl,--start-group -lx -Wl,--end-group -Wl,--whole-archive lib/libx.a -Wl,--no-whole-archive
+search-dirs             c        aarch64-linux-gnu         main.o -Llib -Linc -lz
+search-dirs-musl        c        aarch64-linux-musl        main.o -lz
+environment-library     c        -                         LIBRARY_PATH=lib main.o
+shared-input            c        aarch64-linux-musl        main.o ./lib/libshared.so
+shared-search           c        aarch64-linux-musl        main.o -Llib -lshared
+shared-static           c        aarch64-linux-musl        -static main.o -Llib -lboth
+shared-gnu              c        x86_64-linux-gnu          -shared -fPIC b.c -o libb.so -Wl,-soname,libb.so.1
+shared-cxx              c++      x86_64-linux-gnu          -shared -fPIC a.cpp -o liba.so
+shared-macos            c        aarch64-macos             -dynamiclib b.c -o libb.dylib -install_name @rpath/libb.dylib -current_version 1.2 -compatibility_version 1.0
+bundle-macos            c        aarch64-macos             -bundle -undefined dynamic_lookup b.c -o b.so
+shared-windows          c        x86_64-windows-gnu        -shared b.c -o b.dll -Wl,--out-implib,libb.dll.a
+relocatable             c        x86_64-linux-gnu          -r main.o b.o -o all.o
+link-pie                c        x86_64-linux-gnu          -fPIE -pie a.c
+link-no-pie             c        x86_64-linux-gnu          -no-pie a.c
+link-static-pie         c        x86_64-linux-musl         -static-pie a.c
+link-pie-musl           c        aarch64-linux-musl        -pie a.c
+no-stdlib               c        x86_64-linux-gnu          -nostdlib -ffreestanding start.c
+no-stdlib-musl          c        aarch64-linux-musl        -nostdlib -static start.c
+no-stdlib-libc          c        x86_64-linux-gnu          -nostdlib start.c -lc
+no-start-files          c        x86_64-linux-gnu          -nostartfiles start.c
+no-default-libs         c        x86_64-linux-gnu          -nodefaultlibs main.o
+no-libc                 c        x86_64-linux-gnu          -nolibc main.o
+no-stdlib-windows       c        x86_64-windows-gnu        -nostdlib main.o
+no-stdlib-macos         c        aarch64-macos             -nostdlib main.o
+unwind-exceptions       c        x86_64-linux-gnu          -fexceptions a.c
+debug-one-step          c        aarch64-macos             -g a.c -o a
+debug-one-step-gnu      c        x86_64-linux-gnu          -g a.c -o a
+strip                   c        x86_64-linux-gnu          -s main.o
+linker-options          c        x86_64-linux-gnu          main.o -Wl,-z,now -Wl,--gc-sections -Wl,--as-needed -Wl,-rpath,/opt/lib -rdynamic
+linker-options-macos    c        aarch64-macos             main.o -Wl,-dead_strip -Wl,-rpath,@loader_path -Wl,-exported_symbols_list,exports.txt
+framework               c        aarch64-macos             -isysroot sdk main.o -framework Sample -lextra
+sysroot-link            c        aarch64-macos             --sysroot=sdk main.o -lextra
+gui-windows             c        x86_64-windows-gnu        -mwindows main.o
+console-windows         c        x86_64-windows-gnu        -mconsole main.o -lws2_32
+static-windows          c        x86_64-windows-gnu        -static main.o
+lto-link                c        x86_64-linux-gnu          -flto=thin -O2 a.c
+lto-link-macos          c        aarch64-macos             -flto a.c
+unwind-library          c        x86_64-linux-gnu          -rtlib=compiler-rt -unwindlib=libunwind main.o
+gcc-libraries           c        x86_64-linux-gnu          main.o -lgcc_s -lgcc
+openmp                  c        x86_64-linux-gnu          -fopenmp a.c
+asan-gnu                c        x86_64-linux-gnu          -fsanitize=address a.c
+asan-macos              c        aarch64-macos             -fsanitize=address a.c
+ubsan-gnu               c        x86_64-linux-gnu          -fsanitize=undefined a.c
+ubsan-macos             c        aarch64-macos             -fsanitize=undefined a.c
+tsan-gnu                c        x86_64-linux-gnu          -fsanitize=thread a.c
+leak-gnu                c        x86_64-linux-gnu          -fsanitize=leak a.c
+profile-gnu             c        x86_64-linux-gnu          -fprofile-instr-generate a.c
+
+refuse-memory           c        x86_64-linux-gnu          -fsanitize=memory a.c => MemorySanitizer is not supported
+refuse-hwaddress        c        aarch64-linux-gnu         -fsanitize=hwaddress a.c => HWAddressSanitizer is not supported
+refuse-shared-asan      c        x86_64-linux-gnu          -fsanitize=address -shared-libsan a.c => the shared AddressSanitizer runtime is not supported
+refuse-bfd              c        x86_64-linux-gnu          -fuse-ld=bfd a.c => invalid linker name in argument '-fuse-ld=bfd'
+refuse-mold             c        aarch64-linux-musl        -fuse-ld=mold a.c => invalid linker name in argument '-fuse-ld=mold'
+refuse-glibc-new        c        x86_64-linux-gnu.9.99     a.c => glibc
+refuse-glibc-static     c        x86_64-linux-gnu          -static a.c => glibc requires dynamic linking
+refuse-riscv            c        riscv64-linux-gnu         -c a.c => unsupported target 'riscv64-linux-gnu'
+refuse-msvc             c        x86_64-pc-windows-msvc    -c a.c => x86_64-pc-windows-msvc
+refuse-android          c        aarch64-linux-android     -c a.c => unsupported target 'aarch64-linux-android'

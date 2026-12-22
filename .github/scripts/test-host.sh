@@ -222,6 +222,11 @@ phase_reference() {
     printf '%s\n' "$clang" > "$work/reference/selected"
 }
 
+phase_commands() {
+    "$(command -v python3 || command -v python)" -B tests/upstream/commands.py "$tonic" \
+        "$(cat "$work/reference/selected")" | tee "$results/commands.txt"
+}
+
 phase_bar() {
     local clang
     if [ -z "$archive" ]; then
@@ -272,6 +277,7 @@ esac
 run_phase real phase_real
 if [ -n "$clang_run_id" ]; then
     run_phase reference phase_reference
+    run_phase commands phase_commands
     run_phase bar phase_bar
 fi
 if [ -n "$failed_phases" ]; then
