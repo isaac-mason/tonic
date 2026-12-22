@@ -69,13 +69,19 @@ struct LibraryScan {
         }
         switch (libraryRole(target, name)) {
         case LibraryRole::Libc:
+            link.libc = true;
+            return true;
         case LibraryRole::CompilerRuntime:
+            link.compilerRuntime = true;
             return true;
         case LibraryRole::Cxx:
             link.cxx = true;
             return true;
         case LibraryRole::Unwinder:
+            link.unwinder = true;
+            return true;
         case LibraryRole::CompilerRuntimeAndUnwinder:
+            link.compilerRuntime = true;
             link.unwinder = true;
             return true;
         case LibraryRole::None:
@@ -311,7 +317,13 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
     link.relocatable = parsed.hasArg(options::OPT_r);
     link.pie = parsed.hasArg(options::OPT_static_pie) || parsed.hasFlag(options::OPT_pie, options::OPT_no_pie, false);
     link.verbose = parsed.hasArg(options::OPT_v);
-    link.cxx = compilesCxx(line);
+
+    bool noLibraries = parsed.hasArg(options::OPT_nostdlib, options::OPT_nodefaultlibs);
+    link.startFiles = !parsed.hasArg(options::OPT_nostdlib, options::OPT_nostartfiles);
+    link.compilerRuntime = !noLibraries;
+    link.libc = !noLibraries && !parsed.hasArg(options::OPT_nolibc);
+    link.cxxLibrary = !noLibraries && !parsed.hasArg(options::OPT_nostdlibxx);
+    link.cxx = link.cxxLibrary && compilesCxx(line);
 
     const Arg *mode = parsed.getLastArg(options::OPT_static, options::OPT_static_pie, options::OPT_dynamic);
     bool wantsDynamic = mode && mode->getOption().matches(options::OPT_dynamic);
@@ -345,7 +357,7 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
     }
     link.staticLink = !link.dynamic;
     link.staticMacro = parsed.hasArg(options::OPT_static);
-    if (wantsStatic && (target.libc == Libc::Glibc || (target.libc == Libc::Musl && interposesLibc))) {
+    if (wantsStatic && link.libc && (target.libc == Libc::Glibc || (target.libc == Libc::Musl && interposesLibc))) {
         error = std::string(target.libc == Libc::Glibc ? "glibc" : "a sanitizer") + " requires dynamic linking; " + mode->getAsString(parsed) + " is not supported for " + target.name;
         return false;
     }

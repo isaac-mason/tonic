@@ -30,9 +30,14 @@ needs_interpreter() {
     if grep -aq '/ld-musl-' "$1"; then echo yes; else echo no; fi
 }
 
+echo 'void _start(void) { for (;;) {} }' > start.c
 echo 'int main(void) { return 0; }' > main.c
+echo 'int puts(const char *); void _start(void) { puts("x"); for (;;) {} }' > libc.c
+echo 'int puts(const char *); int main(void) { return puts("x"); }' > uses.c
 echo 'int helper(void) { return 7; }' > helper.c
 echo 'int helper(void); int main(void) { return helper() - 7; }' > use_helper.c
+echo '#include <string>
+int main() { return static_cast<int>(std::to_string(1).size()) - 1; }' > string.cpp
 cat > unwind.c <<'EOS'
 int _Unwind_Backtrace(int (*)(void *, void *), void *);
 static int frame(void *context, void *data) { (void)context; (void)data; return 0; }
@@ -40,6 +45,13 @@ int main(void) { return _Unwind_Backtrace(frame, 0) == 99; }
 EOS
 for arch in x86_64 aarch64; do
     for target in "$arch-linux-musl" "$arch-linux-gnu"; do
+        links "$target -nostdlib" cc -target "$target" -nostdlib start.c -o start
+        links "$target -nostartfiles" cc -target "$target" -nostartfiles libc.c -o start
+        links "$target -nostdlib -lc" cc -target "$target" -nostdlib libc.c -lc -o start
+        refuses "$target -nostdlib" puts cc -target "$target" -nostdlib libc.c -o start
+        refuses "$target -nodefaultlibs" puts cc -target "$target" -nodefaultlibs uses.c -o start
+        refuses "$target -nolibc" puts cc -target "$target" -nolibc uses.c -o start
+        refuses "$target -nostdlib++" 'undefined symbol' c++ -target "$target" -nostdlib++ string.cpp -o start
         for library in gcc gcc_s gcc_eh atomic; do
             links "$target -l$library" cc -target "$target" main.c "-l$library" -o main
         done
@@ -93,6 +105,9 @@ for arch in x86_64 aarch64; do
         links "$target own lib$library.a" ar rcs "own/lib$library.a" own/helper.o
         links "$target own -l$library" cc -target "$target" use_helper.c -Lown "-l$library" -o own/main.exe
     done
+
+    refuses "$arch-windows-gnu -nostdlib" puts cc -target "$arch-windows-gnu" -nostdlib uses.c -o main.exe
+    refuses "$arch-macos -nostdlib" puts cc -target "$arch-macos" -nostdlib uses.c -o main
 done
 
 if [ "$failures" -ne 0 ]; then

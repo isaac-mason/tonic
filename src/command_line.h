@@ -33,6 +33,10 @@ struct LinkOptions {
     bool pie = false;
     bool staticLink = false;
     bool dynamic = false;
+    bool startFiles = true;
+    bool compilerRuntime = true;
+    bool libc = true;
+    bool cxxLibrary = true;
     bool cxx = false;
     bool unwinder = false;
     bool verbose = false;

@@ -125,7 +125,8 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
     std::string compilerRuntime;
     std::string compilerRuntimeError;
     PieceRequest compilerRuntimeRequest{"libcompiler_rt.a", target, pic, options.pie, options.dynamic};
-    if (!resolvePiece(session, sysroot, compilerRuntimeRequest, compilerRuntime, compilerRuntimeError) &&
+    if (options.compilerRuntime &&
+        !resolvePiece(session, sysroot, compilerRuntimeRequest, compilerRuntime, compilerRuntimeError) &&
         compilerRuntimeError.rfind("tonic: missing ", 0) != 0) {
         llvm::errs() << compilerRuntimeError << "\n";
         return 1;
@@ -243,12 +244,15 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
     case Libc::None:
         break;
     case Libc::Musl: {
-        if (!options.shared) {
+        if (!options.shared && options.startFiles) {
             std::string crt;
             if (!resolve(options.pie ? (options.dynamic ? "Scrt1.o" : "rcrt1.o") : "crt1.o", crt)) {
                 return 1;
             }
             leading.push_back(crt);
+        }
+        if (!options.libc) {
+            break;
         }
         if (options.dynamic) {
             std::string stub;
@@ -267,12 +271,15 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
     }
     case Libc::Glibc: {
         std::string pieces = glibcVariant(target.glibc) + "/";
-        if (!options.shared) {
+        if (!options.shared && options.startFiles) {
             std::string crt;
             if (!resolve(pieces + (options.pie ? "Scrt1.o" : "crt1.o"), crt)) {
                 return 1;
             }
             leading.push_back(crt);
+        }
+        if (!options.libc) {
+            break;
         }
         if (!temporary.create()) {
             llvm::errs() << "tonic: unable to create a temporary directory\n";
@@ -295,20 +302,29 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
         break;
     }
     case Libc::Mingw: {
-        std::string crt;
-        std::string mingw;
-        if (!resolve(options.shared ? "dllcrt2.o" : "crt2.o", crt) || !resolve("libmingw32.a", mingw)) {
-            return 1;
+        if (options.startFiles) {
+            std::string crt;
+            if (!resolve(options.shared ? "dllcrt2.o" : "crt2.o", crt)) {
+                return 1;
+            }
+            leading.push_back(crt);
         }
-        leading.push_back(crt);
-        trailing.push_back(mingw);
+        if (options.libc) {
+            std::string mingw;
+            if (!resolve("libmingw32.a", mingw)) {
+                return 1;
+            }
+            trailing.push_back(mingw);
+        }
         break;
     }
     case Libc::Darwin:
         leading.push_back("-adhoc_codesign");
         leading.push_back("-syslibroot");
         leading.push_back(sysroot.libc + "/darwin");
-        trailing.push_back(sysroot.libc + "/darwin/libSystem.tbd");
+        if (options.libc) {
+            trailing.push_back(sysroot.libc + "/darwin/libSystem.tbd");
+        }
         break;
     }
 
@@ -322,7 +338,7 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
             return 1;
         }
         std::vector<std::string> names;
-        for (unsigned i = 0; i < mingwAlwaysLinkedLibraryCount; i++) {
+        for (unsigned i = 0; options.libc && i < mingwAlwaysLinkedLibraryCount; i++) {
             names.push_back(mingwAlwaysLinkedLibraries[i]);
         }
         if (!runtimes.empty()) {
