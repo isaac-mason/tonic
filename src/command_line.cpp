@@ -18,6 +18,7 @@
 #include "runtimes.h"
 
 #include <cstdlib>
+#include <optional>
 #include <utility>
 
 using llvm::opt::Arg;
@@ -78,6 +79,8 @@ struct LibraryScan {
     std::vector<bool> saved;
     bool staticOnly = false;
     bool findsShared = false;
+    std::vector<std::vector<std::string>> kept = {};
+    std::optional<size_t> awaitsName = {};
 
     bool provides(llvm::StringRef name) {
         LibraryKind kind = findLibrary(target, name, directories, staticOnly);
@@ -126,30 +129,28 @@ struct LibraryScan {
         if (isLinkerFlag(token, {"-pie", "--pie"})) link.pie = true;
     }
 
-    std::vector<std::string> keep(llvm::ArrayRef<const char *> tokens) {
-        std::vector<std::string> kept;
-        for (size_t i = 0; i < tokens.size(); i++) {
-            llvm::StringRef token = tokens[i];
-            llvm::StringRef name = token;
-            bool separate = false;
-            if (!name.consume_front("--library=") && !name.consume_front("-l")) {
-                separate = token == "--library" && i + 1 < tokens.size();
-                name = separate ? tokens[i + 1] : "";
-            } else if (name.empty() && i + 1 < tokens.size()) {
-                separate = true;
-                name = tokens[i + 1];
+    void keep(llvm::ArrayRef<const char *> tokens) {
+        size_t current = kept.size();
+        kept.emplace_back();
+        for (llvm::StringRef token : tokens) {
+            if (awaitsName) {
+                size_t holder = *std::exchange(awaitsName, std::nullopt);
+                if (provides(token)) {
+                    kept[holder].pop_back();
+                } else {
+                    kept[current].push_back(token.str());
+                }
+                continue;
             }
-            if (!name.empty() && provides(name)) {
-                i += separate;
+            llvm::StringRef name = token;
+            if (isLinkerFlag(token, {"-l", "-library", "--library"})) {
+                awaitsName = current;
+            } else if ((name.consume_front("--library=") || name.consume_front("-library=") || name.consume_front("-l")) && !name.empty() && provides(name)) {
                 continue;
             }
             readFlag(token);
-            kept.push_back(token.str());
-            if (separate) {
-                kept.push_back(tokens[++i]);
-            }
+            kept[current].push_back(token.str());
         }
-        return kept;
     }
 };
 
@@ -502,6 +503,7 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
     bool wantsStatic = mode && !wantsDynamic;
 
     LibraryScan scan{target, sysroot, link, librarySearchDirectories(line, target), {}, wantsStatic};
+    std::vector<const Arg *> linkerArguments;
     unsigned pendingValues = 0;
     for (const Arg *argument : parsed) {
         if (matches(*argument, {options::OPT_INPUT})) {
@@ -526,12 +528,15 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
                     pendingValues--;
                 }
             }
-            std::vector<std::string> kept = scan.keep(words);
-            if (kept.empty()) {
-                line.drop(*argument);
-            } else if (kept.size() != argument->getNumValues()) {
-                line.replace(*argument, "-Wl," + llvm::join(kept, ","));
-            }
+            scan.keep(words);
+            linkerArguments.push_back(argument);
+        }
+    }
+    for (const auto &[argument, words] : llvm::zip_equal(linkerArguments, scan.kept)) {
+        if (words.empty()) {
+            line.drop(*argument);
+        } else if (words.size() != argument->getNumValues()) {
+            line.replace(*argument, "-Wl," + llvm::join(words, ","));
         }
     }
 

@@ -261,6 +261,11 @@ for arch in x86_64 aarch64; do
         links "$target own helper.o" cc -target "$target" -c helper.c -o own/helper.o
         links "$target own lib$library.a" ar rcs "own/lib$library.a" own/helper.o
         links "$target own -l$library" cc -target "$target" use_helper.c -Lown "-l$library" -o own/main.exe
+        case $target in
+        *-macos) ;;
+        *) links "$target own -Xlinker -l" cc -target "$target" use_helper.c -Lown -Xlinker -l -Xlinker "$library" -o own/main.exe ;;
+        esac
+        links "$target -Xlinker -l" cc -target "$target" main.c -Xlinker -l -Xlinker "$library" -o own/main.exe
         for option in -Wl,-Lown -Wl,-L,own '-Xlinker -L -Xlinker own'; do
             # shellcheck disable=SC2086
             links "$target $option -l$library" cc -target "$target" use_helper.c $option "-l$library" -o own/main.exe
@@ -271,6 +276,13 @@ for arch in x86_64 aarch64; do
                 # shellcheck disable=SC2086
                 links "$target $option -l$library" cc -target "$target" use_helper.c $option "-l$library" -o own/main.exe
             done
+        done
+        for option in "-Wl,-l,$library" "-Wl,-l -Wl,$library" "-Xlinker -l -Xlinker $library" "-Wl,-library=$library" "-Wl,-library,$library" \
+            "-Wl,--library,$library" "-Xlinker --library -Xlinker $library" "-Wl,--as-needed,--library -Wl,$library,--no-as-needed"; do
+            # shellcheck disable=SC2086
+            links "$target own $option" cc -target "$target" use_helper.c -Lown $option -o own/main.exe
+            # shellcheck disable=SC2086
+            links "$target $option" cc -target "$target" main.c $option -o own/main.exe
         done
     done
 
