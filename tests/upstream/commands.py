@@ -28,6 +28,7 @@ TRIPLES = {
 }
 
 MACOS_DEFAULT = "15.0"
+LINKER_VERSION = "1115"
 
 HOST_VARIABLES = """
     SDKROOT CPATH C_INCLUDE_PATH CPLUS_INCLUDE_PATH OBJC_INCLUDE_PATH OBJCPLUS_INCLUDE_PATH LIBRARY_PATH COMPILER_PATH
@@ -378,7 +379,7 @@ def printed_jobs(log):
 def diagnostics(log):
     found = set()
     for line in log.splitlines():
-        match = re.match(r"(?:clang(?:\+\+)?|tonic)(?:\.exe)?: ((?:fatal )?(?:error|warning): .*)", line)
+        match = re.match(r"(?:clang(?:\+\+)?(?:-\d+)?|tonic)(?:\.exe)?: ((?:fatal )?(?:error|warning): .*)", line)
         if match:
             found.add(re.sub(r" \[-W[^]]*\]$", "", match[1]))
         elif line.startswith("tonic: "):
@@ -386,8 +387,22 @@ def diagnostics(log):
     return found
 
 
-def observe(status, log, row_arguments, paths):
-    jobs = printed_jobs(log)
+def without_first(arguments, words):
+    for index in range(len(arguments) - len(words) + 1):
+        if words and arguments[index:index + len(words)] == words:
+            return arguments[:index] + arguments[index + len(words):]
+    return arguments
+
+
+def name_host_glibc(facts, version):
+    own = f"-D__GLIBC_MINOR__={version}"
+    return {key: ["-D__GLIBC_MINOR__=<host>" if item == own else item for item in value] if key[1] == "defines" else value
+            for key, value in facts.items()}
+
+
+def observe(status, log, row_arguments, paths, host_link=()):
+    jobs = [(name, without_first(arguments, list(host_link)) if name == "link" else arguments)
+            for name, arguments in printed_jobs(log)]
     facts = {("", "exit"): str(status), ("", "diagnostics"): diagnostics(log)}
     facts[("", "jobs")] = [name for name, _ in jobs]
     counts = {}
@@ -513,6 +528,8 @@ def clang_arguments(row, target, sysroot, tools):
                  "--start-no-unused-arguments", "--gcc-toolchain=" + str(sysroot)]
     if not any(argument.startswith(("-isysroot", "--sysroot")) for argument in row.arguments):
         arguments += ["-isysroot", str(sysroot)] if darwin else ["--sysroot=" + str(sysroot)]
+    if darwin:
+        arguments.append("-mlinker-version=" + LINKER_VERSION)
     if "wasm" not in target:
         linker = "ld64.lld" if darwin else "ld.lld"
         arguments += ["-fuse-ld=lld", "--ld-path=" + str(tools / (linker + EXE))]
@@ -547,13 +564,28 @@ def prepare(rows, clang, tonic, work, environment):
                 raise SystemExit(f"commands: cannot prepare the inputs for {target}\n{log}")
 
 
-def default_macos_minimum(clang, work, environment):
-    (work / "a.c").write_text(SOURCES["a.c"])
-    _, log = clang.run(["-target", "arm64-apple-macos", "-c", "a.c", "-###"], work, environment)
-    return re.search(r'"-triple" "arm64-apple-macosx?([\d.]+)"', log)[1]
+class Host:
+    def __init__(self, clang, work, environment):
+        (work / "a.c").write_text(SOURCES["a.c"])
+        self.macos = set()
+        for arch in ("arm64", "x86_64"):
+            log = self.probe(clang, f"{arch}-apple-macos", work, environment)
+            self.macos.add(re.search(r'"-triple" "\w+-apple-macosx?([\d.]+)"', log)[1])
+            self.macos.add(re.search(r'"-platform_version" "macos" "([\d.]+)"', log)[1])
+        links = [arguments for name, arguments in
+                 printed_jobs(self.probe(clang, "x86_64-linux-gnu", work, environment)) if name == "link"]
+        relro = ["-z", "relro"]
+        self.linux_link = relro if without_first(links[0], relro) != links[0] else []
+        name, version = platform.libc_ver()
+        self.glibc = version.partition(".")[2] if name == "glibc" else None
+
+    @staticmethod
+    def probe(clang, triple, work, environment):
+        row = argparse.Namespace(language="c", arguments=[])
+        return clang.run([*clang_arguments(row, triple, work / "sysroot", work / "tools"), "a.c", "-###"], work, environment)[1]
 
 
-def run_row(row, clang, tonic, work, base, unversioned):
+def run_row(row, clang, tonic, work, base, host):
     environment = {**base, **row.environment}
     directory = Path(tempfile.mkdtemp(dir=work)).resolve()
     mode = "c++" if row.language == "c++" else "cc"
@@ -574,13 +606,17 @@ def run_row(row, clang, tonic, work, base, unversioned):
     paths = Paths(directory, roots)
     arguments = clang_arguments(row, row.target, work / "sysroot", work / "tools") + row.arguments
     status, log = clang.run([*arguments, "-###"], directory, environment)
-    expected = observe(status, log, row.arguments, paths)
-    if row.target != "-" and unversioned in (expected.get(("cc1#1", "minimum-os")), expected.get(("link#1", "minimum-os"))):
+    linux = "linux" in host_target(row.target)
+    host_link = host.linux_link if linux else []
+    expected = observe(status, log, row.arguments, paths, host_link)
+    if row.target != "-" and host.macos & {expected.get((job, "minimum-os")) for job in ("cc1#1", "link#1")}:
         arguments += ["-target", re.sub(r"(macosx?|darwin)$", "macos" + MACOS_DEFAULT, clang_triple(row.target))]
         status, log = clang.run([*arguments, "-###"], directory, environment)
         expected = observe(status, log, row.arguments, paths)
     status, trace = tonic.run([*selected, *row.arguments, "-###"], directory, environment)
     actual = observe(status, trace, row.arguments, paths)
+    if row.target == "-" and host.glibc:
+        actual = name_host_glibc(actual, host.glibc)
     if "link" in expected[("", "jobs")] and status == 0:
         actual = {key: value for key, value in actual.items() if not key[0].startswith("link")}
         _, trace = tonic.run([*selected, *row.arguments, "-v"], directory, environment)
@@ -626,10 +662,10 @@ def main():
         environment = {name: value for name, value in os.environ.items() if name not in HOST_VARIABLES}
         environment["TONIC_GLOBAL_CACHE_DIR"] = str(Path(environment.get("TONIC_GLOBAL_CACHE_DIR") or work / "cache").resolve())
         prepare(rows, clang, tonic, work, environment)
-        unversioned = default_macos_minimum(clang, work, environment)
+        host = Host(clang, work, environment)
         failed = 0
         with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
-            for row, (found, _) in zip(rows, pool.map(lambda row: run_row(row, clang, tonic, work, environment, unversioned), rows)):
+            for row, (found, _) in zip(rows, pool.map(lambda row: run_row(row, clang, tonic, work, environment, host), rows)):
                 unexplained = 0
                 for fact, left, right in found:
                     entries = explain(accepted, row.name, row.target, (fact, left, right))

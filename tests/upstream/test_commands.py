@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 import unittest
 
-from commands import Accepted, HERE, Row, explain, read_table
+from commands import Accepted, HERE, Row, diagnostics, explain, name_host_glibc, read_table, without_first
 
 RECOVER = "-fsanitize-recover=alignment,null"
 
@@ -61,6 +61,25 @@ class AcceptedDifferences(unittest.TestCase):
         entry = Accepted("link-gnu,link-musl,gone * link.mode pie dynamic : a reason", 1)
         explain([entry], "link-gnu", "x86_64-linux-gnu", ("link.mode", "pie", "dynamic"))
         self.assertEqual(list(entry.unused(self.rows.values())), ["link-musl", "gone"])
+
+
+class HostDefaults(unittest.TestCase):
+    def test_only_one_copy_of_a_default_is_dropped(self):
+        relro = ["-z", "relro"]
+        self.assertEqual(without_first(["-z", "now", *relro, "a.o", *relro], relro), ["-z", "now", "a.o", *relro])
+        self.assertEqual(without_first(["-z", "norelro"], relro), ["-z", "norelro"])
+        self.assertEqual(without_first(relro, []), relro)
+
+    def test_another_glibc_is_not_the_host_s(self):
+        facts = {("cc1#1", "defines"): ["-D__GLIBC_MINOR__=31", "-DA"], ("cc1#1", "flags"): {"-D__GLIBC_MINOR__=39"}}
+        self.assertEqual(name_host_glibc(facts, "39"), facts)
+        self.assertEqual(name_host_glibc(facts, "31")[("cc1#1", "defines")], ["-D__GLIBC_MINOR__=<host>", "-DA"])
+
+    def test_every_name_of_clang_reports(self):
+        for name in ("clang", "clang++", "clang-23", "clang++-23", "clang.exe", "tonic"):
+            with self.subTest(name):
+                self.assertEqual(diagnostics(f"{name}: error: no input files\n"), {"error: no input files"})
+        self.assertEqual(diagnostics("clang-tidy: error: no input files\n"), set())
 
 
 if __name__ == "__main__":

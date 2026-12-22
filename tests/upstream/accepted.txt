@@ -4,6 +4,7 @@
 * * cc1.flags none -nobuiltininc : tonic names its own header directories in place of clang's
 * * cc1*.flags none -fdebug-prefix-map : debug information names no directory of the machine that built it
 * *-linux-gnu cc1.defines none -D__GLIBC_MINOR__=31 : one header tree serves every glibc, so the version is a define, as in Zig
+compile-host,link-host,minimum-environment-host,minimum-environment-flag,minimum-environment-empty,minimum-environment-bad,minimum-targetos *-linux-gnu cc1.defines none -D__GLIBC_MINOR__=<host> : a native program is built for the glibc of the machine, as in Zig
 compile-gnu-floor * cc1.defines none -D__GLIBC_MINOR__=28 : one header tree serves every glibc, so the version is a define, as in Zig
 * * cc1.defines none -D_LIBCPP_HAS_* : one libc++ header tree serves every target, so its configuration is on the command line, as in Zig
 * * cc1.defines none -D_LIBCPP_ABI_* : one libc++ header tree serves every target, so its configuration is on the command line, as in Zig
