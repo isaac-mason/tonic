@@ -29,50 +29,8 @@ permissions:
   actions: read
 
 jobs:
-  mac_tools:
-    runs-on: macos-15
-    timeout-minutes: 360
-    defaults:
-      run:
-        shell: bash
-    env:
-      TONIC_BUILD: ${{ github.workspace }}/build/mac-tools
-    outputs:
-      digest: ${{ steps.pack.outputs.digest }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-      - name: Tools
-        run: |
-          command -v ninja > /dev/null || brew install ninja
-          cmake --version | head -n 1
-          ninja --version
-          jobs=$(sysctl -n hw.ncpu)
-          echo "TONIC_JOBS=$jobs" >> "$GITHUB_ENV"
-          echo "CMAKE_BUILD_PARALLEL_LEVEL=$jobs" >> "$GITHUB_ENV"
-          df -h .
-      - name: Build native tools at the pinned LLVM commit
-        run: tests/native-tools.sh --tools
-      - name: Pack the Mac helper tools
-        id: pack
-        run: |
-          archive="$TONIC_BUILD/mac-tools.tar"
-          .github/scripts/mac-tools.sh pack "$TONIC_BUILD/stage1/llvm/bin" "$archive" "$TONIC_BUILD/mac-tools.json"
-          digest=$(shasum -a 256 "$archive" | cut -d' ' -f1)
-          echo "digest=$digest" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: mac-tools
-          path: |
-            build/mac-tools/mac-tools.tar
-            build/mac-tools/mac-tools.json
-          if-no-files-found: error
-          compression-level: 9
-
   mac:
     name: ${{ matrix.host }}
-    needs: mac_tools
     strategy:
       fail-fast: false
       matrix:
@@ -91,7 +49,6 @@ jobs:
       windows-clang-run-id: ${{ inputs.windows-clang-run-id }}
       compare-link: ${{ inputs.compare-link }}
       practice: ${{ inputs.practice }}
-      mac-tools-digest: ${{ needs.mac_tools.outputs.digest }}
 
   host:
     name: ${{ matrix.host }}

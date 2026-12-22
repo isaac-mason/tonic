@@ -17,8 +17,7 @@ ENTRIES = (("stage1.yml", {}), ("stage2.yml", {"practice": False}), ("stage2.yml
 
 
 ORDER = {
-    "build": ("verify-run", "verify-reference.sh", "profiles/$TONIC_TARGET.txt", "./.github/actions/seed",
-              ('= "$MAC_TOOLS_DIGEST"', None), ("mac-tools.sh verify-unpack", "llvm-tools.sh"), ("native-tools.sh --source-only", None),
+    "build": ("verify-run", "verify-reference.sh", "profiles/$TONIC_TARGET.txt", "./.github/actions/seed", "llvm-tools.sh",
               './cross "$TONIC_TARGET"', "write-raw", "raw-HOST.json", ("headers-HOST.tar", None)),
     "package": ("raw-HOST", "package.sh", "tonic-HOST"),
     "test": ("verify-reference.sh", "tonic-HOST", ("headers-HOST", None), "verify-release.sh", "steps.verify.outputs.tonic",
@@ -184,8 +183,6 @@ def chain_faults(jobs, runners):
         others = [other for other in job["before"] if jobs[other]["scope"].get("inputs.host") not in (None, host)]
         if others:
             found.append(f"stage2.yml: {key} waits for {others}")
-        if not host.endswith("-macos") and "mac_tools" in job["before"]:
-            found.append(f"stage2.yml: {key} waits for mac_tools")
         if job["job"].get("name", "").startswith("build ("):
             hosts.append(host)
             builder, target = BUILDERS.get(host, (None, None))
@@ -203,7 +200,7 @@ def chain_faults(jobs, runners):
                 found.append(f"stage2.yml: {key} stops at the first failed phase")
     if sorted(hosts) != sorted(BUILDERS):
         found.append(f"stage2.yml: builds {sorted(hosts)}")
-    if any(not re.search("(mac|host)", key) for key in jobs["compare"]["before"] if key != "mac_tools") or \
+    if any(not re.search("(mac|host)", key) for key in jobs["compare"]["before"]) or \
             sum(key.endswith("/test") for key in jobs["compare"]["before"]) != len(BUILDERS):
         found.append("stage2.yml: compare does not wait for every host")
     return found
@@ -257,8 +254,6 @@ def wiring_faults(documents):
             condition = str(job["steps"][position].get("if", ""))
             if condition and not re.fullmatch(r"(\$\{\{ )?!?endsWith\(inputs\.host, '-macos'\)( \}\})?", condition):
                 found.append(f"stage2.yml: {key} may skip {wanted}")
-        if kind == "build" and mac and any("llvm-tools.sh" in text(step) for step in job["steps"]):
-            found.append(f"stage2.yml: {key} builds the tools mac_tools made")
         if kind == "test":
             options = next((step["with"] for step in job["steps"] if step.get("uses") == "./.github/actions/test-host"), {})
             for name, value in TESTED.items():
@@ -288,7 +283,6 @@ class Workflows(unittest.TestCase):
     def test_order(self):
         self.reject("form a cycle", lambda _, jobs: jobs["stage2-host.yml"]["build"].update(needs="test"))
         self.reject("which no earlier job uploads", lambda _, jobs: jobs["stage2-host.yml"]["test"].update(needs="build"))
-        self.reject("waits for mac_tools", lambda _, jobs: jobs["stage2.yml"]["host"].update(needs="mac_tools"))
         self.reject("waits for [", lambda _, jobs: jobs["stage2.yml"]["host"].update(needs="mac"))
         self.reject("compare does not wait", lambda _, jobs: jobs["stage2.yml"]["compare"].update(needs="mac"))
 
@@ -359,14 +353,13 @@ class Workflows(unittest.TestCase):
         def option(name, value):
             return edit("test", "actions/test-host", lambda steps, index: steps[index]["with"].update({name: value}))
         for job, wanted in (("build", "verify-run"), ("build", "verify-reference.sh"), ("build", "profiles/"),
-                            ("build", "--source-only"), ("build", "llvm-tools.sh"), ("build", "write-raw"),
+                            ("build", "llvm-tools.sh"), ("build", "write-raw"),
                             ("package", "package.sh"), ("test", "verify-reference.sh"), ("test", "verify-release.sh")):
             with self.subTest(wanted):
                 self.reject("does not run", edit(job, wanted, lambda steps, index: steps.pop(index)))
                 self.reject("may skip", edit(job, wanted, lambda steps, index: steps[index].update({"if": "inputs.practice"})))
         self.reject("does not run verify-release.sh in order",
                     edit("test", "verify-release.sh", lambda steps, index: steps.insert(0, steps.pop(index))))
-        self.reject("builds the tools", edit("build", "llvm-tools.sh", lambda steps, index: steps[index].pop("if")))
         self.reject("as tonic", option("tonic", "${{ steps.verify.outputs.tonic }}"))
         self.reject("as bar-strict-update", option("bar-strict-update", "false"))
         self.reject("as windows-clang-run-id", option("windows-clang-run-id", ""))

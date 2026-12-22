@@ -13,7 +13,6 @@ on:
       windows-clang-run-id: { type: string, required: true }
       compare-link: { type: boolean, required: true }
       practice: { type: boolean, required: true }
-      mac-tools-digest: { type: string, default: "" }
 
 permissions:
   contents: read
@@ -62,21 +61,7 @@ jobs:
         with:
           run-id: ${{ inputs.run-id }}
           host: ${{ inputs.builder }}
-      - uses: actions/download-artifact@v4
-        if: endsWith(inputs.host, '-macos')
-        with:
-          name: mac-tools
-          path: mac-tools
-      - name: Verify and unpack the Mac helper tools
-        if: endsWith(inputs.host, '-macos')
-        env:
-          MAC_TOOLS_DIGEST: ${{ inputs.mac-tools-digest }}
-        run: |
-          test "$(shasum -a 256 mac-tools/mac-tools.tar | cut -d' ' -f1)" = "$MAC_TOOLS_DIGEST"
-          .github/scripts/mac-tools.sh verify-unpack mac-tools/mac-tools.tar mac-tools/mac-tools.json "$TONIC_BUILD" "$TONIC_HOST"
-          tests/native-tools.sh --source-only
       - name: Take the LLVM tools from stage 1, or build them for Windows
-        if: ${{ !endsWith(inputs.host, '-macos') }}
         run: .github/scripts/llvm-tools.sh "${{ inputs.builder }}" seed.json
       - name: Cross-compile for ${{ inputs.host }}
         run: ./cross "$TONIC_TARGET"

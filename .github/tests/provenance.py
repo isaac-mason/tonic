@@ -459,7 +459,7 @@ class Tools(Fixture):
         name = f"llvm-{builder}"
         tree = self.work / "install"
         shutil.rmtree(tree, ignore_errors=True)
-        for tool in (*self.TOOLS, "clang"):
+        for tool in (*self.TOOLS, "llvm-libtool-darwin", "clang"):
             if tool != missing:
                 (tree / "bin").mkdir(parents=True, exist_ok=True)
                 (tree / "bin" / tool).write_text(tool)
@@ -486,6 +486,10 @@ class Tools(Fixture):
         tools = self.repo / "build/stage1/llvm/bin"
         self.assertEqual({path.name for path in tools.iterdir()}, set(self.TOOLS))
         self.assertTrue(all(os.access(path, os.X_OK) for path in tools.iterdir()))
+
+    def test_macos_also_takes_libtool(self):
+        self.accept(self.take("aarch64-macos"))
+        self.assertEqual({path.name for path in (self.repo / "build/stage1/llvm/bin").iterdir()}, {*self.TOOLS, "llvm-libtool-darwin"})
 
     def test_release_refuses_any_other_tools(self):
         for changes, message in ((dict(corrupt=True), "recorded"), (dict(held=False), "no longer holds"),

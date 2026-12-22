@@ -14,5 +14,7 @@ if [ -n "${PRACTICE:-}" ] && ! grep -Fq "\"$name\":" "$seed"; then
     echo "The practice seed has no $name for this LLVM, so its tools are built here."
     exec "$root/tests/native-tools.sh" --tools
 fi
+libtool=
+case $builder in *-macos) libtool=./bin/llvm-libtool-darwin ;; esac
 "$here/prebuilt.sh" --seed "$seed" "$name" "$TONIC_BUILD/stage1/llvm" \
-    ./bin/llvm-tblgen ./bin/clang-tblgen ./bin/llvm-ar ./bin/llvm-ranlib ./bin/llvm-rc
+    ./bin/llvm-tblgen ./bin/clang-tblgen ./bin/llvm-ar ./bin/llvm-ranlib ./bin/llvm-rc $libtool
