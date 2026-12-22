@@ -38,6 +38,37 @@ function(expect name expected)
     endif()
 endfunction()
 
+foreach(tool AR RANLIB OBJCOPY DLLTOOL)
+    string(TOLOWER "${tool}" name)
+    if(NOT CMAKE_${tool} MATCHES "/CMakeFiles/tonic-${name}(\\.cmd)?$")
+        message(SEND_ERROR "${TONIC_TARGET}: CMAKE_${tool} is ${CMAKE_${tool}}")
+    endif()
+endforeach()
+if(WIN32)
+    enable_language(RC)
+    add_executable(resource main.c resource.rc)
+endif()
+
+set(native TRUE)
+if(CMAKE_CROSSCOMPILING)
+    set(native FALSE)
+endif()
+list(APPEND CMAKE_SYSTEM_PREFIX_PATH "${CMAKE_SOURCE_DIR}/system")
+foreach(place prefix root system)
+    find_package(tonic_${place} CONFIG QUIET)
+    find_library(${place}_LIBRARY tonic_${place})
+    find_path(${place}_INCLUDE tonic_${place}.h)
+endforeach()
+expect(tonic_prefix_FOUND ${native})
+expect(prefix_LIBRARY ${native})
+expect(prefix_INCLUDE ${native})
+expect(tonic_root_FOUND TRUE)
+expect(root_LIBRARY TRUE)
+expect(root_INCLUDE TRUE)
+expect(tonic_system_FOUND FALSE)
+expect(system_LIBRARY FALSE)
+expect(system_INCLUDE FALSE)
+
 add_library(answer STATIC answer.c)
 check_include_file(tonic_missing.h HAVE_MISSING_H)
 expect(HAVE_MISSING_H FALSE)
@@ -90,11 +121,21 @@ expect(LINKS_MAIN TRUE)
 expect(LINKS_UNDEFINED FALSE)
 EOF
 echo 'int answer(void) { return 42; }' > "$work/answer.c"
+echo 'int main(void) { return 0; }' > "$work/main.c"
+echo '1 RCDATA { 42 }' > "$work/resource.rc"
+for place in prefix root/packages system; do
+    name=tonic_${place%/*}
+    mkdir -p "$work/$place/lib/cmake/$name" "$work/$place/include"
+    : > "$work/$place/lib/lib$name.a"
+    : > "$work/$place/include/$name.h"
+    : > "$work/$place/lib/cmake/$name/${name}Config.cmake"
+done
 
 failed=0
 for target in $targets; do
     if cmake -G Ninja -S "$work" -B "$work/$target" -DCMAKE_TOOLCHAIN_FILE="$root/cmake/tonic.cmake" \
-        -DTONIC_EXECUTABLE="$tonic" -DTONIC_TARGET="$target" > "$work/log" 2>&1 &&
+        -DTONIC_EXECUTABLE="$tonic" -DTONIC_TARGET="$target" -DCMAKE_FIND_ROOT_PATH="$work/root" \
+        -DCMAKE_PREFIX_PATH="$work/prefix;/packages" > "$work/log" 2>&1 &&
         cmake --build "$work/$target" >> "$work/log" 2>&1; then
         echo "$target cmake checks passed"
     else
@@ -103,4 +144,25 @@ for target in $targets; do
         echo "$target cmake checks failed"
     fi
 done
+
+mkdir "$work/tools"
+cat > "$work/tools/CMakeLists.txt" <<'EOF'
+cmake_minimum_required(VERSION 3.24)
+project(tools NONE)
+foreach(tool AR RANLIB OBJCOPY DLLTOOL RC_COMPILER)
+    if(NOT CMAKE_${tool} STREQUAL "${USER_DIRECTORY}/${tool}")
+        message(SEND_ERROR "the user's CMAKE_${tool} became ${CMAKE_${tool}}")
+    endif()
+endforeach()
+EOF
+set --
+for tool in AR RANLIB OBJCOPY DLLTOOL RC_COMPILER; do set -- "$@" -DCMAKE_$tool="$work/tools/$tool"; done
+if cmake -G Ninja -S "$work/tools" -B "$work/tools/build" -DCMAKE_TOOLCHAIN_FILE="$root/cmake/tonic.cmake" \
+    -DTONIC_EXECUTABLE="$tonic" -DTONIC_TARGET=x86_64-windows-gnu -DUSER_DIRECTORY="$work/tools" "$@" > "$work/log" 2>&1; then
+    echo "the user's tools are kept"
+else
+    failed=1
+    cat "$work/log" >&2
+    echo "the user's tools are not kept"
+fi
 exit $failed
