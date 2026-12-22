@@ -60,6 +60,7 @@ class Move(unittest.TestCase):
         result = self.move()
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn(f"which holds {self.file}", result.stdout)
+        self.assertRegex(result.stdout, "move: moved after [2-9] seconds")
         self.assertGreater(time.monotonic() - started, 2)
         self.assertTrue((self.moved / "lib/source.c").is_file())
 

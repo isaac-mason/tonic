@@ -4,7 +4,7 @@ import sys
 import time
 from pathlib import Path
 
-WAIT_SECONDS = 60
+WAIT_SECONDS = 600
 
 
 def holders(tree, destination):
@@ -87,10 +87,12 @@ def refuse(reason, error, tree, destination):
 
 def main():
     tree, destination = Path(sys.argv[1]).absolute(), Path(sys.argv[2]).absolute()
-    deadline, reported = time.monotonic() + WAIT_SECONDS, set()
+    began, reported = time.monotonic(), set()
     while True:
         try:
             os.replace(tree, destination)
+            if reported:
+                print(f"move: moved after {time.monotonic() - began:.0f} seconds", flush=True)
             return
         except OSError as failure:
             if os.name != "nt" or failure.winerror not in (5, 32):
@@ -109,7 +111,7 @@ def main():
             refuse(f"{tree} cannot move while {', '.join(tonics)} runs, {looked}", error, tree, destination)
         if not found and not reported:
             refuse(f"nothing seen holding {tree} {looked}", error, tree, destination)
-        if time.monotonic() > deadline:
+        if time.monotonic() - began > WAIT_SECONDS:
             raise SystemExit(f"move: still held after {WAIT_SECONDS} seconds: {error}")
         time.sleep(0.05)
 
