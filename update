@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+export LC_ALL=C
 
 root=$(cd "$(dirname "$0")" && pwd)
 . "$root/pins"
@@ -380,7 +381,6 @@ generate_linux() (
 # Bind the kernel tag and commit to each relative filename and its exact bytes.
 linux_headers_digest() (
     set -e
-    export LC_ALL=C
     cd "$root/$libc/include"
     work=$(mktemp -d "$TMPDIR/tonic.XXXXXX")
     trap 'rm -rf "$work"' EXIT

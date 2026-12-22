@@ -24,6 +24,7 @@ ln -s "$source_root/lib" "$work/lib"
 ln -s "$source_root/src" "$work/src"
 cd "$work"
 . ./pins
+export ASMFLAGS=-DLEAK CFLAGS=-DLEAK CXXFLAGS=-DLEAK LC_ALL=en_US.UTF-8
 
 fail() {
     echo "update-builtins: $*" >&2
@@ -135,7 +136,7 @@ cp tools/pieces/profile-sources.txt profile.orig
 sed '/WindowsMMap/d' profile.orig > tools/pieces/profile-sources.txt
 cp tools/pieces/lsan-sources.txt tools/pieces/copied-sources.txt
 echo 'tools/pieces/copied-sources.txt pieces/copied-sources.txt' >> tools/pieces/asan.inputs
-sh tools/stage-pieces.sh --list > staged.new
+LC_ALL=C sh tools/stage-pieces.sh --list > staged.new
 cp staged.new tools/pieces/staged.txt
 if run_check > lists.log 2>&1 || grep -q '^ok:' lists.log; then
     cat lists.log >&2
@@ -155,7 +156,7 @@ rm tools/pieces/copied-sources.txt
 cp tools/pieces/ubsan.inputs ubsan.orig
 sed '/ubsan-cxx-sources/d' ubsan.orig > tools/pieces/ubsan.inputs
 cp tools/pieces/staged.txt staged.orig
-sh tools/stage-pieces.sh --list > staged.new
+LC_ALL=C sh tools/stage-pieces.sh --list > staged.new
 cp staged.new tools/pieces/staged.txt
 if run_check > unstaged.log 2>&1 || ! grep -Fq "not staged: tools/pieces/ubsan-cxx-sources.txt" unstaged.log; then
     cat unstaged.log >&2

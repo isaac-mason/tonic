@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+unset ASMFLAGS CFLAGS CPPFLAGS CXXFLAGS LDFLAGS
 
 tonic=
 llvm_source=
