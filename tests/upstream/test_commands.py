@@ -34,7 +34,7 @@ ACCEPTED = [
     ("link-musl", "link.mode", "pie", "static"),
     ("link-gnu", "link.defaults", "unwinder", "none"),
     ("link-windows", "link.defaults", "unwinder", "none"),
-    ("link-order", "link.inputs", "-lpthread", "none"),
+    ("link-order", "link.placement", "entry,inputs,defaults", "entry,inputs,defaults,inputs,defaults"),
     ("link-macos", "link.defaults", "none", "builtins"),
 ]
 

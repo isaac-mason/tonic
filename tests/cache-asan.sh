@@ -69,8 +69,12 @@ link_c() {
     _lc_cache=$2
     _lc_output=$3
     _lc_trace=$4
+    case $_lc_target in
+    *-linux-*) _lc_strip=-Wl,-s ;;
+    *) _lc_strip= ;;
+    esac
     TONIC_GLOBAL_CACHE_DIR=$_lc_cache TONIC_CACHE_TRACE=1 \
-        "$tonic" cc -target "$_lc_target" -O0 -fsanitize=address \
+        "$tonic" cc $_lc_strip -target "$_lc_target" -O0 -fsanitize=address \
         "$programs/asan.c" -o "$_lc_output" 2>"$_lc_trace"
 }
 

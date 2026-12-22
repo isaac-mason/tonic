@@ -51,6 +51,7 @@ link_tsan_cxx() {
     _link_trace=$4
     case $_link_target in
     *-macos) _link_extra= ;;
+    *-linux-*) _link_extra="--driver-mode=g++ -Wl,-s" ;;
     *) _link_extra=--driver-mode=g++ ;;
     esac
     TONIC_GLOBAL_CACHE_DIR=$_link_cache TONIC_CACHE_TRACE=1 \
