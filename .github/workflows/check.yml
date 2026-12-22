@@ -1,0 +1,98 @@
+name: check
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  scripts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Lint the workflows
+        env:
+          ACTIONLINT: actionlint_1.7.12_linux_amd64.tar.gz
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          mkdir "$RUNNER_TEMP/actionlint"
+          gh release download v1.7.12 -R rhysd/actionlint --pattern "$ACTIONLINT" --dir "$RUNNER_TEMP/actionlint"
+          echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/actionlint/$ACTIONLINT" | sha256sum -c
+          tar -xzf "$RUNNER_TEMP/actionlint/$ACTIONLINT" -C "$RUNNER_TEMP/actionlint" actionlint
+          "$RUNNER_TEMP/actionlint/actionlint" -shellcheck= -pyflakes=
+      - name: Test the CI scripts
+        if: ${{ !cancelled() }}
+        run: .github/tests/run.sh
+      - name: Test the repository scripts
+        if: ${{ !cancelled() }}
+        run: |
+          tests/patch-loop.sh
+          tests/profile.sh
+          tests/update-failures.sh
+          python3 -B tests/bar/test_scoreboard.py
+
+  build:
+    uses: ./.github/workflows/build.yml
+    with:
+      llvm: prebuilt
+
+  test:
+    needs: build
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/test.yml
+    with:
+      run-id: ${{ github.run_id }}
+
+  pieces:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { host: x86_64-linux, runner: ubuntu-24.04 }
+          - { host: aarch64-linux, runner: ubuntu-24.04-arm }
+          - { host: aarch64-macos, runner: macos-15 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TONIC_LLVM: prebuilt
+      TONIC_KEEP_BUILD: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Tools
+        run: |
+          command -v ninja > /dev/null || { if [ "$RUNNER_OS" = macOS ]; then brew install ninja; else sudo apt-get install -y ninja-build; fi; }
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get install -y musl; fi
+          echo "TONIC_JOBS=$(nproc 2> /dev/null || sysctl -n hw.ncpu)" >> "$GITHUB_ENV"
+      - name: Build tonic
+        run: |
+          .github/scripts/prebuilt.sh "llvm-${{ matrix.host }}" build/stage1/llvm
+          ./bootstrap
+      - name: Test the cache and every piece family
+        run: tests/pieces-all.sh build/stage1
+      - name: Regenerate the builtins lists
+        if: ${{ !cancelled() }}
+        run: tests/update-builtins.sh
+      - name: Check every pinned component
+        if: ${{ !cancelled() && matrix.host == 'x86_64-linux' }}
+        run: TONIC_EXECUTABLE="$PWD/build/stage1/out/tonic" ./update --check

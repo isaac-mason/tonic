@@ -1,0 +1,144 @@
+name: build
+
+on:
+  workflow_call:
+    inputs:
+      llvm:
+        description: build compiles LLVM from source, prebuilt takes it from the newest stage 1 run on main
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { host: x86_64-linux, runner: ubuntu-24.04, cross: x86_64-windows, target: x86_64-windows-gnu }
+          - { host: aarch64-linux, runner: ubuntu-24.04-arm, cross: aarch64-windows, target: aarch64-windows-gnu }
+          - { host: aarch64-macos, runner: macos-15, cross: x86_64-macos, target: x86_64-macos }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 360
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TONIC_LLVM: ${{ inputs.llvm }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Free disk space
+        if: runner.os == 'Linux'
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+
+      - name: Tools
+        run: |
+          command -v ninja > /dev/null || { if [ "$RUNNER_OS" = macOS ]; then brew install ninja; else sudo apt-get install -y ninja-build; fi; }
+          cmake --version | head -n 1
+          ninja --version
+          jobs=$(nproc 2> /dev/null || sysctl -n hw.ncpu)
+          echo "TONIC_JOBS=$jobs" >> "$GITHUB_ENV"
+          df -h .
+
+      - name: Unpack the prebuilt LLVM
+        if: inputs.llvm == 'prebuilt'
+        run: |
+          .github/scripts/prebuilt.sh "llvm-${{ matrix.host }}" build/stage1/llvm
+          .github/scripts/prebuilt.sh "llvm-cross-${{ matrix.cross }}" "build/cross/${{ matrix.target }}/prefix"
+
+      - name: Bootstrap
+        run: |
+          set -o pipefail
+          python3 -B .github/scripts/stage1_inputs.py isolate
+          df -k . | awk 'NR==2 { print $4 }' > disk.log
+          ( while sleep 60; do df -k . | awk 'NR==2 { print $4 }' >> disk.log; done ) &
+          sampler=$!
+          trap 'kill "$sampler" || true' EXIT
+          start=$(date +%s)
+          ./bootstrap 2>&1 | while IFS= read -r line; do printf '%6d %s\n' $(( $(date +%s) - start )) "$line"; done | tee bootstrap.log
+
+      - name: Restore the files outside the stage 1 inputs
+        if: ${{ !cancelled() }}
+        run: git ls-files --deleted -z | git checkout-index -f -z --stdin
+
+      - name: Measure
+        if: ${{ !cancelled() }}
+        run: .github/scripts/measure-bootstrap.sh "${{ matrix.host }}" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bootstrap-log-${{ matrix.host }}
+          path: |
+            bootstrap.log
+            disk.log
+
+      - name: Keep the LLVM build for later pushes
+        if: inputs.llvm == 'build'
+        run: tar -cf "llvm-${{ matrix.host }}.tar" -C build/stage1/llvm .
+
+      - uses: actions/upload-artifact@v4
+        if: inputs.llvm == 'build'
+        with:
+          name: llvm-${{ matrix.host }}
+          path: llvm-${{ matrix.host }}.tar
+          if-no-files-found: error
+
+      - name: Compile every source for Windows
+        run: |
+          rm -f "llvm-${{ matrix.host }}.tar"
+          python3 -B tests/windows-compile.py build/stage1/out/tonic build/stage1/llvm
+
+      - name: Check compiler defaults and response files
+        run: |
+          tests/defaults.sh build/stage1/out/tonic
+          tests/response.sh build/stage1/out/tonic
+          tests/frontend.sh build/stage1/out/tonic
+
+      - name: Load a Clang frontend plugin
+        if: runner.os == 'macOS'
+        run: tests/plugin.sh build/stage1/out/tonic build/stage1/llvm/include
+
+      - name: Package
+        run: |
+          tar -cf "tonic-${{ matrix.host }}.tar" -C build/stage1/out tonic lib
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tonic-${{ matrix.host }}
+          path: tonic-${{ matrix.host }}.tar
+          if-no-files-found: error
+          compression-level: 9
+
+      - name: Cross-compile for ${{ matrix.cross }}
+        run: |
+          python3 -B .github/scripts/stage1_inputs.py isolate
+          ./cross "${{ matrix.target }}"
+          tar -cf "tonic-${{ matrix.cross }}.tar" -C "build/cross/${{ matrix.target }}/out" .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tonic-${{ matrix.cross }}
+          path: tonic-${{ matrix.cross }}.tar
+          if-no-files-found: error
+          compression-level: 9
+
+      - name: Keep the cross-built LLVM for later pushes
+        if: ${{ !cancelled() && inputs.llvm == 'build' }}
+        run: |
+          test -s "build/cross/${{ matrix.target }}/prefix/.llvm"
+          tar -cf "llvm-cross-${{ matrix.cross }}.tar" -C "build/cross/${{ matrix.target }}/prefix" .
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && inputs.llvm == 'build' }}
+        with:
+          name: llvm-cross-${{ matrix.cross }}
+          path: llvm-cross-${{ matrix.cross }}.tar
+          if-no-files-found: error
