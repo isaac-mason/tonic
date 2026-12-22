@@ -170,7 +170,8 @@ grep -Fq 'program-output' "$5/programs.txt" || { echo "bar: missing program outp
 EOF
 
 for script in .github/scripts/build-systems.sh tests/link-defaults.sh tests/driver-options.sh tests/mingw-libc.sh \
-    tests/libcxx-config.sh tests/glibc-symbols.sh tests/macos-images.py tests/cmake-checks.sh tests/piece-stale.sh tests/cache-use.sh; do
+    tests/libcxx-config.sh tests/glibc-symbols.sh tests/macos-images.py tests/cmake-checks.sh tests/piece-stale.sh tests/piece-rebuild.sh \
+    tests/cache-use.sh; do
     write_stub "$script" < /dev/null
 done
 

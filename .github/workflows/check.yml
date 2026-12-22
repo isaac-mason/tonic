@@ -96,3 +96,28 @@ jobs:
       - name: Check every pinned component
         if: ${{ !cancelled() && matrix.host == 'x86_64-linux' }}
         run: TONIC_EXECUTABLE="$PWD/build/stage1/out/tonic" ./update --check
+
+  compiler:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TONIC_LLVM: prebuilt
+      TONIC_KEEP_BUILD: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Tools
+        run: |
+          command -v ninja > /dev/null || sudo apt-get install -y ninja-build
+          echo "TONIC_JOBS=$(nproc)" >> "$GITHUB_ENV"
+      - name: Build tonic
+        run: |
+          .github/scripts/prebuilt.sh llvm-x86_64-linux build/stage1/llvm
+          ./bootstrap
+      - name: Rebuild every piece after the compiler changes
+        run: tests/cache-compiler.sh build/stage1/out/tonic build/stage1/out/lib

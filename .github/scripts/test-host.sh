@@ -150,6 +150,7 @@ phase_cmake_ar() {
 phase_cache() {
     check tests/piece-identity.sh "$tonic"
     check tests/piece-stale.sh "$tonic"
+    check tests/piece-rebuild.sh "$tonic"
     check tests/cache-use.sh "$tonic"
 }
 

@@ -18,7 +18,7 @@ run "pieces.py with a fake compiler" python3 -B "$here/pieces.py" "$binaries/pie
 run pieces.py python3 -B "$here/pieces.py" "$binaries/piece-runner" --tonic "$stage1/out/tonic"
 for test in "$here"/cache-*.sh; do
     case ${test##*/} in
-    cache-common.sh | cache-all.sh | cache-use.sh) continue ;;
+    cache-common.sh | cache-all.sh | cache-compiler.sh | cache-use.sh) continue ;;
     esac
     run "${test##*/}" "$test" "$stage1/out/tonic" "$stage1/out/lib"
 done
