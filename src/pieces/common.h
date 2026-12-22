@@ -107,6 +107,8 @@ inline void addLineTables(std::vector<std::string> &flags, const Target &target)
     flags.push_back("-fdebug-compilation-dir=.");
     auto addFolder = [&](const std::string &from, const std::string &to) {
         flags.push_back("-fdebug-prefix-map=@root@/" + from + "/=" + to + "/");
+        if (target.isWindows)
+            flags.push_back("-fdebug-prefix-map=@root@/" + from + "\\=" + to + "/");
     };
     Sysroot root;
     root.libc = "libc";

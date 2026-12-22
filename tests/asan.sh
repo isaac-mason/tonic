@@ -137,6 +137,9 @@ for target in $targets; do
     fi
     check "$target" c "$output/asan-c-$target$extension" || failed=1
     case $target in
+    *-windows-gnu)
+        names_runtime_source asan "$output/asan-c-$target$extension" || failed=1
+        ;;
     *-linux-*)
         names_runtime_source asan "$output/asan-c-$target" || failed=1
         exports_only_runtime address || failed=1

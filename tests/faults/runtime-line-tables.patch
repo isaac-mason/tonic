@@ -1,5 +1,5 @@
 diff --git a/src/pieces/common.h b/src/pieces/common.h
-index 63448eb..6b8044a 100644
+index 5cb4826..97c3e7b 100644
 --- a/src/pieces/common.h
 +++ b/src/pieces/common.h
 @@ -103,7 +103,6 @@ inline std::vector<std::string> commonFlags(const Target &target, bool pic, bool

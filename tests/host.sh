@@ -24,10 +24,7 @@ digest() {
 }
 
 names_runtime_source() {
-    if ! LC_ALL=C tr '\0' '\n' < "$2" | LC_ALL=C grep -aqx "llvm-project/compiler-rt/lib/$1"; then
-        echo "${2##*/} has no line table for compiler-rt/lib/$1"
-        return 1
-    fi
+    "$(command -v python3 || command -v python)" -B "$here/line-tables.py" "$2" "$1"
 }
 
 exports_only_runtime() {
