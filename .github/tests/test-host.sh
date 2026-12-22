@@ -116,6 +116,16 @@ echo "pieces $*" >> "$TEST_LOG"
 [ "${PHASE_FAIL:-}" != pieces ] || exit 1
 EOF
 
+write_stub tests/upstream/tools/build.sh <<'EOF'
+echo "upstream-driver $*" >> "$TEST_LOG"
+mkdir -p "$3/bin"
+EOF
+
+write_stub tests/upstream/driver/run.sh <<'EOF'
+[ -d "$3" ] || { echo "driver: missing tools in $3" >&2; exit 1; }
+[ "${PHASE_FAIL:-}" != upstream-driver ] || exit 1
+EOF
+
 write_stub tests/ubsan.sh <<'EOF'
 echo "ubsan $*" >> "$TEST_LOG"
 [ "${PHASE_FAIL:-}" != ubsan ] || exit 1
@@ -392,7 +402,7 @@ for phase in install version plugin update frontend cmake-ar build-systems cache
     echo "ok: failing $phase fixture stops after $phase"
 done
 
-stage1_run=$(sequence_for aarch64-macos 0 0 "" | sed 's/^install version plugin //; s/ rc / rc pieces /')
+stage1_run=$(sequence_for aarch64-macos 0 0 "" | sed 's/^install version plugin //; s/ rc / rc pieces upstream-driver /')
 start_case aarch64-macos "" 0 0 ""
 export TONIC_STAGE=stage1 TONIC_KEEP_GOING=1
 status=0
@@ -402,7 +412,7 @@ expect_eq "$(log_phases "$CASE_DIR/log")" "version $stage1_run" "stage 1 phase o
 grep -Fq "version $stub/tonic aarch64-macos stage1" "$CASE_DIR/log" || fail "stage 1 version argument missing"
 echo "ok: a stage 1 compiler builds its pieces and needs no plugin headers"
 
-for phase in frontend run-programs real; do
+for phase in frontend run-programs upstream-driver real; do
     start_case aarch64-macos "$phase" 0 0 ""
     export TONIC_STAGE=stage1 TONIC_KEEP_GOING=1
     status=0
@@ -435,9 +445,10 @@ execute_case || fail "a clean release run failed"
 echo "ok: TONIC_KEEP_GOING runs every phase and still fails"
 
 scripts_except() {
-    printf '%s\n' $scripts | grep -Fxv -e "$1" -e "$2" | sort
+    printf '%s\n' $scripts | grep -Fxv -f <(printf '%s\n' "$@") | sort
 }
 
+driver_scripts="tests/upstream/tools/build.sh tests/upstream/driver/run.sh"
 run_scripts() {
     start_case "$1" "" 1 1 123
     export TONIC_STAGE=$2 TONIC_KEEP_GOING=1 SCRIPT_FAIL=$3
@@ -447,18 +458,20 @@ run_scripts() {
 
 run_scripts aarch64-macos stage2 ""
 expect_eq "$status" 0 "stage 2 scripts on a Mac"
-expect_eq "$(sort "$SCRIPT_LOG")" "$(scripts_except bin/sudo tests/cache-all.sh)" "stage 2 scripts on a Mac"
+expect_eq "$(sort "$SCRIPT_LOG")" "$(scripts_except bin/sudo tests/cache-all.sh $driver_scripts)" "stage 2 scripts on a Mac"
 run_scripts x86_64-linux stage1 ""
 expect_eq "$status" 0 "stage 1 scripts on Linux"
-expect_eq "$(sort "$SCRIPT_LOG")" "$(scripts_except tests/plugin.sh tests/plugin.sh)" "stage 1 scripts on Linux"
+expect_eq "$(sort "$SCRIPT_LOG")" "$(scripts_except tests/plugin.sh $driver_scripts)" "stage 1 scripts on Linux"
 echo "ok: every script runs once"
 
 running=
 for script in $scripts; do
     case $script in
     tests/bar/clang.sh) continue ;;
-    tests/plugin.sh) host=aarch64-macos stage=stage2 skipped="bin/sudo tests/cache-all.sh" ;;
-    *) host=x86_64-linux stage=stage1 skipped="tests/plugin.sh tests/plugin.sh" ;;
+    tests/plugin.sh) host=aarch64-macos stage=stage2 skipped="bin/sudo tests/cache-all.sh $driver_scripts" ;;
+    tests/upstream/tools/build.sh) continue ;;
+    tests/upstream/driver/run.sh) host=aarch64-macos stage=stage1 skipped="bin/sudo tests/plugin.sh" ;;
+    *) host=x86_64-linux stage=stage1 skipped="tests/plugin.sh $driver_scripts" ;;
     esac
     case_index=$((case_index + 1))
     (

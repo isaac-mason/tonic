@@ -1,0 +1,326 @@
+# skip|differs|fault, files, text of the RUN line : reason
+
+skip * %clang_cl : cl mode is not offered
+skip * --driver-mode=cl : cl mode is not offered
+skip cl-*,crash-report-clang-cl.cpp,msvc-link.c * : cl mode is not offered
+skip * %clang_dxc : tonic has no HLSL mode
+skip * --driver-mode=dxc : tonic has no HLSL mode
+skip * --driver-mode=flang : tonic has no Fortran compiler
+skip * %flang : tonic has no Fortran compiler
+skip *.cu,*.hip,cuda-*,hip-*,sycl-*,clang-offload-bundler* * : tonic has no GPU targets
+skip * --offload : tonic has no GPU targets
+skip * -fopenmp-targets : tonic has no GPU targets
+skip * -x hip : tonic has no GPU targets
+skip * -x cuda : tonic has no GPU targets
+skip * -fsycl : tonic has no GPU targets
+skip ps4-*,ps5-* * : PlayStation is not a target
+skip * CC_PRINT_ : the host's environment does not change the output
+skip * CC_LOG_DIAGNOSTICS : the host's environment does not change the output
+skip config-file* * : clang's configuration files are not read
+skip arclite-* * : the ARC library for macOS before 10.11 is only in an old Xcode
+skip response-file-errs.c @%S/Inputs -### : the message for reading a directory differs between hosts
+skip unix-conformance.c * : a line needs a file that an earlier one left behind
+skip *-toolchain-extra.c,no-canonical-prefixes.c,clang_f_opts_withspaces.c,darwin-header-search-libcxx-2.cpp * : the test links to one program, and tonic cc is two words
+skip * ln -s %clang : the test links to one program, and tonic cc is two words
+skip * llvm-lto : tonic ships no llvm-lto
+skip * llvm-objdump : tonic ships no llvm-objdump
+skip * llvm-profdata merge : tonic ships no llvm-profdata
+skip * llvm-readobj : tonic ships no llvm-readobj
+skip * yaml2obj : tonic ships no yaml2obj
+
+skip clang_f_opts.c -Wmisexpect : needs a program that tonic does not ship
+skip clang_f_opts.c =CHECK-PROFILE-USE : needs a program that tonic does not ship
+skip darwin-ld-dedup.c -### -mlinker-version=262 : needs a program that tonic does not ship
+skip fcs-profile-generate.c %clang -### -c -fprofile-use=%t/a.profdata -fcs-profile-generate %s 2>&1 | FileCheck %s : needs a program that tonic does not ship
+skip fcs-profile-generate.c =CHECK1 : needs a program that tonic does not ship
+
+differs darwin-sanitizer-ld.c %clang -### --target=x86_64-darwin -stdlib=platform -fsanitize=address %s 2>&1 | FileCheck --check-prefix=CHECK-ASAN %s : -### leaves out the run path of the AddressSanitizer library
+differs darwin-sanitizer-ld.c =CHECK-DYN-ASAN : -### leaves out the run path of the AddressSanitizer library
+differs linux-ld.c -pg : -pg is refused, as its runtime is not shipped
+differs incremental-linker-compatible.c =TEST10 : Windows objects carry no build time
+differs clang-c-as-cxx.c * : a C source stays C under c++, as in Zig
+differs linux-default-pie.c * : a glibc program is not position independent unless the user asks, as in Zig
+differs darwin-ld.c =LINK_OSX_LIBGCC_S : compiler-rt and libunwind stand in for GCC's libraries, as in Zig
+differs fmatrix-memory-layout.c =CHECK-COL-MAJOR-DISABLED : diagnostics start with tonic, not clang
+differs fmatrix-memory-layout.c =CHECK-ROW-MAJOR-DISABLED : diagnostics start with tonic, not clang
+differs fuse-lipo.c =TEST3 : diagnostics start with tonic, not clang
+differs modules-driver-both-modules-types.cpp %clang -c : diagnostics start with tonic, not clang
+differs modules-driver-clang-modules-only.cpp -DPREFIX=%/t : diagnostics start with tonic, not clang
+differs modules-driver-dep-graph.cpp,modules-driver-duplicate-named-module.cpp :g' : diagnostics start with tonic, not clang
+differs modules-driver-dep-scan-diagnostics.cpp,modules-driver-incompatible-options.cpp not : diagnostics start with tonic, not clang
+differs modules-driver-filetype-mismatch.cpp * : diagnostics start with tonic, not clang
+differs wasm-toolchain.c %clang -### --target=wasm32-unknown-unknown --sysroot=/foo %s -pthread 2>&1 | FileCheck -check-prefix=PTHREAD %s : freestanding targets have no libc
+differs wasm-toolchain.c --target=wasm32-unknown-unknown*-check-prefix=LINK : freestanding targets have no libc
+differs wasm-toolchain.c =CHECK-COMMAND : freestanding targets have no libc
+differs wasm-toolchain.c =CHECK-REACTOR : freestanding targets have no libc
+differs wasm-toolchain.cpp --target=wasm32-unknown-unknown --sysroot=/foo : freestanding targets have no libc
+differs compiler-rt-unwind.c --unwindlib=libgcc -static : glibc needs dynamic linking, so -static is refused
+differs dynamic-linker.c x86_64-unknown-linux-gnu*-static : glibc needs dynamic linking, so -static is refused
+differs linux-ld.c -static --sysroot=%S/Inputs/basic_linux_tree : glibc needs dynamic linking, so -static is refused
+differs linux-ld.c -static-pie : glibc needs dynamic linking, so -static is refused
+differs linux-ld.c =CHECK-CLANG-NO-LIBGCC-STATIC : glibc needs dynamic linking, so -static is refused
+differs darwin-ld.c =LINK_NEWER_NODEMANGLE : libSystem is named as a file tonic ships, not as files of a resource directory
+differs darwin-ld.c =LINK_OLDER_NODEMANGLE : libSystem is named as a file tonic ships, not as files of a resource directory
+differs fuzzer.c %clang -target : libc++ is linked as an archive, so -lc++ is not on the line
+differs modules-driver-dep-graph-stdlib-modules.cpp,modules-driver-import-std.cpp,modules-driver-malformed-manifest.cpp,modules-driver-manifest-input-args.cpp,modules-driver-manifest-not-found.cpp :g' : libc++'s module sources and manifest are not shipped
+differs modules-print-library-module-manifest-path.cpp libcxx-no-shared-lib.cpp : libc++'s module sources and manifest are not shipped
+differs modules-print-library-module-manifest-path.cpp libcxx.cpp : libc++'s module sources and manifest are not shipped
+differs modules-print-library-module-manifest-path.cpp libstdcxx.cpp : libc++'s module sources and manifest are not shipped
+differs experimental-library-flag.cpp %clangxx -fexperimental-library -stdlib=libc++ -### %s 2>&1 | FileCheck --check-prefixes=CHECK,CHECK-LIBCXX %s : libc++experimental is not shipped
+differs compiler-rt-unwind.c -###*-rtlib=libgcc : libgcc is taken as compiler-rt, as in Zig
+differs compiler-rt-unwind.c --unwindlib=libgcc -resource-dir=%S/Inputs/resource_dir : libgcc is taken as compiler-rt, as in Zig
+differs rtlib-darwin.c * : libgcc is taken as compiler-rt, as in Zig
+differs fveclib.c -frtlib-add-rpath : libm is one of tonic's own pieces, so -lm is not on the line
+differs fveclib.c -lamath : libm is one of tonic's own pieces, so -lm is not on the line
+differs fveclib.c =CHECK-LINKING-ARMPL-DARWIN : libm is one of tonic's own pieces, so -lm is not on the line
+differs fveclib.c =CHECK-LINKING-ARMPL-LINUX : libm is one of tonic's own pieces, so -lm is not on the line
+differs linux-ld.c --target=aarch64-pc-linux-musl : musl links statically unless a shared library is named, as in Zig
+differs linux-ld.c =CHECK-MUSL-X86_64 : musl links statically unless a shared library is named, as in Zig
+differs arch-specific-libdir-rpath.c -fopenmp : runtimes are named as pieces that tonic builds, not as files of a resource directory
+differs arch-specific-libdir-rpath.c -shared-libasan : runtimes are named as pieces that tonic builds, not as files of a resource directory
+differs arch-specific-libdir-rpath.c =RESDIR,LIBPATH-X86_64,NO-RPATH-X86_64 : runtimes are named as pieces that tonic builds, not as files of a resource directory
+differs arch-specific-libdir.c =FILEPATH,ARCHDIR-aarch64 : runtimes are named as pieces that tonic builds, not as files of a resource directory
+differs arch-specific-libdir.c =FILEPATH,ARCHDIR-x86_64 : runtimes are named as pieces that tonic builds, not as files of a resource directory
+differs compiler-rt-unwind.c --target=x86_64-w64-mingw32 : runtimes are named as pieces that tonic builds, not as files of a resource directory
+differs compiler-rt-unwind.c -rtlib=compiler-rt -resource-dir=%S/Inputs/resource_dir : runtimes are named as pieces that tonic builds, not as files of a resource directory
+differs compiler-rt-unwind.c =RTLIB-COMPILER-RT-UNWINDLIB-COMPILER-RT : runtimes are named as pieces that tonic builds, not as files of a resource directory
+differs coverage-ld.c =CHECK-LINUX-X86-64 : runtimes are named as pieces that tonic builds, not as files of a resource directory
+differs instrprof-ld.c --target=x86_64-apple-darwin14 : runtimes are named as pieces that tonic builds, not as files of a resource directory
+differs instrprof-ld.c --target=x86_64-mingw32*-fuse-ld=ld : runtimes are named as pieces that tonic builds, not as files of a resource directory
+differs instrprof-ld.c --target=x86_64-unknown-linux : runtimes are named as pieces that tonic builds, not as files of a resource directory
+differs linux-per-target-runtime-dir.c -### : runtimes are named as pieces that tonic builds, not as files of a resource directory
+differs mingw-sanitizers.c =ASAN-ALL,ASAN-X86_64 : runtimes are named as pieces that tonic builds, not as files of a resource directory
+differs sanitizer-ld.c %clang -fsanitize=leak : runtimes are named as pieces that tonic builds, not as files of a resource directory
+differs sanitizer-ld.c %clangxx*-fsanitize=thread : runtimes are named as pieces that tonic builds, not as files of a resource directory
+differs sanitizer-ld.c -ffixed-x18 : runtimes are named as pieces that tonic builds, not as files of a resource directory
+differs sanitizer-ld.c -fuse-ld=ld -fsanitize=leak : runtimes are named as pieces that tonic builds, not as files of a resource directory
+differs sanitizer-ld.c =CHECK-ASAN-COV-LINUX : runtimes are named as pieces that tonic builds, not as files of a resource directory
+differs sanitizer-ld.c =CHECK-ASAN-EXECUTABLE-LINUX : runtimes are named as pieces that tonic builds, not as files of a resource directory
+differs sanitizer-ld.c =CHECK-ASAN-NO-LINK-RUNTIME-LINUX : runtimes are named as pieces that tonic builds, not as files of a resource directory
+differs sanitizer-ld.c =CHECK-COV-LINUX : runtimes are named as pieces that tonic builds, not as files of a resource directory
+differs sanitizer-ld.c =CHECK-SHADOWCALLSTACK-LINUX-X86-64 : runtimes are named as pieces that tonic builds, not as files of a resource directory
+differs sanitizer-ld.c =CHECK-TSAN-NO-LINK-RUNTIME-LINUX : runtimes are named as pieces that tonic builds, not as files of a resource directory
+differs sanitizer-ld.c =CHECK-UBSAN-COV-LINUX : runtimes are named as pieces that tonic builds, not as files of a resource directory
+differs split-stack-ld.c =CHECK-LINUX-X86-64 : split stacks need __morestack from libgcc, which is not shipped
+differs fopenmp.c %clang --target=x86_64-darwin : the OpenMP runtime is not shipped
+differs fopenmp.c --target=x86_64-linux-gnu*--check-prefix=CHECK-LD-ANY : the OpenMP runtime is not shipped
+differs fopenmp.c --target=x86_64-linux-gnu*--check-prefix=CHECK-LD-IOMP5 : the OpenMP runtime is not shipped
+differs fopenmp.c --target=x86_64-linux-gnu*--check-prefix=CHECK-LD-OMP : the OpenMP runtime is not shipped
+differs fopenmp.c --target=x86_64-linux-gnu*-static-openmp : the OpenMP runtime is not shipped
+differs fopenmp.c --target=x86_64-windows-gnu*--check-prefix=CHECK-LD-GOMP : the OpenMP runtime is not shipped
+differs fopenmp.c --target=x86_64-windows-gnu*--check-prefix=CHECK-LD-OMP : the OpenMP runtime is not shipped
+differs fopenmp.c =CHECK-LD-ANYMD : the OpenMP runtime is not shipped
+differs fopenmp.c =CHECK-LD-GOMP-RT : the OpenMP runtime is not shipped
+differs fopenmp.c =CHECK-LD-IOMP5MD : the OpenMP runtime is not shipped
+differs openmp-library-path.c * : the OpenMP runtime is not shipped
+differs darwin-sanitizer-ld.c -fsanitize=undefined : the UndefinedBehaviorSanitizer runtime is linked statically
+differs cc1-spawnprocess.c %clang -fintegrated-cc1 -fintegrated-as -c %s -### 2>&1 | FileCheck %s --check-prefix=YES : the compiler always runs inside tonic, so -### does not say so
+differs cc1-spawnprocess.c %clang -fintegrated-cc1 -fintegrated-as -c -### %s 2>&1 | FileCheck %s --check-prefix=YES : the compiler always runs inside tonic, so -### does not say so
+differs cc1-spawnprocess.c --target=x86_64-linux -fintegrated-cc1 : the compiler always runs inside tonic, so -### does not say so
+differs cc1-spawnprocess.c -fno-integrated-cc1 -fintegrated-cc1 : the compiler always runs inside tonic, so -### does not say so
+differs cpath.c,darwin-invalid-version-range.c,darwin-ld-platform-version-macos.c,darwin-sdk-version.c,darwin-sdk-with-prefix.c,xros-driver-requires-darwin-host.c env : the host's environment does not change the output
+differs darwin-infer-simulator-sdkroot.c %clang -fuse-ld= : the host's environment does not change the output
+differs darwin-infer-simulator-sdkroot.c =CHECK-TV : the host's environment does not change the output
+differs darwin-sdkroot.c -fuse-ld= : the host's environment does not change the output
+differs darwin-sdkroot.c =CHECK-BASIC : the host's environment does not change the output
+differs darwin-version.c DRIVERKIT_DEPLOYMENT_TARGET=19.0 : the host's environment does not change the output
+differs darwin-version.c env*arm64-apple-darwin : the host's environment does not change the output
+differs env.c -ne : the host's environment does not change the output
+differs linker-opts.c %itanium_abi_triple : the host's environment does not change the output
+differs linker-opts.c x86_64-apple-darwin : the host's environment does not change the output
+differs qa_override.c * : the host's environment does not change the output
+differs unknown-arg.c -help : the message does not list clang's integrated tools
+differs sanitizer-ld.c -fuse-ld=ld -static-libsan : the message has no "error:" or names no option
+differs darwin-ld-platform-version-macos-requires-darwin.c -### : the minimum macOS version comes from the target, not from the SDK
+differs darwin-sdk-version.c -m64 : the minimum macOS version comes from the target, not from the SDK
+differs arm-arch-darwin.c =ERR2 : the same message, with tonic's spelling of the target
+differs arm64x.c --target=aarch64-pc-windows-gnu : the same message, with tonic's spelling of the target
+differs darwin-invalid-os-versions.c =MAC : the same message, with tonic's spelling of the target
+differs darwin-version.c =CHECK-VERSION-TNO-OSV2 : the same message, with tonic's spelling of the target
+differs debug-options.c =FDTSE : the same message, with tonic's spelling of the target
+differs fsanitize-cfi.c -mmacos-version-min=10.7 : the same message, with tonic's spelling of the target
+differs fsanitize-numerical.c =CHECK-NSAN-ARM64-MACOS : the same message, with tonic's spelling of the target
+differs fsanitize.c not*--target=x86_64-apple-darwin10 : the same message, with tonic's spelling of the target
+differs linux-ld-args.c -###*-t : the same message, with tonic's spelling of the target
+differs linux-ld.c =ERR-ANDROID-PAD-EHDR : the same message, with tonic's spelling of the target
+differs mmapsyms.c --target=arm64-apple-darwin : the same message, with tonic's spelling of the target
+differs mmapsyms.c =LTO-ERR : the same message, with tonic's spelling of the target
+differs print-supported-cpus-aarch64.c * : the same message, with tonic's spelling of the target
+differs relax.c =ERR3 : the same message, with tonic's spelling of the target
+differs sanitizer-ld.c =CHECK-CFI-STATS-DARWIN : the same message, with tonic's spelling of the target
+differs darwin-ld-platform-version-macos.c =ARM64_OLD : tonic always links with its own current ld64.lld, so old linker versions change nothing
+differs darwin-ld-platform-version-macos.c =LINKER-OLD : tonic always links with its own current ld64.lld, so old linker versions change nothing
+differs darwin-ld.c =LINK_NO_EXPORT_DYNAMIC : tonic always links with its own current ld64.lld, so old linker versions change nothing
+differs darwin-ld.c FileCheck -check-prefix=LINK_VERSION_MIN %s < %t.log : tonic always links with its own current ld64.lld, so old linker versions change nothing
+differs cross-linux.c --target=x86_64-unknown-linux-gnu*--check-prefix=CHECK-X86-64 : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs cross-linux.c -m32 : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs darwin-header-search-system.cpp --sysroot="" : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs darwin-header-search-system.cpp,linux-musl-header-search.cpp -nostdlibinc : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs gcc-install-dir.cpp =DEBIAN_X86_64 : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs gcc-toolchain-libstdcxx.cpp =GCC10 : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs gcc-toolchain-libstdcxx.cpp =ONLY_GCC11 : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs gcc-toolchain-rt-libs-multi.cpp,gcc-toolchain-rt-libs.cpp * : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs gcc-toolchain.cpp -no-pie : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs gcc-triple.cpp =TRIPLE_EXISTS : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs linux-cross.cpp debian_multiarch_tree : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs linux-header-search.cpp --target=x86_64-unknown-linux-gnu -stdlib=libstdc++ : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs linux-header-search.cpp bin : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs linux-header-search.cpp,linux-ld.c =CHECK-OE-AARCH64 : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs linux-ld.c %clangxx : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs linux-ld.c --target=aarch64-unknown-linux : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs linux-ld.c --target=x86_64-unknown-linux -resource-dir=%S/Inputs/resource_dir : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs linux-ld.c --target=x86_64-unknown-linux-gnu -rtlib=platform : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs linux-ld.c -dynamic : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs linux-ld.c -no-pie*--check-prefix=CHECK-CLANG-NO-LIBGCC : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs linux-ld.c -no-pie*--check-prefix=CHECK-LD-64 : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs linux-ld.c -shared-libgcc : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs linux-ld.c -static-libgcc -### : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs linux-ld.c =CHECK-64-TO-32 : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs linux-ld.c =CHECK-64-TO-64 : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs linux-ld.c =CHECK-64-TO-X32 : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs linux-ld.c =CHECK-CRTFASTMATH : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs linux-ld.c =CHECK-LD-AMI : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs linux-ld.c =CHECK-LD-GCC : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs linux-ld.c c++ : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs linux-ld.c fedora_21_tree : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs linux-ld.c opensuse_42.2_aarch64_tree : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs linux-ld.c usr" : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs linux-multilib.yaml,mingw-multilib.yaml =CHECK-DEBUG : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs linux-multilib.yaml,mingw-multilib.yaml =CHECK-LAYERED : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs linux-musl-header-search.cpp -stdlib=libc++ : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs mingw-sysroot.cpp %clang --target=x86_64-w64-mingw32 : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs mingw.cpp --target=x86_64-pc-windows-gnu -rtlib=platform : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs program-path-priority.c rm -f : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs program-path-priority.c test -f %t/%{readfile:%t.default_triple}-gcc && mv %t/%{readfile:%t.default_triple}-gcc %t/prefix || true : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs program-path-priority.c touch %t/%{readfile:%t.default_triple}-gcc && chmod +x %t/%{readfile:%t.default_triple}-gcc : tonic brings its own C library and headers and looks for no GCC, distribution or sysroot layout, as in Zig
+differs aarch64-multilib-pauthabi.c -mabi=pauthtest : tonic has no pointer authentication ABI
+differs aarch64-ptrauth.c --target=aarch64-linux -mabi=pauthtest : tonic has no pointer authentication ABI
+differs cspgo-lto.c -fuse-ld=ld : tonic links with its own lld
+differs darwin-ld-demangle-lld.c ld64.lld : tonic links with its own lld
+differs fat-lto-objects.c lld-wrapper : tonic links with its own lld
+differs fuse-ld.c =CHECK-ABSOLUTE-LD : tonic links with its own lld
+differs lto.c =LLVMGOLD : tonic links with its own lld
+differs lto.c,opt-record.c -fuse-ld=gold : tonic links with its own lld
+differs XRay/xray-mode-flags.cpp --target=x86_64-linux-gnu : tonic refuses a sanitizer or XRay runtime it does not ship
+differs XRay/xray-mode-flags.cpp,fsanitize-minimal-runtime.c,fsanitize-scudo.c --target=aarch64-linux-gnu : tonic refuses a sanitizer or XRay runtime it does not ship
+differs XRay/xray-nolinkdeps.cpp ENABLE : tonic refuses a sanitizer or XRay runtime it does not ship
+differs fmemprof.cpp %clangxx --target=x86_64-linux-gnu -fmemory-profile %s -### 2>&1 | FileCheck %s : tonic refuses a sanitizer or XRay runtime it does not ship
+differs fmemprof.cpp =DIR : tonic refuses a sanitizer or XRay runtime it does not ship
+differs fsanitize-coverage.c,fsanitize-ignorelist.c,sanitizer-ld.c -fsanitize=hwaddress : tonic refuses a sanitizer or XRay runtime it does not ship
+differs fsanitize-coverage.c,fsanitize-minimal-runtime.c -fsanitize=safe-stack : tonic refuses a sanitizer or XRay runtime it does not ship
+differs fsanitize-coverage.c,sanitize_unwind_tables.c -fsanitize=memory : tonic refuses a sanitizer or XRay runtime it does not ship
+differs fsanitize-coverage.c,sanitize_unwind_tables.c,sanitizer-ld.c -fsanitize=dataflow : tonic refuses a sanitizer or XRay runtime it does not ship
+differs fsanitize-minimal-runtime.c --target=x86_64-linux-gnu*--check-prefix=CHECK-UBSAN-MINIMAL : tonic refuses a sanitizer or XRay runtime it does not ship
+differs fsanitize-minimal-runtime.c -fsanitize-minimal-runtime -fno-sanitize-trap=cfi : tonic refuses a sanitizer or XRay runtime it does not ship
+differs fsanitize-minimal-runtime.c =CHECK-CFI-NOTRAP-MINIMAL : tonic refuses a sanitizer or XRay runtime it does not ship
+differs fsanitize-minimal-runtime.c =CHECK-IMPL-CONV-MINIMAL : tonic refuses a sanitizer or XRay runtime it does not ship
+differs fsanitize-minimal-runtime.c =CHECK-INTSAN-MINIMAL : tonic refuses a sanitizer or XRay runtime it does not ship
+differs fsanitize-minimal-runtime.c null : tonic refuses a sanitizer or XRay runtime it does not ship
+differs fsanitize-numerical.c =CHECK-NSAN-X86-64-LINUX : tonic refuses a sanitizer or XRay runtime it does not ship
+differs fsanitize-numerical.c =CHECK-NSAN-X86-64-MACOS : tonic refuses a sanitizer or XRay runtime it does not ship
+differs fsanitize-realtime.c =CHECK-RTSAN-X86-64-LINUX : tonic refuses a sanitizer or XRay runtime it does not ship
+differs fsanitize-safe-stack.c --target=x86_64-linux-gnu*-fsanitize=safe-stack : tonic refuses a sanitizer or XRay runtime it does not ship
+differs fsanitize-scudo.c %clang --target=x86_64-linux-gnu -fsanitize=scudo %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-SCUDO : tonic refuses a sanitizer or XRay runtime it does not ship
+differs fsanitize-scudo.c -fsanitize-minimal-runtime : tonic refuses a sanitizer or XRay runtime it does not ship
+differs fsanitize-scudo.c =CHECK-SCUDO-UBSAN : tonic refuses a sanitizer or XRay runtime it does not ship
+differs fsanitize-stable-abi.c =CHECK-ASAN-STABLE-OK : tonic refuses a sanitizer or XRay runtime it does not ship
+differs fsanitize.c --target=x86_64-linux-gnu*--check-prefix=CHECK-MSAN : tonic refuses a sanitizer or XRay runtime it does not ship
+differs fsanitize.c -fsanitize-memory-use-after-dtor : tonic refuses a sanitizer or XRay runtime it does not ship
+differs fsanitize.c -fsanitize=memory -pie : tonic refuses a sanitizer or XRay runtime it does not ship
+differs fsanitize.c =CHECK-HWASAN-ALIAS : tonic refuses a sanitizer or XRay runtime it does not ship
+differs fsanitize.c =CHECK-HWASAN-INTERCEPTOR-ABI : tonic refuses a sanitizer or XRay runtime it does not ship
+differs fsanitize.c =CHECK-HWASAN-PLATFORM-ABI : tonic refuses a sanitizer or XRay runtime it does not ship
+differs fsanitize.c =CHECK-NO-TRACK-ORIGINS : tonic refuses a sanitizer or XRay runtime it does not ship
+differs fsanitize.c =CHECK-TRACK-ORIGINS-1 : tonic refuses a sanitizer or XRay runtime it does not ship
+differs fsanitize.c =CHECK-TRACK-ORIGINS-2 : tonic refuses a sanitizer or XRay runtime it does not ship
+differs fsanitize.c =CHECK-USE-AFTER-DTOR : tonic refuses a sanitizer or XRay runtime it does not ship
+differs fuzzer.c -fsanitize=fuzzer*--target=x86_64-linux-gnu : tonic refuses a sanitizer or XRay runtime it does not ship
+differs sanitize-trap-loop.c,xray-function-groups.cpp * : tonic refuses a sanitizer or XRay runtime it does not ship
+differs sanitize_unwind_tables.c aarch64-linux-gnu : tonic refuses a sanitizer or XRay runtime it does not ship
+differs sanitizer-ld.c -fsanitize-cfi-cross-dso*--target=x86_64-unknown-linux : tonic refuses a sanitizer or XRay runtime it does not ship
+differs sanitizer-ld.c -fsanitize=memory,undefined : tonic refuses a sanitizer or XRay runtime it does not ship
+differs sanitizer-ld.c -fsanitize=memory,vptr : tonic refuses a sanitizer or XRay runtime it does not ship
+differs sanitizer-ld.c -fsanitize=numerical : tonic refuses a sanitizer or XRay runtime it does not ship
+differs sanitizer-ld.c -shared-libsan -### : tonic refuses a sanitizer or XRay runtime it does not ship
+differs sanitizer-ld.c =CHECK-CFI-MINRT-DIAG-LINUX : tonic refuses a sanitizer or XRay runtime it does not ship
+differs sanitizer-ld.c =CHECK-MSAN-COV-LINUX : tonic refuses a sanitizer or XRay runtime it does not ship
+differs sanitizer-ld.c =CHECK-MSAN-LINUX-CXX : tonic refuses a sanitizer or XRay runtime it does not ship
+differs sanitizer-ld.c =CHECK-SAFESTACK-LINUX : tonic refuses a sanitizer or XRay runtime it does not ship
+differs sanitizer-ld.c =CHECK-SHADOWCALLSTACK-SAFESTACK : tonic refuses a sanitizer or XRay runtime it does not ship
+differs sanitizer-ld.c =CHECK-TYSAN-LINUX-CXX : tonic refuses a sanitizer or XRay runtime it does not ship
+differs sanitizer-ld.c =CHECK-UBSAN-MINIMAL-DARWIN : tonic refuses a sanitizer or XRay runtime it does not ship
+differs darwin-header-search-libcxx.cpp -DTOOLCHAIN=%S/Inputs/basic_darwin_toolchain_no_libcxx : tonic uses its own libc++ headers
+differs darwin-header-search-libcxx.cpp -stdlib=libc++*-DTOOLCHAIN=%S/Inputs/basic_darwin_toolchain : tonic uses its own libc++ headers
+differs darwin-header-search-libstdcxx.cpp arm64-apple-darwin : tonic uses its own libc++ headers
+differs darwin-header-search-libstdcxx.cpp x86_64-apple-darwin -stdlib=libstdc++ : tonic uses its own libc++ headers
+differs stdlibxx-isystem.cpp =LIBCXX : tonic uses its own libc++ headers
+differs mtargetos-darwin.c =IOS : tonic's header directories come first on the compiler's command line
+differs mtargetos-darwin.c =MACCATALYST : tonic's header directories come first on the compiler's command line
+differs mtargetos-darwin.c =MACOS : tonic's header directories come first on the compiler's command line
+differs mtargetos-darwin.c =TVOS : tonic's header directories come first on the compiler's command line
+differs mtargetos-darwin.c =VISIONOS : tonic's header directories come first on the compiler's command line
+differs mtargetos-darwin.c =WATCHOS : tonic's header directories come first on the compiler's command line
+differs simple-darwin.c * : tonic's header directories come first on the compiler's command line
+differs wasm-toolchain.c,wasm-toolchain.cpp =CC1 : tonic's header directories come first on the compiler's command line
+differs macos-apple-silicon-slice-link-libs-darwin-only.cpp x86_64 : tonic's libSystem stub needs no start files
+differs macos-apple-silicon-slice-link-libs.cpp -static : tonic's libSystem stub needs no start files
+differs macos-apple-silicon-slice-link-libs.cpp =x86_64-10_4 : tonic's libSystem stub needs no start files
+differs macos-apple-silicon-slice-link-libs.cpp =x86_64-10_7 : tonic's libSystem stub needs no start files
+differs macos-apple-silicon-slice-link-libs.cpp x86_64-apple-macos10.5 : tonic's libSystem stub needs no start files
+differs darwin-ld-lto.c -input-file : tonic's lld has LTO built in, so no libLTO is named
+differs fsanitize-recover.c -fsanitize=undefined -### : undefined behaviour stops the program unless the user asks to go on, as in Zig
+differs fsanitize-signed-integer-overflow.c %clang -### --target=x86_64-linux -fwrapv -fsanitize=undefined -fsanitize=signed-integer-overflow %s 2>&1 | FileCheck %s --check-prefix=INCLUDE : undefined behaviour stops the program unless the user asks to go on, as in Zig
+differs fsanitize-signed-integer-overflow.c -fno-strict-overflow : undefined behaviour stops the program unless the user asks to go on, as in Zig
+differs fsanitize-signed-integer-overflow.c =EXCLUDE : undefined behaviour stops the program unless the user asks to go on, as in Zig
+differs fsanitize-undefined.c --target=x86_64-w64-mingw32 : undefined behaviour stops the program unless the user asks to go on, as in Zig
+
+fault driver-only.c =CHECK-V : -fdriver-only runs the jobs
+fault driver-only.c cat : -fdriver-only runs the jobs
+fault warning-suppression-mappings-not-parsed.cpp %clang : -fdriver-only runs the jobs
+fault x86-target-features.c count : -fdriver-only runs the jobs
+fault report-stat.c FileCheck : -fproc-stat-report prints nothing
+fault dumpmachine.c -m32 : -m32 is accepted for a target that has no 32-bit libraries
+fault modules.m -fbuiltin-module-map : -print-resource-dir names a directory that does not exist
+fault Wframe-larger-than.c -Wframe-larger-than=42 : -v does not print the compiler command
+fault fat-lto-objects.c --target=x86_64-unknown-linux-gnu*-v : -v does not print the compiler command
+fault modules.cpp -o*-v : -v does not print the compiler command
+fault output-file-cleanup.c -DCRASH : a crash leaves the temporary output and prints no stack
+fault DTLTO/dtlto.c =DEFAULT : a distributed ThinLTO link names tonic without cc as its compiler
+fault DTLTO/dtlto.c =FORWARD : a distributed ThinLTO link names tonic without cc as its compiler
+fault output-file-cleanup.c test ! -f %t.s : a failed compile or link leaves the old output in place
+fault darwin-framework-search-paths.c %S/Inputs/MacOSX15.1.sdk -c : headers of an SDK or sysroot the user names are not searched
+fault darwin-header-search-system.cpp %S/Inputs/basic_darwin_sdk_usr_and_usr_local -nobuiltininc : headers of an SDK or sysroot the user names are not searched
+fault darwin-header-search-system.cpp =CHECK-BUILTINC-NOBUILTININC : headers of an SDK or sysroot the user names are not searched
+fault darwin-header-search-system.cpp =CHECK-SYSTEM : headers of an SDK or sysroot the user names are not searched
+fault crash-diagnostics-dir-3.c,crash-report-crashfile.m env : no crash reproducer is written
+fault crash-diagnostics-dir.c,crash-ir-repro.cpp not : no crash reproducer is written
+fault crash-diagnostics-modules.c,crash-report-header.h,crash-report-modules.m,crash-report-spaces.c FileCheck : no crash reproducer is written
+fault crash-report-multi-arch.c,crash-report.cpp cat : no crash reproducer is written
+fault crash-report-no-integrated-cc1.c,crash-report-null.test * : no crash reproducer is written
+fault emit-reproducer.c -DFATAL : no crash reproducer is written
+fault emit-reproducer.c -gen-reproducer=always : no crash reproducer is written
+fault emit-reproducer.c =BAD-VALUE : no crash reproducer is written
+fault emit-reproducer.c not %clang -DERROR @%t.rsp -gen-reproducer 2>&1 | FileCheck %s : no crash reproducer is written
+fault emit-reproducer.c not %clang @%t.rsp -gen-reproducer 2>&1 | FileCheck %s : no crash reproducer is written
+fault emit-reproducer.c not*-gen-reproducer=error : no crash reproducer is written
+fault lld-repro.c -fcrash-diagnostics=all : no crash reproducer is written
+fault darwin-arm64-target.c,darwin-simulator-macro.c * : options that choose an iOS, tvOS, watchOS or xrOS target build for macOS
+fault darwin-invalid-version-range.c =SYSROOT : options that choose an iOS, tvOS, watchOS or xrOS target build for macOS
+fault darwin-ld.c -arch arm64 : options that choose an iOS, tvOS, watchOS or xrOS target build for macOS
+fault darwin-ld.c =LINK_IPHONEOS_VERSION_MIN : options that choose an iOS, tvOS, watchOS or xrOS target build for macOS
+fault darwin-ld.c =LINK_TVOS_SIMULATOR_VERSION_MIN : options that choose an iOS, tvOS, watchOS or xrOS target build for macOS
+fault darwin-objc-defaults.m CHECK-CHECK-X86_64_IPHONE3_0 : options that choose an iOS, tvOS, watchOS or xrOS target build for macOS
+fault darwin-sanitizer-ld.c =CHECK-ASAN-IOSSIM : options that choose an iOS, tvOS, watchOS or xrOS target build for macOS
+fault darwin-sanitizer-ld.c =CHECK-ASAN-TVOSSIM : options that choose an iOS, tvOS, watchOS or xrOS target build for macOS
+fault darwin-sanitizer-ld.c =CHECK-ASAN-WATCHOSSIM : options that choose an iOS, tvOS, watchOS or xrOS target build for macOS
+fault darwin-sdk-with-prefix.c -isysroot*arm64-apple-darwin : options that choose an iOS, tvOS, watchOS or xrOS target build for macOS
+fault darwin-version.c =CHECK-VERSION-IOS10 : options that choose an iOS, tvOS, watchOS or xrOS target build for macOS
+fault darwin-version.c =CHECK-VERSION-TDARWIN-FALL2 : options that choose an iOS, tvOS, watchOS or xrOS target build for macOS
+fault darwin-version.c =CHECK-VERSION-TDARWIN-FALL4 : options that choose an iOS, tvOS, watchOS or xrOS target build for macOS
+fault ios-simulator-arcruntime.c x86_64-apple-darwin : options that choose an iOS, tvOS, watchOS or xrOS target build for macOS
+fault unavailable_aligned_allocation.cpp x86_64-apple-darwin*-check-prefix=UNAVAILABLE : options that choose an iOS, tvOS, watchOS or xrOS target build for macOS
+fault xros-driver-requires-darwin-host.c -isysroot : options that choose an iOS, tvOS, watchOS or xrOS target build for macOS
+fault compilation_database.c -MD : the recorded command holds the arguments tonic adds
+fault compilation_database_multiarch.c -MJ : the recorded command holds the arguments tonic adds
+fault gen-cdb-fragment.c FileCheck %s < %t.out : the recorded command holds the arguments tonic adds
+fault gen-cdb-fragment.c cat %t.cdb/*.json | FileCheck --check-prefix=CHECK %s : the recorded command holds the arguments tonic adds

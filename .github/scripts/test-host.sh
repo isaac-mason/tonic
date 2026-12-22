@@ -228,6 +228,12 @@ phase_commands() {
         "$(cat "$work/reference/selected")" | tee "$results/commands.txt"
 }
 
+phase_upstream_driver() {
+    tests/upstream/tools/build.sh "$tonic" "$root/llvm-project" "$work/upstream-tools"
+    tests/upstream/driver/run.sh "$tonic" "$root/llvm-project" "$work/upstream-tools/bin" "$work/upstream-driver" |
+        tee "$results/upstream-driver.txt"
+}
+
 phase_bar() {
     local clang
     if [ -z "$archive" ]; then
@@ -267,6 +273,9 @@ run_phase cxx phase_cxx
 run_phase rc phase_rc
 if [ "$stage" = stage1 ]; then
     run_phase pieces phase_pieces
+    if [ "$host" = aarch64-macos ]; then
+        run_phase upstream-driver phase_upstream_driver
+    fi
 fi
 run_phase ubsan phase_ubsan
 run_phase asan phase_asan
