@@ -91,7 +91,7 @@ for arch in x86_64 aarch64; do
     for target in "$arch-linux-musl" "$arch-linux-gnu"; do
         links "$target -nostdlib" cc -target "$target" -nostdlib start.c -o start
         links "$target -nostdlib raw" cc -target "$target" -nostdlib raw.c -o "raw-$target"
-        image=$("$python" -B "$here/image.py" "raw-$target")
+        image=$("$python" -B "$here/image.py" "raw-$target" 2>&1) || true
         case $image in
         *'interpreter=none needed=none'*) ;;
         *) fail "$target -nostdlib made $image" ;;
@@ -232,11 +232,12 @@ printf '#!/bin/sh\nexit 9\n' > optimizer/wasm-opt
 cp optimizer/wasm-opt optimizer/wasm-opt.exe
 chmod +x optimizer/wasm-opt optimizer/wasm-opt.exe
 for target in wasm32-freestanding wasm64-freestanding; do
-    links "$target -O2" cc -target "$target" -O2 -Wl,--export-all helper.c -o plain.wasm
+    links "$target -O2" cc -target "$target" -O2 -Wl,--export-all helper.c -o linked.wasm
+    cp linked.wasm plain.wasm
     PATH=$work/optimizer:$path
-    links "$target -O2 with wasm-opt on PATH" cc -target "$target" -O2 -Wl,--export-all helper.c -o other.wasm
+    links "$target -O2 with wasm-opt on PATH" cc -target "$target" -O2 -Wl,--export-all helper.c -o linked.wasm
     PATH=$path
-    cmp plain.wasm other.wasm || fail "$target depends on the host's wasm-opt"
+    cmp plain.wasm linked.wasm || fail "$target depends on the host's wasm-opt"
 done
 
 if [ "$failures" -ne 0 ]; then
