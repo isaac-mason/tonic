@@ -15,6 +15,6 @@ if [ ! -d "$(dirname "$tonic")/lib" ] && [ -d "$(dirname "$tonic")/out/lib" ]; t
 fi
 
 "$tonic" c++ -target "$host" -std=c++17 -O1 -I"$root/src" \
-    "$root"/src/rc/*.cpp "$root"/tests/rc/*_test.cpp -o "$work/rc_tests"
+    "$root"/src/rc/*.cpp "$root"/tests/rc/run.cpp "$root"/tests/rc/*_test.cpp -o "$work/rc_tests"
 cd "$work"
 ./rc_tests
