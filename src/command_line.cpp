@@ -147,6 +147,13 @@ bool linksRelocatable(const CommandLine &line) {
     });
 }
 
+bool usesFlatNamespace(const llvm::opt::InputArgList &parsed) {
+    return parsed.hasArg(options::OPT_flat__namespace) || llvm::any_of(parsed, [](const Arg *argument) {
+        return matches(*argument, {options::OPT_Wl_COMMA, options::OPT_Xlinker}) &&
+               llvm::is_contained(argument->getValues(), llvm::StringRef("-flat_namespace"));
+    });
+}
+
 std::vector<std::string> librarySearchDirectories(const CommandLine &line, const Target &target) {
     std::string sysroot = line.parsed.getLastArgValue(options::OPT__sysroot_EQ).str();
     std::vector<std::string> directories;
@@ -339,6 +346,10 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
     if (!linking) {
         line.drop({options::OPT_dynamic});
         return true;
+    }
+    if (target.isDarwin && usesFlatNamespace(parsed)) {
+        error = "-flat_namespace is not supported for " + target.name;
+        return false;
     }
     link.shared = parsed.hasArg(options::OPT_shared, options::OPT_dynamiclib, options::OPT_bundle, options::OPT_mdll);
     link.relocatable = linksRelocatable(line);

@@ -152,6 +152,15 @@ for target in x86_64-linux-musl aarch64-linux-gnu; do
     runs "$target -pg -r" cc -target "$target" -pg -r main.c -o main.o
 done
 
+for target in aarch64-macos x86_64-macos; do
+    for option in -flat_namespace -Wl,-flat_namespace '-Xlinker -flat_namespace' '-Wl,-undefined,suppress,-flat_namespace'; do
+        # shellcheck disable=SC2086
+        refuses "$target $option" "-flat_namespace is not supported for $target" cc -target "$target" -dynamiclib $option helper.c -o helper
+    done
+    runs "$target -Wl,-twolevel_namespace" cc -target "$target" -dynamiclib -Wl,-twolevel_namespace helper.c -o helper
+    runs "$target -flat_namespace -c" cc -target "$target" -flat_namespace -Wl,-flat_namespace -c helper.c -o helper.o
+done
+
 links_pie() {
     label=$1
     expected=$2
