@@ -1,0 +1,11 @@
+diff --git a/src/command_line.cpp b/src/command_line.cpp
+--- a/src/command_line.cpp
++++ b/src/command_line.cpp
+@@ -132,6 +132,7 @@
+     void keep(llvm::ArrayRef<const char *> tokens) {
+         size_t current = kept.size();
+         kept.emplace_back();
++        awaitsName.reset();
+         for (llvm::StringRef token : tokens) {
+             if (awaitsName) {
+                 size_t holder = *std::exchange(awaitsName, std::nullopt);

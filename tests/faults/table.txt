@@ -1,5 +1,67 @@
 # fault | host | test | the line that must fail
 
-macos-unwind-order | aarch64-macos | tests/macos-unwind.sh "$tonic" | aarch64-macos -O0 middle failed(134)
+macos-runtime-path | aarch64-macos | TONIC_ASAN_TARGETS=aarch64-macos tests/asan.sh "$tonic" "$work/asan" | aarch64-macos in-place failed(
+builtins-warnings | any | TONIC_LLVM_SOURCE=none tests/cache-builtins.sh "$tonic" "$work/out/lib" | cache-builtins: building libcompiler_rt.a for x86_64-macos printed warnings
+linker-environment | any | tests/cache-environment.sh "$tonic" "$work/out/lib" | cache-environment: linker variables changed a x86_64-linux-musl library
+sanitizer-link-inputs | any | tests/cache-link-inputs.sh "$tonic" "$work/out/lib" | cache: asan-dylib rebuilds of libclang_rt.asan_osx_dynamic.dylib: expected 1 lines of 'build', got 0
+read-only-cache | any | tests/cache-use.sh "$tonic" | cache-use: x86_64-windows-gnu: a complete read-only cache cannot be used
+cache-pruning | any | tests/cache-use.sh "$tonic" | cache-use: no pruning time was recorded
+cmake-find-packages | any | tests/cmake-checks.sh "$tonic" | x86_64-windows-gnu: tonic_prefix_FOUND is '1', expected FALSE
+cmake-user-tools | any | tests/cmake-checks.sh "$tonic" | the user's tools are not kept
+cmake-windows-processor | any | tests/cmake-checks.sh "$tonic" | x86_64-windows-gnu: CMAKE_SYSTEM_PROCESSOR is x86_64
+cmake-processor-spelling | any | tests/cmake-checks.sh "$tonic" | arm64-linux-musl: CMAKE_SYSTEM_PROCESSOR is arm64
+cmake-static-checks | any | tests/cmake-checks.sh "$tonic" | x86_64-linux-musl: LINKS_UNDEFINED is '1', expected FALSE
+compile-database | any | python3 -B tests/compile-database.py "$tonic" | compile-database: host: recorded ['-xc'
+assertion-semantic | aarch64-macos | TONIC_CXX_TARGETS=aarch64-macos tests/cxx.sh "$tonic" "$work/cxx" | aarch64-macos hardening-FAST failed(
+failed-output | any | tests/driver-jobs.sh "$tonic" | driver-jobs: x86_64-linux-musl broken compile leaves broken.o
 resource-directory | any | tests/driver-options.sh "$tonic" | driver-options: aarch64-macos -fbuiltin-module-map names no map
 refused-options | any | tests/driver-options.sh "$tonic" | driver-options: -mtargetos=xros1: accepted
+single-module | any | tests/driver-options.sh "$tonic" | driver-options: -single_module prints
+full-triples | any | tests/driver-options.sh "$tonic" | driver-options: -target x86_64-unknown-linux-gnu gives
+linker-name | any | tests/driver-options.sh "$tonic" | driver-options: x86_64-linux-gnu names the linker
+unused-arguments | any | tests/driver-options.sh "$tonic" | driver-options: an unused library prints
+flat-namespace | any | tests/driver-options.sh "$tonic" | driver-options: aarch64-macos -flat_namespace: accepted
+tsan-pie | any | tests/driver-options.sh "$tonic" | driver-options: x86_64-linux-gnu ThreadSanitizer: position independent executable: no, expected yes
+macos-gprof | any | tests/driver-options.sh "$tonic" | driver-options: -target x86_64-macos -pg: accepted
+static-sanitizer | any | tests/driver-options.sh "$tonic" | driver-options: -target aarch64-macos -fsanitize=address -static-libsan -###: accepted
+static-libsan-without-runtime | any | tests/driver-options.sh "$tonic" | driver-options: aarch64-macos -static -static-libsan: tonic: static UndefinedBehaviorSanitizer runtime is not supported on darwin
+silent-dry-run | any | tests/driver-options.sh "$tonic" | driver-options: -target x86_64-linux-gnu -fsanitize=memory -###: accepted
+macos-minimum | any | tests/driver-options.sh "$tonic" | driver-options: arm64-apple-darwin23 -mmacosx-version-min=12.0 gives
+header-order | any | tests/driver-options.sh "$tonic" | driver-options: x86_64-linux-musl -isystem:
+windows-version | any | tests/driver-options.sh "$tonic" | driver-options: _WIN32_WINNT:
+host-target | any | tests/driver-options.sh "$tonic" | driver-options: host target:
+objective-cxx-headers | any | tests/driver-options.sh "$tonic" | driver-options: x86_64-linux-musl .mm: object.mm:1:10: fatal error: 'string' file not found
+static-macro | any | tests/driver-options.sh "$tonic" | driver-options: x86_64-linux-musl header -c used in one step:
+wasm-width | any | tests/driver-options.sh "$tonic" | driver-options: wasm32-freestanding -m64: accepted
+macos-width | any | tests/driver-options.sh "$tonic" | driver-options: x86_64-macos -m16: accepted
+invoked-linker | any | tests/driver-options.sh "$tonic" | driver-options: ld.lld --version prints clang version
+sanitizer-cxx-runtime | any | tests/driver-options.sh "$tonic" | driver-options: x86_64-linux-musl -nostdlib++ -fsanitize=address leaves out libclang_rt.asan_cxx.a
+glibc-hidden-symbols | any | tests/glibc-symbols.sh "$tonic" | glibc-symbols: x86_64-linux-gnu.2.27 links pow10, which that glibc does not
+glibc-version | any | tests/glibc-symbols.sh "$tonic" | glibc-symbols: x86_64-linux-gnu.9.99 was accepted
+verbose-libraries | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-musl -v names, not -lc++abi -lc++ -lunwind -lc -lcompiler_rt
+unwind-library | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-musl -unwindlib=libunwind:
+gui-libraries | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-windows-gnu -mwindows:
+linker-relocatable | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-musl -Wl,-r  differs from -r
+glibc-nostdlib-pie | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-gnu -nostdlib -pie made elf DYN interpreter=none
+host-library-folders | any | tests/link-defaults.sh "$tonic" | link-defaults: wasm32-freestanding -O0 searches "-L/lib"
+nostdlib-libc | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-musl -nodefaultlibs: linked
+shared-input | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-musl file.so: ld.lld: error: attempted static link of dynamic object
+libgcc-s | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-musl -lgcc_s: ld.lld: error: unable to find library -lgcc_s
+unicode-entry | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-windows-gnu -municode wWinMain:
+other-linkers | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-musl -fuse-ld=mold: linked
+verbose-link | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-musl -v does not print the link
+unwind-pic | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-musl from the libraries -v names: ld.lld: error: relocation
+own-library | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-musl own -lutil:
+distributed-thinlto | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-musl distributed ThinLTO:
+linker-library-folder | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-musl -Xlinker -L -Xlinker own -lutil:
+linker-library-name | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-musl -Xlinker -l:
+windows-library-names | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-windows-gnu C library by name: lld: error: unable to find library
+one-step-debug-map | any | python3 -B tests/macos-images.py "$tonic" one_step_library | libhelper.dylib: names temporary files
+host-lipo | any | python3 -B tests/macos-images.py "$tonic" universal_host_lipo | FAIL: universal_host_lipo: main.o: the host's lipo ran
+macos-unwind-order | aarch64-macos | tests/macos-unwind.sh "$tonic" | aarch64-macos -O0 middle failed(134)
+identity-libc-sources | any | tests/piece-identity.sh "$tonic" | piece-identity: the identity does not cover every input
+identity-llvm | any | tests/piece-identity.sh "$tonic" | piece-identity: LLVM is not beside the identity of the sources
+piece-environment | any | python3 -B tests/pieces.py "$work/build/test-bin/piece-runner" | fake tonic: LINK reached a piece build
+windows-gprof | any | TONIC_RUNTIMES=gprof TONIC_RUNTIMES_TARGETS=x86_64-windows-gnu tests/runtimes.sh "$tonic" "$work/runtimes" | x86_64-windows-gnu gprof failed(accepted)
+loop-detect-name | any | TONIC_RUNTIMES=loop-detect TONIC_RUNTIMES_TARGETS=x86_64-linux-musl tests/runtimes.sh "$tonic" "$work/runtimes" | x86_64-linux-musl loop-detect failed(accepted)
+missing-runtime | any | TONIC_RUNTIMES=memory TONIC_RUNTIMES_TARGETS=x86_64-linux-musl tests/runtimes.sh "$tonic" "$work/runtimes" | x86_64-linux-musl memory failed(accepted)

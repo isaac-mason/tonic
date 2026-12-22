@@ -1,0 +1,85 @@
+name: faults
+
+on:
+  workflow_dispatch:
+    inputs:
+      host:
+        description: Host whose rows of tests/faults/table.txt to run
+        type: choice
+        options:
+          - x86_64-linux
+          - aarch64-linux
+          - aarch64-macos
+        default: x86_64-linux
+      faults:
+        description: Names of the faults to put back, every row for the host when empty
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      groups: ${{ steps.groups.outputs.groups }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - id: groups
+        env:
+          HOST: ${{ inputs.host }}
+          FAULTS: ${{ inputs.faults }}
+        run: |
+          read -r -a faults <<< "$FAULTS"
+          groups=$(python3 -B .github/scripts/fault_groups.py "$HOST" 4 "${faults[@]}")
+          echo "$groups"
+          echo "groups=$groups" >> "$GITHUB_OUTPUT"
+
+  faults:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        faults: ${{ fromJSON(needs.plan.outputs.groups) }}
+    runs-on: ${{ inputs.host == 'aarch64-macos' && 'macos-15' || inputs.host == 'aarch64-linux' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TONIC_LLVM: prebuilt
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Tools
+        run: |
+          command -v ninja > /dev/null || { if [ "$RUNNER_OS" = macOS ]; then brew install ninja; else sudo apt-get install -y ninja-build; fi; }
+          echo "TONIC_JOBS=$(nproc 2> /dev/null || sysctl -n hw.ncpu)" >> "$GITHUB_ENV"
+      - name: Build tonic
+        env:
+          HOST: ${{ inputs.host }}
+        run: |
+          .github/scripts/prebuilt.sh "llvm-$HOST" build/stage1/llvm
+          ./bootstrap
+      - name: Put each fault back
+        env:
+          FAULTS: ${{ matrix.faults }}
+        run: |
+          read -r -a faults <<< "$FAULTS"
+          tests/faults/run.sh build/stage1/out build/stage1/llvm llvm-project "$RUNNER_TEMP/faults" "${faults[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Show the logs of the rows that were not caught
+        if: failure()
+        run: |
+          for log in "$RUNNER_TEMP"/faults/logs/* "$RUNNER_TEMP"/faults/clean/*; do
+            [ -s "$log" ] || continue
+            echo "::group::${log##*/}"
+            tail -n 60 "$log"
+            echo "::endgroup::"
+          done

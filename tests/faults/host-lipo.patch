@@ -1,0 +1,12 @@
+diff --git a/src/macos_jobs.cpp b/src/macos_jobs.cpp
+--- a/src/macos_jobs.cpp
++++ b/src/macos_jobs.cpp
+@@ -299,8 +299,6 @@
+                 *relink = *relink || (temporary && debug);
+                 return runLink(link, linkTarget(target, link), temporary && !debug);
+             };
+-        } else if (isBundledLipoJob(*job)) {
+-            run = runLipo;
+         } else if (job.get() == debugJob) {
+             run = [verify](const Command &debug) { return createDebugBundle(debugBundle(debug), verify); };
+         } else if (isDebugVerifyJob(*job)) {

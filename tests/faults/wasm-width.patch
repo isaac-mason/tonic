@@ -1,0 +1,16 @@
+diff --git a/src/command_line.cpp b/src/command_line.cpp
+--- a/src/command_line.cpp
++++ b/src/command_line.cpp
+@@ -376,12 +376,6 @@
+     if (matches(argument, {options::OPT_mx32}) && target.arch == Arch::X86_64) {
+         return "x86_64-" + system.split('-').first.str() + (target.libc == Libc::Musl ? "-muslx32" : "-gnux32");
+     }
+-    if (matches(argument, {options::OPT_m64}) && target.arch == Arch::Wasm32) {
+-        return "wasm64-" + system.str();
+-    }
+-    if (matches(argument, {options::OPT_m32}) && target.arch == Arch::Wasm64) {
+-        return "wasm32-" + system.str();
+-    }
+     return "";
+ }
+ 

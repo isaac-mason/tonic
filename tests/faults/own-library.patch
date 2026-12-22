@@ -1,0 +1,12 @@
+diff --git a/src/command_line.cpp b/src/command_line.cpp
+--- a/src/command_line.cpp
++++ b/src/command_line.cpp
+@@ -81,7 +81,7 @@
+ 
+     bool provides(llvm::StringRef name) {
+         LibraryKind kind = findLibrary(target, name, directories, staticOnly);
+-        if (kind != LibraryKind::Missing) {
++        if (kind != LibraryKind::Missing && libraryRole(target, name) == LibraryRole::None) {
+             findsShared = findsShared || kind == LibraryKind::Shared;
+             return false;
+         }

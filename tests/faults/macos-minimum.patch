@@ -1,0 +1,11 @@
+diff --git a/src/driver.cpp b/src/driver.cpp
+--- a/src/driver.cpp
++++ b/src/driver.cpp
+@@ -327,7 +327,6 @@
+     }
+ 
+     target.hasOsVersion = target.hasOsVersion && !usesHost;
+-    applyMacosMinimum(line, target, usesHost);
+ 
+     Sysroot sysroot = locateSysroot(self, target);
+     bool linking = !stopsBeforeLinking(line);

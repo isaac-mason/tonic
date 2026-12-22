@@ -1,0 +1,12 @@
+diff --git a/src/pieces/registry.cpp b/src/pieces/registry.cpp
+--- a/src/pieces/registry.cpp
++++ b/src/pieces/registry.cpp
+@@ -113,7 +113,7 @@
+         if (!addPieces({"libunwind.a", "libmingw32.a"}))
+             return false;
+     } else {
+-        addFile(context.sysroot.libc + "/darwin/libSystem.tbd");
++        command.arguments.push_back(context.sysroot.libc + "/darwin/libSystem.tbd");
+     }
+     if (!addPieces({"libcompiler_rt.a"}))
+         return false;

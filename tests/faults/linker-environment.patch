@@ -1,0 +1,14 @@
+diff --git a/src/driver.cpp b/src/driver.cpp
+--- a/src/driver.cpp
++++ b/src/driver.cpp
+@@ -168,10 +168,6 @@
+         "CC_PRINT_OPTIONS",
+         "CC_PRINT_HEADERS",
+         "CC_LOG_DIAGNOSTICS",
+-        "LINK",
+-        "_LINK_",
+-        "LLD_VERSION",
+-        "SYM64_THRESHOLD",
+     };
+     for (const char *variable : variables) {
+         clearVariable(variable);

@@ -1,0 +1,10 @@
+diff --git a/cmake/PieceIdentity.cmake b/cmake/PieceIdentity.cmake
+--- a/cmake/PieceIdentity.cmake
++++ b/cmake/PieceIdentity.cmake
+@@ -1,6 +1,5 @@
+ function(tonic_piece_identity_inputs result source)
+     file(GLOB_RECURSE inputs RELATIVE "${source}" ${ARGN}
+-        "${source}/lib/libc/*"
+         "${source}/src/*"
+         "${source}/tools/pieces/*")
+     list(FILTER inputs EXCLUDE REGEX "(^|/)\\.DS_Store$")

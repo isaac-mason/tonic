@@ -1,0 +1,13 @@
+diff --git a/src/driver.cpp b/src/driver.cpp
+--- a/src/driver.cpp
++++ b/src/driver.cpp
+@@ -342,8 +342,7 @@
+             target.glibc = versions.back();
+         }
+     }
+-    if ((target.libc == Libc::Glibc && !checkGlibcVersion(sysroot.libc, target, error)) ||
+-        !chooseLinker(line, self, linking, error) ||
++    if (!chooseLinker(line, self, linking, error) ||
+         !resolveLinkOptions(line, target, sysroot, linking, linkOptions, error)) {
+         llvm::errs() << "tonic: error: " << error << '\n';
+         return 1;

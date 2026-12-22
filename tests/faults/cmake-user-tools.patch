@@ -1,0 +1,12 @@
+diff --git a/cmake/tonic.cmake b/cmake/tonic.cmake
+--- a/cmake/tonic.cmake
++++ b/cmake/tonic.cmake
+@@ -87,7 +87,7 @@
+         file(CHMOD "${wrapper}" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE
+              GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+     endif()
+-    set(CMAKE_${name} "${wrapper}" CACHE FILEPATH "tonic ${tool}")
++    set(CMAKE_${name} "${wrapper}" CACHE FILEPATH "tonic ${tool}" FORCE)
+ endforeach()
+ foreach(lang C CXX ASM)
+     set(CMAKE_${lang}_CREATE_STATIC_LIBRARY

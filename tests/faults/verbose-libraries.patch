@@ -1,0 +1,10 @@
+diff --git a/src/link.cpp b/src/link.cpp
+--- a/src/link.cpp
++++ b/src/link.cpp
+@@ -355,5 +355,5 @@
+ 
+     arguments.insert(arguments.begin(), leading.begin(), leading.end());
+     arguments.insert(arguments.end(), trailing.begin(), trailing.end());
+-    return runLink(request, arguments, request.dryRun ? arguments : nameLibraries(target, arguments, pieceLibraries));
++    return runLink(request, arguments, arguments);
+ }

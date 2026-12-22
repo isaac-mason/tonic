@@ -1,0 +1,12 @@
+diff --git a/src/link.cpp b/src/link.cpp
+--- a/src/link.cpp
++++ b/src/link.cpp
+@@ -104,7 +104,7 @@
+ }
+ 
+ static int runLink(const LinkRequest &request, const std::vector<std::string> &arguments, const std::vector<std::string> &printed) {
+-    if (request.dryRun || request.options.verbose) {
++    if (request.dryRun) {
+         printLink(request.self, request.target.flavor, printed, request.dryRun);
+     }
+     return request.dryRun ? 0 : runLinker(request.target.flavor, arguments);

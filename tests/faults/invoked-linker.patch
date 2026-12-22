@@ -1,0 +1,12 @@
+diff --git a/src/main.cpp b/src/main.cpp
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -37,7 +37,7 @@
+     llvm::InitLLVM init(argc, argv);
+     llvm::StringRef invoked = llvm::sys::path::filename(argc > 0 ? argv[0] : "");
+     invoked.consume_back_insensitive(".exe");
+-    if (isLinkerName(invoked)) {
++    if (false) {
+         std::string name = invoked.str();
+         argv[0] = name.data();
+         return lldMain(argc, argv);

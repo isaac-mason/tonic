@@ -1,0 +1,19 @@
+diff --git a/src/cache.cpp b/src/cache.cpp
+--- a/src/cache.cpp
++++ b/src/cache.cpp
+@@ -1305,13 +1305,8 @@
+             lock.fd = -1;
+             writeError = "open manifest file '" + manifestPath + "' for writing: " + ec.message() + " (" +
+                          cache->rootVariable + ")";
+-            if (!wantSharedLock || !isWriteRefusal(ec) ||
+-                llvm::sys::fs::openFileForRead(manifestPath, lock.fd, llvm::sys::fs::OF_None)) {
+-                lock.fd = -1;
+-                error = writeError;
+-                return false;
+-            }
+-            readOnly = true;
++            error = writeError;
++            return false;
+         }
+         if (!readOnly) {
+             ec = llvm::sys::fs::tryLockFile(lock.fd, std::chrono::milliseconds(0), llvm::sys::fs::LockKind::Exclusive);

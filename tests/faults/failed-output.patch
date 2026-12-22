@@ -1,0 +1,12 @@
+diff --git a/src/driver.cpp b/src/driver.cpp
+--- a/src/driver.cpp
++++ b/src/driver.cpp
+@@ -520,7 +520,7 @@
+     }
+ 
+     llvm::SmallVector<std::pair<int, const Command *>, 4> failures;
+-    status = driver.ExecuteCompilation(*compilation, failures);
++    compilation->ExecuteJobs(compilation->getJobs(), failures, driverOnly);
+     int crash = 0;
+     for (const auto &[result, job] : failures) {
+         status = status ? status : result;

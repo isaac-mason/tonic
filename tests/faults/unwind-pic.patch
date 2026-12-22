@@ -1,0 +1,12 @@
+diff --git a/src/pieces/unwind.cpp b/src/pieces/unwind.cpp
+--- a/src/pieces/unwind.cpp
++++ b/src/pieces/unwind.cpp
+@@ -38,7 +38,7 @@
+         PieceCompile compile;
+         compile.source = "@root@/llvm/libunwind/" + name;
+         compile.object = pieceObjectName(compile.source, used);
+-        compile.flags = commonFlags(target, true);
++        compile.flags = commonFlags(target, false);
+         if (endsWith(compile.source, ".c")) {
+             compile.flags.push_back("-std=c99");
+             compile.flags.push_back("-fexceptions");

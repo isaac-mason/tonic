@@ -1,0 +1,21 @@
+diff --git a/src/driver.cpp b/src/driver.cpp
+--- a/src/driver.cpp
++++ b/src/driver.cpp
+@@ -406,7 +406,6 @@
+         pointers.push_back(argument.c_str());
+     }
+ 
+-    line.drop({options::OPT_MJ, options::OPT_gen_cdb_fragment_path});
+     silenceHandledOptions(line, target, linking);
+     bool silent = false;
+     for (const Word &word : line.words) {
+@@ -460,9 +459,6 @@
+ 
+     bool driverOnly = compilation->getArgs().hasArg(options::OPT_fdriver_only);
+     bool dryRun = compilation->getArgs().hasArg(options::OPT__HASH_HASH_HASH);
+-    if (!dryRun) {
+-        writeCompileDatabase(*compilation, line, target, self);
+-    }
+     dryRun = dryRun && !driverOnly;
+     if (diagnostics.hasErrorOccurred() && !dryRun) {
+         compilation->CleanupFileList(compilation->getTempFiles(), true);

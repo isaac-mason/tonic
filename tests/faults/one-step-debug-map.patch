@@ -1,0 +1,11 @@
+diff --git a/src/macos_jobs.cpp b/src/macos_jobs.cpp
+--- a/src/macos_jobs.cpp
++++ b/src/macos_jobs.cpp
+@@ -296,7 +296,6 @@
+         if (job->getCreator().isLinkJob()) {
+             run = [&compilation, target, runLink, debug = debugJob != nullptr, relink = images.relink](const Command &link) {
+                 bool temporary = mapsTemporaryObject(compilation, link);
+-                *relink = *relink || (temporary && debug);
+                 return runLink(link, linkTarget(target, link), temporary && !debug);
+             };
+         } else if (isBundledLipoJob(*job)) {

@@ -1,0 +1,14 @@
+diff --git a/src/command_line.cpp b/src/command_line.cpp
+--- a/src/command_line.cpp
++++ b/src/command_line.cpp
+@@ -455,10 +455,6 @@
+         line.drop({options::OPT_dynamic});
+         return true;
+     }
+-    if (target.isDarwin && usesFlatNamespace(parsed)) {
+-        error = "-flat_namespace is not supported for " + target.name;
+-        return false;
+-    }
+     link.shared = parsed.hasArg(options::OPT_shared, options::OPT_dynamiclib, options::OPT_bundle, options::OPT_mdll);
+     link.relocatable = linksRelocatable(line);
+     link.pie = parsed.hasArg(options::OPT_static_pie) || parsed.hasFlag(options::OPT_pie, options::OPT_no_pie, false);

@@ -1,0 +1,16 @@
+diff --git a/src/driver.cpp b/src/driver.cpp
+--- a/src/driver.cpp
++++ b/src/driver.cpp
+@@ -318,12 +318,6 @@
+     if (!parseTarget(targetName, target, error) || !checkTargetOptions(line, target, error)) {
+         llvm::errs() << "tonic: " << error << '\n';
+         return 1;
+-    }
+-
+-    llvm::StringRef queried = line.parsed.getLastArgValue(options::OPT_print_prog_name_EQ);
+-    if (!queried.empty()) {
+-        printProgramName(self, target, queried);
+-        return 0;
+     }
+ 
+     target.hasOsVersion = target.hasOsVersion && !usesHost;

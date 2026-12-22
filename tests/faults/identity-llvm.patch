@@ -1,0 +1,11 @@
+diff --git a/cmake/PieceIdentity.cmake b/cmake/PieceIdentity.cmake
+--- a/cmake/PieceIdentity.cmake
++++ b/cmake/PieceIdentity.cmake
+@@ -56,7 +56,6 @@
+     tonic_piece_identity(identity "${SOURCE}")
+     if(LLVM_PREFIXES)
+         tonic_llvm_identity(llvm "${LLVM_PREFIXES}")
+-        string(APPEND identity " ${llvm}")
+     endif()
+     file(WRITE "${OUTPUT}" "extern const char *const kPieceIdentity = \"${identity}\";\n")
+ endif()

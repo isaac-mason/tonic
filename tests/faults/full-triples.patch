@@ -1,0 +1,11 @@
+diff --git a/src/target.cpp b/src/target.cpp
+--- a/src/target.cpp
++++ b/src/target.cpp
+@@ -261,6 +261,7 @@
+     if (parseTonicTarget(name, target, error)) {
+         return true;
+     }
++    return false;
+     std::string converted;
+     std::string ignored;
+     bool usesDarwinVersion = false;

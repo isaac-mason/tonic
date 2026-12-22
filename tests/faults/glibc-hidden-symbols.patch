@@ -1,0 +1,13 @@
+diff --git a/src/glibc_symbols.cpp b/src/glibc_symbols.cpp
+--- a/src/glibc_symbols.cpp
++++ b/src/glibc_symbols.cpp
+@@ -240,8 +240,7 @@
+                     for (const auto &entry : symbols[source->second].sizes) destination.sizes.insert(entry);
+                 }
+             } else if (symbol != positions.end()) {
+-                if (kind == GlibcChange::Hidden) symbols[symbol->second].hidden = true;
+-                else removed[symbol->second] = true;
++                if (kind != GlibcChange::Hidden) removed[symbol->second] = true;
+             }
+         }
+     }

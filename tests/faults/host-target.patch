@@ -1,0 +1,13 @@
+diff --git a/src/driver.cpp b/src/driver.cpp
+--- a/src/driver.cpp
++++ b/src/driver.cpp
+@@ -311,7 +311,8 @@
+     std::string targetName = takeTargetName(line);
+     bool usesHost = targetName.empty();
+     if (usesHost) {
+-        targetName = hostTargetName();
++        llvm::errs() << "tonic: no target; pass -target\n";
++        return 1;
+     }
+     Target target;
+     std::string error;

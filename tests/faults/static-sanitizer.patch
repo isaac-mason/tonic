@@ -1,0 +1,14 @@
+diff --git a/src/runtimes.cpp b/src/runtimes.cpp
+--- a/src/runtimes.cpp
++++ b/src/runtimes.cpp
+@@ -233,10 +233,6 @@
+                            : sanitizers.needsAsanRt()  ? "AddressSanitizer"
+                            : sanitizers.needsTsanRt()  ? "ThreadSanitizer"
+                                                        : nullptr;
+-        if (name != nullptr) {
+-            error = "tonic: static " + std::string(name) + " runtime is not supported on darwin";
+-            return false;
+-        }
+     }
+     if (target.flavor != LinkerFlavor::Elf && defaultLibraries) {
+         if (target.libc == Libc::Darwin) planMacos(compilation, sanitizers, xray, plan);

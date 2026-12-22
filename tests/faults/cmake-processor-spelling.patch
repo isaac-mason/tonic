@@ -1,0 +1,15 @@
+diff --git a/cmake/tonic.cmake b/cmake/tonic.cmake
+--- a/cmake/tonic.cmake
++++ b/cmake/tonic.cmake
+@@ -32,11 +32,6 @@
+ list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES TONIC_EXECUTABLE TONIC_TARGET)
+ 
+ string(REGEX MATCH "^[^-]+" tonic_arch "${TONIC_TARGET}")
+-if(tonic_arch STREQUAL "arm64")
+-    set(tonic_arch aarch64)
+-elseif(tonic_arch STREQUAL "amd64")
+-    set(tonic_arch x86_64)
+-endif()
+ if(TONIC_TARGET MATCHES "-(macos|darwin)")
+     set(tonic_system Darwin)
+ elseif(TONIC_TARGET MATCHES "-(windows|mingw32|mingw64|win32)")

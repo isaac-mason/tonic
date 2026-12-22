@@ -1,0 +1,13 @@
+diff --git a/src/libraries.cpp b/src/libraries.cpp
+--- a/src/libraries.cpp
++++ b/src/libraries.cpp
+@@ -131,9 +131,6 @@
+     if (contains({"c++", "stdc++", "c++abi", "supc++"}, name, ignoreCase)) {
+         return LibraryRole::Cxx;
+     }
+-    if (name == "gcc_s") {
+-        return LibraryRole::CompilerRuntimeAndUnwinder;
+-    }
+     if (contains({"compiler_rt", "gcc", "atomic", "ssp"}, name, false)) {
+         return LibraryRole::CompilerRuntime;
+     }

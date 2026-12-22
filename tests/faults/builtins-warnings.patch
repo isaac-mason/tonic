@@ -1,0 +1,11 @@
+diff --git a/src/pieces/builtins.cpp b/src/pieces/builtins.cpp
+--- a/src/pieces/builtins.cpp
++++ b/src/pieces/builtins.cpp
+@@ -71,7 +71,6 @@
+         compile.object = tokens[0];
+         compile.flags.assign(tokens.begin() + 2, tokens.end());
+         compile.flags.push_back("-ffile-prefix-map=@root@/llvm=llvm-project");
+-        compile.flags.push_back("-w");
+         archive.objects.push_back(compile.object);
+         recipe.compiles.push_back(std::move(compile));
+     }

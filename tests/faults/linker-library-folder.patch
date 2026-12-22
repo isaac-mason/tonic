@@ -1,0 +1,13 @@
+diff --git a/src/command_line.cpp b/src/command_line.cpp
+--- a/src/command_line.cpp
++++ b/src/command_line.cpp
+@@ -183,8 +183,8 @@
+             directories.push_back(path);
+         }
+     };
+-    bool separate = false;
+     for (const Arg *argument : line.parsed) {
++        bool separate = false;
+         if (matches(*argument, {options::OPT_L})) {
+             add(argument->getValue());
+         } else if (matches(*argument, {options::OPT_Wl_COMMA, options::OPT_Xlinker})) {

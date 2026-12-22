@@ -1,0 +1,12 @@
+diff --git a/src/command_line.cpp b/src/command_line.cpp
+--- a/src/command_line.cpp
++++ b/src/command_line.cpp
+@@ -495,8 +495,6 @@
+             if (scan.provides(argument->getValue())) {
+                 line.drop(*argument);
+             }
+-        } else if (target.isDarwin && matches(*argument, {options::OPT_single__module})) {
+-            line.drop(*argument);
+         } else if (matches(*argument, {options::OPT_Wl_COMMA, options::OPT_Xlinker})) {
+             std::vector<const char *> words;
+             for (const char *word : argument->getValues()) {

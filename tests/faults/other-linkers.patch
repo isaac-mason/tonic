@@ -1,0 +1,12 @@
+diff --git a/src/command_line.cpp b/src/command_line.cpp
+--- a/src/command_line.cpp
++++ b/src/command_line.cpp
+@@ -418,7 +418,7 @@
+         }
+     } else if (const Arg *argument = line.parsed.getLastArg(options::OPT_fuse_ld_EQ)) {
+         llvm::StringRef name = argument->getValue();
+-        if (!name.empty() && name != "ld" && name != "lld") {
++        if (!name.empty() && name != "ld" && name != "lld" && name != "mold") {
+             error = "invalid linker name in argument '" + argument->getAsString(line.parsed) + "'";
+             return false;
+         }

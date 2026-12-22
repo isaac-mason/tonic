@@ -1,0 +1,11 @@
+diff --git a/cmake/tonic.cmake b/cmake/tonic.cmake
+--- a/cmake/tonic.cmake
++++ b/cmake/tonic.cmake
+@@ -115,6 +115,6 @@
+ elseif(NOT DEFINED CMAKE_FIND_USE_CMAKE_SYSTEM_PATH)
+     set(CMAKE_FIND_USE_CMAKE_SYSTEM_PATH FALSE)
+ endif()
+-if(tonic_system STREQUAL "Generic" AND NOT DEFINED CMAKE_TRY_COMPILE_TARGET_TYPE)
++if(NOT DEFINED CMAKE_TRY_COMPILE_TARGET_TYPE)
+     set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+ endif()

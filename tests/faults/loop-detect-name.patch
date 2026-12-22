@@ -1,0 +1,11 @@
+diff --git a/src/runtimes.cpp b/src/runtimes.cpp
+--- a/src/runtimes.cpp
++++ b/src/runtimes.cpp
+@@ -69,7 +69,6 @@
+         {"tsan", "ThreadSanitizer"},
+         {"tysan", "TypeSanitizer"},
+         {"ubsan_minimal", "The minimal UndefinedBehaviorSanitizer runtime"},
+-        {"ubsan_loop_detect", "The UndefinedBehaviorSanitizer loop detection runtime"},
+         {"ubsan", "UndefinedBehaviorSanitizer"},
+         {"xray", "XRay"},
+     };

@@ -1,0 +1,12 @@
+diff --git a/cmake/tonic.cmake b/cmake/tonic.cmake
+--- a/cmake/tonic.cmake
++++ b/cmake/tonic.cmake
+@@ -107,7 +107,7 @@
+     if(NOT CMAKE_FIND_ROOT_PATH_MODE_PROGRAM)
+         set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+     endif()
+-    foreach(kind LIBRARY INCLUDE PACKAGE)
++    foreach(kind LIBRARY INCLUDE)
+         if(NOT CMAKE_FIND_ROOT_PATH_MODE_${kind})
+             set(CMAKE_FIND_ROOT_PATH_MODE_${kind} ONLY)
+         endif()

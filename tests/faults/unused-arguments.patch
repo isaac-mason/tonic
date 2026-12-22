@@ -1,0 +1,11 @@
+diff --git a/src/driver.cpp b/src/driver.cpp
+--- a/src/driver.cpp
++++ b/src/driver.cpp
+@@ -400,6 +400,7 @@
+     }
+ 
+     arguments.push_back("--end-no-unused-arguments");
++    arguments.push_back("-Qunused-arguments");
+ 
+     llvm::SmallVector<const char *, 256> pointers;
+     for (const std::string &argument : arguments) {

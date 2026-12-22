@@ -1,0 +1,14 @@
+diff --git a/src/runtimes.cpp b/src/runtimes.cpp
+--- a/src/runtimes.cpp
++++ b/src/runtimes.cpp
+@@ -208,10 +208,6 @@
+     if (linker == nullptr) return true;
+     if (startFiles && arguments.hasArg(options::OPT_pg)) {
+         bool executable = !arguments.hasArg(options::OPT_shared, options::OPT_dynamiclib, options::OPT_bundle);
+-        if (target.libc == Libc::Darwin && linksX86 && executable) {
+-            error = "tonic: the clang compiler does not support -pg option on versions of OS X 10.9 and later";
+-            return false;
+-        }
+         bool profiles = target.libc == Libc::Glibc || target.libc == Libc::Musl;
+         if (target.libc == Libc::Mingw || (profiles && executable && !arguments.hasArg(options::OPT_r))) {
+             error = "tonic: Profiling with -pg is not supported for " + target.name;

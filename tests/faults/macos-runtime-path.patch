@@ -1,0 +1,13 @@
+diff --git a/src/runtimes.cpp b/src/runtimes.cpp
+--- a/src/runtimes.cpp
++++ b/src/runtimes.cpp
+@@ -318,9 +318,6 @@
+                 llvm::errs() << "tonic: " << directory << ": " << code.message() << '\n';
+                 return false;
+             }
+-            if (plan.runtimeSearchPath && !llvm::is_contained(searchPaths, directory.str())) {
+-                searchPaths.push_back(std::string(directory));
+-            }
+             break;
+         }
+         }

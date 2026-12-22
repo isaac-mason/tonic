@@ -29,10 +29,18 @@ cp -R "$installed" "$work/out"
 tonic=$work/out/tonic$extension
 cd "$work/source"
 
+stage1=$(dirname "$llvm")
+if [ -f "$stage1/tonic-build/CMakeCache.txt" ]; then
+    grep -E '^(ZLIB_(INCLUDE_DIR|LIBRARY)|zstd_(INCLUDE_DIR|LIBRARY|STATIC_LIBRARY)):' "$stage1/tonic-build/CMakeCache.txt" |
+        sed 's/^\([^=]*\)=\(.*\)$/set(\1 "\2" CACHE STRING "")/; s/:[A-Z]* / /' > "$work/libraries.cmake"
+else
+    : > "$work/libraries.cmake"
+fi
+
 build() {
-    cmake -S "$work/source" -B "$work/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    cmake -C "$work/libraries.cmake" -S "$work/source" -B "$work/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_PREFIX_PATH="$llvm" -DTONIC_PINNED_LLVM=ON &&
-        cmake --build "$work/build" --target tonic ${TONIC_JOBS:+-j "$TONIC_JOBS"} &&
+        cmake --build "$work/build" --target tonic piece-runner-exe ${TONIC_JOBS:+-j "$TONIC_JOBS"} &&
         rm -f "$tonic" && cp "$work/build/tonic$extension" "$tonic"
 }
 

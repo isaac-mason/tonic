@@ -1,0 +1,14 @@
+diff --git a/cmake/tonic.cmake b/cmake/tonic.cmake
+--- a/cmake/tonic.cmake
++++ b/cmake/tonic.cmake
+@@ -50,10 +50,6 @@
+ endif()
+ if(tonic_arch STREQUAL "aarch64" AND tonic_system STREQUAL "Darwin")
+     set(tonic_processor arm64)
+-elseif(tonic_arch STREQUAL "aarch64" AND tonic_system STREQUAL "Windows")
+-    set(tonic_processor ARM64)
+-elseif(tonic_arch STREQUAL "x86_64" AND tonic_system STREQUAL "Windows")
+-    set(tonic_processor AMD64)
+ else()
+     set(tonic_processor "${tonic_arch}")
+ endif()

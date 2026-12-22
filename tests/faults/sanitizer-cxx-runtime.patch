@@ -1,0 +1,12 @@
+diff --git a/src/driver.cpp b/src/driver.cpp
+--- a/src/driver.cpp
++++ b/src/driver.cpp
+@@ -387,7 +387,7 @@
+         for (const std::string &argument : linkModeArguments(linkOptions, target)) {
+             arguments.push_back(argument);
+         }
+-        if (linkOptions.cxx || compilesCxx(line)) {
++        if (linkOptions.cxx) {
+             arguments.push_back("-fsanitize-link-c++-runtime");
+         }
+         if (target.flavor == LinkerFlavor::Wasm) {

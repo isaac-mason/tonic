@@ -1,0 +1,11 @@
+diff --git a/src/cache.cpp b/src/cache.cpp
+--- a/src/cache.cpp
++++ b/src/cache.cpp
+@@ -1181,7 +1181,6 @@
+             return false;
+         }
+     }
+-    pruneCache(*this);
+     return true;
+ }
+ 

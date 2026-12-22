@@ -1,0 +1,12 @@
+diff --git a/src/runtimes.cpp b/src/runtimes.cpp
+--- a/src/runtimes.cpp
++++ b/src/runtimes.cpp
+@@ -227,7 +227,7 @@
+         plan.cxxLibrary = sanitizers.needsFuzzer() && sanitizers.linkRuntimes() && !arguments.hasArg(options::OPT_shared);
+     }
+     bool omitsRuntimes = arguments.hasArg(options::OPT_static, options::OPT_fapple_kext, options::OPT_mkernel);
+-    if (target.libc == Libc::Darwin && defaultLibraries && !omitsRuntimes && !sanitizers.needsSharedRt()) {
++    if (target.libc == Libc::Darwin && defaultLibraries && !sanitizers.needsSharedRt()) {
+         const char *name = sanitizers.needsUbsanRt()   ? "UndefinedBehaviorSanitizer"
+                            : sanitizers.needsRtsanRt() ? "RealtimeSanitizer"
+                            : sanitizers.needsAsanRt()  ? "AddressSanitizer"
