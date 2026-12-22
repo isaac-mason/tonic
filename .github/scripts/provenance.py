@@ -105,6 +105,19 @@ def seed_inputs(seed, current, practice):
     return stage1_inputs.digest(seed)
 
 
+def warn_of_another_commit(seed):
+    current = os.environ["GITHUB_SHA"]
+    if seed["inputs"] == stage1_inputs.digest(current):
+        return
+    title = "lib comes from another commit"
+    message = f"This practice build takes lib from stage 1 at {seed['head_sha']} and tonic from {current}, and their " \
+              "stage 1 inputs differ. A failed test may come from that mix and is not proof of a fault in tonic."
+    print(f"::warning title={title}::{message}")
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+            summary.write(f"> [!WARNING]\n> **{title}.** {message}\n\n")
+
+
 def verify_run(args):
     repository, sha = os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_SHA"]
     require(args.run.isdigit(), f"input run id {args.run!r} is not numeric")
@@ -139,6 +152,8 @@ def verify_run(args):
         data["inputs"] = seed_inputs(head, sha, args.practice)
     if args.practice:
         data["practice"] = True
+        if seed:
+            warn_of_another_commit(data)
     write_object(args.output, data)
     for name, value in digests.items():
         print(f"{name} {value}")
@@ -214,7 +229,9 @@ def check_manifest(args):
     builder = BUILDERS[args.host][0]
     expect(data, dict(this_run(args.practice), builder=builder, host=args.host,
                       compiler=digest(args.compiler), archive=checksum(args.archive)), {"seed"})
-    check_seed(data, builder, args.practice)
+    seed = check_seed(data, builder, args.practice)
+    if args.practice:
+        warn_of_another_commit(seed)
 
 
 def main():

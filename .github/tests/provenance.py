@@ -87,6 +87,11 @@ class Fixture(unittest.TestCase):
     def accept(self, proc):
         self.assertEqual(proc.returncode, 0, proc.stdout)
 
+    def warned(self, proc, head):
+        for text in (proc.stdout, (self.work / "summary").read_text()):
+            self.assertIn("lib comes from another commit", text)
+            self.assertIn(f"lib from stage 1 at {self.sha} and tonic from {head}", text)
+
     def reject(self, proc, message):
         self.assertNotEqual(proc.returncode, 0, f"accepted: {message}")
         self.assertIn(message, proc.stdout)
@@ -173,11 +178,19 @@ class ProducerRun(Fixture):
         proc = self.verify(run=running, options=PRACTICE, GITHUB_SHA=head)
         self.accept(proc)
         self.assertIn("stage 1 input differs: src/main.cpp", proc.stdout)
+        self.warned(proc, head)
         seed = json.loads((self.work / "seed.json").read_text())
         digest = self.python("stage1_inputs.py", "digest", self.sha).stdout.strip()
         self.assertEqual((seed["practice"], seed["head_sha"], seed["inputs"]), (True, self.sha, digest))
         self.reject(self.python("provenance.py", "write-raw", "aarch64-macos", self.work / "seed.json", "raw.json"),
                     "practice build")
+
+    def test_practice_does_not_warn_about_identical_inputs(self):
+        self.write("tests/check.sh", "changed")
+        proc = self.verify(options=PRACTICE, GITHUB_SHA=self.commit())
+        self.accept(proc)
+        self.assertNotIn("::warning", proc.stdout)
+        self.assertFalse((self.work / "summary").exists())
 
     def test_practice_needs_every_artifact(self):
         for changes, message in ((dict(run={"path": ".github/workflows/check.yml"}), "check.yml"),
@@ -243,8 +256,8 @@ class Package(Fixture):
                 (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
                 (self.repo / name).write_bytes(text)
 
-    def package(self, host, builder, target, executable, practice=()):
-        seed = {"run_id": 77, "path": STAGE1, "head_sha": self.sha, "inputs": "c" * 64,
+    def package(self, host, builder, target, executable, practice=(), inputs="c" * 64):
+        seed = {"run_id": 77, "path": STAGE1, "head_sha": self.sha, "inputs": inputs,
                 "artifacts": {f"tonic-{builder}": A, BUILT_LLVM[builder]: B}}
         if practice:
             seed["practice"] = True
@@ -290,6 +303,26 @@ class Package(Fixture):
 
     def test_practice(self):
         self.check_practice("aarch64-linux", "aarch64-linux", "aarch64-linux-musl", "tonic", ".tar.xz")
+
+    def test_practice_tests_name_the_commit_of_lib(self):
+        verify = ("bash", ".github/scripts/verify-release.sh", *PRACTICE, "aarch64-linux")
+        inputs = self.python("stage1_inputs.py", "digest", self.sha).stdout.strip()
+        self.write("lib/data", "changed")
+        head = self.commit()
+        for sha in (self.sha, head):
+            with self.subTest(sha):
+                self.env["GITHUB_SHA"] = sha
+                shutil.rmtree(self.work / "tree", ignore_errors=True)
+                self.accept(self.package("aarch64-linux", "aarch64-linux", "aarch64-linux-musl", "tonic", PRACTICE, inputs))
+                shutil.rmtree(self.repo / "dist")
+                shutil.copytree(self.repo / "build/package", self.repo / "dist")
+                proc = self.run_script(*verify)
+                self.accept(proc)
+                if sha == head:
+                    self.warned(proc, head)
+                else:
+                    self.assertNotIn("::warning", proc.stdout)
+                    self.assertFalse((self.work / "summary").exists())
 
     def test_practice_windows(self):
         self.check_practice("x86_64-windows", "x86_64-windows", "x86_64-windows-gnu", "tonic.exe", ".zip")
