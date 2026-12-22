@@ -132,7 +132,7 @@ check_llvm_inventory() {
         done < "$inputs"
     done
 
-    inventory_work=$(mktemp -d)
+    inventory_work=$(mktemp -d "$TMPDIR/tonic.XXXXXX")
     mappings=$inventory_work/mappings
     sources=$inventory_work/sources
     : > "$mappings"
@@ -233,7 +233,7 @@ replace_in() {
 
 # Filter routine warnings only after the generator has succeeded.
 run_generator() {
-    generator_log=$(mktemp)
+    generator_log=$(mktemp "$TMPDIR/tonic.XXXXXX")
     if "$@" > "$generator_log" 2>&1; then
         return 0
     else
@@ -288,7 +288,7 @@ generate_musl() {
     keep=$3
     fetch_musl "$commit"
     from=$source_dir
-    work=$(mktemp -d)
+    work=$(mktemp -d "$TMPDIR/tonic.XXXXXX")
     to=$work/new/$libc/musl
     mkdir -p "$to"
     for directory in arch compat include src; do
@@ -321,7 +321,7 @@ generate_mingw() {
     commit=$2
     fetch_source mingw-w64 https://github.com/mingw-w64/mingw-w64.git "$commit" "$commit"
     build_tools update_mingw
-    headers=$(mktemp -d)
+    headers=$(mktemp -d "$TMPDIR/tonic.XXXXXX")
     (cd "$headers" && run_generator sh "$source_dir/mingw-w64-headers/configure" --host=x86_64-w64-mingw32 \
         --prefix=/ --with-default-msvcrt=ucrt CC=false && rm -f "$generator_log")
     run_generator "$build/tools/update_mingw" "$dest" "$source_dir" "$headers"
@@ -334,7 +334,7 @@ generate_linux() (
     dest=$1
     version=$2
     commit=$3
-    out=$(mktemp -d)
+    out=$(mktemp -d "$TMPDIR/tonic.XXXXXX")
     trap 'rm -rf "$out"' EXIT
     url=https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git
     if [ "$(uname -s)" = Linux ]; then
@@ -354,7 +354,7 @@ linux_headers_digest() (
     set -e
     export LC_ALL=C
     cd "$root/$libc/include"
-    work=$(mktemp -d)
+    work=$(mktemp -d "$TMPDIR/tonic.XXXXXX")
     trap 'rm -rf "$work"' EXIT
     printf '%s\n' "$1" "$2" > "$work/manifest"
     if command -v sha256sum > /dev/null; then
@@ -386,7 +386,7 @@ component_glibc() {
     mode=$1
     version=${2:-$glibc_version}
     if [ "$mode" = check ]; then
-        scratch=$(mktemp -d)
+        scratch=$(mktemp -d "$TMPDIR/tonic.XXXXXX")
         copy_into "$root" "$scratch" "glibc include/generic-glibc"
         generate_glibc "$scratch" "$glibc_version" "$glibc_commit"
         result=0
@@ -463,7 +463,7 @@ component_musl() {
     mode=$1
     commit=${2:-$musl_commit}
     if [ "$mode" = check ]; then
-        scratch=$(mktemp -d)
+        scratch=$(mktemp -d "$TMPDIR/tonic.XXXXXX")
         copy_into "$root" "$scratch" musl
         generate_musl "$scratch" "$musl_commit" 1
         result=0
@@ -480,7 +480,7 @@ component_mingw() {
     mode=$1
     ref=${2:-$mingw_commit}
     if [ "$mode" = check ]; then
-        scratch=$(mktemp -d)
+        scratch=$(mktemp -d "$TMPDIR/tonic.XXXXXX")
         copy_into "$root" "$scratch" "mingw include/any-windows-any"
         generate_mingw "$scratch" "$mingw_commit"
         result=0
@@ -504,7 +504,7 @@ component_linux() {
     version=${2:-$linux_version}
     if [ "$mode" = check ]; then
         if [ "$(uname -s)" = Linux ]; then
-            scratch=$(mktemp -d)
+            scratch=$(mktemp -d "$TMPDIR/tonic.XXXXXX")
             mkdir -p "$scratch/$libc/include"
             generate_linux "$scratch" "$linux_version" "$linux_commit"
             result=0
@@ -547,7 +547,7 @@ generate_macos() {
     fi
     tonic=${TONIC_EXECUTABLE:-$build/stage1/out/tonic}
     [ -x "$tonic" ] || fail "$tonic is missing; run ./bootstrap first, or set TONIC_EXECUTABLE"
-    work=$(mktemp -d)
+    work=$(mktemp -d "$TMPDIR/tonic.XXXXXX")
     for arch in aarch64 x86_64; do
         (cd "$root/tools" && "$tonic" cc -target "$arch-macos.$macos_sdk" -nostdinc -isystem "$(dirname "$tonic")/lib/include" \
             -isystem "$sdk/usr/include" -iframework "$sdk/System/Library/Frameworks" -fsyntax-only macos-headers.c -MD -MV -MF "$work/$arch.d")
@@ -563,7 +563,7 @@ generate_macos() {
 component_macos() {
     mode=$1
     if [ "$mode" = check ]; then
-        scratch=$(mktemp -d)
+        scratch=$(mktemp -d "$TMPDIR/tonic.XXXXXX")
         generate_macos "$scratch"
         result=0
         differences "$root" "$scratch" "include/any-darwin-any darwin/libSystem.tbd darwin/SDKSettings.json" || result=1
@@ -592,7 +592,7 @@ component_llvm() {
     if [ "$mode" = check ]; then
         llvm_checkout "$source" "$llvm_tag" "$llvm_commit" "$root/patches"
         check_llvm_inventory "$source" || return 1
-        scratch=$(mktemp -d)
+        scratch=$(mktemp -d "$TMPDIR/tonic.XXXXXX")
         result=0
         generate_builtins "$scratch" "$source"
         for target in $builtins_targets; do
@@ -689,6 +689,9 @@ check_all() {
 }
 
 [ $# -ge 1 ] || usage
+update_tmp=$(mktemp -d "${TMPDIR:-/tmp}/tonic-update.XXXXXX")
+trap 'rm -rf "$update_tmp"' EXIT
+export TMPDIR=$update_tmp
 case $1 in
     --check)
         shift
@@ -700,9 +703,6 @@ case $1 in
                 llvm | glibc | musl | mingw | linux | macos | zlib | zstd | sqlite | box2d) ;;
                 *) usage ;;
             esac
-            check_tmp=$(mktemp -d)
-            trap 'rm -rf "$check_tmp"' EXIT
-            export TMPDIR=$check_tmp
             "component_$1" check
             echo "ok: $1"
         fi

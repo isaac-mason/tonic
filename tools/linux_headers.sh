@@ -5,7 +5,7 @@ tag=$2
 commit=$3
 out=$4
 
-work=$(mktemp -d)
+work=$(mktemp -d "${TMPDIR:-/tmp}/tonic.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 git -c advice.detachedHead=false clone -q --depth 1 --branch "$tag" "$url" "$work/linux"
 if [ "$(git -C "$work/linux" rev-parse HEAD)" != "$commit" ]; then

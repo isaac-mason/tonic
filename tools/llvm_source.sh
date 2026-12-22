@@ -24,7 +24,7 @@ llvm_paths_unmodified() {
         echo "$dir cannot be compared with the pinned LLVM commit $commit: it is not a git checkout" >&2
         return 1
     fi
-    index=$(mktemp -d)
+    index=$(mktemp -d "${TMPDIR:-/tmp}/tonic.XXXXXX")
     changes=$(
         cd "$dir" || exit 1
         export GIT_DIR="$git_dir" GIT_WORK_TREE=. GIT_INDEX_FILE="$index/index"

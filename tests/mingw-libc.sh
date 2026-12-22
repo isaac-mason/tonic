@@ -46,6 +46,20 @@ int main(int argc, char **argv) {
     return strlen(buffer) == 0;
 }
 EOS
+cat > fortified.c <<'EOS'
+#include <string.h>
+
+int main(void) {
+    static char source[8] = "tonic";
+    char *volatile text = source;
+    volatile size_t length = sizeof source;
+    char copied[8];
+    char moved[8];
+    strcpy(copied, text);
+    memcpy(moved, text, length);
+    return strcmp(copied, moved) != 0;
+}
+EOS
 cat > headers.c <<'EOS'
 #include <corecrt_wio.h>
 #include <windows.h>
@@ -54,7 +68,7 @@ int main(void) { return 0; }
 EOS
 
 for target in x86_64-windows-gnu aarch64-windows-gnu; do
-    for program in "math -O0 -fno-builtin" "math -O2" "protected -fstack-protector-all" "protected -O2 -D_FORTIFY_SOURCE=2" "headers -O0"; do
+    for program in "math -O0 -fno-builtin" "math -O2" "protected -fstack-protector-all" "fortified -O2 -D_FORTIFY_SOURCE=2" "headers -O0"; do
         set -- $program
         name=$1
         shift

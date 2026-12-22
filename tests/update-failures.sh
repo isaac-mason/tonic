@@ -6,7 +6,7 @@ trap 'rm -rf "$work"' EXIT
 source_root=$(cd "$(dirname "$0")/.." && pwd)
 cp update pins "$work"
 mkdir -p "$work/tools" "$work/bin" "$work/build/tools" "$work/build/upstream"
-cp tools/fetch.sh tools/llvm_source.sh tools/update_glibc.cpp tools/tool_support.h "$work/tools"
+cp tools/fetch.sh tools/llvm_source.sh tools/stage-pieces.sh tools/update_glibc.cpp tools/update_mingw.cpp tools/tool_support.h "$work/tools"
 cd "$work"
 . ./pins
 # GNU tar also runs in Git Bash. On Linux a drive-qualified path can be
@@ -249,6 +249,82 @@ echo crt/fixture.c > tools/pieces/mingw-x86_64-sources.txt
 echo crt/extra.c > tools/pieces/mingw-extra-sources.txt
 reject_mingw "a source list nothing generates" "not generated: tools/pieces/mingw-extra-sources.txt"
 rm tools/pieces/mingw-extra-sources.txt
+
+# On macOS mktemp uses TMPDIR only when the template names it.
+mkdir temporary recorded
+cat > recorded/mktemp <<EOF
+#!/bin/sh
+for template; do :; done
+case \$template in
+"$work/temporary"/*) exec "$(command -v mktemp)" "\$@" ;;
+esac
+echo "mktemp: \$* is outside TMPDIR" >&2
+exit 1
+EOF
+chmod +x recorded/mktemp
+for failure in none generator; do
+    status=0
+    failure=$failure PATH="$work/recorded:$PATH" TMPDIR="$work/temporary" ./update mingw > log 2>&1 || status=$?
+    if { [ "$failure" = none ] && [ "$status" != 0 ]; } || { [ "$failure" != none ] && [ "$status" = 0 ]; } ||
+        [ -n "$(ls -A temporary)" ] || grep -q 'is outside TMPDIR' log; then
+        echo "mingw: $failure exited with status $status and left $(ls -A temporary)" >&2
+        cat log >&2
+        failed=1
+    fi
+done
+
+# The committed files stay whole when any upstream input is missing.
+mkdir -p windows/tree windows/repository/lib/libc/mingw/include windows/repository/lib/libc/mingw/crt \
+    windows/repository/lib/libc/include/any-windows-any windows/repository/tools/pieces windows/configured
+c++ -std=c++17 tools/update_mingw.cpp -o windows/update_mingw
+(
+    cd windows
+    crt=tree/mingw-w64-crt
+    threads=tree/mingw-w64-libraries/winpthreads
+    mkdir -p "$crt/crt" "$crt/lib-common" "$threads/src" "$threads/include" tree/mingw-w64-headers/include
+    echo license > tree/COPYING
+    echo 'int crt;' | tee "$crt/crt/crtexe.c" "$crt/crt/crtdll.c" "$crt/crt/main.c" > "$threads/src/thread.c"
+    : > "$crt/config.h.in"
+    for directory in lib64 libarm64; do
+        for archive in mingw32 mingwex mingwthrd ucrt_extra kernel32; do
+            echo "${directory}_lib${archive}_a_SOURCES = crt/main.c"
+        done
+    done > "$crt/Makefile.am"
+    echo EXPORTS > "$crt/lib-common/first.def"
+    printf 'CREATE libmerged.a\nADDLIB libfirst.a\nSAVE\nEND\n' > "$crt/lib-common/merged.mri"
+    printf 'include_HEADERS = include/pthread.h\nlibwinpthread_la_SOURCES = src/thread.c\n' > "$threads/Makefile.am"
+    echo threads > "$threads/include/pthread.h"
+    printf 'baseheaddir = /include\nbasehead_HEADERS = include/windows.h\n' > configured/Makefile
+    echo windows > tree/mingw-w64-headers/include/windows.h
+    echo committed | tee repository/lib/libc/mingw/crt/old.c repository/lib/libc/mingw/COPYING \
+        repository/lib/libc/include/any-windows-any/old.h > repository/tools/pieces/mingw-x86_64-sources.txt
+    : > repository/lib/libc/mingw/include/config.h
+    cp -R repository committed
+    status=0
+    for missing in mingw-w64-headers/include/windows.h COPYING mingw-w64-crt/crt/main.c \
+        mingw-w64-libraries/winpthreads/src/thread.c mingw-w64-crt/lib-common/first.def; do
+        mv "tree/$missing" missing
+        if ./update_mingw repository tree configured > log 2>&1; then
+            echo "mingw: a source tree without $missing was accepted" >&2
+            status=1
+        fi
+        if ! diff -r committed repository >&2; then
+            echo "mingw: a source tree without $missing changed the committed files" >&2
+            status=1
+        fi
+        mv missing "tree/$missing"
+        rm -r repository
+        cp -R committed repository
+    done
+    ./update_mingw repository tree configured || status=1
+    if [ -e repository/lib/libc/mingw/crt/old.c ] || [ -e repository/lib/libc/include/any-windows-any/old.h ] ||
+        ! cmp tree/mingw-w64-crt/crt/main.c repository/lib/libc/mingw/crt/main.c ||
+        ! grep -Fxq 'merged first' repository/lib/libc/mingw/merged-import-libs.txt; then
+        echo "mingw: a complete source tree was not installed" >&2
+        status=1
+    fi
+    exit "$status"
+) || failed=1
 
 # A source that exists but cannot be copied must not preserve a stale header.
 c++ -std=c++17 tools/update_glibc.cpp -o build/tools/update_glibc

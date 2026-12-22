@@ -109,6 +109,17 @@ static const char *const skipped_mri_scripts[] = {
     "windowsapp.mri",
 };
 
+struct Copy {
+    fs::path from;
+    fs::path to;
+};
+
+static void add_copy(std::vector<Copy> &copies, const fs::path &from, const fs::path &to) {
+    std::error_code error;
+    if (!fs::is_regular_file(from, error) || !std::ifstream(from, std::ios::binary)) fatal("unable to read " + from.string());
+    copies.push_back({from, to});
+}
+
 static bool is_definition_directory(const std::string &name) {
     for (const char *directory : definition_directories)
         if (name == directory) return true;
@@ -357,10 +368,9 @@ static std::vector<fs::path> matching_headers(const fs::path &configured, const 
     fatal("header '" + name + "' does not exist");
 }
 
-static void install_headers(const fs::path &source_root, const fs::path &configured, const fs::path &destination) {
+static void collect_headers(const fs::path &source_root, const fs::path &configured, const fs::path &destination,
+                            std::vector<Copy> &copies) {
     Makefile makefile = parse_makefile(configured / "Makefile");
-    std::error_code error;
-    fs::remove_all(destination, error);
     size_t count = 0;
     for (const auto &variable : makefile.variables) {
         if (!ends_with(variable.first, "head_HEADERS")) continue;
@@ -377,7 +387,7 @@ static void install_headers(const fs::path &source_root, const fs::path &configu
             fatal("unexpected header directory '" + relative + "'");
         for (const std::string &name : makefile.expand(variable.first)) {
             for (const fs::path &header : matching_headers(configured, source_root / "mingw-w64-headers", name))
-                if (!copy_file_over(header, destination / relative / header.filename())) fatal("unable to copy " + header.string());
+                add_copy(copies, header, destination / relative / header.filename());
             count++;
         }
     }
@@ -385,11 +395,11 @@ static void install_headers(const fs::path &source_root, const fs::path &configu
 
     fs::path winpthreads = source_root / "mingw-w64-libraries/winpthreads";
     for (const std::string &name : parse_makefile(winpthreads / "Makefile.am").expand("include_HEADERS"))
-        if (!copy_file_over(winpthreads / name, destination / fs::path(name).filename())) fatal("unable to copy " + name);
+        add_copy(copies, winpthreads / name, destination / fs::path(name).filename());
 }
 
 static void visit_definitions(const fs::path &root, const fs::path &directory, const fs::path &destination,
-                              std::set<std::string> &libraries_with_definitions, bool &failed) {
+                              std::set<std::string> &libraries_with_definitions, std::vector<Copy> &copies) {
     std::vector<fs::directory_entry> entries;
     for (const fs::directory_entry &entry : fs::directory_iterator(directory)) entries.push_back(entry);
     std::sort(entries.begin(), entries.end());
@@ -400,7 +410,7 @@ static void visit_definitions(const fs::path &root, const fs::path &directory, c
         if (entry.is_directory()) {
             bool top_level = relative.parent_path().empty();
             if (top_level && !is_definition_directory(basename)) continue;
-            visit_definitions(root, entry.path(), destination, libraries_with_definitions, failed);
+            visit_definitions(root, entry.path(), destination, libraries_with_definitions, copies);
             continue;
         }
         if (!entry.is_regular_file()) continue;
@@ -421,10 +431,7 @@ static void visit_definitions(const fs::path &root, const fs::path &directory, c
         if (ends_with(basename, "_windowsapp.def")) continue;
         if (ends_with(basename, "_onecore.def")) continue;
 
-        if (!copy_file_over(entry.path(), destination / relative)) {
-            std::fprintf(stderr, "error: unable to copy %s\n", path.c_str());
-            failed = true;
-        }
+        add_copy(copies, entry.path(), destination / relative);
 
         std::string directory_name = relative.parent_path().generic_string();
         if (directory_name.empty()) continue;
@@ -448,7 +455,10 @@ int main(int argc, char **argv) {
     if (!fs::is_directory(destination_root)) fatal("unable to open directory '" + destination_root.string() + "'");
     if (!fs::is_directory(source_crt)) fatal("unable to open directory '" + source_crt.string() + "'");
 
-    install_headers(source_root, argv[3], repository / "lib/libc/include/any-windows-any");
+    fs::path headers = repository / "lib/libc/include/any-windows-any";
+    std::vector<Copy> copies;
+    std::map<fs::path, std::string> lists;
+    collect_headers(source_root, argv[3], headers, copies);
 
     std::string config;
     if (!read_file(destination_root / "include/config.h", config)) fatal("unable to read include/config.h");
@@ -463,7 +473,7 @@ int main(int argc, char **argv) {
             add_with_includes(source_crt, "include", source, crt_files);
             list += source + "\n";
         }
-        write_file(repository / "tools/pieces" / machine.list_name, list);
+        lists[repository / "tools/pieces" / machine.list_name] = list;
     }
 
     std::set<std::string> winpthreads_files;
@@ -475,20 +485,15 @@ int main(int argc, char **argv) {
         add_with_includes(source_winpthreads / "src", "", name, winpthreads_files);
         winpthreads_list += "winpthreads/" + name + "\n";
     }
-    write_file(repository / "tools/pieces/mingw-winpthreads-sources.txt", winpthreads_list);
+    lists[repository / "tools/pieces/mingw-winpthreads-sources.txt"] = winpthreads_list;
 
-    remove_directories(destination_root);
-    write_file(destination_root / "include/config.h", config);
-    if (!copy_file_over(source_root / "COPYING", destination_root / "COPYING")) fatal("unable to copy COPYING");
-    for (const std::string &file : crt_files)
-        if (!copy_file_over(source_crt / file, destination_root / file)) fatal("unable to copy " + file);
+    add_copy(copies, source_root / "COPYING", destination_root / "COPYING");
+    for (const std::string &file : crt_files) add_copy(copies, source_crt / file, destination_root / file);
     for (const std::string &file : winpthreads_files)
-        if (!copy_file_over(source_winpthreads / "src" / file, destination_root / "winpthreads" / file)) fatal("unable to copy " + file);
+        add_copy(copies, source_winpthreads / "src" / file, destination_root / "winpthreads" / file);
 
-    bool failed = false;
     std::set<std::string> libraries_with_definitions;
-    visit_definitions(source_crt, source_crt, destination_root, libraries_with_definitions, failed);
-    if (failed) return 1;
+    visit_definitions(source_crt, source_crt, destination_root, libraries_with_definitions, copies);
 
     fs::path library_common = source_crt / "lib-common";
     if (!fs::is_directory(library_common)) fatal("unable to open directory '" + library_common.string() + "'");
@@ -523,6 +528,13 @@ int main(int argc, char **argv) {
         for (const std::string &definition : merged.definition_names) listing += " " + definition;
         listing += "\n";
     }
-    write_file(destination_root / "merged-import-libs.txt", listing);
+    lists[destination_root / "merged-import-libs.txt"] = listing;
+    lists[destination_root / "include/config.h"] = config;
+
+    fs::remove_all(headers);
+    remove_directories(destination_root);
+    for (const Copy &copy : copies)
+        if (!copy_file_over(copy.from, copy.to)) fatal("unable to copy " + copy.from.string());
+    for (const auto &[path, text] : lists) write_file(path, text);
     return 0;
 }
