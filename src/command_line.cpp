@@ -334,6 +334,9 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
     link.libc = !noLibraries && !parsed.hasArg(options::OPT_nolibc);
     link.cxxLibrary = !noLibraries && !parsed.hasArg(options::OPT_nostdlibxx);
     link.cxx = link.cxxLibrary && compilesCxx(line);
+    if (link.relocatable) {
+        link.startFiles = link.compilerRuntime = link.libc = link.cxxLibrary = link.cxx = false;
+    }
 
     const Arg *mode = parsed.getLastArg(options::OPT_static, options::OPT_static_pie, options::OPT_dynamic);
     bool wantsDynamic = mode && mode->getOption().matches(options::OPT_dynamic);
@@ -360,8 +363,16 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
 
     bool interposes = interposesLibc(line.remaining());
     bool shareable = target.libc == Libc::Glibc || interposes || scan.findsShared;
-    link.dynamic = link.shared || wantsDynamic || (!wantsStatic && shareable);
     line.drop({options::OPT_dynamic});
+    if (link.relocatable) {
+        if (link.libc && target.libc == Libc::Glibc) {
+            error = "glibc requires dynamic linking; -r with a glibc library is not supported for " + target.name;
+            return false;
+        }
+        line.drop({options::OPT_static_pie, options::OPT_pie, options::OPT_no_pie, options::OPT_nopie});
+        return true;
+    }
+    link.dynamic = link.shared || wantsDynamic || (!wantsStatic && shareable);
     if (target.flavor != LinkerFlavor::Elf || link.shared) {
         return true;
     }
@@ -376,7 +387,7 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
 }
 
 std::vector<std::string> linkModeArguments(const LinkOptions &link, const Target &target) {
-    if (target.flavor != LinkerFlavor::Elf || link.shared) {
+    if (target.flavor != LinkerFlavor::Elf || link.shared || link.relocatable) {
         return {};
     }
     if (link.staticLink) {

@@ -47,6 +47,38 @@ void printLink(const std::string &self, LinkerFlavor flavor, const std::vector<s
     llvm::errs() << '\n';
 }
 
+bool addNamedLibraries(const LinkRequest &request, std::vector<std::string> &arguments) {
+    const LinkOptions &options = request.options;
+    std::vector<std::string> names;
+    if (request.target.libc != Libc::None) {
+        if (options.cxx) {
+            names.insert(names.end(), {"libc++abi.a", "libc++.a"});
+        }
+        if ((options.cxx || options.unwinder) && request.target.libc != Libc::Darwin) {
+            names.push_back("libunwind.a");
+        }
+    }
+    if (options.libc && request.target.libc == Libc::Musl) {
+        names.push_back("libc_pic.a");
+    }
+    if (options.compilerRuntime) {
+        names.push_back("libcompiler_rt.a");
+    }
+    PieceSession session;
+    session.self = request.self;
+    session.jobs = static_cast<int>(llvm::hardware_concurrency().compute_thread_count());
+    for (const std::string &name : names) {
+        std::string path;
+        std::string error;
+        if (!resolvePiece(session, request.sysroot, {name, request.target, true, false, false}, path, error)) {
+            llvm::errs() << error << '\n';
+            return false;
+        }
+        arguments.push_back(path);
+    }
+    return true;
+}
+
 }
 
 const char *linkerName(LinkerFlavor flavor) {
@@ -79,6 +111,9 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
         arguments.push_back("-S");
     }
     if (options.relocatable) {
+        if (!addNamedLibraries(request, arguments)) {
+            return 1;
+        }
         removeRuntimes(request.runtimePlan, arguments);
         if (options.verbose) {
             printLink(self, target.flavor, arguments);

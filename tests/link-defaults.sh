@@ -38,6 +38,10 @@ echo 'int main(void) { return 0; }' > main.c
 echo 'int puts(const char *); void _start(void) { puts("x"); for (;;) {} }' > libc.c
 echo 'int puts(const char *); int main(void) { return puts("x"); }' > uses.c
 echo 'int helper(void) { return 7; }' > helper.c
+echo 'volatile unsigned __int128 value = 9;
+void _start(void) { value = value / value; for (;;) {} }' > divide.c
+echo '__SIZE_TYPE__ strlen(const char *); const char *volatile text = "x"; volatile __SIZE_TYPE__ length;
+void _start(void) { length = strlen(text); for (;;) {} }' > length.c
 echo 'int helper(void); int main(void) { return helper() - 7; }' > use_helper.c
 echo '#include <string>
 int main() { return static_cast<int>(std::to_string(1).size()) - 1; }' > string.cpp
@@ -85,6 +89,20 @@ for arch in x86_64 aarch64; do
         links "$target -v" cc -target "$target" -v main.c -o main
         grep -Eq '"ld\.lld".*"-o" "main"' log || fail "$target -v does not print the link"
     done
+    for target in "$arch-linux-musl" "$arch-linux-gnu"; do
+        links "$target divide.o" cc -target "$target" -ffreestanding -c divide.c -o divide.o
+        for option in -pie -no-pie -static; do
+            links "$target -r $option" cc -target "$target" -r "$option" divide.o -o part.o
+        done
+        links "$target -r" cc -target "$target" -r divide.o -o part.o
+        refuses "$target after -r" __udivti3 cc -target "$target" -nostdlib part.o -o start
+        links "$target -r -lgcc" cc -target "$target" -r -nostdlib divide.o -lgcc -o part.o
+        links "$target after -r -lgcc" cc -target "$target" -nostdlib part.o -o start
+    done
+    target=$arch-linux-musl
+    links "$target -r -lc" cc -target "$target" -r -nostdlib -ffreestanding length.c -lc -o part.o
+    links "$target after -r -lc" cc -target "$target" -nostdlib part.o -o start
+    refuses "$arch-linux-gnu -r -lc" 'glibc requires dynamic linking' cc -target "$arch-linux-gnu" -r length.c -lc -o part.o
     refuses "$arch-linux-gnu -static" 'glibc requires dynamic linking' cc -target "$arch-linux-gnu" -static main.c -o main
 
     target=$arch-linux-musl
