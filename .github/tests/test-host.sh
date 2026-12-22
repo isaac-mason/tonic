@@ -58,6 +58,7 @@ EOF
 write_stub tests/bar/update.sh <<'EOF'
 echo "update $*" >> "$TEST_LOG"
 printf '%s\n' "$*" >> "$UPDATE_LOG"
+[ "${CMAKE_GENERATOR:-}" = Ninja ] || { echo "update: CMAKE_GENERATOR is not Ninja" >&2; exit 1; }
 [ "${PHASE_FAIL:-}" != update ] || exit 1
 EOF
 

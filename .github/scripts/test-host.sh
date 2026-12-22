@@ -124,6 +124,7 @@ phase_plugin() {
 }
 
 phase_update() {
+    export CMAKE_GENERATOR=Ninja
     if [ "$strict_update" = 1 ]; then
         tests/bar/update.sh "$tonic" "$results" --strict
     else
