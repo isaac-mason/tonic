@@ -3,8 +3,8 @@
 
 int main(int argc, char **argv) {
     int value = INT_MAX - 1 + argc;
-    fputs("before\n", stderr);
+    puts("before");
     value = value + 1;
-    fputs("after\n", stderr);
+    puts("after");
     return value == 0;
 }

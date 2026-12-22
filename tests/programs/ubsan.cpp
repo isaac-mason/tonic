@@ -10,9 +10,9 @@ struct Derived : Base {
 
 int main() {
     Base base;
-    std::fputs("before\n", stderr);
+    std::puts("before");
     Derived *derived = static_cast<Derived *>(&base);
     int value = derived->member;
-    std::fputs("after\n", stderr);
+    std::puts("after");
     return value == 0;
 }
