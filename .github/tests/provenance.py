@@ -171,6 +171,9 @@ class ProducerRun(Fixture):
         running = {"status": "in_progress", "conclusion": None}
         self.reject(self.verify(run=running), "not completed")
         self.accept(self.verify(run=running, options=PRACTICE))
+        queued = {"status": "queued", "conclusion": None}
+        self.reject(self.verify(run=queued), "not completed")
+        self.accept(self.verify(run=queued, options=PRACTICE))
         self.write("src/main.cpp", "changed")
         head = self.commit()
         self.reject(self.verify(run=running, options=(), GITHUB_SHA=head), "not completed")
@@ -209,11 +212,13 @@ class ProducerRun(Fixture):
 
     def test_practice_needs_every_artifact(self):
         for changes, message in ((dict(run={"path": ".github/workflows/check.yml"}), "check.yml"),
-                                 (dict(run={"status": "queued"}), "not completed"),
+                                 (dict(run={"status": "waiting"}), "not completed"),
+                                 (dict(run={"status": "queued"}, artifact={"name": "other"}), "appears 0 times"),
                                  (dict(artifact={"name": "other"}), "appears 0 times"),
                                  (dict(artifact={"expired": True}), "is expired"),
                                  (dict(artifact={"digest": None}), "has no digest"),
                                  (dict(producer=CLANG, run={"status": "in_progress"}), "not completed"),
+                                 (dict(producer=CLANG, run={"status": "queued"}), "not completed"),
                                  (dict(producer=CLANG, run={"conclusion": "cancelled"}), "not successful")):
             self.reject(self.verify(options=PRACTICE, **changes), message)
 

@@ -125,7 +125,7 @@ def verify_run(args):
     require(type(run.get("id")) is int and run["id"] == int(args.run), f"run id is {run.get('id')!r}, not {args.run}")
     require(run.get("path") == args.producer, f"run {args.run} is {run.get('path')!r}, not {args.producer!r}")
     seed = args.producer == STAGE1
-    require(run.get("status") == "completed" or seed and args.practice and run.get("status") == "in_progress",
+    require(run.get("status") == "completed" or seed and args.practice and run.get("status") in ("queued", "in_progress"),
             f"run {args.run} is {run.get('status')!r}, not completed")
     head = run.get("head_sha")
     require(isinstance(head, str) and COMMIT.fullmatch(head), f"run {args.run} has revision {head!r}")
