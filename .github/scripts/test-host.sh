@@ -79,12 +79,19 @@ record_duration() {
     } > "$results/durations.json"
 }
 
+check() {
+    "$@" || {
+        echo "test-host: $* failed" >&2
+        failed_check=1
+    }
+}
+
 run_phase() {
     local phase=$1 start end status
     shift
     start=$(date +%s)
     set +e
-    ( set -eo pipefail; "$@" )
+    ( set -eo pipefail; failed_check=0; "$@"; [ "$failed_check" = 0 ] )
     status=$?
     set -e
     end=$(date +%s)
@@ -99,9 +106,9 @@ run_phase() {
 
 phase_install() {
     if [ "$host_os" = linux ]; then
-        sudo apt-get install -y musl zstd
+        check sudo apt-get install -y musl zstd
     fi
-    .github/scripts/build-systems.sh
+    check .github/scripts/build-systems.sh
 }
 
 phase_version() {
@@ -125,23 +132,23 @@ phase_update() {
 }
 
 phase_frontend() {
-    tests/frontend.sh "$tonic"
-    tests/link-defaults.sh "$tonic"
-    tests/driver-options.sh "$tonic"
-    tests/mingw-libc.sh "$tonic" "$host"
-    tests/libcxx-config.sh "$tonic"
-    tests/glibc-symbols.sh "$tonic"
-    "$(command -v python3 || command -v python)" -B tests/macos-images.py "$tonic"
+    check tests/frontend.sh "$tonic"
+    check tests/link-defaults.sh "$tonic"
+    check tests/driver-options.sh "$tonic"
+    check tests/mingw-libc.sh "$tonic" "$host"
+    check tests/libcxx-config.sh "$tonic"
+    check tests/glibc-symbols.sh "$tonic"
+    check "$(command -v python3 || command -v python)" -B tests/macos-images.py "$tonic"
 }
 
 phase_cmake_ar() {
-    tests/cmake-ar.sh "$tonic"
-    tests/cmake-checks.sh "$tonic"
+    check tests/cmake-ar.sh "$tonic"
+    check tests/cmake-checks.sh "$tonic"
 }
 
 phase_cache() {
-    tests/piece-identity.sh "$tonic"
-    tests/cache-use.sh "$tonic"
+    check tests/piece-identity.sh "$tonic"
+    check tests/cache-use.sh "$tonic"
 }
 
 phase_build_systems() {

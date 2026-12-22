@@ -16,110 +16,77 @@ chmod +x "$stub/tonic"
 printf 'archive\n' > "$stub/archive.tar"
 printf 'control\n' > "$stub/control.tar"
 
+scripts=
 write_stub() {
     local path=$1
     mkdir -p "$(dirname "$stub/$path")"
-    cat > "$stub/$path"
+    {
+        case $path in
+        *.py)
+            echo "import os, sys"
+            echo "print('$path', file=open(os.environ['SCRIPT_LOG'], 'a'))"
+            echo "if os.environ.get('SCRIPT_FAIL') == '$path': sys.exit(1)"
+            ;;
+        *)
+            echo "#!/bin/sh"
+            echo "echo '$path' >> \"\$SCRIPT_LOG\""
+            echo "[ \"\${SCRIPT_FAIL:-}\" != '$path' ] || exit 1"
+            ;;
+        esac
+        cat
+    } > "$stub/$path"
     chmod +x "$stub/$path"
+    scripts="$scripts $path"
 }
 
 write_stub bin/sudo <<'EOF'
-#!/bin/sh
 echo "install $*" >> "$TEST_LOG"
 [ "${PHASE_FAIL:-}" != install ] || exit 1
 EOF
 
 write_stub tests/version.sh <<'EOF'
-#!/bin/sh
 echo "version $*" >> "$TEST_LOG"
 [ "${PHASE_FAIL:-}" != version ] || exit 1
 EOF
 
 write_stub tests/plugin.sh <<'EOF'
-#!/bin/sh
 echo "plugin $*" >> "$TEST_LOG"
 [ -d "$2" ] || { echo "plugin: missing headers $2" >&2; exit 1; }
 [ "${PHASE_FAIL:-}" != plugin ] || exit 1
 EOF
 
 write_stub tests/bar/update.sh <<'EOF'
-#!/bin/sh
 echo "update $*" >> "$TEST_LOG"
 printf '%s\n' "$*" >> "$UPDATE_LOG"
 [ "${PHASE_FAIL:-}" != update ] || exit 1
 EOF
 
 write_stub tests/frontend.sh <<'EOF'
-#!/bin/sh
 echo "frontend $*" >> "$TEST_LOG"
 [ "${PHASE_FAIL:-}" != frontend ] || exit 1
 EOF
-write_stub tests/glibc-symbols.sh <<'EOF'
-#!/bin/sh
-exit 0
-EOF
-write_stub tests/macos-images.py <<'EOF'
-raise SystemExit(0)
-EOF
-write_stub tests/link-defaults.sh <<'EOF'
-#!/bin/sh
-exit 0
-EOF
-write_stub tests/driver-options.sh <<'EOF'
-#!/bin/sh
-exit 0
-EOF
-write_stub tests/mingw-libc.sh <<'EOF'
-#!/bin/sh
-exit 0
-EOF
-write_stub tests/libcxx-config.sh <<'EOF'
-#!/bin/sh
-exit 0
-EOF
-
 write_stub tests/cmake-ar.sh <<'EOF'
-#!/bin/sh
 echo "cmake-ar $*" >> "$TEST_LOG"
 [ "${PHASE_FAIL:-}" != cmake-ar ] || exit 1
 EOF
 
-write_stub tests/cmake-checks.sh <<'EOF'
-#!/bin/sh
-exit 0
-EOF
-
 write_stub tests/piece-identity.sh <<'EOF'
-#!/bin/sh
 echo "cache $*" >> "$TEST_LOG"
 [ "${PHASE_FAIL:-}" != cache ] || exit 1
 EOF
-write_stub tests/cache-use.sh <<'EOF'
-#!/bin/sh
-exit 0
-EOF
-
-write_stub .github/scripts/build-systems.sh <<'EOF'
-#!/bin/sh
-exit 0
-EOF
-
 write_stub tests/build-systems/run.sh <<'EOF'
-#!/bin/sh
 echo "build-systems $*" >> "$TEST_LOG"
 [ -n "${TONIC_BUILD_SYSTEMS_REQUIRED:-}" ] || { echo "build-systems: nothing is required" >&2; exit 1; }
 [ "${PHASE_FAIL:-}" != build-systems ] || exit 1
 EOF
 
 write_stub tests/determinism.sh <<'EOF'
-#!/bin/sh
 echo "determinism $*" >> "$TEST_LOG"
 echo determinism-output
 [ "${PHASE_FAIL:-}" != determinism ] || exit 1
 EOF
 
 write_stub tests/programs.sh <<'EOF'
-#!/bin/sh
 echo "programs $*" >> "$TEST_LOG"
 mkdir -p "$2"
 printf 'marker\n' > "$2/marker"
@@ -128,68 +95,57 @@ echo program-output
 EOF
 
 write_stub tests/run-programs.sh <<'EOF'
-#!/bin/sh
 echo "run-programs $*" >> "$TEST_LOG"
 [ -f "$1/marker" ] || { echo "run-programs: missing program binaries in $1" >&2; exit 1; }
 [ "${PHASE_FAIL:-}" != run-programs ] || exit 1
 EOF
 
 write_stub tests/cxx.sh <<'EOF'
-#!/bin/sh
 echo "cxx $*" >> "$TEST_LOG"
 [ "${PHASE_FAIL:-}" != cxx ] || exit 1
 EOF
 
 write_stub tests/rc.sh <<'EOF'
-#!/bin/sh
 echo "rc $*" >> "$TEST_LOG"
 [ "${PHASE_FAIL:-}" != rc ] || exit 1
 EOF
 
 write_stub tests/cache-all.sh <<'EOF'
-#!/bin/sh
 echo "pieces $*" >> "$TEST_LOG"
 [ "${PHASE_FAIL:-}" != pieces ] || exit 1
 EOF
 
 write_stub tests/ubsan.sh <<'EOF'
-#!/bin/sh
 echo "ubsan $*" >> "$TEST_LOG"
 [ "${PHASE_FAIL:-}" != ubsan ] || exit 1
 EOF
 
 write_stub tests/asan.sh <<'EOF'
-#!/bin/sh
 echo "asan $*" >> "$TEST_LOG"
 [ "${PHASE_FAIL:-}" != asan ] || exit 1
 EOF
 
 write_stub tests/tsan.sh <<'EOF'
-#!/bin/sh
 echo "tsan $*" >> "$TEST_LOG"
 [ "${PHASE_FAIL:-}" != tsan ] || exit 1
 EOF
 
 write_stub tests/runtimes.sh <<'EOF'
-#!/bin/sh
 echo "runtimes $*" >> "$TEST_LOG"
 [ "${PHASE_FAIL:-}" != runtimes ] || exit 1
 EOF
 
 write_stub .github/scripts/control.sh <<'EOF'
-#!/bin/sh
 echo "control $*" >> "$TEST_LOG"
 [ "${PHASE_FAIL:-}" != control ] || exit 1
 EOF
 
 write_stub tests/real/run.sh <<'EOF'
-#!/bin/sh
 echo "real $*" >> "$TEST_LOG"
 [ "${PHASE_FAIL:-}" != real ] || exit 1
 EOF
 
 write_stub tests/bar/clang.sh <<'EOF'
-#!/bin/sh
 echo "reference $*" >> "$TEST_LOG"
 dir=$3
 mkdir -p "$dir"
@@ -200,7 +156,6 @@ echo "$ROOT/fake-clang" > "$dir/path"
 EOF
 
 write_stub tests/bar.sh <<'EOF'
-#!/bin/sh
 echo "bar $*" >> "$TEST_LOG"
 [ "${TONIC_BAR_EARLY_UPDATE:-}" = 1 ] || { echo "bar: TONIC_BAR_EARLY_UPDATE is not 1" >&2; exit 1; }
 [ "${TONIC_BAR_REUSE:-}" = 1 ] || { echo "bar: TONIC_BAR_REUSE is not 1" >&2; exit 1; }
@@ -212,6 +167,11 @@ grep -Fq 'program-output' "$5/programs.txt" || { echo "bar: missing program outp
 [ -s "$3" ] || { echo "bar: missing archive path" >&2; exit 1; }
 [ "${PHASE_FAIL:-}" != bar ] || exit 1
 EOF
+
+for script in .github/scripts/build-systems.sh tests/link-defaults.sh tests/driver-options.sh tests/mingw-libc.sh \
+    tests/libcxx-config.sh tests/glibc-symbols.sh tests/macos-images.py tests/cmake-checks.sh tests/cache-use.sh; do
+    write_stub "$script" < /dev/null
+done
 
 fail() {
     echo "FAIL: $*" >&2
@@ -259,6 +219,9 @@ start_case() {
     mkdir -p "$CASE_DIR/work"
     : > "$CASE_DIR/log"
     : > "$CASE_DIR/updates"
+    : > "$CASE_DIR/scripts"
+    export SCRIPT_LOG=$CASE_DIR/scripts
+    export SCRIPT_FAIL=
     LOCAL_HEADERS=$CASE_DIR/headers-$host
     mkdir -p "$LOCAL_HEADERS"
     export TONIC_HOST=$host
@@ -411,5 +374,46 @@ for phase in version plugin; do
     grep -Fxq "test-host: failed phases: $phase" "$CASE_DIR/err" || fail "failing $phase was not named"
 done
 echo "ok: TONIC_KEEP_GOING runs every phase and still fails"
+
+scripts_except() {
+    printf '%s\n' $scripts | grep -Fxv -e "$1" -e "$2" | sort
+}
+
+run_scripts() {
+    start_case "$1" "" 1 1 123
+    export TONIC_STAGE=$2 TONIC_KEEP_GOING=1 SCRIPT_FAIL=$3
+    status=0
+    execute_case > /dev/null 2> "$CASE_DIR/err" || status=$?
+}
+
+run_scripts aarch64-macos stage2 ""
+expect_eq "$status" 0 "stage 2 scripts on a Mac"
+expect_eq "$(sort "$SCRIPT_LOG")" "$(scripts_except bin/sudo tests/cache-all.sh)" "stage 2 scripts on a Mac"
+run_scripts x86_64-linux stage1 ""
+expect_eq "$status" 0 "stage 1 scripts on Linux"
+expect_eq "$(sort "$SCRIPT_LOG")" "$(scripts_except tests/plugin.sh tests/plugin.sh)" "stage 1 scripts on Linux"
+echo "ok: every script runs once"
+
+running=
+for script in $scripts; do
+    case $script in
+    tests/bar/clang.sh) continue ;;
+    tests/plugin.sh) host=aarch64-macos stage=stage2 skipped="bin/sudo tests/cache-all.sh" ;;
+    *) host=x86_64-linux stage=stage1 skipped="tests/plugin.sh tests/plugin.sh" ;;
+    esac
+    case_index=$((case_index + 1))
+    (
+        run_scripts "$host" "$stage" "$script"
+        [ "$status" -ne 0 ] || fail "failing $script was not propagated"
+        expect_eq "$(sort "$SCRIPT_LOG")" "$(scripts_except $skipped)" "failing $script stopped a later script"
+    ) &
+    running="$running $!"
+    if [ "$(echo $running | wc -w)" -ge 4 ]; then
+        for process in $running; do wait "$process"; done
+        running=
+    fi
+done
+for process in $running; do wait "$process"; done
+echo "ok: a failing script hides no other script"
 
 echo "all test-host fixtures passed"
