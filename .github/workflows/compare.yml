@@ -2,6 +2,8 @@ name: compare
 
 on:
   workflow_call:
+    inputs:
+      hosts: { type: string, default: "" }
 
 permissions:
   contents: read
@@ -10,6 +12,8 @@ permissions:
 jobs:
   compare:
     runs-on: ubuntu-24.04
+    env:
+      ONLY_HOSTS: ${{ inputs.hosts }}
     steps:
       - uses: actions/checkout@v4
         with:

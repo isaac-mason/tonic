@@ -1,4 +1,5 @@
 name: test
+run-name: test${{ inputs.hosts && format(' of only {0}', inputs.hosts) || '' }}
 
 on:
   workflow_call:
@@ -17,6 +18,10 @@ on:
         default: ""
       release:
         description: Release tag, v<version>, whose tonic-<host>-<version> archives to test, used when no run is given
+        type: string
+        default: ""
+      hosts:
+        description: The only hosts to test, separated by spaces, which never counts as a full test. All six when empty
         type: string
         default: ""
 
@@ -46,8 +51,11 @@ jobs:
       runner: ${{ matrix.runner }}
       run-id: ${{ inputs.run-id }}
       release: ${{ inputs.release }}
+      wanted: ${{ !inputs.hosts || contains(format(' {0} ', inputs.hosts), format(' {0} ', matrix.host)) }}
 
   compare:
     needs: test
     if: ${{ !cancelled() }}
     uses: ./.github/workflows/compare.yml
+    with:
+      hosts: ${{ inputs.hosts }}

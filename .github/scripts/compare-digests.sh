@@ -4,8 +4,12 @@ set -u
 hosts=$(ls results | sed 's/^results-//')
 echo "hosts with results: $hosts" | tee -a "$GITHUB_STEP_SUMMARY"
 status=0
-if [ "$(printf '%s\n' "$hosts" | wc -l)" -ne 6 ]; then
-  echo "expected results from all six hosts" | tee -a "$GITHUB_STEP_SUMMARY"
+expected=${ONLY_HOSTS:-aarch64-linux aarch64-macos aarch64-windows x86_64-linux x86_64-macos x86_64-windows}
+if [ -n "${ONLY_HOSTS:-}" ]; then
+  echo "partial: only $ONLY_HOSTS" | tee -a "$GITHUB_STEP_SUMMARY"
+fi
+if [ "$(printf '%s\n' $hosts | sort)" != "$(printf '%s\n' $expected | sort -u)" ]; then
+  echo "expected results from exactly: $expected" | tee -a "$GITHUB_STEP_SUMMARY"
   status=1
 fi
 for host in $hosts; do

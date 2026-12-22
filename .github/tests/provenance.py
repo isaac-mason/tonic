@@ -614,7 +614,14 @@ class Compare(Fixture):
         shutil.rmtree(self.repo / "results")
         self.results()
         shutil.rmtree(self.repo / "results/results-x86_64-windows")
-        self.reject(self.run_script(*script), "all six hosts")
+        self.reject(self.run_script(*script), "expected results from exactly")
+        for only, accepted in (("", False), (HOSTS[0], True), (f"{HOSTS[0]} {HOSTS[1]}", False), (HOSTS[1], False)):
+            shutil.rmtree(self.repo / "results")
+            self.results()
+            for host in HOSTS[1:]:
+                shutil.rmtree(self.repo / f"results/results-{host}")
+            proc = self.run_script(*script, ONLY_HOSTS=only)
+            self.accept(proc) if accepted else self.reject(proc, "expected results from exactly")
 
     def test_chains(self):
         script = ("bash", ".github/scripts/require-chains.sh")

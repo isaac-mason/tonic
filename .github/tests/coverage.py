@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import importlib.util
+import os
 import subprocess
 import sys
 import tempfile
@@ -10,13 +11,14 @@ SCRIPT = Path(__file__).resolve().parents[2] / "tests/coverage.py"
 
 
 class Coverage(unittest.TestCase):
-    def table(self, lines, status=1):
+    def table(self, lines, status=1, only=""):
         with tempfile.TemporaryDirectory() as directory:
             for (host, results), text in lines.items():
                 path = Path(directory, f"results-{host}", results)
                 path.parent.mkdir(exist_ok=True)
                 path.write_text(text, encoding="utf-8")
-            result = subprocess.run([sys.executable, "-B", SCRIPT, directory, "--strict"], capture_output=True, text=True)
+            result = subprocess.run([sys.executable, "-B", SCRIPT, directory, "--strict"], capture_output=True, text=True,
+                                    env=dict(os.environ, ONLY_HOSTS=only))
         self.assertEqual(result.returncode, status, result.stdout + result.stderr)
         return result.stdout
 
@@ -64,6 +66,12 @@ class Coverage(unittest.TestCase):
         text = self.table(self.complete(), 0)
         self.assertNotIn("## Problems", text)
         self.assertEqual(self.cell(text, "C++ exception across a shared library", "x86_64-macos"), "documented limit")
+
+    def test_a_partial_run_checks_only_its_hosts_and_says_so(self):
+        lines = {key: text for key, text in self.complete().items() if key[0] == "aarch64-windows"}
+        self.assertIn("- x86_64-linux: no results", self.table(lines))
+        self.assertIn("This is not a full test", self.table(lines, 0, "aarch64-windows"))
+        self.assertIn("- x86_64-linux: no results", self.table(lines, 1, "aarch64-windows x86_64-linux"))
 
     def test_one_missing_line_fails(self):
         lines = self.complete()

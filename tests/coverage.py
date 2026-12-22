@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import os
 import re
 import sys
 from pathlib import Path
@@ -81,7 +82,12 @@ def main():
     print("Each cell is the target's own host. `ran`: built and run there. `built`: built, and nothing ran it.")
     print("`refused`: tonic says it is not supported. `not tested`: no test said anything.")
     print("`documented limit`: README.md says tonic does not support it reliably.\n")
-    absent = [host for host in HOSTS if host not in present]
+    wanted = os.environ.get("ONLY_HOSTS", "").split() or HOSTS
+    if set(wanted) - set(HOSTS):
+        raise SystemExit(f"coverage: unknown hosts in {wanted}")
+    if wanted is not HOSTS:
+        print(f"**Partial: only {', '.join(wanted)}. This is not a full test.**\n")
+    absent = [host for host in wanted if host not in present]
     if absent:
         print(f"No results from {', '.join(absent)}: every cell of theirs is not tested.\n")
     print("| | " + " | ".join(TARGETS) + " |\n|---|" + "---|" * len(TARGETS))

@@ -137,6 +137,14 @@ def faults(documents):
     runners = {row["host"]: row["runner"] for row in documents["test.yml"]["jobs"]["test"]["strategy"]["matrix"]["include"]}
     if set(runners) != set(BUILDERS):
         found.append("test.yml: not every host is tested")
+    for name, document in documents.items():
+        for job_id, job in document.get("jobs", {}).items():
+            chooses = {"wanted", "hosts"} & set(job.get("with", {}))
+            if chooses and name != "test.yml":
+                found.append(f"{name}: {job_id} may leave out a host")
+    if documents["test.yml"]["on"]["workflow_dispatch"]["inputs"]["hosts"].get("default") != "" or \
+            "hosts" in documents["test.yml"]["on"]["workflow_call"]["inputs"]:
+        found.append("test.yml: leaves out a host without being asked")
     if "verify-release" not in text(documents["release.yml"]["jobs"]["verify"]["steps"][-1]):
         found.append("release.yml: does not require every job to have passed")
     for name, inputs in ENTRIES:
@@ -363,7 +371,13 @@ class Workflows(unittest.TestCase):
                     step["with"]["host"] = "${{ inputs.host }}"
         self.reject("is built by", seed)
 
-    def test_release(self):
+    def test_partial_runs(self):
+        self.reject("machine.yml: test may leave out a host",
+                    lambda _, jobs: jobs["machine.yml"]["test"]["with"].update(wanted=False))
+        self.reject("build.yml: compare may leave out a host",
+                    lambda _, jobs: jobs["build.yml"]["compare"].update({"with": {"hosts": "x86_64-linux"}}))
+        self.reject("test.yml: leaves out a host", lambda documents, _:
+                    documents["test.yml"]["on"]["workflow_dispatch"]["inputs"]["hosts"].update(default="x86_64-linux"))
         self.reject("release.yml: does not require", lambda _, jobs: jobs["release.yml"]["verify"]["steps"].pop())
 
     def test_keep_going(self):

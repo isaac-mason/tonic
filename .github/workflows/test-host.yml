@@ -7,6 +7,7 @@ on:
       runner: { type: string, required: true }
       run-id: { type: string, default: "" }
       release: { type: string, default: "" }
+      wanted: { type: boolean, default: true }
 
 permissions:
   contents: read
@@ -14,6 +15,7 @@ permissions:
 
 jobs:
   test:
+    if: inputs.wanted
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 180
     defaults:
