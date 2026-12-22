@@ -524,7 +524,7 @@ def build_scores(run_file, run, directories, gate, live=False):
         gate.check(False, "R7 CI time")
     if live:
         now = datetime.now(timezone.utc)
-        if run.get("conclusion") is not None:
+        if run.get("conclusion"):
             gate.check(False, "R7 live conclusion")
         elapsed = None
         if created is not None:
@@ -537,7 +537,7 @@ def build_scores(run_file, run, directories, gate, live=False):
             conclusion = job.get("conclusion")
             status = job.get("status") or ("completed" if conclusion else "unknown")
             outcomes.append(f"{job.get('name', 'unknown')}={conclusion or status}")
-            if conclusion is not None and conclusion != "success":
+            if (conclusion or status == "completed") and conclusion != "success":
                 gate.check(False, "R7 live failed dependency", job.get('name', 'unknown'))
         elapsed_text = f"{elapsed:.1f}" if elapsed is not None else "unknown"
         print(f"Live check at {now.strftime('%Y-%m-%dT%H:%M:%SZ')} of build {run_id} at "

@@ -652,6 +652,17 @@ def main(root):
         check(root, "R7 CI")
     finally:
         run_file.write_text(saved_run)
+    live_empty = json.loads(json.dumps(live_run))
+    live_empty["conclusion"] = ""
+    live_empty["jobs"][-1]["conclusion"] = ""
+    try:
+        run_file.write_text(json.dumps(live_empty))
+        check(root, live=True)
+        live_empty["jobs"][-1]["status"] = "completed"
+        run_file.write_text(json.dumps(live_empty))
+        check(root, "R7 live failed dependency", live=True)
+    finally:
+        run_file.write_text(saved_run)
     live_bad = json.loads(json.dumps(live_run))
     live_bad["jobs"][-1].update(status="completed", conclusion="failure")
     try:
