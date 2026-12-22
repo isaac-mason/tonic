@@ -1,0 +1,13 @@
+diff --git a/src/driver.cpp b/src/driver.cpp
+--- a/src/driver.cpp
++++ b/src/driver.cpp
+@@ -354,9 +354,6 @@
+ 
+     std::vector<std::string> arguments;
+     arguments.push_back(program);
+-    if (cpp) {
+-        arguments.push_back("--driver-mode=g++");
+-    }
+     arguments.push_back("--start-no-unused-arguments");
+     arguments.push_back("--no-default-config");
+     arguments.push_back("-target");

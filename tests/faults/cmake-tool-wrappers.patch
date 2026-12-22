@@ -1,0 +1,15 @@
+diff --git a/cmake/tonic.cmake b/cmake/tonic.cmake
+--- a/cmake/tonic.cmake
++++ b/cmake/tonic.cmake
+@@ -68,10 +68,7 @@
+ set(CMAKE_CXX_COMPILER "${TONIC_EXECUTABLE};c++;-target;${TONIC_TARGET}")
+ set(CMAKE_ASM_COMPILER "${TONIC_EXECUTABLE};cc;-target;${TONIC_TARGET}")
+ # Custom commands also invoke CMAKE_AR and CMAKE_RANLIB directly.
+-set(tonic_tools ar ranlib objcopy dlltool)
+-if(tonic_system STREQUAL "Windows")
+-    list(APPEND tonic_tools rc)
+-endif()
++set(tonic_tools ar ranlib)
+ foreach(tool IN LISTS tonic_tools)
+     string(TOUPPER "${tool}" name)
+     if(tool STREQUAL "rc")
