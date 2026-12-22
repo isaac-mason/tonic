@@ -135,6 +135,7 @@ phase_update() {
 phase_frontend() {
     check tests/frontend.sh "$tonic"
     check tests/link-defaults.sh "$tonic"
+    check tests/macos-unwind.sh "$tonic"
     check tests/driver-options.sh "$tonic"
     check "$(command -v python3 || command -v python)" -B tests/linker-wrapper.py "$tonic"
     check "$(command -v python3 || command -v python)" -B tests/unicode.py "$tonic"

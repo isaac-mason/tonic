@@ -116,6 +116,7 @@ add_executable(tonic
     src/macos_jobs.cpp
     src/runtimes.cpp
     src/macos_bundle_info.cpp
+    src/macos_unwind.cpp
     src/rc/ani.cpp
     src/rc/ast.cpp
     src/rc/bmp.cpp
@@ -151,6 +152,13 @@ add_executable(tonic
     ${LLVM_DSYMUTIL_DIR}/Reproducer.cpp
     ${LLVM_DSYMUTIL_DIR}/SwiftModule.cpp)
 set_source_files_properties(src/macos_bundle_info.cpp PROPERTIES INCLUDE_DIRECTORIES ${LLVM_DSYMUTIL_DIR})
+file(STRINGS llvm-project/lld/MachO/UnwindInfoSection.cpp unwind_sorts REGEX "[Ss]ort\\(")
+list(TRANSFORM unwind_sorts REPLACE "\\(.*" "" OUTPUT_VARIABLE unwind_sorts)
+if(NOT unwind_sorts STREQUAL "  llvm::sort;  llvm::sort")
+    message(FATAL_ERROR "lld sorts its unwind entries differently; check src/macos_unwind.cpp")
+endif()
+set_source_files_properties(src/macos_unwind.cpp PROPERTIES
+    INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/llvm-project/lld;${CMAKE_CURRENT_SOURCE_DIR}/llvm-project/libunwind/include")
 file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/dsymutil-config/llvm/Config/config.h" CONTENT "")
 set_source_files_properties(${LLVM_DSYMUTIL_DIR}/DwarfLinkerForBinary.cpp PROPERTIES
     INCLUDE_DIRECTORIES "${CMAKE_CURRENT_BINARY_DIR}/dsymutil-config")
