@@ -34,7 +34,7 @@ bool buildUnwind(const PieceContext &context, const PieceRequest &request, Cache
         PieceCompile compile;
         compile.source = std::string("@root@/llvm/libunwind/src/") + name;
         compile.object = pieceObjectName(compile.source, used);
-        compile.flags = commonFlags(target, false);
+        compile.flags = commonFlags(target, true);
         if (endsWith(compile.source, ".c")) {
             compile.flags.push_back("-std=c99");
             compile.flags.push_back("-fexceptions");
