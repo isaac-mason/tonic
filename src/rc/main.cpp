@@ -321,22 +321,7 @@ IncludePathsError getIncludePaths(
         return IncludePathsError::UnsupportedAutoIncludesMachineType;
     }
 
-    Options::AutoIncludes includes = auto_includes_option;
-#ifndef _WIN32
-    switch (includes) {
-    case Options::AutoIncludes::none:
-        break;
-    case Options::AutoIncludes::msvc:
-        return IncludePathsError::MsvcIncludesNotFound;
-    case Options::AutoIncludes::any:
-        includes = Options::AutoIncludes::gnu;
-        break;
-    case Options::AutoIncludes::gnu:
-        break;
-    }
-#endif
-
-    if (includes == Options::AutoIncludes::any || includes == Options::AutoIncludes::msvc) {
+    if (auto_includes_option == Options::AutoIncludes::msvc) {
         return IncludePathsError::MsvcIncludesNotFound;
     }
 
