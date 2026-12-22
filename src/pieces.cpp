@@ -1,5 +1,7 @@
 #include "pieces.h"
 
+#include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/StringRef.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/Program.h"
@@ -114,6 +116,23 @@ bool isValidObjectName(const std::string &name) {
     return true;
 }
 
+bool isPieceVariable(llvm::StringRef name) {
+#ifdef _WIN32
+    static constexpr llvm::StringRef names[] = {
+        "PATH", "SystemRoot", "TMP", "TEMP", "USERPROFILE", "LOCALAPPDATA", "LLVM_PROFILE_FILE",
+        "TONIC_GLOBAL_CACHE_DIR", "TONIC_CACHE_TRACE",
+    };
+    return llvm::any_of(names, [&](llvm::StringRef known) { return name.equals_insensitive(known); });
+#else
+    static constexpr llvm::StringRef names[] = {
+        "PATH", "TMPDIR", "TMP", "TEMP", "HOME", "XDG_CACHE_HOME", "LLVM_PROFILE_FILE",
+        "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH",
+        "TONIC_GLOBAL_CACHE_DIR", "TONIC_CACHE_TRACE",
+    };
+    return llvm::is_contained(names, name);
+#endif
+}
+
 std::vector<std::string> collectEnvironment() {
     std::vector<std::string> storage;
 #if defined(_WIN32)
@@ -124,11 +143,9 @@ std::vector<std::string> collectEnvironment() {
     char **environment = environ;
 #endif
     for (char **entry = environment; entry && *entry; ++entry) {
-        std::string value(*entry);
-        size_t equals = value.find('=');
-        if (equals != std::string::npos && value.substr(0, equals) == "SOURCE_DATE_EPOCH")
-            continue;
-        storage.push_back(std::move(value));
+        llvm::StringRef value(*entry);
+        if (isPieceVariable(value.split('=').first))
+            storage.push_back(value.str());
     }
     storage.push_back("SOURCE_DATE_EPOCH=0");
     return storage;

@@ -160,6 +160,10 @@ void clearHostEnvironment() {
         "CC_PRINT_OPTIONS",
         "CC_PRINT_HEADERS",
         "CC_LOG_DIAGNOSTICS",
+        "LINK",
+        "_LINK_",
+        "LLD_VERSION",
+        "SYM64_THRESHOLD",
     };
     for (const char *variable : variables) {
         clearVariable(variable);

@@ -14,6 +14,7 @@ run() {
 }
 
 run cache.py python3 -B "$here/cache.py" "$binaries/cache-test"
+run "pieces.py with a fake compiler" python3 -B "$here/pieces.py" "$binaries/piece-runner"
 run pieces.py python3 -B "$here/pieces.py" "$binaries/piece-runner" --tonic "$stage1/out/tonic"
 for test in "$here"/cache-*.sh; do
     case ${test##*/} in

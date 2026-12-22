@@ -20,15 +20,25 @@ elif args:
 FAKE_TONIC = None
 
 FAKE_SCRIPT = r'''#!/bin/sh
-exec python3 -B - "$@" <<'PY'
+exec python3 -B - "$0" "$@" <<'PY'
 import os, re, sys
 
 if os.environ.get("SOURCE_DATE_EPOCH") != "0":
     sys.stderr.write("fake tonic: SOURCE_DATE_EPOCH is not 0\n")
     sys.exit(3)
 
-args = sys.argv[1:]
-log = os.environ.get("FAKE_TONIC_LOG")
+for name in ("LINK", "_LINK_", "LLD_VERSION", "SYM64_THRESHOLD", "MACOSX_DEPLOYMENT_TARGET", "SDKROOT", "CPATH"):
+    if name in os.environ:
+        sys.stderr.write("fake tonic: " + name + " reached a piece build\n")
+        sys.exit(3)
+
+if os.environ.get("LD_LIBRARY_PATH") != "/tonic-libraries":
+    sys.stderr.write("fake tonic: LD_LIBRARY_PATH did not reach a piece build\n")
+    sys.exit(3)
+
+args = sys.argv[2:]
+with open(sys.argv[1] + ".log", encoding="utf-8") as handle:
+    log = handle.read()
 if log:
     with open(log, "a", encoding="utf-8") as handle:
         handle.write(" ".join(args) + "\n")
@@ -174,6 +184,9 @@ def base_env(extra=None):
     env = os.environ.copy()
     env.pop("TONIC_GLOBAL_CACHE_DIR", None)
     env["TONIC_CACHE_TRACE"] = "1"
+    for name in ("LINK", "_LINK_", "LLD_VERSION", "SYM64_THRESHOLD", "MACOSX_DEPLOYMENT_TARGET", "SDKROOT", "CPATH"):
+        env[name] = "1"
+    env["LD_LIBRARY_PATH"] = "/tonic-libraries"
     if extra:
         env.update(extra)
     return env
@@ -245,10 +258,8 @@ def recipe_args(cache_root, source_root, recipe, jobs, command_limit):
 
 def invoke_recipe(cache_root, source_root, recipe, jobs=1, command_limit=0, log=None, env_extra=None):
     env = base_env(env_extra)
-    if log is not None:
-        env["FAKE_TONIC_LOG"] = log
-    else:
-        env.pop("FAKE_TONIC_LOG", None)
+    with open(FAKE_TONIC + ".log", "w", encoding="utf-8") as handle:
+        handle.write(log or "")
     return subprocess.run(
         [PIECE_RUNNER] + recipe_args(cache_root, source_root, recipe, jobs, command_limit),
         capture_output=True,
