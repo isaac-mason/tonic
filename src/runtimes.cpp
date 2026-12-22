@@ -165,9 +165,7 @@ bool refuse(const std::string &name, const Target &target, std::string &error) {
     return true;
 }
 
-}
-
-bool interposesLibc(const std::vector<std::string> &arguments) {
+clang::SanitizerMask enabledSanitizers(const std::vector<std::string> &arguments) {
     clang::SanitizerMask kinds;
     for (llvm::StringRef argument : arguments) {
         bool enables = argument.consume_front("-fsanitize=");
@@ -180,7 +178,17 @@ bool interposesLibc(const std::vector<std::string> &arguments) {
             kinds = enables ? kinds | mask : kinds & ~mask;
         }
     }
-    return static_cast<bool>(kinds & (clang::SanitizerKind::Address | clang::SanitizerKind::Thread | clang::SanitizerKind::Leak));
+    return kinds;
+}
+
+}
+
+bool usesThreadSanitizer(const std::vector<std::string> &arguments) {
+    return static_cast<bool>(enabledSanitizers(arguments) & clang::SanitizerKind::Thread);
+}
+
+bool interposesLibc(const std::vector<std::string> &arguments) {
+    return static_cast<bool>(enabledSanitizers(arguments) & (clang::SanitizerKind::Address | clang::SanitizerKind::Thread | clang::SanitizerKind::Leak));
 }
 
 bool planRuntimes(const Compilation &compilation, const Target &target, bool startFiles, bool defaultLibraries,

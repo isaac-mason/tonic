@@ -379,6 +379,11 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
         }
     }
 
+    bool choosesPie = parsed.hasArg(options::OPT_pie, options::OPT_no_pie, options::OPT_nopie, options::OPT_static_pie);
+    if (target.os == Os::Linux && !link.shared && !link.relocatable && !wantsStatic && !choosesPie) {
+        link.pie = link.pie || usesThreadSanitizer(line.remaining());
+    }
+
     bool interposes = interposesLibc(line.remaining());
     bool shareable = (target.libc == Libc::Glibc && (link.libc || link.pie)) || interposes || scan.findsShared;
     line.drop({options::OPT_dynamic});

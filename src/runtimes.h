@@ -39,6 +39,7 @@ struct RuntimeLink {
 
 using ResolveRuntime = llvm::function_ref<bool(const std::string &name, std::string &path)>;
 
+bool usesThreadSanitizer(const std::vector<std::string> &arguments);
 bool interposesLibc(const std::vector<std::string> &arguments);
 bool planRuntimes(const clang::driver::Compilation &compilation, const Target &target, bool startFiles, bool defaultLibraries,
                   RuntimePlan &plan, std::string &error);

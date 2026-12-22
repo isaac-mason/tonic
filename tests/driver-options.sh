@@ -134,6 +134,22 @@ for target in x86_64-linux-musl aarch64-linux-gnu; do
     runs "$target -pg -r" cc -target "$target" -pg -r main.c -o main.o
 done
 
+links_pie() {
+    label=$1
+    expected=$2
+    shift 2
+    runs "$label" cc "$@" main.c -o main '-###'
+    actual=no
+    if grep '"ld.lld"' log | grep -q ' "-pie"'; then actual=yes; fi
+    [ "$actual" = "$expected" ] || fail "$label: position independent executable: $actual, expected $expected"
+}
+for target in x86_64-linux-gnu aarch64-linux-gnu x86_64-linux-musl aarch64-linux-musl; do
+    links_pie "$target ThreadSanitizer" yes -target "$target" -fsanitize=thread
+    links_pie "$target ThreadSanitizer, turned off" no -target "$target" -fsanitize=thread -fno-sanitize=all
+    links_pie "$target ThreadSanitizer -shared" no -target "$target" -fsanitize=thread -shared
+    links_pie "$target AddressSanitizer" no -target "$target" -fsanitize=address
+done
+
 for option in -static -mkernel -fapple-kext; do
     runs "aarch64-macos $option -static-libsan" cc -target aarch64-macos "$option" -static-libsan -fsanitize=undefined main.c -o main
     for sanitizer in address undefined; do
