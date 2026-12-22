@@ -1,0 +1,176 @@
+name: runtimes
+
+on:
+  workflow_dispatch:
+    inputs:
+      host:
+        description: Host to test on
+        type: choice
+        options:
+          - x86_64-linux
+          - aarch64-linux
+        default: x86_64-linux
+      suites:
+        description: Suites to run
+        type: string
+        default: libcxx libcxxabi
+      environments:
+        description: C libraries to test with
+        type: string
+        default: gnu musl
+      machines:
+        description: Machines to split libcxx over, for each C library
+        type: string
+        default: "6"
+      filter:
+        description: Regular expression that a test's name must contain, every test when empty
+        type: string
+        default: ""
+      reference:
+        description: Tests to run with upstream clang too
+        type: choice
+        options:
+          - failures
+          - all
+          - none
+        default: failures
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      parts: ${{ steps.parts.outputs.parts }}
+    steps:
+      - id: parts
+        env:
+          HOST: ${{ inputs.host }}
+          SUITES: ${{ inputs.suites }}
+          ENVIRONMENTS: ${{ inputs.environments }}
+          MACHINES: ${{ inputs.machines }}
+        run: |
+          python3 -B - >> "$GITHUB_OUTPUT" <<'PY'
+          import json, os
+          arch = os.environ["HOST"].split("-")[0]
+          split = {"libcxx": int(os.environ["MACHINES"])}
+          print("parts=" + json.dumps([
+              {"suite": suite, "target": f"{arch}-unknown-linux-{environment}", "part": part, "parts": split.get(suite, 1)}
+              for suite in os.environ["SUITES"].split() for environment in os.environ["ENVIRONMENTS"].split()
+              for part in range(1, split.get(suite, 1) + 1)]))
+          PY
+
+  build:
+    runs-on: ${{ inputs.host == 'aarch64-linux' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TONIC_LLVM: prebuilt
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Build tonic
+        env:
+          HOST: ${{ inputs.host }}
+        run: |
+          command -v ninja > /dev/null || sudo apt-get install -y ninja-build
+          .github/scripts/prebuilt.sh "llvm-$HOST" build/stage1/llvm
+          ./bootstrap
+          tests/upstream/tools/build.sh build/stage1/out/tonic llvm-project "$RUNNER_TEMP/tools"
+          mkdir tools-bin
+          cp -L "$RUNNER_TEMP"/tools/bin/{FileCheck,not,count,split-file} build/stage1/llvm/bin/llvm-symbolizer tools-bin/
+          tar -cf tonic.tar -C build/stage1 out -C "$PWD" tools-bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: runtimes-tonic-${{ inputs.host }}
+          path: tonic.tar
+          retention-days: 1
+          if-no-files-found: error
+
+  test:
+    needs: [plan, build]
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.parts) }}
+    name: ${{ matrix.suite }} ${{ matrix.target }} ${{ matrix.part }}/${{ matrix.parts }}
+    runs-on: ${{ inputs.host == 'aarch64-linux' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      HOST: ${{ inputs.host }}
+      SUITE: ${{ matrix.suite }}
+      TARGET: ${{ matrix.target }}
+      FILTER: ${{ inputs.filter }}
+      REFERENCE: ${{ inputs.reference }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: runtimes-tonic-${{ inputs.host }}
+      - name: Prepare
+        run: |
+          tar -xf tonic.tar
+          rm tonic.tar
+          . ./pins
+          . tools/llvm_source.sh
+          llvm_checkout "$PWD/llvm-project" "$llvm_tag" "$llvm_commit"
+          sudo apt-get update
+          sudo apt-get install -y locales-all python3-psutil
+          echo "$PWD/tools-bin" >> "$GITHUB_PATH"
+          echo "TONIC_JOBS=$(nproc)" >> "$GITHUB_ENV"
+          echo "TONIC_GLOBAL_CACHE_DIR=$RUNNER_TEMP/cache" >> "$GITHUB_ENV"
+          mkdir results
+      - name: Test with tonic
+        run: |
+          status=0
+          tests/upstream/run.sh "$SUITE" tonic out/tonic llvm-project "$RUNNER_TEMP/tonic" "$TARGET" --timeout=900 \
+              --num-shards=${{ matrix.parts }} --run-shard=${{ matrix.part }} ${FILTER:+--filter "$FILTER"} > results/tonic.log || status=$?
+          tail -n 40 results/tonic.log
+          cp "$RUNNER_TEMP/tonic/$SUITE-$TARGET.json" results/tonic.json
+          echo "lit exited with $status"
+      - name: Test with upstream clang
+        if: inputs.reference != 'none' && endsWith(matrix.target, '-gnu')
+        run: |
+          selected=$(python3 -B tests/upstream/results.py select results/tonic.json "$RUNNER_TEMP/selected")
+          arguments=(--param only="$RUNNER_TEMP/selected")
+          if [ "$REFERENCE" = all ]; then
+            arguments=(--num-shards=${{ matrix.parts }} --run-shard=${{ matrix.part }} ${FILTER:+--filter "$FILTER"})
+          elif [ "$selected" = 0 ]; then
+            exit 0
+          fi
+          tests/bar/clang.sh "$HOST" "" "$RUNNER_TEMP/reference" bin/lld bin/ld.lld bin/llvm-symbolizer \
+              include/c++ "include/$TARGET" "lib/$TARGET" lib/clang
+          status=0
+          tests/upstream/run.sh "$SUITE" clang "$(cat "$RUNNER_TEMP/reference/path")" llvm-project "$RUNNER_TEMP/clang" "$TARGET" \
+              --timeout=900 "${arguments[@]}" > results/clang.log || status=$?
+          tail -n 40 results/clang.log
+          cp "$RUNNER_TEMP/clang/$SUITE-$TARGET.json" results/clang.json
+          echo "lit exited with $status"
+      - name: Report
+        run: |
+          status=0
+          clang=
+          if [ -f results/clang.json ]; then clang=results/clang.json; fi
+          python3 -B tests/upstream/results.py report results/tonic.json $clang > results/report.txt || status=$?
+          { echo "### $SUITE $TARGET ${{ matrix.part }}/${{ matrix.parts }}"; echo '```'; cat results/report.txt; echo '```'; } |
+              tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: runtimes-${{ matrix.suite }}-${{ matrix.target }}-${{ matrix.part }}
+          path: results
+          if-no-files-found: ignore

@@ -1,0 +1,4 @@
+# skip|fails|differs suite target tests : reason
+
+skip libcxx * libcxx/module_std*,libcxx-03/module_std*,selftest/modules/* : the sources of the std module are not shipped
+skip libcxx *-apple-* *.objc.pass.mm : tonic ships no frameworks

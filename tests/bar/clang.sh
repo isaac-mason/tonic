@@ -4,6 +4,7 @@ set -eu
 host=$1
 run=$2
 directory=$3
+shift 3
 root=$(cd "$(dirname "$0")/../.." && pwd)
 . "$root/pins"
 . "$root/tests/host.sh"
@@ -34,7 +35,11 @@ if [ -n "$name" ]; then
             ;;
         *)
             prefix=${name%.tar.zst}
-            zstd -dc --long=30 "$name" | tar xf - "$prefix/bin/clang" "$prefix/bin/clang-${version%%.*}" \
+            for member; do
+                shift
+                set -- "$@" "$prefix/$member"
+            done
+            zstd -dc --long=30 "$name" | tar xf - "$prefix/bin/clang" "$prefix/bin/clang-${version%%.*}" "$@" \
                 "$prefix/bin/llvm-ar" "$prefix/bin/llvm-dlltool" "$prefix/bin/llvm-lib" \
                 "$prefix/bin/llvm-objcopy"
             test -x "$PWD/$prefix/bin/llvm-objcopy"
