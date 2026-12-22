@@ -1,0 +1,12 @@
+ACLOCAL_AMFLAGS = -I m4
+lib_LTLIBRARIES = libport.la libresolve.la
+libport_la_SOURCES = port.c
+libport_la_LDFLAGS = -no-undefined
+libport_la_LIBADD = -lws2_32
+libresolve_la_SOURCES = resolve.cpp
+libresolve_la_LDFLAGS = -no-undefined
+libresolve_la_LIBADD = -lws2_32
+bin_PROGRAMS = main
+main_SOURCES = main.c
+main_LDADD = libport.la libresolve.la
+noinst_HEADERS = sockets.h

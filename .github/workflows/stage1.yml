@@ -1,22 +1,45 @@
-name: stage1
-
+name: projects-libtool
 on:
   workflow_dispatch:
-    inputs:
-      llvm:
-        description: Build LLVM from source, or take it from the newest stage 1 run that did, on main or this branch
-        type: choice
-        options:
-          - build
-          - prebuilt
-        default: build
-
 permissions:
   contents: read
   actions: read
-
 jobs:
-  build:
-    uses: ./.github/workflows/build.yml
-    with:
-      llvm: ${{ inputs.llvm }}
+  libtool:
+    name: libtool ${{ matrix.host }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { host: x86_64-windows, runner: windows-2025 }
+          - { host: aarch64-windows, runner: windows-11-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      HOST: ${{ matrix.host }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch tonic
+        run: |
+          gh run download 51127370940 --repo "$GITHUB_REPOSITORY" --name "practice-tonic-$HOST" --dir /d/dist
+          mkdir -p /d/opt/tree
+          (cd /d/opt/tree && cmake -E tar xf /d/dist/*.zip)
+          mv "$(dirname "$(find /d/opt/tree -name tonic.exe | head -1)")" /d/opt/tonic
+          /d/opt/tonic/tonic.exe --version
+          /c/msys64/usr/bin/bash.exe -lc 'pacman -Sy --noconfirm --needed autotools' > /dev/null
+      - name: Build DLLs that link ws2_32 with libtool
+        run: |
+          mkdir -p /d/lt
+          /c/msys64/usr/bin/bash.exe -lc "$(cygpath -u "$GITHUB_WORKSPACE")/wide/libtool/run.sh /d/opt/tonic/tonic.exe ${HOST%%-*} /d/lt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: libtool-${{ matrix.host }}
+          path: |
+            D:/lt/**/*.log
+            D:/lt/**/summary.txt
+            D:/lt/**/libtool

@@ -1,0 +1,11 @@
+AC_INIT([sockets], [1.0.0])
+AC_CONFIG_AUX_DIR([build-aux])
+AC_CONFIG_MACRO_DIR([m4])
+AC_CANONICAL_HOST
+AM_INIT_AUTOMAKE([foreign])
+AM_PROG_AR
+LT_INIT([win32-dll disable-static])
+AC_PROG_CC
+AC_PROG_CXX
+AC_CONFIG_FILES([Makefile])
+AC_OUTPUT
