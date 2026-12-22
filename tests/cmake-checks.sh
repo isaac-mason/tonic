@@ -4,7 +4,7 @@ set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 tonic=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 . "$root/tests/host.sh"
-targets=${TONIC_CMAKE_TARGETS:-"x86_64-linux-musl x86_64-linux-gnu x86_64-windows-gnu x86_64-linux-none wasm32-freestanding"}
+targets=${TONIC_CMAKE_TARGETS:-"x86_64-linux-musl x86_64-linux-gnu x86_64-windows-gnu x86_64-linux-none wasm32-freestanding x86_64-w64-mingw32 arm64-linux-musl"}
 if [ -z "${TONIC_CMAKE_TARGETS:-}" ]; then
     case $host_os in
     macos) native=$host_arch-macos ;;
@@ -85,6 +85,9 @@ set(macos FALSE)
 set(windows FALSE)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(linux ${hosted})
+    if(NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|aarch64)$")
+        message(SEND_ERROR "${TONIC_TARGET}: CMAKE_SYSTEM_PROCESSOR is ${CMAKE_SYSTEM_PROCESSOR}")
+    endif()
 elseif(APPLE)
     set(macos TRUE)
 elseif(WIN32)

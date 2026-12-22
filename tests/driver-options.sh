@@ -133,6 +133,52 @@ for target in x86_64-linux-musl aarch64-linux-gnu; do
     done
 done
 
+echo 'int value;' > empty.c
+triple_of() {
+    "$tonic" cc "$@" -S -emit-llvm empty.c -o triple.ll 2> log || { head -n 1 log; return; }
+    sed -n 's/^target triple = "\(.*\)"/\1/p' triple.ll | tr -d '\r'
+}
+while read -r given canonical; do
+    expected=$(triple_of -target "$canonical")
+    for spelling in "-target $given" "--target=$given"; do
+        # shellcheck disable=SC2086
+        actual=$(triple_of $spelling)
+        [ "$actual" = "$expected" ] || fail "$spelling gives $actual, expected $expected"
+    done
+done <<'EOS'
+x86_64-unknown-linux-gnu x86_64-linux-gnu
+x86_64-pc-linux-gnu x86_64-linux-gnu
+aarch64-unknown-linux-musl aarch64-linux-musl
+aarch64-apple-darwin aarch64-macos
+arm64-apple-macosx13.0.0 aarch64-macos.13.0
+aarch64-apple-macos13 aarch64-macos.13.0
+aarch64-macos.13 aarch64-macos.13.0
+arm64-macos.13.0 aarch64-macos.13.0
+arm64-linux-musl aarch64-linux-musl
+amd64-windows-gnu x86_64-windows-gnu
+aarch64-macos.13 aarch64-macos.13.0
+x86_64-apple-darwin23 x86_64-macos.14.0
+x86_64-w64-mingw32 x86_64-windows-gnu
+x86_64-pc-windows-gnu x86_64-windows-gnu
+aarch64-w64-windows-gnu aarch64-windows-gnu
+wasm32-unknown-unknown wasm32-freestanding
+EOS
+expected=$(triple_of -target aarch64-macos.12.0)
+actual=$(triple_of -target arm64-apple-darwin23 -mmacosx-version-min=12.0)
+[ "$actual" = "$expected" ] || fail "arm64-apple-darwin23 -mmacosx-version-min=12.0 gives $actual"
+actual=$(MACOSX_DEPLOYMENT_TARGET=12.0 && export MACOSX_DEPLOYMENT_TARGET && triple_of -target arm64-apple-darwin23)
+[ "$actual" = "$expected" ] || fail "arm64-apple-darwin23 with MACOSX_DEPLOYMENT_TARGET=12.0 gives $actual"
+runs 'x86_64-unknown-linux-gnu.2.28' cc -target x86_64-unknown-linux-gnu.2.28 -c empty.c -o empty.o
+refuses 'x86_64-unknown-linux-gnu.9.99' 'glibc 9.99' cc -target x86_64-unknown-linux-gnu.9.99 -c empty.c -o empty.o
+for name in aarch64-macos.0 aarch64-macos.0.0; do
+    refuses "-target $name" 'is not a macos version range' cc -target "$name" -c empty.c -o empty.o
+done
+for name in x86_64-pc-windows-msvc aarch64-linux-android arm64-apple-ios17.0 arm64-apple-ios17.0-macabi arm64e-apple-darwin \
+    x86_64h-apple-darwin armv7-unknown-linux-gnueabihf i686-w64-mingw32 x86_64-unknown-linux-gnux32 x86_64-unknown-freebsd wasm32-wasi \
+    wasm32-freestandin wasm64-linx wasm32-foo-bar; do
+    refuses "-target $name" "'$name'" cc -target "$name" -c empty.c -o empty.o
+done
+
 echo 'int helper(void) { return 7; }' > helper.c
 unsupported='does not support -pg option'
 for architectures in '-target x86_64-macos' '-target aarch64-macos -arch x86_64' '-target aarch64-macos -arch arm64 -arch x86_64' \

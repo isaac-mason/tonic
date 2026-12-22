@@ -1,5 +1,9 @@
 #include "target.h"
 
+#include "llvm/ADT/StringRef.h"
+#include "llvm/Support/VersionTuple.h"
+#include "llvm/TargetParser/Triple.h"
+
 #include <stdlib.h>
 #include <vector>
 
@@ -28,8 +32,8 @@ bool parseNumber(const std::string &text, unsigned &value) {
 }
 
 bool parseArch(const std::string &text, Arch &arch) {
-    if (text == "x86_64") arch = Arch::X86_64;
-    else if (text == "aarch64") arch = Arch::Aarch64;
+    if (text == "x86_64" || text == "amd64") arch = Arch::X86_64;
+    else if (text == "aarch64" || text == "arm64") arch = Arch::Aarch64;
     else if (text == "wasm32") arch = Arch::Wasm32;
     else if (text == "wasm64") arch = Arch::Wasm64;
     else return false;
@@ -59,7 +63,7 @@ bool parseGlibcVersion(const std::string &text, Version &version, std::string &e
 
 bool parseSemanticVersion(const std::string &text, Version &version) {
     std::vector<std::string> parts = split(text, '.');
-    if (parts.size() < 2 || parts.size() > 3) {
+    if (parts.size() > 3) {
         return false;
     }
     unsigned numbers[3] = {0, 0, 0};
@@ -75,10 +79,60 @@ bool parseSemanticVersion(const std::string &text, Version &version) {
 bool parseVersionRange(const std::string &text, Version &minimum, Version &maximum, bool &hasMaximum) {
     size_t range = text.find("...");
     hasMaximum = range != std::string::npos;
-    if (!parseSemanticVersion(text.substr(0, range), minimum)) {
+    if (!parseSemanticVersion(text.substr(0, range), minimum) || minimum.major == 0) {
         return false;
     }
     return !hasMaximum || parseSemanticVersion(text.substr(range + 3), maximum);
+}
+
+bool fromTriple(const std::string &name, std::string &result, bool &usesDarwinVersion) {
+    llvm::Triple triple(llvm::Triple::normalize(name));
+    llvm::StringRef arch = triple.getArchName();
+    llvm::StringRef environment = triple.getEnvironmentName();
+    if (arch == "x86_64" || arch == "amd64") {
+        result = "x86_64";
+    } else if (arch == "aarch64" || arch == "arm64") {
+        result = "aarch64";
+    } else if (triple.isWasm()) {
+        result = arch.str();
+    } else {
+        return false;
+    }
+    if (triple.isMacOSX()) {
+        bool versioned = triple.getOSName().find_first_of(".0123456789") != llvm::StringRef::npos;
+        llvm::VersionTuple version;
+        if (!environment.empty() || versioned != (triple.getOSMajorVersion() != 0) || !triple.getMacOSXVersion(version)) {
+            return false;
+        }
+        result += "-macos";
+        if (versioned) {
+            result += "." + std::to_string(version.getMajor()) + "." + std::to_string(version.getMinor().value_or(0)) + "." + std::to_string(version.getSubminor().value_or(0));
+        }
+        usesDarwinVersion = triple.getOS() == llvm::Triple::Darwin;
+        return true;
+    }
+    if (triple.getOS() == llvm::Triple::Linux && triple.getOSName() == "linux") {
+        result += "-linux";
+        if (environment.empty() || environment == "musl" || environment == "none") {
+            result += environment.empty() ? "" : "-" + environment.str();
+            return true;
+        }
+        if (environment.consume_front("gnu") && (environment.empty() || environment.front() == '.')) {
+            result += "-gnu" + environment.str();
+            return true;
+        }
+        return false;
+    }
+    if (triple.isWindowsGNUEnvironment() && environment == "gnu") {
+        result += "-windows-gnu";
+        return true;
+    }
+    auto unnamed = [](llvm::StringRef part) { return part.empty() || part == "unknown" || part == "none"; };
+    if (triple.isWasm() && unnamed(triple.getVendorName()) && unnamed(triple.getOSName()) && unnamed(environment)) {
+        result += "-freestanding";
+        return true;
+    }
+    return false;
 }
 
 }
@@ -93,7 +147,7 @@ const char *archName(Arch arch) {
     return "";
 }
 
-bool parseTarget(const std::string &name, Target &target, std::string &error) {
+static bool parseTonicTarget(const std::string &name, Target &target, std::string &error) {
     std::vector<std::string> parts = split(name, '-');
     if (parts.size() < 2 || parts.size() > 3) {
         error = "target '" + name + "' is not <arch>-<os>[-<abi>]";
@@ -200,4 +254,20 @@ bool parseTarget(const std::string &name, Target &target, std::string &error) {
     }
     error = "unsupported target '" + name + "'";
     return false;
+}
+
+bool parseTarget(const std::string &name, Target &target, std::string &error) {
+    target.usesDarwinVersion = false;
+    if (parseTonicTarget(name, target, error)) {
+        return true;
+    }
+    std::string converted;
+    std::string ignored;
+    bool usesDarwinVersion = false;
+    if (!fromTriple(name, converted, usesDarwinVersion) || !parseTonicTarget(converted, target, ignored)) {
+        return false;
+    }
+    target.usesDarwinVersion = usesDarwinVersion;
+    target.hasOsVersion = target.hasOsVersion && !usesDarwinVersion;
+    return true;
 }

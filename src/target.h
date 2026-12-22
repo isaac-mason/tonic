@@ -23,6 +23,7 @@ struct Target {
     Version glibc;
     bool isDarwin;
     bool hasOsVersion;
+    bool usesDarwinVersion;
     bool isWindows;
 };
 
