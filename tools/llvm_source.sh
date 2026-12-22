@@ -36,6 +36,14 @@ llvm_paths_unmodified() {
     [ -z "$changes" ] || llvm_differs "$dir" "$commit" "$changes"
 }
 
+llvm_download() {
+    for wait in 1 2 4 8 16 32; do
+        git -C "$dir" "$@" && return
+        sleep "$wait"
+    done
+    git -C "$dir" "$@"
+}
+
 llvm_checkout() {
     dir=$1
     tag=$2
@@ -53,12 +61,12 @@ llvm_checkout() {
     wanted=$(printf '%s\n' $llvm_sources | sort | tr '\n' ' ')
     current=$(git -C "$dir" sparse-checkout list 2>/dev/null | sort | tr '\n' ' ')
     if [ "$wanted" != "$current" ]; then
-        git -C "$dir" sparse-checkout set $llvm_sources
+        llvm_download sparse-checkout set $llvm_sources || return 1
     fi
     if [ "$(git -C "$dir" rev-parse HEAD 2>/dev/null || true)" != "$commit" ]; then
-        git -C "$dir" fetch --depth 1 --filter=blob:none origin tag "$tag"
+        llvm_download fetch --depth 1 --filter=blob:none origin tag "$tag" || return 1
         git -C "$dir" reset -q --hard
-        git -C "$dir" checkout -q "$tag"
+        llvm_download checkout -q "$tag" || return 1
     fi
     if [ "$(git -C "$dir" rev-parse HEAD)" != "$commit" ]; then
         echo "$tag is not $commit" >&2

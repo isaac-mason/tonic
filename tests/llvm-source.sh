@@ -108,4 +108,32 @@ refuse "bootstrap from a modified checkout" "$all" env PATH="$work/bin:$PATH" TO
 git -C "$source" reset -q --hard
 git -C "$source" clean -qfd
 accept "clean checkout moved to another commit" checkout next "$next"
+
+real=$(command -v git)
+cat > "$work/bin/git" <<EOF
+#!/bin/sh
+for word in "\$@"; do
+    case \$word in
+    fetch | checkout)
+        echo "\$word" >> "$work/downloads"
+        if [ "\$(grep -cx "\$word" "$work/downloads")" -le "\$DROPPED" ]; then
+            echo "error: RPC failed; HTTP 408" >&2
+            exit 128
+        fi
+        ;;
+    esac
+done
+exec "$real" "\$@"
+EOF
+printf '#!/bin/sh\necho "$1" >> "%s"\n' "$work/waits" > "$work/bin/sleep"
+chmod +x "$work/bin/git" "$work/bin/sleep"
+downloads() {
+    rm -f "$work/downloads" "$work/waits"
+    ( set -e; export DROPPED="$1" PATH="$work/bin:$PATH"; llvm_checkout "$source" "$2" "$3" )
+}
+accept "checkout after dropped downloads" downloads 2 fixture "$commit"
+[ "$(sort "$work/downloads" | uniq -c | tr -s ' \n' ' ')" = " 3 checkout 3 fetch " ] || fail "dropped downloads were not repeated"
+[ "$(tr '\n' ' ' < "$work/waits")" = "1 2 1 2 " ] || fail "dropped downloads were repeated without waiting"
+refuse "checkout with no connection" "408" downloads 100 next "$next"
+[ "$(sort "$work/downloads" | uniq -c | tr -s ' \n' ' ')" = " 7 fetch " ] || fail "a failed download did not stop the checkout"
 echo "llvm-source: PASS"
