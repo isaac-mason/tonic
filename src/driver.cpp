@@ -354,6 +354,9 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
 
     std::vector<std::string> arguments;
     arguments.push_back(program);
+    if (cpp) {
+        arguments.push_back("--driver-mode=g++");
+    }
     arguments.push_back("--start-no-unused-arguments");
     arguments.push_back("--no-default-config");
     arguments.push_back("-target");

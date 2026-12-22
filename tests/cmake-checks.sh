@@ -148,6 +148,25 @@ for target in $targets; do
     fi
 done
 
+mkdir "$work/language"
+cat > "$work/language/CMakeLists.txt" <<'EOF'
+cmake_minimum_required(VERSION 3.13)
+project(language CXX)
+set_source_files_properties(main.c PROPERTIES LANGUAGE CXX)
+add_executable(language main.c)
+EOF
+echo '#include <string>
+int main() { return std::string().size(); }' > "$work/language/main.c"
+if cmake -G Ninja -S "$work/language" -B "$work/language/build" -DCMAKE_TOOLCHAIN_FILE="$root/cmake/tonic.cmake" \
+    -DTONIC_EXECUTABLE="$tonic" -DTONIC_TARGET=x86_64-linux-musl > "$work/log" 2>&1 &&
+    cmake --build "$work/language/build" >> "$work/log" 2>&1; then
+    echo "a C source is C++ where the project says so"
+else
+    failed=1
+    cat "$work/log" >&2
+    echo "a C source is not C++ where the project says so"
+fi
+
 mkdir "$work/tools"
 cat > "$work/tools/CMakeLists.txt" <<'EOF'
 cmake_minimum_required(VERSION 3.24)

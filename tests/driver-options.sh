@@ -26,6 +26,22 @@ if [ -f host.exe ]; then
     ./host.exe || fail 'the host program does not run'
 fi
 
+echo 'int class;' > named_class.c
+cp named_class.c named_class.h
+cp named_class.c named_class.m
+echo 'class Named {};' > named_class.cpp
+for pair in c:c h:c-header; do
+    source=named_class.${pair%:*}
+    language=${pair#*:}
+    runs "cc -fsyntax-only $source" cc -fsyntax-only "$source"
+    runs "c++ -x $language" c++ -x "$language" -fsyntax-only "$source"
+    if "$tonic" c++ -fsyntax-only "$source" 2> log; then fail "c++ compiles $source as $language"; fi
+    grep -q "tonic: warning: treating '$language' input as 'c++${language#c}' when in C++ mode, this behavior is deprecated \[-Wdeprecated\]" log ||
+        fail "c++ $source: $(head -n 1 log)"
+done
+runs 'c++ and an Objective-C source' c++ -c named_class.m -o named_class.o
+runs 'cc and a C++ source' cc -c named_class.cpp -o named_class.o
+
 mkdir include
 echo '#define PROJECT_HEADER 1' > include/elf.h
 echo '#define PROJECT_HEADER 1' > include/stdio.h

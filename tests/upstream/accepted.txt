@@ -26,12 +26,6 @@ preprocessed-input * cc1.includes none <*> : preprocessed source includes nothin
 save-temps * cc1.includes none <*> : preprocessed source includes nothing, so the directories are not read
 ubsan-compile,ubsan-gnu,ubsan-macos * cc1.flags -fsanitize-recover=* none : undefined behaviour stops the program unless the user asks to go on, as in Zig
 
-cxx-c-source * diagnostics warning:_treating_'c'_input_as_'c++'_* none : a C source stays C under c++, as in Zig
-cxx-c-source * cc1.language c++ c : a C source stays C under c++, as in Zig
-cxx-c-source * cc1.flags -fcxx-exceptions none : a C source stays C under c++, as in Zig
-cxx-c-source * cc1.flags -fdeprecated-macro none : a C source stays C under c++, as in Zig
-cxx-c-source * cc1.flags -fexceptions none : a C source stays C under c++, as in Zig
-
 environment-include * cc1.includes inc none : the host's environment does not change the output
 environment-include * cc1.includes sys none : the host's environment does not change the output
 environment-options * cc1.optimize -O3 none : the host's environment does not change the output

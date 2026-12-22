@@ -38,7 +38,6 @@ differs darwin-sanitizer-ld.c %clang -### --target=x86_64-darwin -stdlib=platfor
 differs darwin-sanitizer-ld.c =CHECK-DYN-ASAN : -### leaves out the run path of the AddressSanitizer library
 differs linux-ld.c -pg : -pg is refused, as its runtime is not shipped
 differs incremental-linker-compatible.c =TEST10 : Windows objects carry no build time
-differs clang-c-as-cxx.c * : a C source stays C under c++, as in Zig
 differs linux-default-pie.c * : a glibc program is not position independent unless the user asks, as in Zig
 differs darwin-ld.c =LINK_OSX_LIBGCC_S : compiler-rt and libunwind stand in for GCC's libraries, as in Zig
 differs fmatrix-memory-layout.c =CHECK-COL-MAJOR-DISABLED : diagnostics start with tonic, not clang
