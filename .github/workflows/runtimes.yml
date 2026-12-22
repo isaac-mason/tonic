@@ -94,8 +94,49 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+  musl:
+    if: inputs.reference != 'none' && contains(inputs.environments, 'musl')
+    runs-on: ${{ inputs.host == 'aarch64-linux' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      HOST: ${{ inputs.host }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Build musl libraries with upstream clang
+        run: |
+          . ./pins
+          . tools/llvm_source.sh
+          command -v ninja > /dev/null || sudo apt-get install -y ninja-build
+          llvm_checkout "$PWD/llvm-project" "$llvm_tag" "$llvm_commit"
+          git init -q "$RUNNER_TEMP/musl"
+          for url in https://git.musl-libc.org/git/musl https://github.com/kraj/musl; do
+            if git -C "$RUNNER_TEMP/musl" fetch -q --depth 1 "$url" "$musl_commit"; then break; fi
+          done
+          git -C "$RUNNER_TEMP/musl" checkout -q "$musl_commit"
+          tests/bar/clang.sh "$HOST" "" "$RUNNER_TEMP/reference" bin/clang++ bin/lld bin/ld.lld bin/llvm-nm bin/llvm-ranlib lib/clang
+          clang=$(cat "$RUNNER_TEMP/reference/path")
+          TONIC_JOBS=$(nproc) tests/upstream/musl-reference.sh "$clang" llvm-project "$RUNNER_TEMP/musl" /usr/include "$RUNNER_TEMP/work" > musl.log 2>&1 ||
+              { tail -n 60 musl.log; exit 1; }
+          target=${HOST%-linux}-unknown-linux-musl
+          version=$(basename "$("$clang" -print-resource-dir)")
+          tar -cf musl.tar -C "$(dirname "$(dirname "$clang")")" bin/clang-musl bin/clang-musl.cfg "$target" \
+              include "lib/$target" "lib/clang/$version/lib/$target" share/libc++
+      - uses: actions/upload-artifact@v4
+        with:
+          name: runtimes-musl-${{ inputs.host }}
+          path: musl.tar
+          retention-days: 1
+          if-no-files-found: error
+
   test:
-    needs: [plan, build]
+    needs: [plan, build, musl]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -142,8 +183,12 @@ jobs:
           tail -n 40 results/tonic.log
           cp "$RUNNER_TEMP/tonic/$SUITE-$TARGET.json" results/tonic.json
           echo "lit exited with $status"
+      - uses: actions/download-artifact@v4
+        if: inputs.reference != 'none' && endsWith(matrix.target, '-musl')
+        with:
+          name: runtimes-musl-${{ inputs.host }}
       - name: Test with upstream clang
-        if: inputs.reference != 'none' && endsWith(matrix.target, '-gnu')
+        if: inputs.reference != 'none'
         run: |
           selected=$(python3 -B tests/upstream/results.py select results/tonic.json "$RUNNER_TEMP/selected")
           arguments=(--param only="$RUNNER_TEMP/selected")
@@ -152,10 +197,17 @@ jobs:
           elif [ "$selected" = 0 ]; then
             exit 0
           fi
-          tests/bar/clang.sh "$HOST" "" "$RUNNER_TEMP/reference" bin/lld bin/ld.lld bin/llvm-symbolizer \
-              include/c++ "include/$TARGET" "lib/$TARGET" lib/clang
+          libraries=(include/c++ "include/$TARGET" "lib/$TARGET" share/libc++)
+          case $TARGET in *-musl) libraries=() ;; esac
+          tests/bar/clang.sh "$HOST" "" "$RUNNER_TEMP/reference" bin/lld bin/ld.lld bin/llvm-symbolizer lib/clang "${libraries[@]}"
+          clang=$(cat "$RUNNER_TEMP/reference/path")
+          case $TARGET in *-musl)
+            tar -xf musl.tar -C "$(dirname "$(dirname "$clang")")"
+            clang=$clang-musl
+            ;;
+          esac
           status=0
-          tests/upstream/run.sh "$SUITE" clang "$(cat "$RUNNER_TEMP/reference/path")" llvm-project "$RUNNER_TEMP/clang" "$TARGET" \
+          tests/upstream/run.sh "$SUITE" clang "$clang" llvm-project "$RUNNER_TEMP/clang" "$TARGET" \
               --timeout=900 "${arguments[@]}" > results/clang.log || status=$?
           tail -n 40 results/clang.log
           cp "$RUNNER_TEMP/clang/$SUITE-$TARGET.json" results/clang.json

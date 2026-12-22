@@ -16,15 +16,23 @@ kind = lit_config.params["kind"]
 suite = lit_config.params["suite"]
 target = lit_config.params["target"]
 compiler = lit_config.params["bin"] + "/clang++"
+
+
+def find(library):
+    return subprocess.run([compiler, f"--target={target}", f"-print-file-name={library}"],
+                          stdout=subprocess.PIPE, text=True, check=True).stdout.strip()
+
+
 flags = ["-pthread"]
 link = []
 if kind == "clang":
     flags.append("-stdlib=libc++")
     link = ["-nostdlib++"]
     for library in ("libc++.a", "libc++abi.a"):
-        link.append(subprocess.run([compiler, f"--target={target}", f"-print-file-name={library}"],
-                                   stdout=subprocess.PIPE, text=True, check=True).stdout.strip())
+        link.append(find(library))
     link += ["-rtlib=compiler-rt", "-unwindlib=libunwind", "-static-libgcc", "-fuse-ld=lld"]
+    if target.endswith("-musl"):
+        link.append("-static")
 source = llvm / suite
 includes = [f"-I{llvm}/libcxx/test/support"]
 if suite == "libcxxabi":
@@ -47,6 +55,7 @@ config.substitutions.extend([
     ("%{compile_flags}", " ".join(includes)),
     ("%{link_flags}", " ".join(link)),
     ("%{benchmark_flags}", ""),
+    ("%{module-dir}", str(Path(find("libc++.modules.json")).parent / "../../share/libc++/v1")),
     ("%{test-tools-dir}", config.test_exec_root + "/tools"),
     ("%{exec}", "%{executor} --execdir %{temp} -- "),
 ])
