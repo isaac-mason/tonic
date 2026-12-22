@@ -11,6 +11,27 @@ import tempfile
 from pathlib import Path
 
 
+CONFIG = {
+    "llvm/Config/llvm-config.h": {
+        "LLVM_ON_UNIX": "!defined(_WIN32)",
+        "HAVE_SYSEXITS_H": "__has_include(<sysexits.h>)",
+    },
+    "clang/Config/config.h": {
+        "CLANG_HAVE_RLIMITS": "__has_include(<sys/resource.h>)",
+        "CLANG_HAVE_DLFCN_H": "__has_include(<dlfcn.h>)",
+        "CLANG_HAVE_DLADDR": "__has_include(<dlfcn.h>)",
+        "HOST_LINK_VERSION": "defined(__APPLE__)",
+    },
+}
+
+
+def run(command, action):
+    proc = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    if proc.returncode:
+        sys.stderr.write(proc.stdout)
+        raise SystemExit(f"windows-compile: {action} failed")
+
+
 def configure(tonic, llvm, target, source, build):
     tools = llvm / "bin"
     compiler = {language: f"{tonic};{driver};-target;{target}" for language, driver in (("C", "cc"), ("CXX", "c++"))}
@@ -31,22 +52,26 @@ def configure(tonic, llvm, target, source, build):
                f"-DLLVM_TABLEGEN={tools / 'llvm-tblgen'}"]
     for package in ("ZLIB", "zstd"):
         command += [f"-D{package}_INCLUDE_DIR={llvm / 'include'}", f"-D{package}_LIBRARY={llvm / 'lib'}"]
-    for step in (command, ["cmake", "--build", build, "--target", "ObjcopyOptsTableGen"]):
-        proc = subprocess.run(step, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-        if proc.returncode:
-            sys.stderr.write(proc.stdout)
-            raise SystemExit(f"windows-compile: {target}: {step[0]} failed")
+    run(command, f"configuring for {target}")
 
 
 def windows_config(llvm, build):
-    relative = Path("llvm/Config/llvm-config.h")
-    text = (llvm / "include" / relative).read_text()
-    for name in ("LLVM_ON_UNIX", "HAVE_SYSEXITS_H"):
-        text = re.sub(rf"^#define {name}\b.*$", f"/* #undef {name} */", text, flags=re.MULTILINE)
-    header = Path(build) / "windows-config" / relative
-    header.parent.mkdir(parents=True)
-    header.write_text(text)
-    return header.parents[2]
+    include = Path(build) / "windows-config"
+    for header, conditions in CONFIG.items():
+        text = (llvm / "include" / header).read_text()
+        for name, condition in conditions.items():
+            text = re.sub(rf"^#define {name}\b.*$", lambda line: f"#if {condition}\n{line[0]}\n#endif", text,
+                          flags=re.MULTILINE)
+        (include / header).parent.mkdir(parents=True)
+        (include / header).write_text(text)
+    return include
+
+
+def generate(entries, build):
+    build = Path(build).resolve()
+    sources = [Path(entry["file"]).resolve() for entry in entries]
+    missing = [str(source.relative_to(build)) for source in sources if build in source.parents and not source.exists()]
+    run(["cmake", "--build", build, "--target", "ObjcopyOptsTableGen", *missing], "generating sources")
 
 
 def check(entry, config):
@@ -80,6 +105,7 @@ def main():
                        and (not args.file or any(name in entry["file"] for name in args.file))]
             if not entries:
                 raise SystemExit(f"windows-compile: {target}: the tonic target has no matching sources")
+            generate(entries, directory)
             with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
                 for path, status, log in pool.map(lambda entry: check(entry, config), entries):
                     if status:
