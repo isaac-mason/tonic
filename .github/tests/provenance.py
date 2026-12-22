@@ -325,7 +325,7 @@ class Release(Fixture):
                 "host": host, "new": {key: self.manifests[host][key] for key in ("id", "head_sha", "archive")},
                 "old": {"id": 55, "head_sha": "d" * 40, "archive": "e" * 64},
                 "times": {name: {"new": [1.0] * count, "old": [1.0] * count}
-                          for name, count in (("startup", 31), ("sqlite", 10), ("cxx", 10), ("real", 5))}}
+                          for name, count in (("startup", 400), ("sqlite", 40), ("cxx", 20), ("real", 10))}}
         self.starts, self.tested, self.results = [{}], {}, {}
 
     speed_run = "88"
@@ -493,13 +493,19 @@ class Release(Fixture):
         self.reject(self.release(), "compared with itself")
 
     def test_reports_a_small_slowdown(self):
-        self.speeds["x86_64-linux"]["times"]["cxx"]["new"] = [1.009] * 10
-        self.speeds["x86_64-linux"]["times"]["sqlite"]["new"] = [1.02] * 10
+        self.speeds["x86_64-linux"]["times"]["cxx"]["new"] = [1.009] * 20
+        self.speeds["x86_64-linux"]["times"]["sqlite"]["new"] = [1.02] * 40
         proc = self.release()
         self.accept(proc)
         self.assertIn("title=x86_64-linux is slower::sqlite +2.0%", proc.stdout)
         self.assertNotIn("title=x86_64-linux is slower::cxx", proc.stdout)
         self.assertIn("| cxx | 1.00 s | 1.01 s | +0.9% |", proc.stdout)
+
+    def test_ignores_which_build_ran_first(self):
+        self.speeds["x86_64-linux"]["times"]["startup"] = {"new": [1.0, 1.1] * 200, "old": [1.1, 1.0] * 200}
+        proc = self.release()
+        self.accept(proc)
+        self.assertNotIn("title=x86_64-linux is slower", proc.stdout)
 
     def test_refuses_another_version(self):
         self.reject(self.release("0.0.2"), "tonic-aarch64-linux-0.0.2.tar.xz")
