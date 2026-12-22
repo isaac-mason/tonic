@@ -320,6 +320,12 @@ nice -n 10 cmake --build "$work/tonic-build" --target tonic
 rm -rf "$output"
 mkdir -p "$output"
 cp "$work/tonic-build/tonic$executable" "$output/tonic$executable"
+for linker in $(tr -d '\r' < "$root/cmake/linker-names.txt"); do
+    case $system in
+        Windows) cp "$work/tonic-build/$linker.exe" "$output/$linker.exe" ;;
+        *) ln -s tonic "$output/$linker" ;;
+    esac
+done
 cp -R "$stage1/out/lib" "$output/lib"
 cp "$root/LICENSE" "$root/NOTICES" "$root/README.md" "$output/"
 

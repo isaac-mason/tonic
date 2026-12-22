@@ -249,7 +249,7 @@ void printProgramName(const std::string &self, const Target &target, llvm::Strin
     std::string name = query == "ld" ? linkerName(target.flavor) : query.str();
     llvm::SmallString<256> path(llvm::sys::path::parent_path(self));
     llvm::sys::path::append(path, name + (llvm::StringRef(self).ends_with_insensitive(".exe") ? ".exe" : ""));
-    llvm::outs() << (llvm::sys::fs::can_execute(path) ? path.str() : query) << '\n';
+    llvm::outs() << (query == "ld" || llvm::sys::fs::can_execute(path) ? path.str() : query) << '\n';
 }
 
 bool runsLinker(const Command &job) {

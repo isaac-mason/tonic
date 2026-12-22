@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 
+root=$(cd "$(dirname "$0")/.." && pwd)
 tonic=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -61,20 +62,12 @@ for target in x86_64-linux-musl aarch64-linux-gnu aarch64-macos x86_64-windows-g
         runs "$target header $first used in one step" cc -target "$target" -include-pch pre.pch use_pre.c -o use_pre.exe
     done
 done
-case $tonic in
-*.exe) ;;
-*)
-    mkdir linkers
-    for linker in ld.lld ld64.lld wasm-ld; do
-        ln -s "$tonic" "linkers/$linker"
-        "linkers/$linker" --version > out 2> log || fail "$linker --version: $(head -n 3 log)"
-        grep -q LLD out || fail "$linker --version prints $(head -n 1 out)"
-        if [ -f "$(dirname "$tonic")/cmake/tonic.cmake" ] && [ ! -x "$(dirname "$tonic")/$linker" ]; then
-            fail "the package has no $linker"
-        fi
-    done
-    ;;
-esac
+executable=
+case $tonic in *.exe) executable=.exe ;; esac
+for linker in $(tr -d '\r' < "$root/cmake/linker-names.txt"); do
+    "$(dirname "$tonic")/$linker$executable" --version > out 2> log || fail "$linker --version: $(head -n 3 log)"
+    grep -q LLD out || fail "$linker --version prints $(head -n 1 out)"
+done
 echo '#include <windows.h>
 #if _WIN32_WINNT != 0x0601
 #error wrong version
@@ -116,7 +109,6 @@ for case in x86_64-linux-gnu:ld.lld aarch64-linux-musl:ld.lld aarch64-macos:ld64
     runs "${case%:*} -print-prog-name=ld" cc -target "${case%:*}" -print-prog-name=ld
     linker=$(tr -d '\r' < out)
     case $linker in
-    ld) [ ! -x "$(dirname "$tonic")/${case#*:}" ] || fail "${case%:*} does not name the linker beside tonic" ;;
     */"${case#*:}" | *\\"${case#*:}".exe) "$linker" --version 2>&1 | grep -q LLD || fail "$linker does not run" ;;
     *) fail "${case%:*} names the linker $linker" ;;
     esac

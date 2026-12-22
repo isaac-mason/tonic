@@ -31,11 +31,12 @@ stage=$output/stage
 rm -rf "$stage"
 mkdir -p "$stage/$name/cmake"
 cp "$input/$executable" "$stage/$name/$executable"
-if [ "$format" = tar.xz ]; then
-    for linker in ld.lld ld64.lld wasm-ld; do
-        ln -s "$executable" "$stage/$name/$linker"
-    done
-fi
+for linker in $(tr -d '\r' < "$root/cmake/linker-names.txt"); do
+    case $format in
+        tar.xz) ln -s "$executable" "$stage/$name/$linker" ;;
+        zip) cp "$input/$linker.exe" "$stage/$name/$linker.exe" ;;
+    esac
+done
 cp -R "$input/lib" "$stage/$name/lib"
 cp "$root/LICENSE" "$root/NOTICES" "$root/README.md" "$stage/$name/"
 cp "$root/cmake/tonic.cmake" "$stage/$name/cmake/tonic.cmake"
@@ -43,6 +44,7 @@ cp "$root/cmake/tonic.cmake" "$stage/$name/cmake/tonic.cmake"
 find "$stage" -type d -exec chmod 755 {} +
 find "$stage" -type f -exec chmod 644 {} +
 chmod 755 "$stage/$name/$executable"
+if [ "$format" = zip ]; then chmod 755 "$stage/$name"/*.exe; fi
 find "$stage" -exec env TZ=UTC touch -h -t 198001010000 {} +
 
 archive=$output/$name.$format
