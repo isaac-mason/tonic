@@ -139,7 +139,8 @@ std::vector<std::string> compileFlags(const Runtime &runtime, const std::string 
                 flags.push_back(flag);
         }
     }
-    flags.insert(flags.end(), runtime.flags.begin(), runtime.flags.end());
+    if (startsWith(source, runtime.directory))
+        flags.insert(flags.end(), runtime.flags.begin(), runtime.flags.end());
     for (const char *directory : {"@root@/llvm/compiler-rt/lib", "@root@/llvm/compiler-rt/include"}) {
         flags.push_back("-I");
         flags.push_back(directory);
