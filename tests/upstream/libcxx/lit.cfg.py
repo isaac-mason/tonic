@@ -1,3 +1,4 @@
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -21,6 +22,13 @@ compiler = lit_config.params["bin"] + "/clang++"
 def find(library):
     return subprocess.run([compiler, f"--target={target}", f"-print-file-name={library}"],
                           stdout=subprocess.PIPE, text=True, check=True).stdout.strip()
+
+
+def modules():
+    manifest = Path(find("libc++.modules.json"))
+    with open(manifest, encoding="utf-8") as file:
+        sources = {module["logical-name"]: module["source-path"] for module in json.load(file)["modules"]}
+    return str((manifest.parent / sources["std"]).parent)
 
 
 flags = ["-pthread"]
@@ -55,7 +63,7 @@ config.substitutions.extend([
     ("%{compile_flags}", " ".join(includes)),
     ("%{link_flags}", " ".join(link)),
     ("%{benchmark_flags}", ""),
-    ("%{module-dir}", str(Path(find("libc++.modules.json")).parent / "../../share/libc++/v1")),
+    ("%{module-dir}", modules()),
     ("%{test-tools-dir}", config.test_exec_root + "/tools"),
     ("%{exec}", "%{executor} --execdir %{temp} -- "),
 ])

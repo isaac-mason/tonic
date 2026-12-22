@@ -130,6 +130,7 @@ cp -R "$llvm_source/libcxxabi/include" "$output/lib/libcxxabi/include"
 find "$output/lib/libcxx" "$output/lib/libcxxabi" \( -name CMakeLists.txt -o -name '*.in' \) -delete
 cp "$llvm_source/libcxx/vendor/llvm/default_assertion_handler.in" "$output/lib/libcxx/include/__assertion_handler"
 cmake -DLLVM_SOURCE="$llvm_source" -DOUTPUT="$output/lib/libcxx/include/__config_site" -P "$root/tools/config_site.cmake"
+cmake -DLLVM_SOURCE="$llvm_source" -DOUTPUT="$output/lib/libcxx" -P "$root/tools/libcxx_modules.cmake"
 
 libc_source=$root/lib/libc
 libc_output=$output/lib/libc

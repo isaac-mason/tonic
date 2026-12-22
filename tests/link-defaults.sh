@@ -496,6 +496,10 @@ for arch in x86_64 aarch64; do
         *-windows-gnu) files="$files crt2.o dllcrt2.o libmingw32.a libws2_32.a libkernel32.a" ;;
         esac
         for file in $files; do names_file "$target -print-file-name=$file" -target "$target" "-print-file-name=$file"; done
+        names_file "$target -print-file-name=libc++.modules.json" -target "$target" -print-file-name=libc++.modules.json
+        manifest=$named
+        names "$target -print-library-module-manifest-path" -target "$target" -print-library-module-manifest-path
+        [ "$named" = "$manifest" ] || fail "$target -print-library-module-manifest-path names $named"
         for file in libnobody.a nobody.o; do
             names "$target -print-file-name=$file" -target "$target" "-print-file-name=$file"
             [ "$named" = "$file" ] || fail "$target -print-file-name=$file names $named"
@@ -510,6 +514,21 @@ for arch in x86_64 aarch64; do
     names "$arch-linux-gnu.2.34 libpthread.so" -target "$arch-linux-gnu.2.34" -print-file-name=libpthread.so
     [ "$named" = libpthread.so ] || fail "$arch-linux-gnu.2.34 -print-file-name=libpthread.so names $named"
 done
+
+names_file 'the host -print-file-name=libc++.modules.json' -print-file-name=libc++.modules.json
+for target in wasm32-freestanding x86_64-linux-none; do
+    names "$target -print-file-name=libc++.modules.json" -target "$target" -print-file-name=libc++.modules.json
+    [ "$named" = libc++.modules.json ] || fail "$target -print-file-name=libc++.modules.json names $named"
+done
+mkdir -p moved/lib
+ln "$tonic" moved/ 2> /dev/null || cp "$tonic" moved/
+cp -R "$(dirname "$tonic")/lib/libcxx" moved/lib/libcxx
+"moved/$(basename "$tonic")" c++ -target x86_64-linux-musl -print-file-name=libc++.modules.json > named 2> log || fail "the moved compiler: $(head -n 3 log)"
+named=$(tr -d '\r' < named)
+case $(printf %s "$named" | tr '\\' /) in
+*moved/lib/libcxx/libc++.modules.json) [ -f "$named" ] || fail "the moved compiler names $named" ;;
+*) fail "the moved compiler names $named" ;;
+esac
 
 mkdir -p named_root/lib
 echo '!<arch>' > named_root/lib/libc.a

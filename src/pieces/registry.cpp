@@ -88,10 +88,19 @@ bool resolvePiece(PieceSession &session, const Sysroot &sysroot, const PieceRequ
 
 bool buildNamedLibrary(const Target &target, const Sysroot &sysroot, const std::string &self, llvm::StringRef name,
                        std::string &path, std::string &error) {
+    path.clear();
+    if (name == "libc++.modules.json") {
+        if (providesPiece(PieceRequest{"libc++.a", target, false, false, false})) {
+            llvm::SmallString<256> manifest(sysroot.library);
+            llvm::sys::path::append(manifest, "libcxx", name);
+            path = manifest.str().str();
+        }
+        return true;
+    }
+
     PieceSession session;
     session.self = self;
     session.jobs = static_cast<int>(llvm::hardware_concurrency().compute_thread_count());
-    path.clear();
 
     std::vector<std::string> pieces = {name == "libclang_rt.builtins.a" ? "libcompiler_rt.a" : name.str()};
     if (target.libc == Libc::Glibc)

@@ -14,6 +14,7 @@ libc++ hardening | cxx.txt | * hardening-FAST | linux-musl linux-gnu linux-gnu.o
 libc++ debug hardening | cxx.txt | * hardening-DEBUG | linux-musl linux-gnu linux-gnu.old macos windows-gnu |
 atomics library | cxx.txt | * atomics | linux-musl linux-gnu linux-gnu.old macos windows-gnu |
 AddressSanitizer, C | asan.txt | * c | linux-musl linux-gnu linux-gnu.old macos x86_64-windows-gnu | aarch64-windows-gnu
+import std | cxx.txt | * import-std | linux-musl linux-gnu linux-gnu.old macos windows-gnu |
 AddressSanitizer, C++ | asan.txt | * cxx | linux-musl linux-gnu linux-gnu.old macos x86_64-windows-gnu | aarch64-windows-gnu
 ThreadSanitizer, C | tsan.txt | * c | linux-musl linux-gnu linux-gnu.old macos |
 ThreadSanitizer, C++ | tsan.txt | * cxx | linux-musl linux-gnu linux-gnu.old macos |

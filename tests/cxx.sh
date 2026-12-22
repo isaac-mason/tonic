@@ -27,6 +27,21 @@ build() {
     fi
 }
 
+precompile() {
+    module=$1
+    shift
+    if ! "$tonic" c++ -target "$target" -print-file-name=libc++.modules.json > "$output/manifest" 2> "$output/$module-$target.log" ||
+        ! "$python" -B "$here/module_sources.py" "$(tr -d '\r' < "$output/manifest")" "$module" > "$output/sources" 2>> "$output/$module-$target.log"; then
+        printf '%s %s failed(sources)\n' "$target" "$module"
+        cat "$output/$module-$target.log"
+        failed=1
+        return 1
+    fi
+    tr -d '\r' < "$output/sources" > "$output/source-lines"
+    while IFS= read -r argument; do set -- "$@" "$argument"; done < "$output/source-lines"
+    build "$module" c++ -target "$target" -std=c++23 -Wno-reserved-module-identifier --precompile "$@" -o "$module-$target.pcm"
+}
+
 run() {
     status=0
     run_target "$target" "$output" "./$2" > "$output/$1-$target.out" 2>&1 || status=$?
@@ -144,11 +159,17 @@ for target in $targets; do
         expect_assertion hardening-DEBUG "hardening-DEBUG-$target$extension" 'vector\[\] index out of bounds'
     fi
 
+    set -- "-fmodule-file=std=std-$target.pcm" "-fmodule-file=std.compat=std.compat-$target.pcm"
+    if precompile std && precompile std.compat "$1" &&
+        build import-std c++ -target "$target" -std=c++23 "$@" "$programs/import_std.cpp" "std-$target.pcm" "std.compat-$target.pcm" -o "import-std-$target$extension"; then
+        expect_output import-std "import-std-$target$extension" "[1, 2, 3] 4"
+    fi
+
     if build atomics cc -target "$target" -O2 -Wno-atomic-alignment "$programs/atomics.c" -latomic -o "atomics-$target$extension"; then
         expect_output atomics "atomics-$target$extension" "$atomics_out"
     fi
 done
-wanted="shared unhardened hardening-FAST hardening-EXTENSIVE hardening-warnings hardening-DEBUG atomics"
+wanted="shared unhardened hardening-FAST hardening-EXTENSIVE hardening-warnings hardening-DEBUG import-std atomics"
 if [ "$host_os" = linux ]; then wanted="$wanted pie"; fi
 require_native "$passed" $wanted || failed=1
 exit $failed

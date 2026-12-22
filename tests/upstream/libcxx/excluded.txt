@@ -1,6 +1,5 @@
 # skip|fails|differs suite target tests : reason
 
-skip libcxx * libcxx/module_std*,libcxx-03/module_std*,selftest/modules/* : the sources of the std module are not shipped
 skip libcxx *-apple-* *.objc.pass.mm : tonic ships no frameworks
 differs libcxx *-linux-gnu extensions/gnu/hash/specializations.verify.cpp : assert in the glibc headers names its argument twice, so clang reports the expected error twice with them
 fails libcxx *-linux-gnu extensions/libcxx/depr/depr.c.headers/include_as_c.sh.cpp : the test compiles C, where neither clang nor tonic searches libc++'s headers

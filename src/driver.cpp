@@ -355,6 +355,9 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     if (library.empty() && line.parsed.hasArg(options::OPT_print_libgcc_file_name) && !line.parsed.hasArg(options::OPT_resource_dir)) {
         library = "libcompiler_rt.a";
     }
+    if (library.empty() && line.parsed.hasArg(options::OPT_print_std_module_manifest_path) && !line.parsed.hasArg(options::OPT_nostdlib)) {
+        library = "libc++.modules.json";
+    }
     if (!library.empty() && !userProvidesFile(line, target, library)) {
         std::string path;
         if (!buildNamedLibrary(target, sysroot, self, library, path, error)) {
