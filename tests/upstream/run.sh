@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [ $# -lt 6 ]; then
-    echo "usage: tests/upstream/run.sh libcxx|libcxxabi tonic|clang EXECUTABLE LLVM_SOURCES WORK TARGET [LIT_ARGUMENTS...]" >&2
+    echo "usage: tests/upstream/run.sh SUITE tonic|clang EXECUTABLE LLVM_SOURCES WORK TARGET [LIT_ARGUMENTS...]" >&2
     exit 2
 fi
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -17,6 +17,7 @@ shift 6
 
 case $suite in
 libcxx | libcxxabi) config=libcxx ;;
+asan | builtins | tsan | ubsan) config=compiler-rt ;;
 *) echo "run: there is no suite $suite" >&2; exit 2 ;;
 esac
 case $kind in
@@ -30,4 +31,4 @@ chmod +x "$work/bin/clang" "$work/bin/clang++"
 
 "$(command -v python3 || command -v python)" -B "$llvm/llvm/utils/lit/lit.py" -v ${TONIC_JOBS:+-j "$TONIC_JOBS"} \
     --output "$work/$suite-$target.json" --param suite="$suite" --param kind="$kind" --param llvm="$llvm" \
-    --param work="$work/$suite-$target" --param bin="$work/bin" --param target="$target" "$@" "$here/$config"
+    --param work="$work/$suite-$target" --param bin="$work/bin" --param target="$target" --param tools="${TONIC_TEST_TOOLS:-}" "$@" "$here/$config"

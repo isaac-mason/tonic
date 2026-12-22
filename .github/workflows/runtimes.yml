@@ -13,7 +13,7 @@ on:
       suites:
         description: Suites to run
         type: string
-        default: libcxx libcxxabi
+        default: libcxx libcxxabi builtins ubsan asan tsan
       environments:
         description: C libraries to test with
         type: string
@@ -128,8 +128,9 @@ jobs:
           . tools/llvm_source.sh
           llvm_checkout "$PWD/llvm-project" "$llvm_tag" "$llvm_commit"
           sudo apt-get update
-          sudo apt-get install -y locales-all python3-psutil
+          sudo apt-get install -y locales-all musl python3-psutil
           echo "$PWD/tools-bin" >> "$GITHUB_PATH"
+          echo "TONIC_TEST_TOOLS=$PWD/tools-bin" >> "$GITHUB_ENV"
           echo "TONIC_JOBS=$(nproc)" >> "$GITHUB_ENV"
           echo "TONIC_GLOBAL_CACHE_DIR=$RUNNER_TEMP/cache" >> "$GITHUB_ENV"
           mkdir results
