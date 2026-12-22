@@ -31,7 +31,7 @@ list(JOIN inputs "\n" lines)
 file(WRITE inputs.txt "${lines}\n")
 EOF
 (cd "$scratch" && cmake "-DREPO=$repo" -P inputs.cmake)
-LC_ALL=C sort "$scratch/inputs.txt" > "$scratch/inputs"
+tr -d '\r' < "$scratch/inputs.txt" | LC_ALL=C sort > "$scratch/inputs"
 (
     cd "$repo"
     find lib/libc src tools/pieces -type f ! -name .DS_Store
