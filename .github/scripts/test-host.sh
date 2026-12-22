@@ -168,8 +168,9 @@ phase_build_systems() {
         tests/build-systems/run.sh "$tonic" "$work/build-systems" | tee "$results/build-systems.txt" || failed=1
     if [ "$host_os" = windows ]; then
         if [ "$host" = aarch64-windows ]; then environment=CLANGARM64; fi
-        MSYSTEM=$environment CHERE_INVOKING=1 TONIC_BUILD_SYSTEMS=autotools TONIC_BUILD_SYSTEMS_REQUIRED=autotools \
-            /c/msys64/usr/bin/bash.exe -l "$root/tests/build-systems/run.sh" "$tonic" "$work/build-systems-msys2" |
+        MSYSTEM=$environment "${TONIC_MSYS2_BASH:-/c/msys64/usr/bin/bash.exe}" -lc 'exec env "$@"' bash \
+            TONIC_HOST="$host" LOCALAPPDATA="${LOCALAPPDATA:-}" TONIC_BUILD_SYSTEMS=autotools TONIC_BUILD_SYSTEMS_REQUIRED=autotools \
+            "$root/tests/build-systems/run.sh" "$tonic" "$work/build-systems-msys2" |
             tee -a "$results/build-systems.txt" || failed=1
     fi
     return $failed

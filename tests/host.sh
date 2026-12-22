@@ -5,7 +5,10 @@ Darwin) host_os=macos ;;
 Linux) host_os=linux ;;
 MINGW* | MSYS* | CYGWIN*)
     host_os=windows
-    host_machine=${RUNNER_ARCH:-${PROCESSOR_ARCHITEW6432:-${PROCESSOR_ARCHITECTURE:-$host_machine}}}
+    case $host_system in
+    *-ARM64) host_machine=aarch64 ;;
+    *) host_machine=${RUNNER_ARCH:-${PROCESSOR_ARCHITEW6432:-${PROCESSOR_ARCHITECTURE:-$host_machine}}} ;;
+    esac
     ;;
 *) host_os=unknown ;;
 esac

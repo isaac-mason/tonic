@@ -44,6 +44,12 @@ echo "install $*" >> "$TEST_LOG"
 [ "${PHASE_FAIL:-}" != install ] || exit 1
 EOF
 
+cat > "$stub/bin/msys2" <<'EOF'
+#!/bin/sh
+exec env -i PATH="$PATH" HOME="$HOME" MSYSTEM="$MSYSTEM" TEST_LOG="$TEST_LOG" SCRIPT_LOG="$SCRIPT_LOG" bash "$@"
+EOF
+chmod +x "$stub/bin/msys2"
+
 write_stub tests/version.sh <<'EOF'
 echo "version $*" >> "$TEST_LOG"
 [ "${PHASE_FAIL:-}" != version ] || exit 1
@@ -77,6 +83,7 @@ echo "cache $*" >> "$TEST_LOG"
 EOF
 write_stub tests/build-systems/run.sh <<'EOF'
 echo "build-systems $*" >> "$TEST_LOG"
+echo "${TONIC_HOST:-} ${TONIC_BUILD_SYSTEMS:-} ${TONIC_BUILD_SYSTEMS_REQUIRED:-}" >> "$TEST_LOG.systems"
 [ -n "${TONIC_BUILD_SYSTEMS_REQUIRED:-}" ] || { echo "build-systems: nothing is required" >&2; exit 1; }
 [ "${PHASE_FAIL:-}" != build-systems ] || exit 1
 EOF
@@ -370,6 +377,18 @@ for host in aarch64-macos x86_64-macos; do
     expect_eq "$(wc -l < "$CASE_DIR/updates" | tr -d ' ')" 1 "$host update runs once"
     check_durations "$CASE_DIR/results/durations.json" "$expected"
     echo "ok: $host runs both plugin guards against unpacked headers before update"
+done
+
+for host in aarch64-windows x86_64-windows; do
+    start_case "$host" "" 1 0 123
+    export TONIC_MSYS2_BASH=$stub/bin/msys2
+    status=0
+    execute_case || status=$?
+    expect_eq "$status" 0 "$host ordered run"
+    systems="cmake meson make cargo cgo"
+    expect_eq "$(cat "$CASE_DIR/log.systems")" "$host $systems $systems
+$host autotools autotools" "$host build systems in both shells"
+    echo "ok: $host builds with autotools in a shell that keeps no variables"
 done
 
 start_case x86_64-linux "" 0 0 123
