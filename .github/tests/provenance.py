@@ -16,6 +16,7 @@ HOSTS = ["aarch64-macos", "x86_64-macos", "aarch64-linux", "x86_64-linux", "aarc
 TARGETS = ["aarch64-macos", "x86_64-macos", "aarch64-linux-musl", "x86_64-linux-musl", "aarch64-windows-gnu", "x86_64-windows-gnu"]
 A, B = "sha256:" + "a" * 64, "sha256:" + "b" * 64
 STAGE2 = ".github/workflows/stage2.yml"
+SPEED = ".github/workflows/speed.yml"
 STAGE1, CLANG = ".github/workflows/stage1.yml", ".github/workflows/clang.yml"
 PRACTICE = ("--practice",)
 BUILT_LLVM = {
@@ -301,33 +302,45 @@ class Release(Fixture):
         self.runs = {"9001": {"id": 9001, "path": STAGE2, "head_sha": self.sha, "status": "completed", "conclusion": "success",
                               "head_branch": "main", "run_attempt": 1},
                      "77": {"id": 77, "path": STAGE1, "head_sha": self.sha, "status": "completed", "conclusion": "success",
-                            "head_branch": "main"}}
+                            "head_branch": "main"},
+                     "88": {"id": 88, "path": SPEED, "head_sha": self.sha, "status": "completed", "conclusion": "success"}}
         self.jobs = {"9001": {f"{host} / {job}": "success" for host in HOSTS for job in ("build", "package", "test")},
-                     "77": {f"build / machine / {host} / test": "success" for host in HOSTS}}
+                     "77": {f"build / machine / {host} / test": "success" for host in HOSTS},
+                     "88": {f"speed ({host})": "success" for host in HOSTS}}
         self.jobs["9001"]["compare"] = self.jobs["77"]["build / compare / compare"] = "success"
         self.jobs["77"]["build / machine / windows-pieces"] = "skipped"
-        self.on_main = {self.sha: "ahead"}
-        self.manifests, self.archives = {}, {}
+        self.answers = {f"repos-owner-tonic-compare-{self.sha}...main": {"status": "ahead"},
+                        "repos-owner-tonic-git-matching-refs-tags-v0.0.1": [{"ref": "refs/tags/v0.0.10"}],
+                        "repos-owner-tonic-releases": [{"tag_name": "v0.0.10"}]}
+        self.manifests, self.speeds, self.archives = {}, {}, {}
         for host in HOSTS:
             builder = "aarch64-macos" if host == "x86_64-macos" else host
             self.manifests[host] = {
                 "id": 9001, "path": STAGE2, "head_sha": self.sha, "attempt": 1, "builder": builder, "host": host,
                 "seed": {"run_id": 77, "head_sha": self.sha, "inputs": "c" * 64,
-                         "artifacts": {f"tonic-{builder}": A, BUILT_LLVM[builder]: B}},
-                "archive": hashlib.sha256(host.encode()).hexdigest()}
+                         "artifacts": {f"tonic-{builder}": A, BUILT_LLVM[builder]: B}}}
             self.archives[host] = f"tonic-{host}-0.0.1{'.zip' if host.endswith('windows') else '.tar.xz'}"
+            self.manifests[host]["archive"] = hashlib.sha256(host.encode()).hexdigest()
+            self.speeds[host] = {
+                "host": host, "new": {key: self.manifests[host][key] for key in ("id", "head_sha", "archive")},
+                "old": {"id": 55, "head_sha": "d" * 40, "archive": "e" * 64},
+                "times": {name: {"new": [1.02] * count, "old": [1.0] * count}
+                          for name, count in (("startup", 31), ("sqlite", 10), ("cxx", 10), ("real", 5))}}
         self.starts, self.tested, self.results = [{}], {}, {}
 
-    def release(self):
+    speed_run = "88"
+
+    def release(self, version="0.0.1"):
         self.runs["9001"]["run_attempt"] = len(self.starts)
         for run, data in self.runs.items():
             (self.fake / run).write_text(json.dumps(data))
             jobs = [{"name": name, "conclusion": conclusion} for name, conclusion in self.jobs[run].items()]
             (self.fake / f"{run}-jobs").write_text("\n".join(json.dumps({"jobs": page}) for page in (jobs[:4], jobs[4:])))
-        for commit, status in self.on_main.items():
-            (self.fake / f"repos-owner-tonic-compare-{commit}...main").write_text(json.dumps({"status": status}))
-        packages = self.work / "packages"
-        shutil.rmtree(packages, ignore_errors=True)
+        for name, answer in self.answers.items():
+            (self.fake / name).write_text(json.dumps(answer))
+        packages, speeds = self.work / "packages", self.work / "speeds"
+        for folder in (packages, speeds):
+            shutil.rmtree(folder, ignore_errors=True)
         for host, data in self.manifests.items():
             folder, archive = packages / f"tonic-{host}", self.archives[host]
             folder.mkdir(parents=True)
@@ -335,6 +348,9 @@ class Release(Fixture):
             if archive:
                 (folder / archive).write_text(host)
                 (folder / f"{archive}.sha256").write_text(f"{hashlib.sha256(host.encode()).hexdigest()}  {archive}\n")
+        for host, data in self.speeds.items():
+            (speeds / f"speed-{host}").mkdir(parents=True)
+            (speeds / f"speed-{host}" / f"speed-{host}.json").write_text(json.dumps(data))
         started = {}
         for attempt, changes in enumerate(self.starts, 1):
             started = {name: changes.get(name, started.get(name, ("1", "success"))) for name in self.jobs["9001"]}
@@ -348,7 +364,7 @@ class Release(Fixture):
             path.mkdir(parents=True)
             (path / "build.json").write_text(json.dumps(self.results.get(host, data)))
             (path / "update.json").write_text(json.dumps({"attempt": self.tested.get(host, "1")}))
-        return self.python("provenance.py", "verify-release", "9001", packages, results, GREEN="1")
+        return self.python("release.py", "plan", "9001", self.speed_run, version, packages, results, speeds, self.work / "plan.json", GREEN="1")
 
     def change(self, data, key, value, message):
         saved = dict(data)
@@ -369,9 +385,10 @@ class Release(Fixture):
         self.write("src/main.cpp", "changed")
         self.write("pins", "llvm_commit=second\n")
         head = self.commit()
-        self.runs["9001"]["head_sha"], self.on_main[head] = head, "identical"
-        for data in self.manifests.values():
+        self.runs["9001"]["head_sha"] = head
+        for data in (*self.manifests.values(), *(speed["new"] for speed in self.speeds.values())):
             data["head_sha"] = head
+        self.answers[f"repos-owner-tonic-compare-{head}...main"] = {"status": "identical"}
         proc = self.release()
         self.accept(proc)
         for target in TARGETS:
@@ -387,7 +404,7 @@ class Release(Fixture):
 
     def test_refuses_a_run_that_lost_a_test_or_the_comparison(self):
         for run, jobs in self.jobs.items():
-            for name in [name for name in jobs if re.search("(test|compare)$", name)]:
+            for name in [name for name in jobs if re.search(r"(test|compare|speed \(.*\))$", name)]:
                 self.change(jobs, name, None, f"run {run} has 0 jobs named")
 
     def test_refuses_an_unfinished_or_red_run(self):
@@ -440,9 +457,69 @@ class Release(Fixture):
             self.change(self.archives, host, f"tonic-{host}-0.0.2{ending}", "different versions: ['0.0.1', '0.0.2']")
 
     def test_refuses_a_run_or_a_seed_outside_main(self):
-        for run, data in self.runs.items():
-            self.change(data, "head_branch", "next", f"run {run} is of 'next', not of main")
-        self.change(self.on_main, self.sha, "diverged", f"{self.sha} of run 9001 is not on main")
+        for run in ("9001", "77"):
+            self.change(self.runs[run], "head_branch", "next", f"run {run} is of 'next', not of main")
+
+    def test_lists_every_file_with_its_checksum(self):
+        proc = self.release()
+        self.accept(proc)
+        plan = json.loads((self.work / "plan.json").read_text())
+        self.assertEqual((plan["tag"], plan["commit"], plan["run"], len(plan["files"])), ("v0.0.1", self.sha, 9001, 18))
+        for path in (self.work / "packages").rglob("*.*"):
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            self.assertEqual(plan["files"][path.name], {"sha256": digest, "size": path.stat().st_size})
+            self.assertIn(f"| {path.name} | {path.stat().st_size} | {digest} |", proc.stdout)
+
+    def test_refuses_a_run_without_its_speed_comparison(self):
+        self.speed_run = ""
+        self.reject(self.release(), "has no speed comparison")
+        self.speed_run = "77"
+        self.reject(self.release(), f"run 77 is {STAGE1!r}, not {SPEED!r}")
+        self.speed_run = "88"
+        data = self.speeds["x86_64-linux"]
+        self.change(self.speeds, "x86_64-linux", None, "speed-x86_64-linux.json")
+        self.change(data, "host", "aarch64-linux", "is of 'aarch64-linux'")
+        self.change(data, "new", dict(data["new"], id=9002), "measured another package: id is 9002")
+        self.change(data, "new", dict(data["new"], archive="0" * 64), "measured another package: archive")
+        self.change(data, "old", dict(data["old"], id=56), "compared with different runs")
+        for name in ("startup", "sqlite", "cxx", "real"):
+            count = len(data["times"][name]["new"])
+            slower = {"new": [1.04] * count, "old": [1.0] * count}
+            self.change(data["times"], name, slower, f"x86_64-linux: {name} is slower: +4.0%")
+            self.change(data["times"], name, {"new": [1.0], "old": [1.0]}, f"{name} was not measured {count} times")
+            self.change(data["times"], name, None, f"{name} was not measured {count} times")
+        for entry in self.speeds.values():
+            entry["old"]["id"] = 9001
+        self.reject(self.release(), "compared with itself")
+
+    def test_refuses_another_version(self):
+        self.reject(self.release("0.0.2"), "tonic-aarch64-linux-0.0.2.tar.xz")
+
+    def test_refuses_a_used_version_or_a_commit_outside_main(self):
+        self.change(self.answers, f"repos-owner-tonic-compare-{self.sha}...main", {"status": "diverged"}, "is not on main")
+        self.change(self.answers, "repos-owner-tonic-git-matching-refs-tags-v0.0.1", [{"ref": "refs/tags/v0.0.1"}], "the tag v0.0.1 exists")
+        self.change(self.answers, "repos-owner-tonic-releases", [{"tag_name": "v0.0.1"}], "the release v0.0.1 exists")
+        self.reject(self.release("latest"), "is not a version")
+
+    def test_nothing_is_uploaded_before_the_owner_approves(self):
+        def approved(*reviews):
+            (self.fake / "9001-approvals").write_text(json.dumps(reviews))
+            return self.python("release.py", "approved", GREEN="1", GITHUB_REPOSITORY_OWNER="owner")
+        review = {"state": "approved", "environments": [{"name": "release"}], "user": {"login": "owner"}}
+        self.accept(approved(dict(review, state="rejected"), review))
+        for reviews in ((), (dict(review, state="rejected"),), (dict(review, user={"login": "other"}),),
+                        (dict(review, environments=[{"name": "other"}]),)):
+            self.reject(approved(*reviews), "owner has not approved run 9001, so nothing is uploaded")
+
+    def test_only_the_checked_files_are_published(self):
+        self.accept(self.release())
+        check = ("release.py", "check-files", self.work / "plan.json", self.work / "packages")
+        self.accept(self.python(*check))
+        archive = self.work / "packages/tonic-x86_64-linux/tonic-x86_64-linux-0.0.1.tar.xz"
+        archive.write_text("other")
+        self.reject(self.python(*check), "is not the file that was checked")
+        archive.unlink()
+        self.reject(self.python(*check), "expected")
 
 
 class Inputs(Fixture):

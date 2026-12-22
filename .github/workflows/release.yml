@@ -7,6 +7,18 @@ on:
         description: Stage 2 run to check for a release
         type: string
         required: true
+      speed-run-id:
+        description: Speed run that compared its packages with an earlier run
+        type: string
+        required: true
+      version:
+        description: Version to release
+        type: string
+        default: 0.0.1
+      publish:
+        description: Ask for approval to publish after the checks. Off, the checks only list what would be published
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -19,13 +31,56 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       RUN_ID: ${{ inputs.run-id }}
+      SPEED_RUN_ID: ${{ inputs.speed-run-id }}
+      VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
-      - name: Fetch the packages and the results of their tests
+      - name: Fetch the packages, the results of their tests and the speed comparison
         run: |
           python3 -B .github/scripts/provenance.py fetch "$RUN_ID" "tonic-*" packages
           python3 -B .github/scripts/provenance.py fetch "$RUN_ID" "results-*" results
-      - name: Require every job of the run and of its seed to have passed
-        run: python3 -B .github/scripts/provenance.py verify-release "$RUN_ID" packages results
+          python3 -B .github/scripts/provenance.py fetch "$SPEED_RUN_ID" "speed-*" speeds
+      - name: Check the run, its seed and its speed, and list what would be published
+        run: |
+          set -o pipefail
+          python3 -B .github/scripts/release.py plan "$RUN_ID" "$SPEED_RUN_ID" "$VERSION" packages results speeds plan.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-plan
+          path: plan.json
+          if-no-files-found: error
+
+  publish:
+    needs: verify
+    if: inputs.publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: release
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ inputs.run-id }}
+      TAG: v${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Require the owner's approval
+        run: python3 -B .github/scripts/release.py approved
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-plan
+      - name: Fetch the packages that were checked
+        run: |
+          python3 -B .github/scripts/provenance.py fetch "$RUN_ID" "tonic-*" packages
+          python3 -B .github/scripts/release.py check-files plan.json packages
+      - name: Upload a draft
+        run: gh release create "$TAG" --draft --title "$TAG" --notes "" --target "$(jq -r .commit plan.json)" packages/*/*
+      - name: Check the uploaded files
+        run: |
+          gh release download "$TAG" --dir uploaded
+          python3 -B .github/scripts/release.py check-files plan.json uploaded
+      - name: Publish the draft
+        run: gh release edit "$TAG" --draft=false
