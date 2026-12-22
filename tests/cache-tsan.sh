@@ -54,7 +54,7 @@ link_tsan_cxx() {
     *) _link_extra=--driver-mode=g++ ;;
     esac
     TONIC_GLOBAL_CACHE_DIR=$_link_cache TONIC_CACHE_TRACE=1 \
-        "$tonic" c++ $_link_extra -target "$_link_target" -O0 -g -fsanitize=thread \
+        "$tonic" c++ $_link_extra -target "$_link_target" -O0 -fsanitize=thread \
         "$programs/tsan.cpp" -o "$_link_output" 2>"$_link_trace"
 }
 
@@ -118,7 +118,7 @@ moved=$scratch/moved
 cp -R "$install" "$moved"
 darwin_cache=$(cache_root aarch64-macos)
 TONIC_GLOBAL_CACHE_DIR=$darwin_cache TONIC_CACHE_TRACE=1 \
-    "$moved/tonic" c++ -target aarch64-macos -O0 -g -fsanitize=thread \
+    "$moved/tonic" c++ -target aarch64-macos -O0 -fsanitize=thread \
     "$programs/tsan.cpp" -o "$out/tsan-cxx-moved" 2>"$scratch/moved.trace"
 expect_count "moved install builds" "$(count_builds_of "$scratch/moved.trace" $tsan_macos)" 0 build "$scratch/moved.trace"
 expect_count "moved install hits" "$(count_hits_of "$scratch/moved.trace" $tsan_macos)" 1 hit "$scratch/moved.trace"

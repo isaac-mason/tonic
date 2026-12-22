@@ -4,8 +4,10 @@ set -euo pipefail
 case $(uname -s) in
 Linux) sudo apt-get install -y autoconf automake libtool meson ninja-build ;;
 Darwin)
-    for tool in autoconf automake glibtool ninja; do
-        command -v "$tool" > /dev/null || brew install "${tool#g}"
+    for tool in autoconf automake glibtool ninja go; do
+        formula=$tool
+        if [ "$tool" = glibtool ]; then formula=libtool; fi
+        command -v "$tool" > /dev/null || brew install "$formula"
     done
     python3 -m pip install --break-system-packages meson
     ;;

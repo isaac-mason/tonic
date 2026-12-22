@@ -43,7 +43,7 @@ cached_piece() {
 cache1=$scratch/cache1
 hello=$out/ubsan-c
 TONIC_GLOBAL_CACHE_DIR=$cache1 TONIC_CACHE_TRACE=1 \
-    "$tonic" cc -target x86_64-linux-musl -O0 -g -fsanitize=undefined "$programs/ubsan.c" -o "$hello" 2>"$scratch/first.trace"
+    "$tonic" cc -target x86_64-linux-musl -O0 -fsanitize=undefined "$programs/ubsan.c" -o "$hello" 2>"$scratch/first.trace"
 expect_count "first link builds" "$(count_builds_of "$scratch/first.trace" $names)" 1 build "$scratch/first.trace"
 expect_count "first link hits" "$(count_hits_of "$scratch/first.trace" $names)" 0 hit "$scratch/first.trace"
 first_hash=$(digest "$hello")
@@ -56,7 +56,7 @@ case $standalone1 in
     ;;
 esac
 TONIC_GLOBAL_CACHE_DIR=$cache1 TONIC_CACHE_TRACE=1 \
-    "$tonic" cc -target x86_64-linux-musl -O0 -g -fsanitize=undefined "$programs/ubsan.c" -o "$hello" 2>"$scratch/second.trace"
+    "$tonic" cc -target x86_64-linux-musl -O0 -fsanitize=undefined "$programs/ubsan.c" -o "$hello" 2>"$scratch/second.trace"
 expect_count "second link builds" "$(count_builds_of "$scratch/second.trace" $names)" 0 build "$scratch/second.trace"
 expect_count "second link hits" "$(count_hits_of "$scratch/second.trace" $names)" 1 hit "$scratch/second.trace"
 if [ "$(digest "$hello")" != "$first_hash" ]; then
@@ -76,7 +76,7 @@ for target in $targets; do
     fi
     c_out=$out/ubsan-c-$target
     TONIC_GLOBAL_CACHE_DIR=$cache1 TONIC_CACHE_TRACE=1 \
-        "$tonic" cc -target "$target" -O0 -g -fsanitize=undefined "$programs/ubsan.c" -o "$c_out" 2>"$scratch/c-$target.trace"
+        "$tonic" cc -target "$target" -O0 -fsanitize=undefined "$programs/ubsan.c" -o "$c_out" 2>"$scratch/c-$target.trace"
     expect_count "case 2 $target C builds" "$(count_builds_of "$scratch/c-$target.trace" $names)" "$c_builds" build "$scratch/c-$target.trace"
     expect_count "case 2 $target C hits" "$(count_hits_of "$scratch/c-$target.trace" $names)" "$c_hits" hit "$scratch/c-$target.trace"
     standalone_path=$(cached_piece "$scratch/c-$target.trace" libclang_rt.ubsan_standalone.a)
@@ -88,7 +88,7 @@ for target in $targets; do
     esac
     cxx_out=$out/ubsan-cxx-$target$extension
     TONIC_GLOBAL_CACHE_DIR=$cache1 TONIC_CACHE_TRACE=1 \
-        "$tonic" c++ -target "$target" -O0 -g -fsanitize=undefined,vptr "$programs/ubsan.cpp" -o "$cxx_out" 2>"$scratch/cxx-$target.trace"
+        "$tonic" c++ -target "$target" -O0 -fsanitize=undefined,vptr "$programs/ubsan.cpp" -o "$cxx_out" 2>"$scratch/cxx-$target.trace"
     expect_count "case 2 $target C++ builds" "$(count_builds_of "$scratch/cxx-$target.trace" $names)" 1 build "$scratch/cxx-$target.trace"
     expect_count "case 2 $target C++ hits" "$(count_hits_of "$scratch/cxx-$target.trace" $names)" 1 hit "$scratch/cxx-$target.trace"
     manifest_path=$(cached_piece "$scratch/cxx-$target.trace" libclang_rt.ubsan_standalone.a)
@@ -104,14 +104,14 @@ echo "case 2: all 8 targets C and C++ archives built"
 # 3. A changed staged source rebuilds once; a moved install still hits.
 printf '\n// cache-ubsan source change\n' >>"$install/lib/llvm/compiler-rt/lib/ubsan/ubsan_monitor.cpp"
 TONIC_GLOBAL_CACHE_DIR=$cache1 TONIC_CACHE_TRACE=1 \
-    "$tonic" cc -target x86_64-linux-musl -O0 -g -fsanitize=undefined "$programs/ubsan.c" -o "$out/ubsan3" 2>"$scratch/c3-change.trace"
+    "$tonic" cc -target x86_64-linux-musl -O0 -fsanitize=undefined "$programs/ubsan.c" -o "$out/ubsan3" 2>"$scratch/c3-change.trace"
 expect_count "case 3 source edit builds" "$(count_builds_of "$scratch/c3-change.trace" $names)" 1 build "$scratch/c3-change.trace"
 expect_count "case 3 source edit hits" "$(count_hits_of "$scratch/c3-change.trace" $names)" 0 hit "$scratch/c3-change.trace"
 change_hash=$(digest "$out/ubsan3")
 moved=$scratch/moved
 cp -R "$install" "$moved"
 TONIC_GLOBAL_CACHE_DIR=$cache1 TONIC_CACHE_TRACE=1 \
-    "$moved/tonic" cc -target x86_64-linux-musl -O0 -g -fsanitize=undefined "$programs/ubsan.c" -o "$out/ubsan3-moved" 2>"$scratch/c3-moved.trace"
+    "$moved/tonic" cc -target x86_64-linux-musl -O0 -fsanitize=undefined "$programs/ubsan.c" -o "$out/ubsan3-moved" 2>"$scratch/c3-moved.trace"
 expect_count "case 3 moved link builds" "$(count_builds_of "$scratch/c3-moved.trace" $names)" 0 build "$scratch/c3-moved.trace"
 expect_count "case 3 moved link hits" "$(count_hits_of "$scratch/c3-moved.trace" $names)" 1 hit "$scratch/c3-moved.trace"
 if [ "$(digest "$out/ubsan3-moved")" != "$change_hash" ]; then
@@ -125,7 +125,7 @@ cache4=$scratch/cache4
 for index in 1 2 3 4; do
     (
         TONIC_GLOBAL_CACHE_DIR=$cache4 TONIC_CACHE_TRACE=1 \
-            "$tonic" cc -target x86_64-linux-musl -O0 -g -fsanitize=undefined "$programs/ubsan.c" \
+            "$tonic" cc -target x86_64-linux-musl -O0 -fsanitize=undefined "$programs/ubsan.c" \
             -o "$out/race$index" 2>"$scratch/race$index.trace"
         echo "$?" >"$scratch/race$index.status"
     ) &
