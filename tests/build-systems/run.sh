@@ -5,6 +5,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 tonic=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 . "$root/tests/host.sh"
+. "$root/tests/rows.sh"
 output=${2:-$(mktemp -d)}
 mkdir -p "$output"
 output=$(cd "$output" && pwd -P)
@@ -21,7 +22,7 @@ fi
 systems=${TONIC_BUILD_SYSTEMS:-"cmake meson autotools make cargo cgo"}
 required=${TONIC_BUILD_SYSTEMS_REQUIRED:-}
 targets=${TONIC_BUILD_SYSTEMS_TARGETS:-"x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linux-gnu x86_64-macos aarch64-macos x86_64-windows-gnu aarch64-windows-gnu"}
-jobs=${TONIC_BUILD_SYSTEMS_JOBS:-4}
+jobs=${TONIC_BUILD_SYSTEMS_JOBS:-2}
 go=${TONIC_GO:-go}
 project=$here/project
 case $host_os in
@@ -30,7 +31,6 @@ windows) native=$host_arch-windows-gnu ;;
 *) native=$host_arch-$host_os ;;
 esac
 failed=0
-passed=
 wanted=
 
 missing() {
@@ -88,8 +88,6 @@ check_install() {
 }
 
 case_of() {
-    name=$1
-    shift
     work=$output/$system/$target/$mode
     rm -rf "$work"
     mkdir -p "$work"
@@ -100,7 +98,6 @@ case_of() {
     case $status in
     0)
         result=passed
-        passed="$passed $target/$system-$mode"
         ;;
     77) result=built ;;
     *)
@@ -113,7 +110,7 @@ case_of() {
         done
         ;;
     esac
-    printf '%s %s %s %s\n' "$name" "$target" "$mode" "$result"
+    printf '%s %s %s %s\n' "$system" "$target" "$mode" "$result"
 }
 
 checked() {
@@ -259,6 +256,7 @@ cargo_builds() {
 }
 
 build_cargo() {
+    triple=$(rust_target "$target")
     write_wrapper "$work/cc" cc -target "$target"
     variable=CARGO_TARGET_$(printf %s "$triple" | tr 'a-z-' 'A-Z_')_LINKER
     cp -R "$here/cargo" "$work/source"
@@ -288,25 +286,53 @@ build_cgo() {
     run_program "$work" "main$extension"
 }
 
+build_target() {
+    system=$1
+    target=$2
+    modes=$3
+    build=$4
+    failed=0
+    extension=
+    case $target in *windows*) extension=.exe ;; esac
+    for mode in $modes; do case_of "$build"; done
+    return $failed
+}
+
 each_target() {
-    modes=$1
-    shift
     for target in $targets; do
-        if [ "$system" = autotools ] && [ "$host_os" = windows ] && [ "$(target_os "$target")" != windows ]; then
-            echo "autotools $target not run: configure is slow in MSYS2, so only Windows targets are built there"
-            continue
-        fi
-        extension=
-        case $target in
-        *windows*) extension=.exe ;;
-        *macos*)
-            if [ "$system" = cmake ] && [ "$host_os" != macos ]; then
+        case $system-$(target_os "$target") in
+        autotools-windows) ;;
+        autotools-*)
+            if [ "$host_os" = windows ]; then
+                echo "autotools $target not run: configure is slow in MSYS2, so only Windows targets are built there"
+                continue
+            fi
+            ;;
+        cmake-macos)
+            if [ "$host_os" != macos ]; then
                 echo "cmake $target not run: CMake needs install_name_tool"
                 continue
             fi
             ;;
+        cgo-macos)
+            if [ "$host_os" != macos ]; then
+                echo "cgo $target not run: Go links CoreFoundation, which only the SDK of a macOS host has"
+                continue
+            fi
+            ;;
+        cargo-*)
+            triple=$(rust_target "$target")
+            if ! libraries=$(rustc --print target-libdir --target "$triple"); then
+                missing "cargo $target" "rustc does not know $triple"
+                continue
+            fi
+            if [ ! -d "$libraries" ]; then
+                missing "cargo $target" "the $triple standard library is not installed"
+                continue
+            fi
+            ;;
         esac
-        for mode in $modes; do case_of "$system" "$@"; done
+        row build_target "$system" "$target" "$1" "$2"
     done
 }
 
@@ -319,6 +345,7 @@ for system in $required; do
     cgo) wanted="$wanted cgo-exe cgo-pie" ;;
     esac
 done
+begin_rows "$output/rows"
 for system in $systems; do
     case $system in
     cmake)
@@ -327,9 +354,8 @@ for system in $systems; do
         prepare_decoys
         each_target "scan modules" build_cmake_scanned
         if [ -z "${TONIC_BUILD_SYSTEMS_TARGETS:-}" ]; then
-            mode=static extension=
             for target in wasm32-freestanding wasm64-freestanding x86_64-linux-none aarch64-linux-none; do
-                case_of cmake build_cmake
+                row build_target cmake "$target" static build_cmake
             done
         fi
         ;;
@@ -353,36 +379,11 @@ for system in $systems; do
         ;;
     cargo)
         need cargo rustc || continue
-        for target in $targets; do
-            extension= mode=release
-            case $target in *windows*) extension=.exe ;; esac
-            triple=$(rust_target "$target")
-            if ! libraries=$(rustc --print target-libdir --target "$triple"); then
-                missing "cargo $target" "rustc does not know $triple"
-                continue
-            fi
-            if [ ! -d "$libraries" ]; then
-                missing "cargo $target" "the $triple standard library is not installed"
-                continue
-            fi
-            case_of cargo build_cargo
-        done
+        each_target release build_cargo
         ;;
     cgo)
         need "$go" || continue
-        for target in $targets; do
-            extension=
-            case $target in
-            *windows*) extension=.exe ;;
-            *macos*)
-                if [ "$host_os" != macos ]; then
-                    echo "cgo $target not run: Go links CoreFoundation, which only the SDK of a macOS host has"
-                    continue
-                fi
-                ;;
-            esac
-            for mode in exe pie c-shared; do case_of cgo build_cgo; done
-        done
+        each_target "exe pie c-shared" build_cgo
         ;;
     *)
         echo "build-systems: unknown build system $system" >&2
@@ -390,6 +391,9 @@ for system in $systems; do
         ;;
     esac
 done
+run_rows
+if [ "$rows_failed" -ne 0 ]; then failed=1; fi
+passed=$(cat "$rows"/*.out 2> /dev/null | awk '$4 == "passed" { printf " %s/%s-%s", $2, $1, $3 }')
 if [ -n "$wanted" ] && [ -z "${TONIC_BUILD_SYSTEMS_TARGETS:-}" ]; then
     require_native "$passed" $wanted || failed=1
 fi
