@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+practice=
+suffix=
+if [ "$1" = --practice ]; then
+    practice=--practice
+    suffix=-practice
+    shift
+fi
 host=$1
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 python=$(command -v python3 || command -v python)
@@ -12,6 +19,15 @@ if [ "${#archives[@]}" -ne 1 ]; then
     exit 1
 fi
 archive=$PWD/${archives[0]}
+manifest=dist/tonic-$host$suffix.build.json
+if [ -z "$practice" ]; then
+    case ${archives[0]} in
+    *-practice*)
+        echo "verify: ${archives[0]} is a practice build, not a release" >&2
+        exit 1
+        ;;
+    esac
+fi
 rm -rf dist/tree
 mkdir -p dist/tree
 (cd dist/tree && cmake -E tar xf "$archive")
@@ -22,6 +38,6 @@ if [ "${#compilers[@]}" -ne 1 ]; then
     echo "verify: found ${#compilers[@]} compilers in $archive" >&2
     exit 1
 fi
-"$python" -B "$here/provenance.py" check-manifest "$host" "${compilers[0]}" "$archive" "dist/tonic-$host.build.json"
+"$python" -B "$here/provenance.py" $practice check-manifest "$host" "${compilers[0]}" "$archive" "$manifest"
 echo "archive=$archive" >> "$GITHUB_OUTPUT"
 echo "tonic=$PWD/${compilers[0]}" >> "$GITHUB_OUTPUT"

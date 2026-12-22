@@ -13,7 +13,7 @@ sys.dont_write_bytecode = True
 from provenance import BUILDERS
 
 LOCAL = "./.github/workflows/"
-ENTRIES = ("stage1.yml", "stage2.yml", "check.yml")
+ENTRIES = (("stage1.yml", {}), ("stage2.yml", {"practice": False}), ("stage2.yml", {"practice": True}), ("check.yml", {}))
 
 
 def load(path):
@@ -33,6 +33,8 @@ def resolve(value, scope):
         return [resolve(item, scope) for item in value]
     if not isinstance(value, str):
         return value
+    value = re.sub(r"\$\{\{ *inputs\.practice && '([^']*)' \|\| '([^']*)' *\}\}",
+                   lambda match: match[1 if str(scope.get("inputs.practice")) == "True" else 2], value)
     return re.sub(r"\$\{\{ *((?:matrix|inputs)\.[\w-]+) *\}\}",
                   lambda match: str(scope.get(match[1], match[0])), value)
 
@@ -94,13 +96,18 @@ def faults(documents):
     runners = {row["host"]: row["runner"] for row in documents["test.yml"]["jobs"]["test"]["strategy"]["matrix"]["include"]}
     if set(runners) != set(BUILDERS):
         found.append("test.yml: not every host is tested")
-    for name in ENTRIES:
+    for name, inputs in ENTRIES:
         try:
-            jobs = expand(documents, name, {})
+            jobs = expand(documents, name, inputs)
         except ValueError as error:
             found.append(str(error))
             continue
         producers = {}
+        if inputs.get("practice"):
+            for key, job in jobs.items():
+                for upload in artifacts(job, "upload"):
+                    if re.match("(raw|tonic)-", upload["name"]):
+                        found.append(f"{name}: {key} uploads {upload['name']} from a practice build")
         for key, job in jobs.items():
             for step in job["steps"]:
                 options = step.get("with", {})
@@ -181,7 +188,7 @@ class Workflows(unittest.TestCase):
         def upload(name, change):
             def edit(_, jobs):
                 step = next(step for step in jobs["stage2-host.yml"]["build"]["steps"]
-                            if step.get("with", {}).get("name", "").startswith("raw-"))
+                            if step.get("with", {}).get("name", "").endswith("raw-${{ inputs.host }}"))
                 step["with"][name] = change
             return edit
         self.reject("both upload raw-tonic", upload("name", "raw-tonic"))
@@ -191,6 +198,13 @@ class Workflows(unittest.TestCase):
             for step in jobs["stage2-host.yml"]["package"]["steps"]:
                 step.get("with", {}).pop("if-no-files-found", None)
         self.reject("may be uploaded empty", drop)
+
+        def unmarked(_, jobs):
+            for job in jobs["stage2-host.yml"].values():
+                for step in job["steps"]:
+                    if "practice" in step.get("with", {}).get("name", ""):
+                        step["with"]["name"] = "tonic-${{ inputs.host }}"
+        self.reject("from a practice build", unmarked)
 
     def test_hosts(self):
         def row(job, index, **changes):

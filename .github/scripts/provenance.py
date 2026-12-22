@@ -52,11 +52,18 @@ def write_object(path, data):
     path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
-def this_run():
+def this_run(practice):
     run, attempt, sha = (os.environ.get(name, "") for name in ("GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_SHA"))
     require(run.isdigit() and attempt.isdigit(), "GITHUB_RUN_ID and GITHUB_RUN_ATTEMPT must be numeric")
     require(COMMIT.fullmatch(sha), "GITHUB_SHA is not a commit")
-    return {"id": int(run), "path": STAGE2, "head_sha": sha, "attempt": int(attempt)}
+    data = {"id": int(run), "path": STAGE2, "head_sha": sha, "attempt": int(attempt)}
+    return dict(data, practice=True) if practice else data
+
+
+def require_kind(practice, data, *names):
+    for name in names:
+        require(("-practice" in Path(name).name) == practice, f"{name} is {'not ' if practice else ''}a practice build")
+    require(data.get("practice", False) is practice, f"this is {'not ' if practice else ''}a practice build")
 
 
 def expect(data, expected, extra):
@@ -78,7 +85,7 @@ def api(path, paginate=False):
     return pages if paginate else pages[0]
 
 
-def require_same_inputs(seed, current):
+def seed_inputs(seed, current, practice):
     present = subprocess.run(["git", "cat-file", "-e", seed + "^{commit}"], cwd=ROOT, stderr=subprocess.DEVNULL)
     if present.returncode:
         subprocess.run(["git", "fetch", "-q", "--depth", "1", "origin", seed], cwd=ROOT, check=True)
@@ -86,9 +93,9 @@ def require_same_inputs(seed, current):
     for path in sorted(before.keys() | after.keys()):
         if before.get(path) != after.get(path):
             print(f"stage 1 input differs: {path}", file=sys.stderr)
-    require(stage1_inputs.digest(seed) == stage1_inputs.digest(current),
+    require(practice or stage1_inputs.digest(seed) == stage1_inputs.digest(current),
             f"stage 1 inputs of {seed} are not those of {current}")
-    return stage1_inputs.digest(current)
+    return stage1_inputs.digest(seed)
 
 
 def verify_run(args):
@@ -97,12 +104,14 @@ def verify_run(args):
     run = api(f"repos/{repository}/actions/runs/{args.run}")
     require(type(run.get("id")) is int and run["id"] == int(args.run), f"run id is {run.get('id')!r}, not {args.run}")
     require(run.get("path") == args.producer, f"run {args.run} is {run.get('path')!r}, not {args.producer!r}")
-    require(run.get("status") == "completed", f"run {args.run} is {run.get('status')!r}, not completed")
+    seed = args.producer == STAGE1
+    require(run.get("status") == "completed" or seed and args.practice and run.get("status") == "in_progress",
+            f"run {args.run} is {run.get('status')!r}, not completed")
     head = run.get("head_sha")
     require(isinstance(head, str) and COMMIT.fullmatch(head), f"run {args.run} has revision {head!r}")
-    seed = args.producer == STAGE1
     if not seed:
-        require(run.get("conclusion") == "success", f"run {args.run} is {run.get('conclusion')!r}, not successful")
+        require(run.get("conclusion") == "success" or args.practice and run.get("conclusion") == "failure",
+                f"run {args.run} is {run.get('conclusion')!r}, not successful")
     artifacts = [entry for page in api(f"repos/{repository}/actions/runs/{args.run}/artifacts", paginate=True)
                  for entry in page.get("artifacts", [])]
     digests = {}
@@ -115,7 +124,9 @@ def verify_run(args):
         digests[name] = value
     data = {"run_id": int(args.run), "path": args.producer, "head_sha": head, "artifacts": digests}
     if seed:
-        data["inputs"] = require_same_inputs(head, sha)
+        data["inputs"] = seed_inputs(head, sha, args.practice)
+    if args.practice:
+        data["practice"] = True
     write_object(args.output, data)
     for name, value in digests.items():
         print(f"{name} {value}")
@@ -125,8 +136,9 @@ def write_raw(args):
     builder, target = BUILDERS[args.host]
     seed = read_object(args.seed)
     require(seed.get("path") == STAGE1, "the seed did not come from stage 1")
+    require_kind(args.practice, seed)
     artifact = f"tonic-{builder}"
-    write_object(args.output, dict(this_run(), builder=builder, host=args.host, target=target, seed={
+    write_object(args.output, dict(this_run(args.practice), builder=builder, host=args.host, target=target, seed={
         "run_id": seed["run_id"],
         "head_sha": seed["head_sha"],
         "inputs": seed["inputs"],
@@ -138,7 +150,8 @@ def write_raw(args):
 def check_raw(args):
     builder, target = BUILDERS[args.host]
     data = read_object(args.metadata)
-    expect(data, dict(this_run(), builder=builder, host=args.host, target=target), {"seed"})
+    require_kind(args.practice, data)
+    expect(data, dict(this_run(args.practice), builder=builder, host=args.host, target=target), {"seed"})
     seed = data["seed"]
     require(isinstance(seed, dict) and set(seed) == {"run_id", "head_sha", "inputs", "artifact", "digest"},
             "seed fields are invalid")
@@ -159,18 +172,24 @@ def checksum(archive):
 
 
 def write_manifest(args):
-    write_object(args.output, dict(this_run(), builder=BUILDERS[args.host][0], host=args.host,
-                                   compiler=digest(args.compiler), archive=checksum(args.archive)))
+    data = dict(this_run(args.practice), builder=BUILDERS[args.host][0], host=args.host,
+                compiler=digest(args.compiler), archive=checksum(args.archive))
+    require_kind(args.practice, data, args.archive, args.output)
+    write_object(args.output, data)
 
 
 def check_manifest(args):
     data = read_object(args.manifest)
-    expect(data, dict(this_run(), builder=BUILDERS[args.host][0], host=args.host, compiler=digest(args.compiler),
-                      archive=checksum(args.archive)), set())
+    require_kind(args.practice, data, args.archive, args.manifest)
+    root = Path(args.compiler).resolve().parent.name
+    require(Path(args.archive).name in (f"{root}.tar.xz", f"{root}.zip"), f"{args.archive} contains {root}")
+    expect(data, dict(this_run(args.practice), builder=BUILDERS[args.host][0], host=args.host,
+                      compiler=digest(args.compiler), archive=checksum(args.archive)), set())
 
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--practice", action="store_true")
     commands = parser.add_subparsers(dest="command", required=True)
     command = commands.add_parser("verify-run")
     command.add_argument("run")

@@ -22,4 +22,4 @@ aarch64-windows | *-linux)
     exit 2
     ;;
 esac
-"$python" -B "$here/provenance.py" verify-run "$@"
+"$python" -B "$here/provenance.py" ${PRACTICE:-} verify-run "$@"

@@ -339,6 +339,7 @@ def main(root):
         ("build.json", "stage2.yml", "stage1.yml", "R4/R5 stage 2 release"),
         ("build.json", "stage2.yml", "test.yml", "R4/R5 stage 2 release"),
         ("build.json", '"id": 123', '"id": 124', "R4/R5 package source"),
+        ("build.json", '"id": 123', '"practice": true, "id": 123', "R4/R5 practice build"),
         ("build.json", COMMIT, "0" * 40, "R4/R5 package source"),
         ("build.json", HOSTS[0], HOSTS[1], "R4/R5 package host"),
         ("build.json", '"compiler": "' + GOOD, '"compiler": "' + BAD, "R4/R5 compiler"),

@@ -30,6 +30,7 @@ echo "$host" > "$results/host"
 digest "$tonic" > "$results/tonic.sha256"
 digest "$archive" > "$results/archive.sha256"
 source_file=$(dirname "$archive")/tonic-$host.build.json
+case $archive in *-practice.*) source_file=$(dirname "$archive")/tonic-$host-practice.build.json ;; esac
 rm -f "$results/build.json"
 if [ -f "$source_file" ]; then cp "$source_file" "$results/build.json"; fi
 status=0

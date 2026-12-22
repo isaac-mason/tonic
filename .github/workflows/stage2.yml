@@ -1,4 +1,5 @@
 name: stage2
+run-name: stage2${{ inputs.practice && ' practice' || '' }}
 on:
   workflow_dispatch:
     inputs:
@@ -16,6 +17,10 @@ on:
         required: true
       compare-link:
         description: Relink the same objects without stripping or dead section removal and compare compiled outputs
+        type: boolean
+        default: false
+      practice:
+        description: Accept an unfinished, prebuilt-LLVM or other-commit stage 1 and mark every output as not releasable
         type: boolean
         default: false
 
@@ -47,7 +52,7 @@ jobs:
           echo "TONIC_JOBS=$jobs" >> "$GITHUB_ENV"
           echo "CMAKE_BUILD_PARALLEL_LEVEL=$jobs" >> "$GITHUB_ENV"
           df -h .
-      - name: Build native tools at the patched LLVM pin
+      - name: Build native tools at the pinned LLVM commit
         run: tests/native-tools.sh --tools
       - name: Pack the Mac helper tools
         id: pack
@@ -85,6 +90,7 @@ jobs:
       clang-run-id: ${{ inputs.clang-run-id }}
       windows-clang-run-id: ${{ inputs.windows-clang-run-id }}
       compare-link: ${{ inputs.compare-link }}
+      practice: ${{ inputs.practice }}
       mac-tools-digest: ${{ needs.mac_tools.outputs.digest }}
 
   host:
@@ -108,6 +114,7 @@ jobs:
       clang-run-id: ${{ inputs.clang-run-id }}
       windows-clang-run-id: ${{ inputs.windows-clang-run-id }}
       compare-link: ${{ inputs.compare-link }}
+      practice: ${{ inputs.practice }}
 
   compare:
     needs: [mac, host]

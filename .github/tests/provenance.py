@@ -13,6 +13,7 @@ REPO = Path(__file__).resolve().parents[2]
 HOSTS = ["aarch64-macos", "x86_64-macos", "aarch64-linux", "x86_64-linux", "aarch64-windows", "x86_64-windows"]
 A, B = "sha256:" + "a" * 64, "sha256:" + "b" * 64
 STAGE1, CLANG = ".github/workflows/stage1.yml", ".github/workflows/clang.yml"
+PRACTICE = ("--practice",)
 GH = """#!/usr/bin/env python3
 import os, sys
 path = sys.argv[-1]
@@ -84,14 +85,14 @@ class Fixture(unittest.TestCase):
 
 
 class ProducerRun(Fixture):
-    def verify(self, producer=STAGE1, names=("tonic-aarch64-macos",), run=None, artifact=None, **env):
+    def verify(self, producer=STAGE1, names=("tonic-aarch64-macos",), run=None, artifact=None, options=(), **env):
         (self.fake / "run").write_text(json.dumps(dict(
             {"id": 123, "path": producer, "head_sha": self.sha, "status": "completed", "conclusion": "success"},
             **(run or {}))))
         entries = [dict({"name": name, "expired": False, "digest": A}, **(artifact or {})) for name in names]
         pages = [{"artifacts": entries[:1]}, {"artifacts": entries[1:]}]
         (self.fake / "artifacts").write_text("\n".join(json.dumps(page) for page in pages))
-        return self.python("provenance.py", "verify-run", "123", producer, self.work / "seed.json",
+        return self.python("provenance.py", *options, "verify-run", "123", producer, self.work / "seed.json",
                            *names, **env)
 
     def test_accepts_a_seed_at_this_revision(self):
@@ -136,12 +137,48 @@ class ProducerRun(Fixture):
         subprocess.run(["git", "clone", "-q", "--depth", "1", origin.as_uri(), self.repo], check=True)
         self.accept(self.verify(GITHUB_SHA=head))
 
+    def test_practice_accepts_an_unfinished_seed_from_another_commit(self):
+        running = {"status": "in_progress", "conclusion": None}
+        self.reject(self.verify(run=running), "not completed")
+        self.accept(self.verify(run=running, options=PRACTICE))
+        self.write("src/main.cpp", "changed")
+        head = self.commit()
+        self.reject(self.verify(run=running, options=(), GITHUB_SHA=head), "not completed")
+        self.reject(self.verify(GITHUB_SHA=head), "stage 1 input differs: src/main.cpp")
+        proc = self.verify(run=running, options=PRACTICE, GITHUB_SHA=head)
+        self.accept(proc)
+        self.assertIn("stage 1 input differs: src/main.cpp", proc.stdout)
+        seed = json.loads((self.work / "seed.json").read_text())
+        digest = self.python("stage1_inputs.py", "digest", self.sha).stdout.strip()
+        self.assertEqual((seed["practice"], seed["head_sha"], seed["inputs"]), (True, self.sha, digest))
+        self.reject(self.python("provenance.py", "write-raw", "aarch64-macos", self.work / "seed.json", "raw.json"),
+                    "practice build")
+
+    def test_practice_needs_every_artifact(self):
+        for changes, message in ((dict(run={"path": ".github/workflows/check.yml"}), "check.yml"),
+                                 (dict(run={"status": "queued"}), "not completed"),
+                                 (dict(artifact={"name": "other"}), "appears 0 times"),
+                                 (dict(artifact={"expired": True}), "is expired"),
+                                 (dict(artifact={"digest": None}), "has no digest"),
+                                 (dict(producer=CLANG, run={"status": "in_progress"}), "not completed"),
+                                 (dict(producer=CLANG, run={"conclusion": "cancelled"}), "not successful")):
+            self.reject(self.verify(options=PRACTICE, **changes), message)
+
     def test_reference_run_may_be_at_any_revision_but_must_pass(self):
         names = ("clang-aarch64-macos", "clang-x86_64-macos")
         other = {"head_sha": "f" * 40}
         self.accept(self.verify(CLANG, names, run=other))
         self.reject(self.verify(CLANG, names, run=dict(other, conclusion="failure")), "not successful")
         self.reject(self.verify(CLANG, names, run=other, artifact={"expired": True}), "is expired")
+
+    def test_practice_accepts_the_artifacts_of_a_failed_reference_run(self):
+        names = ("clang-aarch64-macos", "clang-x86_64-macos")
+        script = ("bash", ".github/scripts/verify-reference.sh", "x86_64-macos", self.work / "reference.json")
+        self.accept(self.verify(CLANG, names, run={"conclusion": "failure"}, options=PRACTICE))
+        self.reject(self.run_script(*script, CLANG_RUN_ID="123", WINDOWS_CLANG_RUN_ID="123"), "not successful")
+        self.accept(self.run_script(*script, CLANG_RUN_ID="123", WINDOWS_CLANG_RUN_ID="123", PRACTICE="--practice"))
+        self.reject(self.verify(CLANG, names, run={"conclusion": "failure"}, options=PRACTICE, artifact={"expired": True}),
+                    "is expired")
 
     def test_reference_per_host(self):
         for host, producer, name in (("x86_64-macos", CLANG, "clang-aarch64-macos clang-x86_64-macos"),
@@ -168,18 +205,59 @@ class Inputs(Fixture):
 
 
 class Package(Fixture):
-    def package(self, host, builder, target, executable):
+    def package(self, host, builder, target, executable, practice=()):
         seed = {"run_id": 77, "path": STAGE1, "head_sha": self.sha, "inputs": "c" * 64,
                 "artifacts": {f"tonic-{builder}": B}}
+        if practice:
+            seed["practice"] = True
         (self.work / "seed.json").write_text(json.dumps(seed))
-        self.accept(self.python("provenance.py", "write-raw", host, self.work / "seed.json", "raw.json"))
+        self.accept(self.python("provenance.py", *practice, "write-raw", host, self.work / "seed.json", "raw.json"))
         self.assertEqual(json.loads((self.repo / "raw.json").read_text())["target"], target)
         tree = self.work / "tree"
         (tree / "lib").mkdir(parents=True)
         (tree / executable).write_bytes(b"compiler")
         (tree / "lib" / "marker").write_text("lib")
         subprocess.run(["tar", "-cf", self.repo / "raw.tar", "-C", tree, "."], check=True)
-        return self.run_script("bash", ".github/scripts/package.sh", host, "raw.tar", "raw.json")
+        return self.run_script("bash", ".github/scripts/package.sh", *practice, host, "raw.tar", "raw.json")
+
+    def check_practice(self, host, builder, target, executable, extension):
+        self.accept(self.package(host, builder, target, executable, PRACTICE))
+        self.reject(self.run_script("bash", ".github/scripts/package.sh", host, "raw.tar", "raw.json"), "practice build")
+        shutil.copytree(self.repo / "build/package", self.repo / "dist", dirs_exist_ok=True)
+        dist = self.repo / "dist"
+        name = f"tonic-{host}-0.0.1-practice{extension}"
+        self.assertEqual(sorted(path.name for path in dist.iterdir() if path.is_file()),
+                         sorted([name, name + ".sha256", f"tonic-{host}-practice.build.json"]))
+        manifest = dist / f"tonic-{host}-practice.build.json"
+        self.assertIs(json.loads(manifest.read_text())["practice"], True)
+        verify = ("bash", ".github/scripts/verify-release.sh")
+        self.accept(self.run_script(*verify, *PRACTICE, host))
+        self.reject(self.run_script(*verify, host), "is a practice build, not a release")
+        release = dist / name.replace("-practice", "")
+        (dist / name).rename(release)
+        (dist / f"{name}.sha256").unlink()
+        digest = hashlib.sha256(release.read_bytes()).hexdigest()
+        (dist / f"{release.name}.sha256").write_text(f"{digest}  {release.name}\n")
+        manifest = manifest.rename(dist / f"tonic-{host}.build.json")
+        self.reject(self.run_script(*verify, host), "practice build")
+        data = json.loads(manifest.read_text())
+        del data["practice"]
+        manifest.write_text(json.dumps(data))
+        self.reject(self.run_script(*verify, host), f"contains {name.removesuffix(extension)}")
+
+    def test_practice(self):
+        self.check_practice("aarch64-linux", "aarch64-linux", "aarch64-linux-musl", "tonic", ".tar.xz")
+
+    def test_practice_windows(self):
+        self.check_practice("x86_64-windows", "x86_64-windows", "x86_64-windows-gnu", "tonic.exe", ".zip")
+
+    def test_practice_refuses_a_release(self):
+        self.accept(self.package("aarch64-linux", "aarch64-linux", "aarch64-linux-musl", "tonic"))
+        self.reject(self.run_script("bash", ".github/scripts/package.sh", *PRACTICE, "aarch64-linux", "raw.tar", "raw.json"),
+                    "not a practice build")
+        shutil.copytree(self.repo / "build/package", self.repo / "dist", dirs_exist_ok=True)
+        self.reject(self.run_script("bash", ".github/scripts/verify-release.sh", *PRACTICE, "aarch64-linux"),
+                    "provenance:")
 
     def corrupted(self, path, host, command, message, changes):
         saved = path.read_text()

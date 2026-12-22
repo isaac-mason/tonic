@@ -117,6 +117,7 @@ def package_source(host, directory, digest, run, check):
     source = json.loads(metadata.read_text()) if metadata.exists() else {}
     workflow = source.get("path")
     check(workflow == ".github/workflows/stage2.yml", "R4/R5 stage 2 release required")
+    check("practice" not in source, "R4/R5 practice build")
     if run:
         check(run.get("workflowName") == "stage2" and source.get("id") == run["databaseId"]
               and source.get("head_sha") == run["headSha"], "R4/R5 package source")
