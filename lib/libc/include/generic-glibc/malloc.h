@@ -119,8 +119,10 @@ struct mallinfo2
 /* Returns a copy of the updated current mallinfo. */
 extern struct mallinfo mallinfo (void) __THROW __MALLOC_DEPRECATED;
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 33) || __GLIBC__ > 2
 /* Returns a copy of the updated current mallinfo. */
 extern struct mallinfo2 mallinfo2 (void) __THROW;
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 33) || __GLIBC__ > 2 */
 
 /* SVID2/XPG mallopt options */
 #ifndef M_MXFAST

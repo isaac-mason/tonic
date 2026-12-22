@@ -37,9 +37,13 @@ __MATHDECL_ALIAS (int, __finite,, (_Mdouble_ __value), finite)
 __MATHDECL_ALIAS (int, __isnan,, (_Mdouble_ __value), isnan)
   __attribute__ ((__const__));
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 25) || __GLIBC__ > 2
 /* Test equality.  */
 __MATHDECL_ALIAS (int, __iseqsig,, (_Mdouble_ __x, _Mdouble_ __y), iseqsig);
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 25) || __GLIBC__ > 2 */
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 18) || __GLIBC__ > 2
 /* Test for signaling NaN.  */
 __MATHDECL_ALIAS (int, __issignaling,, (_Mdouble_ __value), issignaling)
      __attribute__ ((__const__));
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 18) || __GLIBC__ > 2 */

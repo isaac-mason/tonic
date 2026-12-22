@@ -22,10 +22,12 @@
 
 #ifdef __USE_GNU
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 30) || __GLIBC__ > 2
 /* Send SIGNAL to the thread TID in the thread group (process)
    identified by TGID.  This function behaves like kill, but also
    fails with ESRCH if the specified TID does not belong to the
    specified thread group.  */
 extern int tgkill (__pid_t __tgid, __pid_t __tid, int __signal);
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 30) || __GLIBC__ > 2 */
 
 #endif /* __USE_GNU */

@@ -279,17 +279,23 @@ extern unsigned long long int __isoc23_strtoull (const char *__restrict __nptr,
 
 /* Convert a floating-point number to a string.  */
 #if __GLIBC_USE (IEC_60559_BFP_EXT_C23)
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 25) || __GLIBC__ > 2
 extern int strfromd (char *__dest, size_t __size, const char *__format,
 		     double __f)
      __THROW __nonnull ((3));
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 25) || __GLIBC__ > 2 */
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 25) || __GLIBC__ > 2
 extern int strfromf (char *__dest, size_t __size, const char *__format,
 		     float __f)
      __THROW __nonnull ((3));
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 25) || __GLIBC__ > 2 */
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 25) || __GLIBC__ > 2
 extern int strfroml (char *__dest, size_t __size, const char *__format,
 		     long double __f)
      __THROW __nonnull ((3));
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 25) || __GLIBC__ > 2 */
 #endif
 
 #if __HAVE_FLOAT16 && __GLIBC_USE (IEC_60559_TYPES_EXT)
@@ -697,6 +703,7 @@ extern void *realloc (void *__ptr, size_t __size)
 extern void free (void *__ptr) __THROW;
 
 #if __GLIBC_USE(ISOC23)
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 43) || __GLIBC__ > 2
 /* Free a block allocated by `malloc', `realloc' or `calloc' but not
    `aligned_alloc', `memalign', `posix_memalign', `valloc' or
    `pvalloc'. SIZE must be equal to the original requested size
@@ -706,12 +713,15 @@ extern void free (void *__ptr) __THROW;
    must still deallocate, such as `strdup' or `strndup'. Instead
    continue using `free` for these cases.  */
 extern void free_sized (void *__ptr, size_t __size) __THROW;
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 43) || __GLIBC__ > 2 */
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 43) || __GLIBC__ > 2
 /* Free a block allocated by `aligned_alloc', `memalign' or
    `posix_memalign'. ALIGNMENT and SIZE must be the same as the values
    provided to `aligned_alloc', `memalign' or `posix_memalign'.  */
 extern void free_aligned_sized (void *__ptr, size_t __alignment, size_t __size)
      __THROW;
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 43) || __GLIBC__ > 2 */
 #endif
 
 /*
@@ -1026,10 +1036,12 @@ __extension__ extern long long int llabs (long long int __x)
 #endif
 
 #if __GLIBC_USE (ISOC2Y)
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 42) || __GLIBC__ > 2
 extern unsigned int uabs (int __x) __THROW __attribute__ ((__const__)) __wur;
 extern unsigned long int ulabs (long int __x) __THROW __attribute__ ((__const__)) __wur;
 __extension__ extern unsigned long long int ullabs (long long int __x)
      __THROW __attribute__ ((__const__)) __wur;
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 42) || __GLIBC__ > 2 */
 #endif
 
 /* Return the `div_t', `ldiv_t' or `lldiv_t' representation
@@ -1202,13 +1214,17 @@ extern int ttyslot (void) __THROW;
 # ifndef __cplusplus
 #  include <bits/types/once_flag.h>
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 28) || __GLIBC__ > 2
 /* Call function __FUNC exactly once, even if invoked from several threads.
    All calls must be made with the same __FLAGS object.  */
 extern void call_once (once_flag *__flag, void (*__func)(void));
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 28) || __GLIBC__ > 2 */
 # endif /* !__cplusplus */
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 43) || __GLIBC__ > 2
 /* Return the alignment of P.  */
 extern size_t memalignment (const void *__p);
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 43) || __GLIBC__ > 2 */
 #endif
 
 #include <bits/stdlib-float.h>

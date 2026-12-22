@@ -326,4 +326,21 @@ typedef _Float128 _Float64x;
 
 #endif /* !__ASSEMBLER__.  */
 
+#if __GLIBC__ == 2 && __GLIBC_MINOR__ < 27
+# undef __HAVE_FLOAT32
+# undef __HAVE_FLOAT64
+# undef __HAVE_FLOAT32X
+# undef __HAVE_FLOAT64X
+# define __HAVE_FLOAT32 0
+# define __HAVE_FLOAT64 0
+# define __HAVE_FLOAT32X 0
+# define __HAVE_FLOAT64X 0
+# if __GLIBC_MINOR__ < 26 || !__HAVE_DISTINCT_FLOAT128
+#  undef __HAVE_FLOAT128
+#  undef __HAVE_DISTINCT_FLOAT128
+#  define __HAVE_FLOAT128 0
+#  define __HAVE_DISTINCT_FLOAT128 0
+# endif
+#endif /* __GLIBC__ == 2 && __GLIBC_MINOR__ < 27 */
+
 #endif /* _BITS_FLOATN_COMMON_H */

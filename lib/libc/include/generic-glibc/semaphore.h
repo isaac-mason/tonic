@@ -77,6 +77,7 @@ extern int __REDIRECT (sem_timedwait,
 #endif
 
 #ifdef __USE_GNU
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 30) || __GLIBC__ > 2
 # ifndef __USE_TIME64_REDIRECTS
 extern int sem_clockwait (sem_t *__restrict __sem,
 			  clockid_t clock,
@@ -94,6 +95,7 @@ extern int __REDIRECT (sem_clockwait,
 #   define sem_clockwait __sem_clockwait64
 #  endif
 # endif
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 30) || __GLIBC__ > 2 */
 #endif
 
 /* Test whether SEM is posted.  */

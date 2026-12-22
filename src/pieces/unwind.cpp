@@ -25,7 +25,7 @@ bool buildUnwind(const PieceContext &context, const PieceRequest &request, Cache
     const Target &target = request.target;
     PieceRecipe recipe;
     recipe.kind = "unwind-libunwind";
-    recipe.target = target.name;
+    recipe.target = target.libc == Libc::Glibc ? target.name + ".2.35" : target.name;
     recipe.sourceRoot = context.sysroot.library;
     recipe.identity = pieceIdentity();
 

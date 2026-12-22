@@ -66,6 +66,7 @@ extern int cfsetspeed (struct termios *__termios_p, speed_t __speed) __THROW;
 typedef speed_t baud_t;
 #define BAUD_MAX SPEED_MAX
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 42) || __GLIBC__ > 2
 /* Return the output baud rate stored in *TERMIOS_P.  */
 extern baud_t cfgetobaud (const struct termios *__termios_p) __THROW;
 
@@ -80,6 +81,7 @@ extern int cfsetibaud (struct termios *__termios_p, baud_t __baud) __THROW;
 
 /* Set both the input and output baud rates in *TERMIOS_OP to BAUD.  */
 extern int cfsetbaud (struct termios *__termios_p, baud_t __baud) __THROW;
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 42) || __GLIBC__ > 2 */
 #endif
 
 /* Put the state of FD into *TERMIOS_P.  */

@@ -61,6 +61,7 @@ __NTH (memset (void *__dest, int __ch, size_t __len))
 }
 
 #if defined __USE_MISC || __GLIBC_USE (ISOC23)
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 43) || __GLIBC__ > 2
 void *__memset_explicit_chk (void *__s, int __c, size_t __n, size_t __destlen)
      __THROW __nonnull ((1)) __fortified_attr_access (__write_only__, 1, 3);
 
@@ -70,11 +71,13 @@ __NTH (memset_explicit (void *__dest, int __ch, size_t __len))
   return __memset_explicit_chk (__dest, __ch, __len,
 				__glibc_objsize0 (__dest));
 }
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 43) || __GLIBC__ > 2 */
 #endif
 
 #ifdef __USE_MISC
 # include <bits/strings_fortified.h>
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 25) || __GLIBC__ > 2
 void __explicit_bzero_chk (void *__dest, size_t __len, size_t __destlen)
   __THROW __nonnull ((1)) __fortified_attr_access (__write_only__, 1, 2);
 
@@ -83,6 +86,7 @@ __NTH (explicit_bzero (void *__dest, size_t __len))
 {
   __explicit_bzero_chk (__dest, __len, __glibc_objsize0 (__dest));
 }
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 25) || __GLIBC__ > 2 */
 #endif
 
 __fortify_function __attribute_overloadable__ char *

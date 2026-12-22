@@ -66,6 +66,7 @@ __MATHCALL_VEC (sin,, (_Mdouble_ __x));
 __MATHCALL_VEC (tan,, (_Mdouble_ __x));
 
 #if __GLIBC_USE (IEC_60559_FUNCS_EXT_C23)
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 41) || __GLIBC__ > 2
 /* Arc cosine of X, divided by pi.  */
 __MATHCALL (acospi,, (_Mdouble_ __x));
 __MATHCALL_VEC (acospi,, (_Mdouble_ __x));
@@ -85,6 +86,7 @@ __MATHCALL_VEC (cospi,, (_Mdouble_ __x));
 __MATHCALL_VEC (sinpi,, (_Mdouble_ __x));
 /* Tangent of pi * X.  */
 __MATHCALL_VEC (tanpi,, (_Mdouble_ __x));
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 41) || __GLIBC__ > 2 */
 #endif
 
 /* Hyperbolic functions.  */
@@ -135,6 +137,7 @@ __MATHCALL (modf,, (_Mdouble_ __x, _Mdouble_ *__iptr)) __nonnull ((2));
 /* Compute exponent to base ten.  */
 __MATHCALL_VEC (exp10,, (_Mdouble_ __x));
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 40) || __GLIBC__ > 2
 /* Return exp2(X) - 1.  */
 __MATHCALL_VEC (exp2m1,, (_Mdouble_ __x));
 
@@ -149,6 +152,7 @@ __MATHCALL_VEC (log10p1,, (_Mdouble_ __x));
 
 /* Return log(1 + X).  */
 __MATHCALL_VEC (logp1,, (_Mdouble_ __x));
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 40) || __GLIBC__ > 2 */
 #endif
 
 #if defined __USE_XOPEN_EXTENDED || defined __USE_ISOC99
@@ -190,6 +194,7 @@ __MATHCALL_VEC (cbrt,, (_Mdouble_ __x));
 #endif
 
 #if __GLIBC_USE (IEC_60559_FUNCS_EXT_C23)
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 42) || __GLIBC__ > 2
 /* Return 1+X to the Y power.  */
 __MATHCALL (compoundn,, (_Mdouble_ __x, long long int __y));
 
@@ -205,6 +210,7 @@ __MATHCALL (rootn,, (_Mdouble_ __x, long long int __y));
 
 /* Return the reciprocal of the square root of X.  */
 __MATHCALL_VEC (rsqrt,, (_Mdouble_ __x));
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 42) || __GLIBC__ > 2 */
 #endif
 
 
@@ -320,10 +326,12 @@ __MATHCALL (nexttoward,, (_Mdouble_ __x, long double __y));
 # endif
 
 # if __GLIBC_USE (IEC_60559_BFP_EXT_C23) || __MATH_DECLARING_FLOATN
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 24) || __GLIBC__ > 2
 /* Return X - epsilon.  */
 __MATHCALL (nextdown,, (_Mdouble_ __x));
 /* Return X + epsilon.  */
 __MATHCALL (nextup,, (_Mdouble_ __x));
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 24) || __GLIBC__ > 2 */
 # endif
 
 /* Return the remainder of integer division X / Y with infinite precision.  */
@@ -339,8 +347,10 @@ __MATHDECL (int,ilogb,, (_Mdouble_ __x));
 #endif
 
 #if __GLIBC_USE (IEC_60559_BFP_EXT_C23) || __MATH_DECLARING_FLOATN
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 25) || __GLIBC__ > 2
 /* Like ilogb, but returning long int.  */
 __MATHDECL (long int, llogb,, (_Mdouble_ __x));
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 25) || __GLIBC__ > 2 */
 #endif
 
 #ifdef __USE_ISOC99
@@ -396,6 +406,7 @@ __MATHCALL (fma,, (_Mdouble_ __x, _Mdouble_ __y, _Mdouble_ __z));
 #endif /* Use ISO C99.  */
 
 #if __GLIBC_USE (IEC_60559_BFP_EXT_C23) || __MATH_DECLARING_FLOATN
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 25) || __GLIBC__ > 2
 /* Round X to nearest integer value, rounding halfway cases to even.  */
 __MATHCALLX (roundeven,, (_Mdouble_ __x), (__const__));
 
@@ -419,19 +430,23 @@ __MATHCALL (ufromfpx,, (_Mdouble_ __x, int __round, unsigned int __width));
 
 /* Canonicalize floating-point representation.  */
 __MATHDECL_1 (int, canonicalize,, (_Mdouble_ *__cx, const _Mdouble_ *__x));
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 25) || __GLIBC__ > 2 */
 #endif
 
 #if (__GLIBC_USE (IEC_60559_BFP_EXT)				\
      || (__MATH_DECLARING_FLOATN				\
 	 && (defined __USE_GNU || !__GLIBC_USE (ISOC23))))
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 25) || __GLIBC__ > 2
 /* Return value with maximum magnitude.  */
 __MATHCALLX (fmaxmag,, (_Mdouble_ __x, _Mdouble_ __y), (__const__));
 
 /* Return value with minimum magnitude.  */
 __MATHCALLX (fminmag,, (_Mdouble_ __x, _Mdouble_ __y), (__const__));
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 25) || __GLIBC__ > 2 */
 #endif
 
 #if __GLIBC_USE (ISOC23)
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 35) || __GLIBC__ > 2
 /* Return maximum value from X and Y.  */
 __MATHCALLX (fmaximum,, (_Mdouble_ __x, _Mdouble_ __y), (__const__));
 
@@ -455,9 +470,11 @@ __MATHCALLX (fmaximum_mag_num,, (_Mdouble_ __x, _Mdouble_ __y), (__const__));
 
 /* Return numeric value with minimum magnitude.  */
 __MATHCALLX (fminimum_mag_num,, (_Mdouble_ __x, _Mdouble_ __y), (__const__));
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 35) || __GLIBC__ > 2 */
 #endif
 
 #if __GLIBC_USE (IEC_60559_EXT) || __MATH_DECLARING_FLOATN
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 25) || __GLIBC__ > 2
 /* Total order operation.  */
 __MATHDECL_1 (int, totalorder,, (const _Mdouble_ *__x,
 				 const _Mdouble_ *__y))
@@ -476,6 +493,7 @@ __MATHDECL_1 (int, setpayload,, (_Mdouble_ *__x, _Mdouble_ __payload));
 
 /* Set signaling NaN payload.  */
 __MATHDECL_1 (int, setpayloadsig,, (_Mdouble_ *__x, _Mdouble_ __payload));
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 25) || __GLIBC__ > 2 */
 #endif
 
 #if (defined __USE_MISC || (defined __USE_XOPEN_EXTENDED \

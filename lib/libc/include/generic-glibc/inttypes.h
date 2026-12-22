@@ -357,7 +357,9 @@ extern intmax_t imaxabs (intmax_t __n) __THROW __attribute__ ((__const__));
 
 
 #if __GLIBC_USE (ISOC2Y)
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 43) || __GLIBC__ > 2
 extern uintmax_t umaxabs (intmax_t __n) __THROW __attribute__ ((__const__));
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 43) || __GLIBC__ > 2 */
 #endif
 
 /* Return the `imaxdiv_t' representation of the value of NUMER over DENOM. */

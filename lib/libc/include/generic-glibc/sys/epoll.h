@@ -150,6 +150,7 @@ extern int epoll_pwait (int __epfd, struct epoll_event *__events,
 			const __sigset_t *__ss)
 	__attr_access ((__write_only__, 2, 3)) __nonnull ((2));
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 35) || __GLIBC__ > 2
 /* Same as epoll_pwait, but the timeout as a timespec.
 
    This function is a cancellation point and therefore not marked with
@@ -171,6 +172,7 @@ extern int __REDIRECT (epoll_pwait2, (int __epfd, struct epoll_event *__ev,
 #  define epoll_pwait2 __epoll_pwait2_time64
 # endif
 #endif
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 35) || __GLIBC__ > 2 */
 
 __END_DECLS
 

@@ -62,15 +62,19 @@ __BEGIN_DECLS
 /* Declare the C23 mbrtoc8() and c8rtomb() functions in C23 modes or if
    the C++ __cpp_char8_t feature test macro is defined.  */
 #if __GLIBC_USE (ISOC23) || defined __cpp_char8_t
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 36) || __GLIBC__ > 2
 /* Write char8_t representation of multibyte character pointed
    to by S to PC8.  */
 extern size_t mbrtoc8  (char8_t *__restrict __pc8,
 			const char *__restrict __s, size_t __n,
 			mbstate_t *__restrict __p) __THROW;
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 36) || __GLIBC__ > 2 */
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 36) || __GLIBC__ > 2
 /* Write multibyte representation of char8_t C8 to S.  */
 extern size_t c8rtomb  (char *__restrict __s, char8_t __c8,
 			mbstate_t *__restrict __ps) __THROW;
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 36) || __GLIBC__ > 2 */
 #endif
 
 /* Write char16_t representation of multibyte character pointed

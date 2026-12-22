@@ -178,10 +178,12 @@ extern int renameat (int __oldfd, const char *__old, int __newfd,
 # define RENAME_WHITEOUT (1 << 2)
 # define AT_RENAME_WHITEOUT 0x0004
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 28) || __GLIBC__ > 2
 /* Rename file OLD relative to OLDFD to NEW relative to NEWFD, with
    additional flags.  */
 extern int renameat2 (int __oldfd, const char *__old, int __newfd,
 		      const char *__new, unsigned int __flags) __THROW;
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 28) || __GLIBC__ > 2 */
 #endif
 
 /* Close STREAM.

@@ -296,10 +296,12 @@ extern int euidaccess (const char *__name, int __type)
 extern int eaccess (const char *__name, int __type)
      __THROW __nonnull ((1));
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 34) || __GLIBC__ > 2
 /* Execute program relative to a directory file descriptor.  */
 extern int execveat (int __fd, const char *__path, char *const __argv[],
                      char *const __envp[], int __flags)
     __THROW __nonnull ((2, 3));
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 34) || __GLIBC__ > 2 */
 #endif
 
 #ifdef __USE_ATFILE
@@ -358,9 +360,11 @@ extern __off64_t lseek64 (int __fd, __off64_t __offset, int __whence)
 extern int close (int __fd);
 
 #ifdef __USE_MISC
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 34) || __GLIBC__ > 2
 /* Close all open file descriptors greater than or equal to LOWFD.
    Negative LOWFD is clamped to 0.  */
 extern void closefrom (int __lowfd) __THROW;
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 34) || __GLIBC__ > 2 */
 #endif
 
 /* Read NBYTES into BUF from FD.  Return the
@@ -787,10 +791,12 @@ extern __pid_t vfork (void) __THROW;
 #endif /* Use misc or XPG < 7. */
 
 #ifdef __USE_GNU
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 34) || __GLIBC__ > 2
 /* This is similar to fork, however it does not run the atfork handlers
    neither reinitialize any internal locks in multithread case.
    Different than fork, _Fork is async-signal-safe.  */
 extern __pid_t _Fork (void) __THROW;
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 34) || __GLIBC__ > 2 */
 #endif
 
 
@@ -1202,10 +1208,12 @@ extern int pthread_atfork (void (*__prepare) (void),
 #endif
 
 #ifdef __USE_MISC
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 25) || __GLIBC__ > 2
 /* Write LENGTH bytes of randomness starting at BUFFER.  Return 0 on
    success or -1 on error.  */
 int getentropy (void *__buffer, size_t __length) __wur
     __attr_access ((__write_only__, 1, 2));
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 25) || __GLIBC__ > 2 */
 #endif
 
 #ifdef __USE_GNU

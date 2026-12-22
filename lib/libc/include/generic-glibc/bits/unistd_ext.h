@@ -22,6 +22,7 @@
 
 #ifdef __USE_GNU
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 30) || __GLIBC__ > 2
 /* Return the kernel thread ID (TID) of the current thread.  The
    returned value is not subject to caching.  Most Linux system calls
    accept a TID in place of a PID.  Using the TID to change properties
@@ -32,6 +33,7 @@
    TID can be reused once a thread has exited, even if the thread is
    not detached and has not been joined.  */
 extern __pid_t gettid (void) __THROW;
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 30) || __GLIBC__ > 2 */
 
 #ifdef __has_include
 # if __has_include ("linux/close_range.h")

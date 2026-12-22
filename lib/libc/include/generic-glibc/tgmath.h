@@ -61,8 +61,8 @@
 # if __HAVE_FLOAT128X
 #  error "Unsupported _Float128x type for <tgmath.h>."
 # endif
-# if ((__HAVE_FLOAT64X && !__HAVE_FLOAT128)		\
-      || (__HAVE_FLOAT128 && !__HAVE_FLOAT64X))
+# if (__HAVE_FLOAT64X && !__HAVE_FLOAT128)		\
+     || (__HAVE_FLOAT128 && !__HAVE_FLOAT64X && __GLIBC_PREREQ (2, 27))
 #  error "Unsupported combination of types for <tgmath.h>."
 # endif
 # define __TGMATH_1_NARROW_D(F, X)		\

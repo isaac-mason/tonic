@@ -23,11 +23,13 @@
 __BEGIN_DECLS
 
 #ifdef __USE_GNU
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 30) || __GLIBC__ > 2
 /* Read from the directory descriptor FD into LENGTH bytes at BUFFER.
    Return the number of bytes read on success (0 for end of
    directory), and -1 for failure.  */
 extern __ssize_t getdents64 (int __fd, void *__buffer, size_t __length)
   __THROW __nonnull ((2));
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 30) || __GLIBC__ > 2 */
 #endif
 
 __END_DECLS

@@ -82,9 +82,11 @@ extern int fegetexceptflag (fexcept_t *__flagp, int __excepts) __THROW;
 extern int feraiseexcept (int __excepts) __THROW;
 
 #if __GLIBC_USE (IEC_60559_BFP_EXT_C23)
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 25) || __GLIBC__ > 2
 /* Set the supported exception flags represented by EXCEPTS, without
    causing enabled traps to be taken.  */
 extern int fesetexcept (int __excepts) __THROW;
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 25) || __GLIBC__ > 2 */
 #endif
 
 /* Set complete status for exceptions indicated by EXCEPTS according to
@@ -96,9 +98,11 @@ extern int fesetexceptflag (const fexcept_t *__flagp, int __excepts) __THROW;
 extern int fetestexcept (int __excepts) __THROW;
 
 #if __GLIBC_USE (IEC_60559_BFP_EXT_C23)
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 25) || __GLIBC__ > 2
 /* Determine which of subset of the exceptions specified by EXCEPTS
    are set in *FLAGP.  */
 extern int fetestexceptflag (const fexcept_t *__flagp, int __excepts) __THROW;
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 25) || __GLIBC__ > 2 */
 #endif
 
 
@@ -135,6 +139,7 @@ extern int feupdateenv (const fenv_t *__envp) __THROW;
 /* Control modes.  */
 
 #if __GLIBC_USE (IEC_60559_BFP_EXT_C23)
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 25) || __GLIBC__ > 2
 /* Store the current floating-point control modes in the object
    pointed to by MODEP.  */
 extern int fegetmode (femode_t *__modep) __THROW;
@@ -142,6 +147,7 @@ extern int fegetmode (femode_t *__modep) __THROW;
 /* Establish the floating-point control modes represented by the
    object pointed to by MODEP.  */
 extern int fesetmode (const femode_t *__modep) __THROW;
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 25) || __GLIBC__ > 2 */
 #endif
 
 

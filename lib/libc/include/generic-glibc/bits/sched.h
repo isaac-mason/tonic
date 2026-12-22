@@ -141,21 +141,27 @@ extern int unshare (int __flags) __THROW;
 /* Get index of currently used CPU.  */
 extern int sched_getcpu (void) __THROW;
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 29) || __GLIBC__ > 2
 /* Get currently used CPU and NUMA node.  */
 extern int getcpu (unsigned int *, unsigned int *) __THROW;
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 29) || __GLIBC__ > 2 */
 
 /* Switch process to namespace of type NSTYPE indicated by FD.  */
 extern int setns (int __fd, int __nstype) __THROW;
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 41) || __GLIBC__ > 2
 /* Apply the scheduling attributes from *ATTR to the process or thread TID.  */
 int sched_setattr (pid_t tid, struct sched_attr *attr, unsigned int flags)
   __THROW __nonnull ((2));
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 41) || __GLIBC__ > 2 */
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 41) || __GLIBC__ > 2
 /* Obtain the scheduling attributes of the process or thread TID and
    store it in *ATTR.  */
 int sched_getattr (pid_t tid, struct sched_attr *attr, unsigned int size,
 		   unsigned int flags)
   __THROW __nonnull ((2));
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 41) || __GLIBC__ > 2 */
 
 #endif
 
