@@ -29,6 +29,9 @@ printf '#!/bin/sh\nexec %s "$@"\n' "$c" > "$work/bin/clang"
 printf '#!/bin/sh\nexec %s "$@"\n' "$cxx" > "$work/bin/clang++"
 chmod +x "$work/bin/clang" "$work/bin/clang++"
 
+output=$work/$suite-$target.json
+rm -f "$output"
 "$(command -v python3 || command -v python)" -B "$llvm/llvm/utils/lit/lit.py" -v ${TONIC_JOBS:+-j "$TONIC_JOBS"} \
-    --output "$work/$suite-$target.json" --param suite="$suite" --param kind="$kind" --param llvm="$llvm" \
+    --output "$output" --param suite="$suite" --param kind="$kind" --param llvm="$llvm" \
     --param work="$work/$suite-$target" --param bin="$work/bin" --param target="$target" --param tools="${TONIC_TEST_TOOLS:-}" "$@" "$here/$config"
+[ -f "$output" ] || echo '{"tests": []}' > "$output"

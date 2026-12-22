@@ -138,7 +138,7 @@ jobs:
         run: |
           status=0
           tests/upstream/run.sh "$SUITE" tonic out/tonic llvm-project "$RUNNER_TEMP/tonic" "$TARGET" --timeout=900 \
-              --num-shards=${{ matrix.parts }} --run-shard=${{ matrix.part }} ${FILTER:+--filter "$FILTER"} > results/tonic.log || status=$?
+              --num-shards=${{ matrix.parts }} --run-shard=${{ matrix.part }} ${FILTER:+--allow-empty-runs --filter "$FILTER"} > results/tonic.log || status=$?
           tail -n 40 results/tonic.log
           cp "$RUNNER_TEMP/tonic/$SUITE-$TARGET.json" results/tonic.json
           echo "lit exited with $status"
@@ -148,7 +148,7 @@ jobs:
           selected=$(python3 -B tests/upstream/results.py select results/tonic.json "$RUNNER_TEMP/selected")
           arguments=(--param only="$RUNNER_TEMP/selected")
           if [ "$REFERENCE" = all ]; then
-            arguments=(--num-shards=${{ matrix.parts }} --run-shard=${{ matrix.part }} ${FILTER:+--filter "$FILTER"})
+            arguments=(--num-shards=${{ matrix.parts }} --run-shard=${{ matrix.part }} ${FILTER:+--allow-empty-runs --filter "$FILTER"})
           elif [ "$selected" = 0 ]; then
             exit 0
           fi
@@ -165,7 +165,7 @@ jobs:
           status=0
           clang=
           if [ -f results/clang.json ]; then clang=results/clang.json; fi
-          python3 -B tests/upstream/results.py report results/tonic.json $clang > results/report.txt || status=$?
+          python3 -B tests/upstream/results.py report ${FILTER:+--filtered} results/tonic.json $clang > results/report.txt || status=$?
           { echo "### $SUITE $TARGET ${{ matrix.part }}/${{ matrix.parts }}"; echo '```'; cat results/report.txt; echo '```'; } |
               tee -a "$GITHUB_STEP_SUMMARY"
           exit "$status"

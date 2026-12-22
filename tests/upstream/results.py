@@ -50,6 +50,7 @@ def main():
     command = commands.add_parser("report")
     command.add_argument("tonic")
     command.add_argument("clang", nargs="?")
+    command.add_argument("--filtered", action="store_true")
     options = parser.parse_args()
     tonic = read(options.tonic)
     if options.command == "select":
@@ -57,6 +58,9 @@ def main():
         Path(options.output).write_text(json.dumps(names), encoding="utf-8")
         print(len(names))
         return 0
+    if not tonic:
+        print("no tests")
+        return 0 if options.filtered else 1
     counts = {}
     for test in tonic.values():
         counts[test["code"]] = counts.get(test["code"], 0) + 1
@@ -66,7 +70,7 @@ def main():
         if lines:
             print(f"\n{title}: {len(lines)}")
             print("\n".join(f"  {line}" for line in lines))
-    return 1 if any(groups.values()) or not tonic else 0
+    return 1 if any(groups.values()) else 0
 
 
 if __name__ == "__main__":

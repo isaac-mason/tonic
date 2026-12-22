@@ -3,3 +3,5 @@
 differs ubsan * TestCases/Misc/deduplication.cpp,TestCases/Misc/log-path_test.cpp,TestCases/Misc/print_summary.c : undefined behaviour stops the program unless the user asks to go on, as in Zig
 
 skip asan *-apple-* TestCases/Darwin/objc-odr.mm : tonic ships no frameworks
+
+skip builtins a*64-apple-* enable_execute_stack_test.c : LLVM leaves the function out for this target, so upstream never runs the test

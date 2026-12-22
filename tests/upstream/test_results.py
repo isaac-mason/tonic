@@ -1,7 +1,11 @@
+import contextlib
+import io
+import json
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import results
 
@@ -34,6 +38,16 @@ class ResultsTest(unittest.TestCase):
         tonic = run(a=("UNSUPPORTED", "needs a feature"), b=("UNSUPPORTED", "excluded.txt:3: not shipped"))
         groups = results.report(tonic, run(a=("PASS", ""), b=("PASS", "")))
         self.assertEqual(groups["only clang runs it"], ["a (clang: PASS)"])
+
+    def test_an_empty_result_needs_a_filter(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory, "tonic.json")
+            path.write_text(json.dumps({"tests": []}), encoding="utf-8")
+            for options, status in (([], 1), (["--filtered"], 0)):
+                output = io.StringIO()
+                with mock.patch.object(sys, "argv", ["results.py", "report", *options, str(path)]), contextlib.redirect_stdout(output):
+                    self.assertEqual(results.main(), status)
+                self.assertEqual(output.getvalue(), "no tests\n")
 
 
 @unittest.skipUnless(LLVM.is_dir(), "lit is in the LLVM sources")
