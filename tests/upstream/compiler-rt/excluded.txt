@@ -21,9 +21,9 @@ fails tsan *-linux-musl ignore_lib3.cpp : musl's dlclose does not unload the lib
 fails asan *-linux-musl TestCases/Linux/interception_readdir_r_test.cpp : musl has no readdir64_r
 fails asan *-linux-musl TestCases/Linux/ptrace.cpp : musl has no enum __ptrace_request
 fails asan *-linux-musl TestCases/Linux/malloc-in-qsort.cpp : musl has no unwind tables, so the stack trace ends in its qsort
-fails asan *-linux-musl TestCases/null_deref.cpp : musl's signal return has no unwind table, so the stack trace ends in the signal handler
+fails asan x86_64-*-linux-musl TestCases/null_deref.cpp : musl's signal return has no unwind table, and libunwind recognises it by its instructions on ARM but not on x86-64, so the stack trace ends in the signal handler
 fails asan *-linux-musl TestCases/strcat-overlap.cpp : musl's strcat does not stop when source and destination overlap
-fails tsan *-linux-musl exceptions.cpp,ignore_lib4.cpp,longjmp.cpp,longjmp2.cpp,longjmp3.cpp,longjmp4.cpp,signal_longjmp.cpp : the runtime expects the stack pointer in a jmp_buf to be mangled as in glibc, and musl stores it plain
+fails tsan x86_64-*-linux-musl exceptions.cpp,ignore_lib4.cpp,longjmp.cpp,longjmp2.cpp,longjmp3.cpp,longjmp4.cpp,signal_longjmp.cpp : on x86-64 the runtime undoes glibc's mangling of the stack pointer in a jmp_buf, and musl stores it plain
 fails tsan *-linux-musl fiber_from_thread.cpp,fiber_longjmp.cpp,fiber_race.cpp,fiber_simple.cpp,fiber_two_threads.cpp : musl has no getcontext, makecontext and swapcontext
 fails tsan *-linux-musl Linux/thread_tryjoin.c,java_finalizer2.cpp : musl has no pthread_yield
 fails tsan *-linux-musl Linux/dlopen_static_tls.cpp : musl refuses to open a library with initial-exec thread-local variables
