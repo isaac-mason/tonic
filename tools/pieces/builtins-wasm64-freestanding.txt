@@ -144,5 +144,6 @@ udivti3.c.obj udivti3.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -no
 umoddi3.c.obj umoddi3.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer
 umodsi3.c.obj umodsi3.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer
 umodti3.c.obj umodti3.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer
+atomic.c.obj atomic.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer
 gcc_personality_v0.c.obj gcc_personality_v0.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer
 clear_cache.c.obj clear_cache.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer

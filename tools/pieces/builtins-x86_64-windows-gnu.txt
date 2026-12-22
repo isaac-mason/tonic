@@ -118,6 +118,7 @@ umodti3.c.obj umodti3.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -no
 emutls.c.obj emutls.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
 enable_execute_stack.c.obj enable_execute_stack.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
 eprintf.c.obj eprintf.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+atomic.c.obj atomic.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
 gcc_personality_v0.c.obj gcc_personality_v0.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
 clear_cache.c.obj clear_cache.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
 addtf3.c.obj addtf3.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
