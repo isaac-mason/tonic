@@ -151,6 +151,9 @@ def faults(documents):
                         found.append(f"{name}: {key} uploads {upload['name']} from a practice build")
         for key, job in jobs.items():
             for step in job["steps"]:
+                for line in step.get("run", "").splitlines():
+                    if re.match(r"\s*tar -cf \"?(tonic|raw)-", line) and not re.search(r"/out\"? \.$", line):
+                        found.append(f"{name}: {key} packages less than the whole output folder")
                 options = step.get("with", {})
                 if step.get("uses", "").startswith("actions/checkout@") and "repository" not in options and \
                         options.get("ref") != "${{ github.sha }}":
@@ -295,6 +298,11 @@ class Workflows(unittest.TestCase):
             return edit
         self.reject("both upload raw-tonic", upload("name", "raw-tonic"))
         self.reject("downloads raw", upload("name", "row-${{ inputs.host }}"))
+
+        def part(_, jobs):
+            step = next(step for step in jobs["build.yml"]["build"]["steps"] if step.get("name") == "Package")
+            step["run"] = step["run"].replace("/out .", "/out tonic $(cat build/stage1/tonic-build/tool-names.txt) lib")
+        self.reject("packages less than the whole output folder", part)
 
         def drop(_, jobs):
             for step in jobs["stage2-host.yml"]["package"]["steps"]:
