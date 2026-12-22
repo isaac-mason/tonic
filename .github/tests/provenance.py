@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -14,6 +15,13 @@ HOSTS = ["aarch64-macos", "x86_64-macos", "aarch64-linux", "x86_64-linux", "aarc
 A, B = "sha256:" + "a" * 64, "sha256:" + "b" * 64
 STAGE1, CLANG = ".github/workflows/stage1.yml", ".github/workflows/clang.yml"
 PRACTICE = ("--practice",)
+BUILT_LLVM = {
+    "aarch64-macos": "llvm-aarch64-macos",
+    "aarch64-linux": "llvm-aarch64-linux",
+    "x86_64-linux": "llvm-x86_64-linux",
+    "aarch64-windows": "llvm-cross-aarch64-windows",
+    "x86_64-windows": "llvm-cross-x86_64-windows",
+}
 GH = """#!/usr/bin/env python3
 import os, sys
 path = sys.argv[-1]
@@ -85,11 +93,14 @@ class Fixture(unittest.TestCase):
 
 
 class ProducerRun(Fixture):
-    def verify(self, producer=STAGE1, names=("tonic-aarch64-macos",), run=None, artifact=None, options=(), **env):
+    def verify(self, producer=STAGE1, names=("tonic-aarch64-macos",), run=None, artifact=None, options=(),
+               llvm=("llvm-aarch64-macos",), **env):
         (self.fake / "run").write_text(json.dumps(dict(
             {"id": 123, "path": producer, "head_sha": self.sha, "status": "completed", "conclusion": "success"},
             **(run or {}))))
         entries = [dict({"name": name, "expired": False, "digest": A}, **(artifact or {})) for name in names]
+        if producer == STAGE1:
+            entries += [{"name": name, "expired": False, "digest": B} for name in llvm]
         pages = [{"artifacts": entries[:1]}, {"artifacts": entries[1:]}]
         (self.fake / "artifacts").write_text("\n".join(json.dumps(page) for page in pages))
         return self.python("provenance.py", *options, "verify-run", "123", producer, self.work / "seed.json",
@@ -98,7 +109,7 @@ class ProducerRun(Fixture):
     def test_accepts_a_seed_at_this_revision(self):
         self.accept(self.verify())
         seed = json.loads((self.work / "seed.json").read_text())
-        self.assertEqual((seed["head_sha"], seed["artifacts"]), (self.sha, {"tonic-aarch64-macos": A}))
+        self.assertEqual((seed["head_sha"], seed["artifacts"]), (self.sha, {"tonic-aarch64-macos": A, "llvm-aarch64-macos": B}))
 
     def test_accepts_a_seed_whose_test_jobs_failed(self):
         self.accept(self.verify(run={"conclusion": "failure"}))
@@ -112,6 +123,20 @@ class ProducerRun(Fixture):
         self.reject(self.verify(artifact={"digest": "bad"}), "has no digest")
         self.reject(self.verify(artifact={"name": "other"}), "appears 0 times")
         self.reject(self.verify(names=("tonic-aarch64-macos",) * 2), "appears 2 times")
+
+    def test_release_refuses_a_seed_that_reused_llvm(self):
+        stage1 = (REPO / ".github/workflows/build.yml").read_text()
+        built = {f"llvm-{host}" for host in re.findall(r"\{ host: ([\w-]+)", stage1)}
+        crossed = {f"llvm-cross-{host}" for host in re.findall(r"cross: ([\w-]+-windows)", stage1)}
+        self.assertEqual(built | crossed, set(BUILT_LLVM.values()))
+        for builder, llvm in BUILT_LLVM.items():
+            with self.subTest(builder):
+                names = (f"tonic-{builder}",)
+                self.accept(self.verify(names=names, llvm=(llvm,)))
+                others = tuple(name for name in BUILT_LLVM.values() if name != llvm)
+                self.reject(self.verify(names=names, llvm=others), f"artifact {llvm} appears 0 times")
+                self.accept(self.verify(names=names, llvm=(), options=PRACTICE))
+        self.reject(self.verify(names=("tonic-other",)), "tonic-other is not a stage 1 compiler")
 
     def test_seed_from_another_commit_needs_identical_inputs(self):
         self.write("tests/check.sh", "changed")

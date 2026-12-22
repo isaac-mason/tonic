@@ -16,6 +16,13 @@ STAGE2 = ".github/workflows/stage2.yml"
 COMMIT = re.compile("[0-9a-f]{40}")
 SHA256 = re.compile("[0-9a-f]{64}")
 ARTIFACT = re.compile("sha256:[0-9a-f]{64}")
+BUILT_LLVM = {
+    "tonic-aarch64-macos": "llvm-aarch64-macos",
+    "tonic-aarch64-linux": "llvm-aarch64-linux",
+    "tonic-x86_64-linux": "llvm-x86_64-linux",
+    "tonic-aarch64-windows": "llvm-cross-aarch64-windows",
+    "tonic-x86_64-windows": "llvm-cross-x86_64-windows",
+}
 BUILDERS = {
     "aarch64-macos": ("aarch64-macos", "aarch64-macos"),
     "x86_64-macos": ("aarch64-macos", "x86_64-macos"),
@@ -114,8 +121,13 @@ def verify_run(args):
                 f"run {args.run} is {run.get('conclusion')!r}, not successful")
     artifacts = [entry for page in api(f"repos/{repository}/actions/runs/{args.run}/artifacts", paginate=True)
                  for entry in page.get("artifacts", [])]
+    names = list(args.artifacts)
+    if seed and not args.practice:
+        for name in args.artifacts:
+            require(name in BUILT_LLVM, f"{name} is not a stage 1 compiler")
+            names.append(BUILT_LLVM[name])
     digests = {}
-    for name in args.artifacts:
+    for name in names:
         matches = [entry for entry in artifacts if entry.get("name") == name]
         require(len(matches) == 1, f"artifact {name} appears {len(matches)} times in run {args.run}")
         require(not matches[0].get("expired"), f"artifact {name} of run {args.run} is expired")
