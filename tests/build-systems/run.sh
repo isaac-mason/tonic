@@ -161,10 +161,16 @@ cpu_family = '$arch'
 cpu = '$arch'
 endian = 'little'
 EOF
-    checked configure meson setup "$work/build" "$project" --cross-file "$work/cross.ini" --prefix "$work/install" \
+    prefix=$work/install
+    destination=
+    if [ "$host_os" = windows ] && [ "$(target_os "$target")" != windows ]; then
+        prefix=/install
+        destination=$work
+    fi
+    checked configure env MSYS2_ARG_CONV_EXCL=/install meson setup "$work/build" "$project" --cross-file "$work/cross.ini" --prefix "$prefix" \
         --libdir lib --buildtype release --default-library "$mode" || return 1
     checked build meson compile -C "$work/build" -j "$jobs" || return 1
-    checked install meson install -C "$work/build" || return 1
+    checked install env DESTDIR="$destination" meson install -C "$work/build" || return 1
     check_install
 }
 
