@@ -1,0 +1,234 @@
+diff --git a/src/compile_database.cpp b/src/compile_database.cpp
+--- a/src/compile_database.cpp
++++ b/src/compile_database.cpp
+@@ -81,15 +81,6 @@ void writeCompileDatabase(const Compilation &compilation, const CommandLine &lin
+         driver.Diag(clang::diag::err_drv_compilationdatabase) << file << code.message();
+     };
+     std::unique_ptr<llvm::raw_fd_ostream> stream;
+-    std::string written = path;
+-    auto finish = [&] {
+-        stream->close();
+-        if (std::error_code code = stream->error()) {
+-            stream->clear_error();
+-            report(written, code);
+-        }
+-        stream.reset();
+-    };
+     for (const Command &job : compilation.getJobs()) {
+         if (llvm::StringRef(job.getCreator().getName()) != "clang" || job.getInputInfos().empty() || job.getArguments().empty() ||
+             llvm::StringRef(job.getArguments().front()) != "-cc1") {
+@@ -117,14 +108,7 @@ void writeCompileDatabase(const Compilation &compilation, const CommandLine &lin
+                 return;
+             }
+             stream = std::make_unique<llvm::raw_fd_ostream>(descriptor, true);
+-            written = file.str().str();
+         }
+         writeRecord(*stream, compilation, job, line, target, self);
+-        if (!combined) {
+-            finish();
+-        }
+-    }
+-    if (stream) {
+-        finish();
+     }
+ }
+diff --git a/src/glibc_stubs.cpp b/src/glibc_stubs.cpp
+--- a/src/glibc_stubs.cpp
++++ b/src/glibc_stubs.cpp
+@@ -2,7 +2,6 @@
+ 
+ #include "driver.h"
+ #include "glibc_symbols.h"
+-#include "pieces/common.h"
+ #include "llvm/Support/FileSystem.h"
+ #include "llvm/Support/MemoryBuffer.h"
+ 
+@@ -155,8 +154,14 @@ bool generateGlibcStubs(PieceSession &session, const Target &target, const Sysro
+     std::string buildError;
+     auto builder = [&](const std::string &workDirectory, CacheBuildResult &result, std::string &buildError) {
+         std::string mapPath = workDirectory + "/all.map";
+-        if (!writeFile(mapPath, versionMap, buildError)) {
+-            return false;
++        {
++            std::error_code writeError;
++            llvm::raw_fd_ostream map(mapPath, writeError);
++            if (writeError) {
++                buildError = "unable to write " + mapPath;
++                return false;
++            }
++            map << versionMap;
+         }
+ 
+         std::vector<GlibcSymbol> symbols;
+@@ -173,13 +178,17 @@ bool generateGlibcStubs(PieceSession &session, const Target &target, const Sysro
+             std::string assembly = generateAssembly(abilists, symbols, index);
+             std::string assemblyPath = workDirectory + "/" + library.name + ".s";
+             std::string objectPath = workDirectory + "/" + library.name + ".o";
+-            if (!writeFile(assemblyPath, assembly, buildError)) {
+-                return false;
+-            }
+-            if (runCompiler(compiler, {"-target", target.name, "-fno-integrated-cc1", "-c", assemblyPath, "-o", objectPath}) != 0) {
+-                if (canWrite(objectPath, buildError)) {
+-                    buildError = "unable to assemble the glibc stub for lib" + std::string(library.name);
++            {
++                std::error_code writeError;
++                llvm::raw_fd_ostream file(assemblyPath, writeError);
++                if (writeError) {
++                    buildError = "unable to write " + assemblyPath;
++                    return false;
+                 }
++                file << assembly;
++            }
++            if (runCompiler(compiler, {"-target", target.name, "-c", assemblyPath, "-o", objectPath}) != 0) {
++                buildError = "unable to assemble the glibc stub for lib" + std::string(library.name);
+                 return false;
+             }
+             std::string soname = strcmp(library.name, "ld") == 0 ? dynamicLinkerFileName(target)
+@@ -189,9 +198,7 @@ bool generateGlibcStubs(PieceSession &session, const Target &target, const Sysro
+             if (runLinker(LinkerFlavor::Elf,
+                           {"-shared", "-soname", soname, "--version-script", mapPath, "--no-undefined-version", "-z", "notext",
+                            "--build-id=none", "-o", sharedPath, objectPath}) != 0) {
+-                if (canWrite(sharedPath, buildError)) {
+-                    buildError = "unable to link lib" + std::string(library.name) + ".so";
+-                }
++                buildError = "unable to link lib" + std::string(library.name) + ".so";
+                 return false;
+             }
+             llvm::sys::fs::remove(assemblyPath);
+diff --git a/src/mingw_implibs.cpp b/src/mingw_implibs.cpp
+--- a/src/mingw_implibs.cpp
++++ b/src/mingw_implibs.cpp
+@@ -6,11 +6,8 @@
+ #include "llvm/BinaryFormat/COFF.h"
+ #include "llvm/Object/COFFImportFile.h"
+ #include "llvm/Object/COFFModuleDefinition.h"
+-#include "llvm/Support/CrashRecoveryContext.h"
+-#include "llvm/Support/ErrorHandling.h"
+ #include "llvm/Support/FileSystem.h"
+ #include "llvm/Support/MemoryBuffer.h"
+-#include "llvm/Support/Process.h"
+ 
+ #include <algorithm>
+ #include <map>
+@@ -98,27 +95,6 @@ std::vector<std::string> definitionNames(const Sysroot &sysroot, const std::stri
+     return {name};
+ }
+ 
+-bool writeLibrary(const std::string &dllName, const std::string &path, llvm::ArrayRef<llvm::object::COFFShortExport> exports, llvm::COFF::MachineTypes machine, std::string &error) {
+-    std::string failure;
+-    auto fail = [](void *message, const char *reason, bool) {
+-        *static_cast<std::string *>(message) = reason;
+-        llvm::sys::Process::Exit(1);
+-    };
+-    llvm::ScopedFatalErrorHandler handler(fail, &failure);
+-    llvm::CrashRecoveryContext::Enable();
+-    llvm::CrashRecoveryContext recovery;
+-    bool finished = recovery.RunSafely([&] {
+-        if (llvm::Error written = llvm::object::writeImportLibrary(dllName, path, exports, machine, true)) {
+-            failure = toString(std::move(written));
+-        }
+-    });
+-    if (finished && failure.empty()) {
+-        return true;
+-    }
+-    error = "unable to write " + path + ": " + (failure.empty() ? "the import library writer crashed" : failure);
+-    return false;
+-}
+-
+ }
+ 
+ bool mingwImportLibraryAvailable(const Target &target, const Sysroot &sysroot, const std::string &name) {
+@@ -194,9 +170,7 @@ bool generateMingwImportLibrary(PieceSession &session, const Target &target, con
+             if (StringRef(definition).ends_with(".def.in")) {
+                 preprocessed = workDirectory + "/" + parts[index] + ".def";
+                 if (runCompiler(compiler, {"-target", target.name, "-w", "-E", "-P", "-x", "c", "-I", sysroot.libc + "/mingw/def-include", definition, "-o", preprocessed}) != 0) {
+-                    if (canWrite(preprocessed, builderError)) {
+-                        builderError = "unable to preprocess " + definition;
+-                    }
++                    builderError = "unable to preprocess " + definition;
+                     return false;
+                 }
+             }
+@@ -227,7 +201,8 @@ bool generateMingwImportLibrary(PieceSession &session, const Target &target, con
+ 
+                 std::string dllName = parsed->OutputFile.empty() ? parts[index] + ".dll" : parsed->OutputFile;
+                 std::string path = workDirectory + "/" + parts[index] + ".lib";
+-                if (!writeLibrary(dllName, path, exports, machine, builderError)) {
++                if (Error failure = writeImportLibrary(dllName, path, exports, machine, true)) {
++                    builderError = definition + ": " + toString(std::move(failure));
+                     return false;
+                 }
+                 result.outputs.push_back(parts[index] + ".lib");
+diff --git a/src/pieces.cpp b/src/pieces.cpp
+--- a/src/pieces.cpp
++++ b/src/pieces.cpp
+@@ -1,5 +1,4 @@
+ #include "pieces.h"
+-#include "pieces/common.h"
+ 
+ #include "llvm/ADT/STLExtras.h"
+ #include "llvm/ADT/StringRef.h"
+@@ -228,11 +227,20 @@ bool executeCommand(const PieceRunnerOptions &options, const std::string &workDi
+     if (needsResponse) {
+         size_t index = responseCounter.fetch_add(1);
+         responsePath = joinPath(workDirectory, "response-" + std::to_string(index) + ".rsp");
+-        std::string contents;
++        std::error_code ec;
++        llvm::raw_fd_ostream stream(responsePath, ec, llvm::sys::fs::OF_Text);
++        if (ec) {
++            error = "write response file '" + responsePath + "': " + ec.message();
++            return false;
++        }
+         for (size_t i = 1; i < arguments.size(); ++i)
+-            contents += quoteResponseArgument(arguments[i]) + ' ';
+-        if (!writeFile(responsePath, contents, error, llvm::sys::fs::OF_Text))
++            stream << quoteResponseArgument(arguments[i]) << ' ';
++        stream.flush();
++        if (stream.has_error()) {
++            error = "write response file '" + responsePath + "': " + stream.error().message();
++            stream.clear_error();
+             return false;
++        }
+         runCommand.clear();
+         runCommand.push_back(options.tonic);
+         runCommand.push_back(arguments[0]);
+diff --git a/src/pieces/common.h b/src/pieces/common.h
+--- a/src/pieces/common.h
++++ b/src/pieces/common.h
+@@ -4,7 +4,6 @@
+ #include "llvm/Support/FileSystem.h"
+ #include "llvm/Support/MemoryBuffer.h"
+ #include "llvm/Support/Path.h"
+-#include "llvm/Support/raw_ostream.h"
+ 
+ #include "target.h"
+ 
+@@ -24,28 +23,6 @@ inline std::string fileNameOf(const std::string &path) {
+     return llvm::sys::path::filename(path).str();
+ }
+ 
+-inline bool writeFile(const std::string &path, llvm::StringRef contents, std::string &error, llvm::sys::fs::OpenFlags flags = llvm::sys::fs::OF_None) {
+-    std::error_code ec;
+-    llvm::raw_fd_ostream stream(path, ec, flags);
+-    if (!ec) {
+-        stream << contents;
+-        stream.close();
+-        ec = stream.error();
+-        stream.clear_error();
+-    }
+-    if (ec) {
+-        error = "unable to write " + path + ": " + ec.message();
+-        return false;
+-    }
+-    return true;
+-}
+-
+-inline bool canWrite(const std::string &path, std::string &error) {
+-    bool written = writeFile(path, std::string(1 << 20, 'x'), error);
+-    llvm::sys::fs::remove(path);
+-    return written;
+-}
+-
+ inline bool readDirectory(const std::string &path, std::vector<std::string> &names, std::string &error) {
+     std::error_code ec;
+     llvm::sys::fs::directory_iterator iterator(path, ec, false);

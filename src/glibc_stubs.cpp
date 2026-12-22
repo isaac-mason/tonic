@@ -2,6 +2,7 @@
 
 #include "driver.h"
 #include "glibc_symbols.h"
+#include "pieces/common.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/MemoryBuffer.h"
 
@@ -154,14 +155,8 @@ bool generateGlibcStubs(PieceSession &session, const Target &target, const Sysro
     std::string buildError;
     auto builder = [&](const std::string &workDirectory, CacheBuildResult &result, std::string &buildError) {
         std::string mapPath = workDirectory + "/all.map";
-        {
-            std::error_code writeError;
-            llvm::raw_fd_ostream map(mapPath, writeError);
-            if (writeError) {
-                buildError = "unable to write " + mapPath;
-                return false;
-            }
-            map << versionMap;
+        if (!writeFile(mapPath, versionMap, buildError)) {
+            return false;
         }
 
         std::vector<GlibcSymbol> symbols;
@@ -178,17 +173,13 @@ bool generateGlibcStubs(PieceSession &session, const Target &target, const Sysro
             std::string assembly = generateAssembly(abilists, symbols, index);
             std::string assemblyPath = workDirectory + "/" + library.name + ".s";
             std::string objectPath = workDirectory + "/" + library.name + ".o";
-            {
-                std::error_code writeError;
-                llvm::raw_fd_ostream file(assemblyPath, writeError);
-                if (writeError) {
-                    buildError = "unable to write " + assemblyPath;
-                    return false;
-                }
-                file << assembly;
+            if (!writeFile(assemblyPath, assembly, buildError)) {
+                return false;
             }
-            if (runCompiler(compiler, {"-target", target.name, "-c", assemblyPath, "-o", objectPath}) != 0) {
-                buildError = "unable to assemble the glibc stub for lib" + std::string(library.name);
+            if (runCompiler(compiler, {"-target", target.name, "-fno-integrated-cc1", "-c", assemblyPath, "-o", objectPath}) != 0) {
+                if (canWrite(objectPath, buildError)) {
+                    buildError = "unable to assemble the glibc stub for lib" + std::string(library.name);
+                }
                 return false;
             }
             std::string soname = strcmp(library.name, "ld") == 0 ? dynamicLinkerFileName(target)
@@ -198,7 +189,9 @@ bool generateGlibcStubs(PieceSession &session, const Target &target, const Sysro
             if (runLinker(LinkerFlavor::Elf,
                           {"-shared", "-soname", soname, "--version-script", mapPath, "--no-undefined-version", "-z", "notext",
                            "--build-id=none", "-o", sharedPath, objectPath}) != 0) {
-                buildError = "unable to link lib" + std::string(library.name) + ".so";
+                if (canWrite(sharedPath, buildError)) {
+                    buildError = "unable to link lib" + std::string(library.name) + ".so";
+                }
                 return false;
             }
             llvm::sys::fs::remove(assemblyPath);

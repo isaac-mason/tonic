@@ -6,8 +6,11 @@
 #include "llvm/BinaryFormat/COFF.h"
 #include "llvm/Object/COFFImportFile.h"
 #include "llvm/Object/COFFModuleDefinition.h"
+#include "llvm/Support/CrashRecoveryContext.h"
+#include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/MemoryBuffer.h"
+#include "llvm/Support/Process.h"
 
 #include <algorithm>
 #include <map>
@@ -95,6 +98,27 @@ std::vector<std::string> definitionNames(const Sysroot &sysroot, const std::stri
     return {name};
 }
 
+bool writeLibrary(const std::string &dllName, const std::string &path, llvm::ArrayRef<llvm::object::COFFShortExport> exports, llvm::COFF::MachineTypes machine, std::string &error) {
+    std::string failure;
+    auto fail = [](void *message, const char *reason, bool) {
+        *static_cast<std::string *>(message) = reason;
+        llvm::sys::Process::Exit(1);
+    };
+    llvm::ScopedFatalErrorHandler handler(fail, &failure);
+    llvm::CrashRecoveryContext::Enable();
+    llvm::CrashRecoveryContext recovery;
+    bool finished = recovery.RunSafely([&] {
+        if (llvm::Error written = llvm::object::writeImportLibrary(dllName, path, exports, machine, true)) {
+            failure = toString(std::move(written));
+        }
+    });
+    if (finished && failure.empty()) {
+        return true;
+    }
+    error = "unable to write " + path + ": " + (failure.empty() ? "the import library writer crashed" : failure);
+    return false;
+}
+
 }
 
 bool mingwImportLibraryAvailable(const Target &target, const Sysroot &sysroot, const std::string &name) {
@@ -170,7 +194,9 @@ bool generateMingwImportLibrary(PieceSession &session, const Target &target, con
             if (StringRef(definition).ends_with(".def.in")) {
                 preprocessed = workDirectory + "/" + parts[index] + ".def";
                 if (runCompiler(compiler, {"-target", target.name, "-w", "-E", "-P", "-x", "c", "-I", sysroot.libc + "/mingw/def-include", definition, "-o", preprocessed}) != 0) {
-                    builderError = "unable to preprocess " + definition;
+                    if (canWrite(preprocessed, builderError)) {
+                        builderError = "unable to preprocess " + definition;
+                    }
                     return false;
                 }
             }
@@ -201,8 +227,7 @@ bool generateMingwImportLibrary(PieceSession &session, const Target &target, con
 
                 std::string dllName = parsed->OutputFile.empty() ? parts[index] + ".dll" : parsed->OutputFile;
                 std::string path = workDirectory + "/" + parts[index] + ".lib";
-                if (Error failure = writeImportLibrary(dllName, path, exports, machine, true)) {
-                    builderError = definition + ": " + toString(std::move(failure));
+                if (!writeLibrary(dllName, path, exports, machine, builderError)) {
                     return false;
                 }
                 result.outputs.push_back(parts[index] + ".lib");

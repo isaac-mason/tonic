@@ -89,6 +89,8 @@ if [ "$writable" = 0 ]; then
             cat "$scratch/missing.trace" >&2
         }
     done
+else
+    echo "cache-use: SKIPPED on $host_os: a read-only cache without the piece, because this user can still write to the cache"
 fi
 chmod -R u+w "$scratch/cache"
 

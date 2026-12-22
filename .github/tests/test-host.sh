@@ -189,7 +189,9 @@ EOF
 
 for script in .github/scripts/build-systems.sh tests/link-defaults.sh tests/macos-unwind.sh tests/driver-options.sh tests/linker-wrapper.py tests/unicode.py tests/compile-database.py tests/driver-jobs.sh tests/mingw-libc.sh \
     tests/libcxx-config.sh tests/glibc-symbols.sh tests/macos-images.py tests/cmake-checks.sh tests/piece-stale.sh tests/piece-rebuild.sh \
-    tests/cache-use.sh; do
+    tests/cache-use.sh \
+    tests/cache-faults.sh \
+    tests/small-disk.sh; do
     write_stub "$script" < /dev/null
 done
 

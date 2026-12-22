@@ -1,4 +1,5 @@
 #include "pieces.h"
+#include "pieces/common.h"
 
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringRef.h"
@@ -227,20 +228,11 @@ bool executeCommand(const PieceRunnerOptions &options, const std::string &workDi
     if (needsResponse) {
         size_t index = responseCounter.fetch_add(1);
         responsePath = joinPath(workDirectory, "response-" + std::to_string(index) + ".rsp");
-        std::error_code ec;
-        llvm::raw_fd_ostream stream(responsePath, ec, llvm::sys::fs::OF_Text);
-        if (ec) {
-            error = "write response file '" + responsePath + "': " + ec.message();
-            return false;
-        }
+        std::string contents;
         for (size_t i = 1; i < arguments.size(); ++i)
-            stream << quoteResponseArgument(arguments[i]) << ' ';
-        stream.flush();
-        if (stream.has_error()) {
-            error = "write response file '" + responsePath + "': " + stream.error().message();
-            stream.clear_error();
+            contents += quoteResponseArgument(arguments[i]) + ' ';
+        if (!writeFile(responsePath, contents, error, llvm::sys::fs::OF_Text))
             return false;
-        }
         runCommand.clear();
         runCommand.push_back(options.tonic);
         runCommand.push_back(arguments[0]);

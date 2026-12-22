@@ -1,0 +1,191 @@
+#!/bin/sh
+set -eu
+
+if [ "$#" -ne 1 ]; then
+    echo "usage: $0 <tonic>" >&2
+    exit 2
+fi
+
+here=$(cd "$(dirname "$0")" && pwd)
+. "$here/host.sh"
+tonic=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
+
+case "$host_os" in
+    macos)
+        ;;
+    linux)
+        root=
+        if [ "$(id -u)" != 0 ]; then
+            root='sudo -n'
+            if ! sudo -n true 2> /dev/null; then
+                echo "small-disk: SKIPPED on linux: mounting a small tmpfs needs root or sudo without a password"
+                exit 0
+            fi
+        fi
+        ;;
+    *)
+        echo "small-disk: SKIPPED on $host_os: this test only knows how to make a small disk on linux and macos"
+        exit 0
+        ;;
+esac
+
+python=$(command -v python3 || command -v python)
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/tonic-small-disk.XXXXXX")
+scratch=$(cd "$scratch" && pwd)
+disk=$scratch/disk
+mounted=0
+cleanup() {
+    if [ "$mounted" = 1 ]; then
+        if [ "$host_os" = macos ]; then
+            hdiutil detach -quiet "$disk" || hdiutil detach -quiet -force "$disk"
+        else
+            $root umount "$disk"
+        fi
+    fi
+    rm -rf "$scratch"
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+mkdir "$disk"
+cd "$scratch"
+
+if [ "$host_os" = macos ]; then
+    hdiutil create -quiet -size 12m -fs HFS+ -volname tonic-small-disk small.dmg
+    hdiutil attach -quiet -nobrowse -mountpoint "$disk" small.dmg
+else
+    $root mount -t tmpfs -o size=12m,mode=1777 tmpfs "$disk"
+fi
+mounted=1
+
+cat > start.c <<'EOF'
+int main(void) { return 0; }
+int __libc_start_main(void) { return 0; }
+void _init(void) {}
+void _fini(void) {}
+EOF
+cat > divide.c <<'EOF'
+volatile unsigned __int128 value = 9;
+void _start(void) {
+    value = value / value;
+    for (;;) {}
+}
+EOF
+cat > puts.c <<'EOF'
+int puts(const char *);
+void _start(void) {
+    puts("x");
+    for (;;) {}
+}
+EOF
+cat > exit.c <<'EOF'
+int __stdcall ExitProcess(unsigned);
+void mainCRTStartup(void) { ExitProcess(3); }
+EOF
+
+"$python" -B - "$tonic" "$disk" <<'EOF'
+import errno
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+
+tonic, disk = sys.argv[1], pathlib.Path(sys.argv[2])
+cache, filler = disk / "cache", disk / "filler"
+LIMIT = 120
+CASES = {
+    "start_file": (range(0, 65, 8), ["-target", "x86_64-linux-musl", "-nodefaultlibs", "start.c", "-o", "start"]),
+    "compiler_rt": ((0, 700, 1400, 3000), ["-target", "x86_64-linux-none", "divide.c", "-o", "divide"]),
+    "import_library": ((*range(0, 65, 4), 512), ["-target", "x86_64-windows-gnu", "-nostdlib", "exit.c", "-lkernel32", "-o", "exit.exe"]),
+    "glibc_stubs": ((*range(0, 751, 50), 3000), ["-target", "aarch64-linux-gnu", "-nostdlib", "puts.c", "-lc", "-o", "puts"]),
+}
+
+
+def link(folder, arguments):
+    output = pathlib.Path(arguments[-1])
+    output.unlink(missing_ok=True)
+    try:
+        result = subprocess.run([tonic, "cc", *arguments], env=dict(os.environ, TONIC_GLOBAL_CACHE_DIR=str(folder)),
+                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=LIMIT)
+    except subprocess.TimeoutExpired:
+        return None, f"still running after {LIMIT} s", None
+    contents = output.read_bytes() if output.exists() else None
+    return result.returncode, result.stdout.decode(errors="replace"), contents
+
+
+def fill(free):
+    size = 0
+    with open(filler, "wb", buffering=0) as file:
+        for block in (65536, 4096):
+            try:
+                while True:
+                    size += file.write(b"\1" * block)
+            except OSError as error:
+                if error.errno != errno.ENOSPC:
+                    raise
+        os.fsync(file.fileno())
+        file.truncate(max(size - free * 1024, 0))
+        os.fsync(file.fileno())
+
+
+def faults(arguments, expected, free):
+    shutil.rmtree(cache, ignore_errors=True)
+    filler.unlink(missing_ok=True)
+    fill(free)
+    code, text, contents = link(cache, arguments)
+    left = [path.name for path in (cache / "tmp").glob("tmp-*")]
+    found = []
+    if code == 0:
+        if contents != expected:
+            found.append("made another program")
+    else:
+        for part in ("No space left on device", str(cache)):
+            if part not in text:
+                found.append(f"does not name {part}")
+        for part in ("LLVM ERROR", "PLEASE submit", "Stack dump", ".def.in"):
+            if part in text:
+                found.append(f"says {part}")
+    if left:
+        found.append(f"left {' '.join(left)}")
+    filler.unlink()
+    again, later, contents = link(cache, arguments)
+    if again != 0 or contents != expected:
+        found.append(f"the next link with space again: exit {again}, {'another' if contents else 'no'} program\n{later}")
+    return code, text, found
+
+
+failed = []
+for name, (levels, arguments) in CASES.items():
+    code, text, expected = link(pathlib.Path("clean-" + name).absolute(), arguments)
+    if code != 0 or not expected:
+        sys.exit(f"small-disk: {name}: a link with enough space: exit {code}\n{text}")
+    codes = []
+    for free in levels:
+        code, text, found = faults(arguments, expected, free)
+        codes.append(code)
+        if found:
+            failed.append(name)
+            print(f"small-disk: {name} with {free} KB free: exit {code}: {'; '.join(found)}\n{text[:1500]}", file=sys.stderr)
+    if 0 not in codes or not any(codes):
+        failed.append(name)
+        print(f"small-disk: {name}: the free space tried does not reach both a full disk and a finished link", file=sys.stderr)
+    print(f"small-disk: {name}: {len(codes)} links, {sum(code != 0 for code in codes)} with the disk full", flush=True)
+shutil.rmtree(cache, ignore_errors=True)
+fragments = disk / "fragments"
+fragments.mkdir()
+for name, option, target in (("combined_database", "-MJ", disk / "database.json"),
+                             ("database_fragments", "-gen-cdb-fragment-path", fragments)):
+    if option == "-MJ":
+        target.write_bytes(b"")
+    fill(0)
+    code, text, _ = link(pathlib.Path("clean-start_file").absolute(),
+                         ["-target", "x86_64-linux-musl", "-c", "start.c", option, str(target), "-o", "start.o"])
+    if code == 0 or str(target) not in text or "No space left on device" not in text or "LLVM ERROR" in text:
+        failed.append(name)
+        print(f"small-disk: {name} with a full disk: exit {code}\n{text[:1500]}", file=sys.stderr)
+    filler.unlink()
+    print(f"small-disk: {name}: 1 compile", flush=True)
+if failed:
+    sys.exit(f"small-disk: failed {', '.join(dict.fromkeys(failed))}")
+print("small-disk: PASS")
+EOF

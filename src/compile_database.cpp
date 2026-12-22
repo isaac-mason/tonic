@@ -81,6 +81,15 @@ void writeCompileDatabase(const Compilation &compilation, const CommandLine &lin
         driver.Diag(clang::diag::err_drv_compilationdatabase) << file << code.message();
     };
     std::unique_ptr<llvm::raw_fd_ostream> stream;
+    std::string written = path;
+    auto finish = [&] {
+        stream->close();
+        if (std::error_code code = stream->error()) {
+            stream->clear_error();
+            report(written, code);
+        }
+        stream.reset();
+    };
     for (const Command &job : compilation.getJobs()) {
         if (llvm::StringRef(job.getCreator().getName()) != "clang" || job.getInputInfos().empty() || job.getArguments().empty() ||
             llvm::StringRef(job.getArguments().front()) != "-cc1") {
@@ -108,7 +117,14 @@ void writeCompileDatabase(const Compilation &compilation, const CommandLine &lin
                 return;
             }
             stream = std::make_unique<llvm::raw_fd_ostream>(descriptor, true);
+            written = file.str().str();
         }
         writeRecord(*stream, compilation, job, line, target, self);
+        if (!combined) {
+            finish();
+        }
+    }
+    if (stream) {
+        finish();
     }
 }

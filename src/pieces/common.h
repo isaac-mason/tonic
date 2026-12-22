@@ -4,6 +4,7 @@
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Path.h"
+#include "llvm/Support/raw_ostream.h"
 
 #include "target.h"
 
@@ -21,6 +22,28 @@ inline bool startsWith(llvm::StringRef text, llvm::StringRef prefix) {
 
 inline std::string fileNameOf(const std::string &path) {
     return llvm::sys::path::filename(path).str();
+}
+
+inline bool writeFile(const std::string &path, llvm::StringRef contents, std::string &error, llvm::sys::fs::OpenFlags flags = llvm::sys::fs::OF_None) {
+    std::error_code ec;
+    llvm::raw_fd_ostream stream(path, ec, flags);
+    if (!ec) {
+        stream << contents;
+        stream.close();
+        ec = stream.error();
+        stream.clear_error();
+    }
+    if (ec) {
+        error = "unable to write " + path + ": " + ec.message();
+        return false;
+    }
+    return true;
+}
+
+inline bool canWrite(const std::string &path, std::string &error) {
+    bool written = writeFile(path, std::string(1 << 20, 'x'), error);
+    llvm::sys::fs::remove(path);
+    return written;
 }
 
 inline bool readDirectory(const std::string &path, std::vector<std::string> &names, std::string &error) {

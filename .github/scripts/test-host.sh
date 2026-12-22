@@ -157,6 +157,8 @@ phase_cache() {
     check tests/piece-stale.sh "$tonic"
     check tests/piece-rebuild.sh "$tonic"
     check tests/cache-use.sh "$tonic"
+    check tests/cache-faults.sh "$tonic"
+    check tests/small-disk.sh "$tonic"
 }
 
 phase_build_systems() {
