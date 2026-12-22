@@ -287,4 +287,60 @@ find_library(LIBRARY tonic_machine REQUIRED)
 EOF
 searches named-machine "$work/named" -DCMAKE_PREFIX_PATH="$search/machine"
 searches switched-on "$work/named" -DCMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH=ON -DLIBRARY=unused
+
+config=$work/pkg-config
+mkdir -p "$config/plain"
+cat > "$config/plain/CMakeLists.txt" <<'EOF'
+cmake_minimum_required(VERSION 3.24)
+project(plain NONE)
+find_package(PkgConfig REQUIRED)
+EOF
+if ! command -v pkg-config > /dev/null 2>&1; then
+    echo "pkg-config not checked: it is not installed"
+elif ! cmake -G Ninja -S "$config/plain" -B "$config/plain/build" > "$work/log" 2>&1; then
+    echo "pkg-config not checked: CMake cannot run $(command -v pkg-config) without tonic either"
+else
+    for place in variable environment named library; do
+        mkdir -p "$config/$place/lib/pkgconfig" "$config/$place/include"
+        printf 'prefix=%s\nName: %s\nDescription: %s\nVersion: 1\nLibs: -L${prefix}/lib -ltonic_%s\nCflags: -I${prefix}/include\n' \
+            "$config/$place" "$place" "$place" "$place" > "$config/$place/lib/pkgconfig/tonic_$place.pc"
+    done
+    cat > "$config/CMakeLists.txt" <<'EOF'
+cmake_minimum_required(VERSION 3.24)
+project(config NONE)
+find_package(PkgConfig REQUIRED)
+foreach(name IN LISTS FOUND)
+    pkg_check_modules(${name} REQUIRED ${name})
+endforeach()
+foreach(name IN LISTS HIDDEN)
+    pkg_check_modules(hidden QUIET ${name})
+    if(hidden_FOUND)
+        message(SEND_ERROR "pkg-config finds ${name}, which the user did not name")
+    endif()
+endforeach()
+EOF
+    configures() {
+        label=$1
+        target=$2
+        folder=$3
+        shift 3
+        if env ${folder:+"PKG_CONFIG_LIBDIR=$folder"} CMAKE_PREFIX_PATH="$config/environment" PKG_CONFIG_PATH="$config/named/lib/pkgconfig" \
+            cmake -G Ninja -S "$config" -B "$config/$target-$label" -DCMAKE_TOOLCHAIN_FILE="$root/cmake/tonic.cmake" -DTONIC_EXECUTABLE="$tonic" \
+            -DTONIC_TARGET="$target" -DCMAKE_PREFIX_PATH="$config/variable" "$@" > "$work/log" 2>&1; then
+            echo "$target pkg-config $label: only what the user named is found"
+        else
+            failed=1
+            cat "$work/log" >&2
+            echo "$target pkg-config $label: the wrong packages are found"
+        fi
+    }
+    machine=$(env -u PKG_CONFIG_PATH -u PKG_CONFIG_LIBDIR pkg-config --list-all 2> /dev/null | sed -e 's/ .*//' -e '/^pkg-config$/d' -e '/^pkgconf$/d' | sed -n 1p)
+    echo "pkg-config of this machine lists ${machine:-no packages, so none can be hidden}"
+    crossed=x86_64-linux-musl
+    if [ "$native" = "$crossed" ]; then crossed=aarch64-linux-musl; fi
+    for target in "$native" "$crossed"; do
+        configures packages "$target" "" -DFOUND="tonic_variable;tonic_environment;tonic_named" -DHIDDEN="$machine"
+        configures folder "$target" "$config/library/lib/pkgconfig" -DFOUND=tonic_library
+    done
+fi
 exit $failed

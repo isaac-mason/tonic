@@ -24,6 +24,9 @@ libc++.
 
 `TONIC_TARGET` defaults to the host.
 
+Set `PKG_CONFIG_LIBDIR` to the target's `pkgconfig` folder for anything that calls `pkg-config` outside CMake's configure step,
+or it offers this machine's libraries.
+
 ## Building from source
 
     ./bootstrap

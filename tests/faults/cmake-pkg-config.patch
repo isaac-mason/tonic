@@ -1,0 +1,12 @@
+diff --git a/cmake/tonic.cmake b/cmake/tonic.cmake
+--- a/cmake/tonic.cmake
++++ b/cmake/tonic.cmake
+@@ -102,7 +102,7 @@ if(tonic_system STREQUAL "Darwin")
+ endif()
+ 
+ get_filename_component(tonic_directory "${TONIC_EXECUTABLE}" DIRECTORY)
+-if(NOT DEFINED ENV{PKG_CONFIG_LIBDIR})
++if(FALSE)
+     file(TO_NATIVE_PATH "${tonic_directory}/lib/libc/pkgconfig" tonic_path)
+     set(ENV{PKG_CONFIG_LIBDIR} "${tonic_path}")
+ endif()
