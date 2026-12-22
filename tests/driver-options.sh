@@ -68,6 +68,36 @@ echo '#include <windows.h>
 runs '_WIN32_WINNT' cc -target x86_64-windows-gnu -Werror -D_WIN32_WINNT=0x0601 -c version.c -o version.o
 runs '_WIN32_WINNT, separate' cc -target x86_64-windows-gnu -Werror -D _WIN32_WINNT=0x0601 -c version.c -o version.o
 
+refuses() {
+    label=$1
+    expected=$2
+    shift 2
+    if "$tonic" "$@" > out 2> log; then
+        fail "$label: accepted"
+    elif ! grep -q -- "$expected" log; then
+        fail "$label: $(head -n 3 log)"
+    fi
+}
+echo '#include <stdio.h>' > libc.cpp
+echo '#include <cpuid.h>' > builtin.cpp
+echo '#include <string>' > cxx.cpp
+for target in x86_64-linux-musl x86_64-linux-gnu x86_64-macos x86_64-windows-gnu; do
+    for option in -O0 -nostdinc++; do
+        runs "$target $option stdio.h" cc -target "$target" "$option" -c libc.cpp -o header.o
+        runs "$target $option cpuid.h" cc -target "$target" "$option" -c builtin.cpp -o header.o
+    done
+    runs "$target string" cc -target "$target" -c cxx.cpp -o header.o
+    for option in -nostdinc++ -nostdlibinc -nostdinc; do
+        refuses "$target $option string" "'string' file not found" cc -target "$target" "$option" -c cxx.cpp -o header.o
+    done
+    for option in -nostdlibinc -nostdinc; do
+        refuses "$target $option stdio.h" "'stdio.h' file not found" cc -target "$target" "$option" -c libc.cpp -o header.o
+    done
+    runs "$target -nostdlibinc cpuid.h" cc -target "$target" -nostdlibinc -c builtin.cpp -o header.o
+    refuses "$target -nostdinc cpuid.h" "'cpuid.h' file not found" cc -target "$target" -nostdinc -c builtin.cpp -o header.o
+    refuses "$target -nobuiltininc cpuid.h" "'cpuid.h' file not found" cc -target "$target" -nobuiltininc -c builtin.cpp -o header.o
+done
+
 if [ "$failures" -ne 0 ]; then
     echo "driver options: $failures failed" >&2
     exit 1
