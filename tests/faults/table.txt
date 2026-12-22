@@ -48,6 +48,7 @@ silent-dry-run | any | tests/driver-options.sh "$tonic" | driver-options: -targe
 macos-minimum | any | tests/driver-options.sh "$tonic" | driver-options: arm64-apple-darwin23 -mmacosx-version-min=12.0 gives
 header-order | any | tests/driver-options.sh "$tonic" | driver-options: x86_64-linux-musl -isystem:
 builtin-header-order | any | tests/driver-options.sh "$tonic" | driver-options: x86_64-macos -nobuiltininc -ibuiltininc changes the header folders
+named-sdk | any | tests/driver-options.sh "$tonic" | driver-options: aarch64-macos -isysroot sdk searches: sdk/usr/include,libc++,libc++abi,clang
 windows-version | any | tests/driver-options.sh "$tonic" | driver-options: _WIN32_WINNT:
 host-target | any | tests/driver-options.sh "$tonic" | driver-options: host target:
 empty-target | any | tests/driver-options.sh "$tonic" | driver-options: an empty -target: accepted

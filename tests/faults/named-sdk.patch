@@ -1,0 +1,13 @@
+diff --git a/src/command_line.cpp b/src/command_line.cpp
+index fdd8081..828fb71 100644
+--- a/src/command_line.cpp
++++ b/src/command_line.cpp
+@@ -481,7 +481,7 @@ SystemHeaders systemHeaders(const CommandLine &line) {
+ }
+ 
+ std::string namedSdk(const CommandLine &line, const Target &target, SdkUse use) {
+-    if (!target.isDarwin) {
++    if (true) {
+         return "";
+     }
+     const Arg *headers = line.parsed.getLastArg(options::OPT_isysroot);

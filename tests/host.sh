@@ -68,7 +68,7 @@ host_sdk() {
 
 sdk_options() {
     sdk=$(host_sdk "$1")
-    echo "${sdk:+ -isysroot $sdk -F$sdk/System/Library/Frameworks -idirafter $sdk/usr/include}"
+    echo "${sdk:+ -isysroot $sdk}"
 }
 
 target_image() {

@@ -473,6 +473,40 @@ for source in stamp.s main.c; do
 done
 runs '-mtargetos=macos14' cc -target arm64-apple-darwin -mtargetos=macos14 -c main.c -o main.o
 
+sdk=$work/sdk
+mkdir -p "$sdk/usr/include" "$sdk/usr/local/include" "$sdk/usr/lib" "$sdk/System/Library/Frameworks/Sample.framework/Headers" other/usr/include
+echo 'int sample_function(void);' > "$sdk/System/Library/Frameworks/Sample.framework/Headers/Sample.h"
+echo 'int extra_function(void);' > "$sdk/usr/include/extra.h"
+stub() {
+    printf -- '--- !tapi-tbd\ntbd-version: 4\ntargets: [ x86_64-macos, arm64-macos ]\ninstall-name: %s\nexports:\n  - targets: [ x86_64-macos, arm64-macos ]\n    symbols: [ %s ]\n...\n' "$1" "$2"
+}
+stub /System/Library/Frameworks/Sample.framework/Sample _sample_function > "$sdk/System/Library/Frameworks/Sample.framework/Sample.tbd"
+stub /usr/lib/libextra.dylib _extra_function > "$sdk/usr/lib/libextra.tbd"
+stub /usr/lib/libSystem.B.dylib 'dyld_stub_binder, _only_in_sdk' > "$sdk/usr/lib/libSystem.tbd"
+echo '#include <Sample/Sample.h>
+#include <extra.h>
+int only_in_sdk(void);
+int main(void) { return sample_function() + extra_function() + only_in_sdk(); }' > frameworks.c
+echo '#include <stdio.h>' > no_header.c
+echo '#include <cstdarg>' > empty_cxx.cpp
+for arch in x86_64 aarch64; do
+    for option in '-isysroot ' --sysroot=; do
+        # shellcheck disable=SC2086
+        runs "$arch-macos ${option}sdk" cc -target "$arch-macos" ${option}sdk frameworks.c -framework Sample -lextra -o frameworks
+        # shellcheck disable=SC2086
+        refuses "$arch-macos ${option}sdk stdio.h" "'stdio.h' file not found" cc -target "$arch-macos" ${option}sdk -c no_header.c -o no_header.o
+    done
+    refuses "$arch-macos headers of -isysroot" "'extra.h' file not found" cc -target "$arch-macos" -isysroot other --sysroot=sdk -c frameworks.c -o frameworks.o -Fsdk/System/Library/Frameworks
+    runs "$arch-macos libraries of --sysroot" cc -target "$arch-macos" -isysroot other --sysroot=sdk -Fsdk/System/Library/Frameworks -Isdk/usr/include frameworks.c -framework Sample -lextra -o frameworks
+    runs "$arch-macos -isysroot sdk -nostdlibinc" cc -target "$arch-macos" -isysroot sdk -nostdlibinc -c main.c -o main.o
+    refuses "$arch-macos -isysroot sdk -nostdlibinc extra.h" "file not found" cc -target "$arch-macos" -isysroot sdk -nostdlibinc -c frameworks.c -o frameworks.o
+    "$tonic" c++ -target "$arch-macos" -isysroot sdk -isystem sdk/usr/include -v -c empty_cxx.cpp -o empty_cxx.o 2>&1 |
+        sed -n '/<\.\.\.> search starts here/,/End of search list/s/^ //p' | sed 's|.*/lib/libcxx/include$|libc++|; s|.*/lib/libcxxabi/include$|libc++abi|; s|.*/lib/include$|clang|; s|.*/lib/llvm/compiler-rt/include$|runtimes|' > order
+    printf '%s\n' sdk/usr/include libc++ libc++abi sdk/usr/local/include clang runtimes 'sdk/System/Library/Frameworks (framework directory)' > expected
+    cmp -s order expected || fail "$arch-macos -isysroot sdk searches: $(tr '\n' ',' < order)"
+done
+runs 'x86_64-linux-musl -isysroot sdk' cc -target x86_64-linux-musl -isysroot sdk -c no_header.c -o no_header.o
+
 if [ "$failures" -ne 0 ]; then
     echo "driver options: $failures failed" >&2
     exit 1

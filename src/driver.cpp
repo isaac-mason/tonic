@@ -183,8 +183,8 @@ void clearHostEnvironment() {
 std::vector<std::string> systemHeaderArguments(const CommandLine &line, const Target &target, const Sysroot &sysroot, bool cxx) {
     SystemHeaders headers = systemHeaders(line, target);
     std::vector<std::string> added;
-    auto addDirectory = [&](const std::string &directory) {
-        added.push_back("-internal-isystem");
+    auto addDirectory = [&](const std::string &directory, const char *option = "-internal-isystem") {
+        added.push_back(option);
         added.push_back(directory);
     };
     auto addDefines = [&](const std::vector<std::string> &defines) {
@@ -199,13 +199,24 @@ std::vector<std::string> systemHeaderArguments(const CommandLine &line, const Ta
         addDirectory(sysroot.cxxabiHeaders);
         addDefines(cxxDefines(target));
     }
+    std::string sdk = namedSdk(line, target, SdkUse::Headers);
+    if (headers.libc && !sdk.empty()) {
+        addDirectory(sdk + "/usr/local/include");
+    }
     if (headers.builtin) {
         addDirectory(sysroot.builtinHeaders);
         addDirectory(sysroot.library + "/llvm/compiler-rt/include");
     }
     if (headers.libc) {
-        for (const std::string &directory : libcIncludeDirectories(sysroot, target)) {
-            addDirectory(directory);
+        if (sdk.empty()) {
+            for (const std::string &directory : libcIncludeDirectories(sysroot, target)) {
+                addDirectory(directory);
+            }
+        } else {
+            addDirectory(sdk + "/usr/include", "-internal-externc-isystem");
+            for (const char *directory : {"/System/Library/Frameworks", "/System/Library/SubFrameworks", "/Library/Frameworks"}) {
+                addDirectory(sdk + directory, "-internal-iframework");
+            }
         }
         addDefines(libcDefines(target));
     }
@@ -605,7 +616,7 @@ int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<st
     }
 
     auto runLink = [&](const Command &job, const Target &linked, bool omitDebugMap) {
-        return link({linked, locateSysroot(self), self, linkOptions, runtimePlan, omitDebugMap, dryRun || driverOnly}, job.getArguments());
+        return link({linked, locateSysroot(self), self, namedSdk(line, linked, SdkUse::Linking), linkOptions, runtimePlan, omitDebugMap, dryRun || driverOnly}, job.getArguments());
     };
     auto linkJob = [&](const Command &job) { return runLink(job, target.isDarwin ? linkTarget(target, job) : target, false); };
     if (dryRun) {
