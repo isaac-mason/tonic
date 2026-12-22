@@ -85,6 +85,21 @@ EOF
         grep -q "$oldest to $newest" log || fail "$arch-linux-gnu.$version: $(cat log)"
     done
 done
+while read -r header last first; do
+    printf '#include <%s>\n' "$header" > header.c
+    for arch in x86_64 aarch64; do
+        "$tonic" cc -target "$arch-linux-gnu.$first" -fsyntax-only header.c 2> log ||
+            fail "$arch-linux-gnu.$first refuses $header: $(cat log)"
+        if "$tonic" cc -target "$arch-linux-gnu.$last" -fsyntax-only header.c 2> log; then
+            fail "$arch-linux-gnu.$last accepts $header, which that glibc does not have"
+        fi
+        grep -q "$header did not exist before glibc $first" log ||
+            fail "$arch-linux-gnu.$last refuses $header for another reason: $(cat log)"
+    done
+done <<'EOF'
+threads.h 2.27 2.28
+sys/single_threaded.h 2.31 2.32
+EOF
 for step in -c -E -fsyntax-only; do
     if "$tonic" cc -target aarch64-linux-gnu.2.16 "$step" getpid.c > /dev/null 2> log; then
         fail "aarch64-linux-gnu.2.16 was accepted with $step"

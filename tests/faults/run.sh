@@ -56,6 +56,12 @@ run_test() {
     return $status
 }
 
+copy_headers() {
+    git apply --numstat "$patch" | while read -r _ _ file; do
+        case $file in lib/*) cp "$file" "$work/out/$file" ;; esac
+    done
+}
+
 check() {
     log=$work/logs/$fault
     clean=$work/clean/$(printf '%s' "$command" | cksum | cut -d' ' -f1)
@@ -66,6 +72,7 @@ check() {
     fi
     git apply --check "$patch" > "$log.patch" 2>&1 || { reason="$patch no longer applies"; return 1; }
     git apply "$patch"
+    copy_headers
     result=0
     if ! build > "$log.build" 2>&1; then
         reason="the source does not build with the fault, see $log.build"
@@ -78,6 +85,7 @@ check() {
         result=1
     fi
     git apply -R "$patch"
+    copy_headers
     return $result
 }
 

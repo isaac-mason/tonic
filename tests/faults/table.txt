@@ -40,6 +40,8 @@ sanitizer-cxx-runtime | any | tests/driver-options.sh "$tonic" | driver-options:
 cxx-c-source | any | tests/driver-options.sh "$tonic" | driver-options: c++ compiles named_class.c as c
 glibc-hidden-symbols | any | tests/glibc-symbols.sh "$tonic" | glibc-symbols: x86_64-linux-gnu.2.27 links pow10, which that glibc does not
 glibc-version | any | tests/glibc-symbols.sh "$tonic" | glibc-symbols: aarch64-linux-gnu.2.16 was accepted with -c
+glibc-threads-header | any | tests/glibc-symbols.sh "$tonic" | glibc-symbols: x86_64-linux-gnu.2.27 accepts threads.h, which that glibc does not have
+glibc-single-threaded-header | any | tests/glibc-symbols.sh "$tonic" | glibc-symbols: x86_64-linux-gnu.2.31 accepts sys/single_threaded.h, which that glibc does not have
 verbose-libraries | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-musl -v names, not -lc++abi -lc++ -lunwind -lc -lcompiler_rt
 unwind-library | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-musl -unwindlib=libunwind:
 gui-libraries | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-windows-gnu -mwindows:

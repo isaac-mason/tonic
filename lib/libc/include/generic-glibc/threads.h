@@ -18,6 +18,7 @@
 
 
 // zig patch: threads header was added in glibc 2.28
+#include <features.h>
 #if __GLIBC__ == 2 && __GLIBC_MINOR__ < 28
    #error "threads.h did not exist before glibc 2.28"
 #endif /* error for glibc before 2.28 */
