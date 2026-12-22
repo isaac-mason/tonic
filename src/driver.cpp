@@ -422,10 +422,14 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     }
 
     RuntimePlan runtimePlan;
-    if (!planRuntimes(*compilation, target, linkOptions.startFiles, linkOptions.compilerRuntime, runtimePlan, error) && !dryRun) {
+    int status = 0;
+    if (!planRuntimes(*compilation, target, linkOptions.startFiles, linkOptions.defaultLibraries, runtimePlan, error)) {
         llvm::errs() << error << '\n';
-        compilation->CleanupFileList(compilation->getTempFiles(), true);
-        return 1;
+        status = 1;
+        if (!dryRun) {
+            compilation->CleanupFileList(compilation->getTempFiles(), true);
+            return status;
+        }
     }
 
     JobList::list_type jobs = compilation->getJobs().takeJobs();
@@ -433,7 +437,6 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     auto runLink = [&](const Command &job, const Target &linked, bool omitDebugMap) {
         return link({linked, locateSysroot(self, linked), self, linkOptions, runtimePlan, omitDebugMap, dryRun}, job.getArguments());
     };
-    int status = 0;
     if (dryRun) {
         for (const std::unique_ptr<Command> &job : jobs) {
             if (!runsLinker(*job)) {

@@ -34,15 +34,35 @@ fail() {
     failed=1
 }
 
+build() {
+    language=$1
+    source=$2
+    shift 2
+    cd "$directory" || return 1
+    "$tonic" "$language" -target "$target" -g "$programs/$source" "$@" -o "$name$extension" || return 1
+    if ! grep -aq "$runtime" "$name$extension"; then
+        echo "linked without the runtime: $name$extension does not mention $runtime"
+        return 1
+    fi
+    if [ -n "$image" ]; then
+        described=$("$python" -B "$here/image.py" "$name$extension") || return 1
+        case $described in
+        *"$image"*) ;;
+        *)
+            echo "$name$extension is $described, expected $image"
+            return 1
+            ;;
+        esac
+    fi
+}
+
 runs() {
     begin "$1" || return 0
     expected=$2
     wanted=$3
     variable=$4
-    language=$5
-    source=$6
-    shift 6
-    if ! (cd "$directory" && "$tonic" "$language" -target "$target" -g "$programs/$source" "$@" -o "$name$extension") > "$log" 2>&1; then
+    shift 4
+    if ! (build "$@") > "$log" 2>&1; then
         fail build
         return 0
     fi
@@ -90,8 +110,9 @@ refused() {
 
 compiles() {
     begin "$1" || return 0
-    shift
-    if ! "$tonic" cc -target "$target" "$programs/call.c" "$@" -c -o "$directory/$name.o" > "$log" 2>&1; then
+    source=$2
+    shift 2
+    if ! "$tonic" cc -target "$target" "$programs/$source" "$@" -c -o "$directory/$name.o" > "$log" 2>&1; then
         fail compile
         return 0
     fi
@@ -100,7 +121,7 @@ compiles() {
 
 unsupported() {
     refused "$1" "$2 is not supported for ${target%%.*}" $3
-    compiles "$1-object" $3
+    compiles "$1-object" call.c $3
 }
 
 rejected() {
@@ -110,18 +131,25 @@ rejected() {
 for target in $targets; do
     extension=
     arguments=
+    runtime=
+    image=
     case $target in
     *-windows-gnu) extension=.exe ;;
     esac
 
+    runtime=LLVM_PROFILE_FILE
     written=profile.profraw
     contents='raw functions=2 counts=0,1,1'
     runs profile 'profiled 0' zero LLVM_PROFILE_FILE=profile.profraw cc profile.c -fprofile-instr-generate -fcoverage-mapping
     runs profile-ir 'profiled 0' zero LLVM_PROFILE_FILE=profile.profraw cc profile.c -fprofile-generate
+    runtime=GCOV_PREFIX
     written='*profile.gcda'
     contents='gcda functions=2 counts=0,1,1'
     runs coverage 'profiled 0' zero TONIC=1 cc profile.c --coverage
     written=
+    runtime=
+    compiles headers headers.c
+    unsupported loop-detect 'The UndefinedBehaviorSanitizer loop detection runtime' -fsanitize-trap-loop
 
     case $target in
     *-windows-gnu)
@@ -135,12 +163,25 @@ for target in $targets; do
         ;;
     esac
 
+    case $target in
+    *-linux-*) runtime=LeakSanitizer ;;
+    esac
     runs leak 'LeakSanitizer: detected memory leaks' nonzero LSAN_OPTIONS=symbolize=0 cc leak.c -fsanitize=leak
     runs leak-cxx 'LeakSanitizer: detected memory leaks' nonzero LSAN_OPTIONS=symbolize=0 c++ leak.cpp -fsanitize=leak
     runs freed ran zero LSAN_OPTIONS=symbolize=0 cc freed.c -fsanitize=leak
+    runtime=
     case $target in
     *-linux-*)
         runs leak-asan 'LeakSanitizer: detected memory leaks' nonzero ASAN_OPTIONS=symbolize=0 cc leak.c -fsanitize=address
+        case $target in
+        *-musl)
+            image=interpreter=none
+            runs fuzzer-no-link-static called zero TONIC=1 cc call.c -fsanitize=fuzzer-no-link -static
+            unsupported memory-static MemorySanitizer '-fsanitize=memory -static'
+            ;;
+        esac
+        runs fuzzer-no-link called zero TONIC=1 cc call.c -fsanitize=fuzzer-no-link
+        image=
         unsupported memory MemorySanitizer -fsanitize=memory
         unsupported hwaddress HWAddressSanitizer -fsanitize=hwaddress
         unsupported dataflow DataFlowSanitizer -fsanitize=dataflow
@@ -158,6 +199,7 @@ for target in $targets; do
         esac
         ;;
     *-macos)
+        unsupported stable-abi 'The AddressSanitizer stable ABI runtime' '-fsanitize=address -fsanitize-stable-abi'
         for sanitizer in address undefined realtime thread; do
             refused "static-$sanitizer" 'runtime is not supported on darwin' "-fsanitize=$sanitizer" -static-libsan
         done
@@ -186,7 +228,7 @@ done
 if [ -z "$only" ]; then
     wanted="profile profile-ir coverage"
     case $host_os in
-    linux) wanted="$wanted leak leak-cxx freed leak-asan" ;;
+    linux) wanted="$wanted leak leak-cxx freed leak-asan fuzzer-no-link" ;;
     macos) wanted="$wanted leak leak-cxx freed realtime type minimal fuzzer fuzzer-cxx" ;;
     esac
     require_native "$passed" $wanted || failed=1

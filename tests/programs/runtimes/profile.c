@@ -1,4 +1,3 @@
-#include <profile/instr_prof_interface.h>
 #include <stdio.h>
 
 static int classify(int value) {

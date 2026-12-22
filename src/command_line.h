@@ -34,6 +34,7 @@ struct LinkOptions {
     bool staticLink = false;
     bool dynamic = false;
     bool startFiles = true;
+    bool defaultLibraries = true;
     bool compilerRuntime = true;
     bool libc = true;
     bool cxxLibrary = true;

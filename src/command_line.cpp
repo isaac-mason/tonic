@@ -347,12 +347,13 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
 
     bool noLibraries = parsed.hasArg(options::OPT_nostdlib, options::OPT_nodefaultlibs);
     link.startFiles = !parsed.hasArg(options::OPT_nostdlib, options::OPT_nostartfiles);
+    link.defaultLibraries = !noLibraries;
     link.compilerRuntime = !noLibraries;
     link.libc = !noLibraries && !parsed.hasArg(options::OPT_nolibc);
     link.cxxLibrary = !noLibraries && !parsed.hasArg(options::OPT_nostdlibxx);
     link.cxx = link.cxxLibrary && compilesCxx(line);
     if (link.relocatable) {
-        link.startFiles = link.compilerRuntime = link.libc = link.cxxLibrary = link.cxx = false;
+        link.defaultLibraries = link.compilerRuntime = link.libc = link.cxxLibrary = link.cxx = false;
     }
 
     const Arg *mode = parsed.getLastArg(options::OPT_static, options::OPT_static_pie, options::OPT_dynamic);

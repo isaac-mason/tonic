@@ -115,6 +115,48 @@ for target in x86_64-linux-musl aarch64-linux-gnu; do
     done
 done
 
+echo 'int helper(void) { return 7; }' > helper.c
+unsupported='does not support -pg option'
+for architectures in '-target x86_64-macos' '-target aarch64-macos -arch x86_64' '-target aarch64-macos -arch arm64 -arch x86_64' \
+    '-target aarch64-macos -arch x86_64 -arch arm64'; do
+    # shellcheck disable=SC2086
+    refuses "$architectures -pg" "$unsupported" cc $architectures -pg main.c -o main
+    # shellcheck disable=SC2086
+    runs "$architectures -pg -nostartfiles" cc $architectures -pg -nostartfiles -### main.c -o main
+done
+refuses 'x86_64-macos -pg -r' "$unsupported" cc -target x86_64-macos -pg -r main.c -o main.o
+runs 'aarch64-macos -pg' cc -target aarch64-macos -pg main.c -o main
+runs 'x86_64-macos -arch arm64 -pg' cc -target x86_64-macos -arch arm64 -pg main.c -o main
+for option in -bundle -dynamiclib; do
+    runs "x86_64-macos -pg $option" cc -target x86_64-macos -pg "$option" helper.c -o helper
+done
+for target in x86_64-linux-musl aarch64-linux-gnu; do
+    runs "$target -pg -r" cc -target "$target" -pg -r main.c -o main.o
+done
+
+for option in -static -mkernel -fapple-kext; do
+    runs "aarch64-macos $option -static-libsan" cc -target aarch64-macos "$option" -static-libsan -fsanitize=undefined main.c -o main
+    for sanitizer in address undefined; do
+        runs "aarch64-macos $option -static-libsan -fsanitize=$sanitizer" cc -target aarch64-macos "$option" -static-libsan "-fsanitize=$sanitizer" -### main.c -o main
+        if grep -q 'libclang_rt' log; then fail "aarch64-macos $option -fsanitize=$sanitizer links a runtime"; fi
+    done
+done
+
+runs 'aarch64-macos -Wl,-r -static-libsan' cc -target aarch64-macos -Wl,-r -static-libsan -fsanitize=undefined main.c -o main.o
+
+prints_refusal() {
+    expected=$1
+    shift
+    refuses "$* -###" "$expected" cc "$@" -### main.c -o refused
+    grep -Eq '"(ld|ld64)\.lld"' log || fail "$* -### does not print the link"
+    if [ -e refused ]; then fail "$* -### links"; fi
+}
+prints_refusal 'static AddressSanitizer runtime is not supported on darwin' -target aarch64-macos -fsanitize=address -static-libsan
+prints_refusal "$unsupported" -target x86_64-macos -pg
+prints_refusal 'Profiling with -pg is not supported' -target x86_64-linux-musl -pg
+prints_refusal 'MemorySanitizer is not supported' -target x86_64-linux-gnu -fsanitize=memory
+prints_refusal 'AddressSanitizer is not supported' -target aarch64-windows-gnu -fsanitize=address
+
 if [ "$failures" -ne 0 ]; then
     echo "driver options: $failures failed" >&2
     exit 1

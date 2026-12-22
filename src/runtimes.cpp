@@ -16,6 +16,7 @@
 #include "llvm/Support/Path.h"
 #include "llvm/Support/raw_ostream.h"
 
+#include "macos_jobs.h"
 #include "pieces/registry.h"
 #include "target.h"
 
@@ -50,6 +51,7 @@ std::string runtimeName(llvm::StringRef argument) {
 std::string displayName(llvm::StringRef name) {
     name.consume_front(runtimePrefix);
     static const std::pair<const char *, const char *> names[] = {
+        {"asan_abi", "The AddressSanitizer stable ABI runtime"},
         {"asan", "AddressSanitizer"},
         {"cfi", "Cross-DSO control flow integrity"},
         {"dfsan", "DataFlowSanitizer"},
@@ -67,6 +69,7 @@ std::string displayName(llvm::StringRef name) {
         {"tsan", "ThreadSanitizer"},
         {"tysan", "TypeSanitizer"},
         {"ubsan_minimal", "The minimal UndefinedBehaviorSanitizer runtime"},
+        {"ubsan_loop_detect", "The UndefinedBehaviorSanitizer loop detection runtime"},
         {"ubsan", "UndefinedBehaviorSanitizer"},
         {"xray", "XRay"},
     };
@@ -166,30 +169,21 @@ bool refuse(const std::string &name, const Target &target, std::string &error) {
 
 bool interposesLibc(const std::vector<std::string> &arguments) {
     clang::SanitizerMask kinds;
-    bool memoryProfile = false;
     for (llvm::StringRef argument : arguments) {
         bool enables = argument.consume_front("-fsanitize=");
-        if (enables || argument.consume_front("-fno-sanitize=")) {
-            llvm::SmallVector<llvm::StringRef, 4> values;
-            argument.split(values, ',');
-            for (llvm::StringRef value : values) {
-                clang::SanitizerMask mask = value == "all" ? clang::SanitizerKind::All : clang::parseSanitizerValue(value, true);
-                mask = clang::expandSanitizerGroups(mask);
-                kinds = enables ? kinds | mask : kinds & ~mask;
-            }
+        if (!enables && !argument.consume_front("-fno-sanitize=")) continue;
+        llvm::SmallVector<llvm::StringRef, 4> values;
+        argument.split(values, ',');
+        for (llvm::StringRef value : values) {
+            clang::SanitizerMask mask = value == "all" ? clang::SanitizerKind::All : clang::parseSanitizerValue(value, true);
+            mask = clang::expandSanitizerGroups(mask);
+            kinds = enables ? kinds | mask : kinds & ~mask;
         }
-        if (argument == "-fmemory-profile" || argument.starts_with("-fmemory-profile=")) memoryProfile = true;
-        if (argument == "-fno-memory-profile") memoryProfile = false;
     }
-    const clang::SanitizerMask interposing =
-        clang::SanitizerKind::Address | clang::SanitizerKind::Thread | clang::SanitizerKind::Leak |
-        clang::SanitizerKind::Memory | clang::SanitizerKind::HWAddress | clang::SanitizerKind::DataFlow |
-        clang::SanitizerKind::NumericalStability | clang::SanitizerKind::Realtime | clang::SanitizerKind::Type |
-        clang::SanitizerKind::SafeStack | clang::SanitizerKind::Fuzzer | clang::SanitizerKind::FuzzerNoLink;
-    return memoryProfile || static_cast<bool>(kinds & interposing);
+    return static_cast<bool>(kinds & (clang::SanitizerKind::Address | clang::SanitizerKind::Thread | clang::SanitizerKind::Leak));
 }
 
-bool planRuntimes(const Compilation &compilation, const Target &target, bool startFiles, bool defaultRuntimes,
+bool planRuntimes(const Compilation &compilation, const Target &target, bool startFiles, bool defaultLibraries,
                   RuntimePlan &plan, std::string &error) {
     const ToolChain &toolChain = compilation.getDefaultToolChain();
     const llvm::opt::DerivedArgList &arguments = compilation.getArgs();
@@ -197,21 +191,26 @@ bool planRuntimes(const Compilation &compilation, const Target &target, bool sta
     plan.runtimeSearchPath = arguments.hasFlag(options::OPT_frtlib_add_rpath, options::OPT_fno_rtlib_add_rpath, true);
 
     const Command *linker = nullptr;
+    bool linksX86 = false;
     for (const Command &job : compilation.getJobs()) {
-        if (job.getSource().getKind() == Action::LinkJobClass) linker = &job;
+        if (job.getSource().getKind() != Action::LinkJobClass) continue;
+        linker = &job;
+        linksX86 = linksX86 || (target.isDarwin ? linkTarget(target, job) : target).arch == Arch::X86_64;
     }
-    if (linker == nullptr || arguments.hasArg(options::OPT_r)) return true;
+    if (linker == nullptr) return true;
     if (startFiles && arguments.hasArg(options::OPT_pg)) {
         bool executable = !arguments.hasArg(options::OPT_shared, options::OPT_dynamiclib, options::OPT_bundle);
-        if (target.libc == Libc::Darwin && target.arch == Arch::X86_64 && executable) {
+        if (target.libc == Libc::Darwin && linksX86 && executable) {
             error = "tonic: the clang compiler does not support -pg option on versions of OS X 10.9 and later";
             return false;
         }
-        if (target.libc == Libc::Mingw || ((target.libc == Libc::Glibc || target.libc == Libc::Musl) && executable)) {
+        bool profiles = target.libc == Libc::Glibc || target.libc == Libc::Musl;
+        if (target.libc == Libc::Mingw || (profiles && executable && !arguments.hasArg(options::OPT_r))) {
             error = "tonic: Profiling with -pg is not supported for " + target.name;
             return false;
         }
     }
+    if (arguments.hasArg(options::OPT_r)) return true;
 
     SanitizerArgs sanitizers = toolChain.getSanitizerArgs(arguments);
     XRayArgs xray = toolChain.getXRayArgs(arguments);
@@ -219,7 +218,8 @@ bool planRuntimes(const Compilation &compilation, const Target &target, bool sta
     if (target.flavor == LinkerFlavor::Elf) {
         plan.cxxLibrary = sanitizers.needsFuzzer() && sanitizers.linkRuntimes() && !arguments.hasArg(options::OPT_shared);
     }
-    if (target.libc == Libc::Darwin && defaultRuntimes && !sanitizers.needsSharedRt()) {
+    bool omitsRuntimes = arguments.hasArg(options::OPT_static, options::OPT_fapple_kext, options::OPT_mkernel);
+    if (target.libc == Libc::Darwin && defaultLibraries && !omitsRuntimes && !sanitizers.needsSharedRt()) {
         const char *name = sanitizers.needsUbsanRt()   ? "UndefinedBehaviorSanitizer"
                            : sanitizers.needsRtsanRt() ? "RealtimeSanitizer"
                            : sanitizers.needsAsanRt()  ? "AddressSanitizer"
@@ -230,14 +230,14 @@ bool planRuntimes(const Compilation &compilation, const Target &target, bool sta
             return false;
         }
     }
-    if (target.flavor != LinkerFlavor::Elf && defaultRuntimes) {
+    if (target.flavor != LinkerFlavor::Elf && defaultLibraries) {
         if (target.libc == Libc::Darwin) planMacos(compilation, sanitizers, xray, plan);
         else {
             if (target.libc == Libc::Mingw) planMingw(target, sanitizers, plan);
             planOthers(sanitizers, xray, plan);
         }
     }
-    if (target.flavor != LinkerFlavor::Elf && target.libc != Libc::Darwin && defaultRuntimes && profile) {
+    if (target.flavor != LinkerFlavor::Elf && target.libc != Libc::Darwin && defaultLibraries && profile) {
         plan.inputs.push_back({profileName, RuntimePlacement::PLAIN});
     }
 
