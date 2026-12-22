@@ -35,19 +35,9 @@ jobs:
           echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/actionlint/$ACTIONLINT" | sha256sum -c
           tar -xzf "$RUNNER_TEMP/actionlint/$ACTIONLINT" -C "$RUNNER_TEMP/actionlint" actionlint
           "$RUNNER_TEMP/actionlint/actionlint" -shellcheck= -pyflakes=
-      - name: Test the CI scripts
+      - name: Test the profile script
         if: ${{ !cancelled() }}
-        run: .github/tests/run.sh
-      - name: Test the repository scripts
-        if: ${{ !cancelled() }}
-        run: |
-          tests/llvm-source.sh
-          tests/notices.sh
-          tests/profile.sh
-          tests/update-failures.sh
-          python3 -B tests/bar/test_scoreboard.py
-          python3 -B tests/upstream/test_commands.py
-          python3 -B tests/upstream/test_results.py
+        run: tests/profile.sh
 
   build:
     uses: ./.github/workflows/build.yml

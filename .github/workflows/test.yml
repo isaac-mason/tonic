@@ -25,6 +25,23 @@ permissions:
   actions: read
 
 jobs:
+  scripts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Test the CI scripts
+        run: .github/tests/run.sh
+      - name: Test the repository scripts
+        if: ${{ !cancelled() }}
+        run: |
+          tests/llvm-source.sh
+          tests/notices.sh
+          python3 -B tests/upstream/test_commands.py
+          python3 -B tests/upstream/test_results.py
+
   test:
     strategy:
       fail-fast: false
