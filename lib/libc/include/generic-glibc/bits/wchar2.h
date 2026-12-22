@@ -135,6 +135,7 @@ __NTH (wcsncat (__fortify_clang_overload_arg (wchar_t *, __restrict, __dest),
 }
 
 #ifdef __USE_MISC
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 38) || __GLIBC__ > 2
 __fortify_function __attribute_overloadable__ size_t
 __NTH (wcslcpy (__fortify_clang_overload_arg (wchar_t *, __restrict, __dest),
 		const wchar_t *__restrict __src, size_t __n))
@@ -150,7 +151,9 @@ __NTH (wcslcpy (__fortify_clang_overload_arg (wchar_t *, __restrict, __dest),
 			  __glibc_objsize (__dest) / sizeof (wchar_t));
   return __wcslcpy_alias (__dest, __src, __n);
 }
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 38) || __GLIBC__ > 2 */
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 38) || __GLIBC__ > 2
 __fortify_function __attribute_overloadable__ size_t
 __NTH (wcslcat (__fortify_clang_overload_arg (wchar_t *, __restrict, __dest),
 		const wchar_t *__restrict __src, size_t __n))
@@ -163,6 +166,7 @@ __NTH (wcslcat (__fortify_clang_overload_arg (wchar_t *, __restrict, __dest),
 			  __glibc_objsize (__dest) / sizeof (wchar_t));
   return __wcslcat_alias (__dest, __src, __n);
 }
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 38) || __GLIBC__ > 2 */
 #endif /* __USE_MISC */
 
 #ifdef __va_arg_pack

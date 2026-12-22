@@ -63,6 +63,7 @@ int mlock2 (const void *__addr, size_t __length, unsigned int __flags) __THROW
 
 #endif /* if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 27) || __GLIBC__ > 2 */
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 27) || __GLIBC__ > 2
 /* Allocate a new protection key, with the PKEY_DISABLE_* bits
    specified in ACCESS_RESTRICTIONS.  The protection key mask for the
    current thread is updated to match the access privilege for the new
@@ -84,7 +85,9 @@ int pkey_free (int __key) __THROW;
 /* Apply memory protection flags for KEY to the specified address
    range.  */
 int pkey_mprotect (void *__addr, size_t __len, int __prot, int __pkey) __THROW;
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 27) || __GLIBC__ > 2 */
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 43) || __GLIBC__ > 2
 /* Seal the address range to avoid further modifications, such as remapping to
    shrink or expand the VMA, changing protection permission with mprotect,
    unmap with munmap, or destructive semantics such as madvise with
@@ -94,6 +97,7 @@ int pkey_mprotect (void *__addr, size_t __len, int __prot, int __pkey) __THROW;
    memory) between the start and end, and ADDR must be page-aligned (LEN will
    be page-aligned implicitly).  */
 int mseal (void *__addr, size_t __len, unsigned long flags) __THROW;
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 43) || __GLIBC__ > 2 */
 
 __END_DECLS
 

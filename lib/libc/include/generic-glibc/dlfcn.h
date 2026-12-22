@@ -28,7 +28,9 @@
 
 
 #ifdef __USE_GNU
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 35) || __GLIBC__ > 2
 #include <bits/dl_find_object.h>
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 35) || __GLIBC__ > 2 */
 
 /* Type for namespace indices.  */
 typedef long int Lmid_t;
@@ -205,6 +207,7 @@ typedef struct
 # endif
 } Dl_serinfo;
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 35) || __GLIBC__ > 2
 struct dl_find_object
 {
   __extension__ unsigned long long int dlfo_flags;
@@ -235,6 +238,7 @@ int _dl_find_object (void *__address, struct dl_find_object *__result) __THROW;
 
 /* SFrame stack trace data is valid.  */
 #define DLFO_FLAG_SFRAME      (1ULL << 0)
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 35) || __GLIBC__ > 2 */
 
 #endif /* __USE_GNU */
 

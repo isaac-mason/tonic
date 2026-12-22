@@ -109,16 +109,20 @@ extern wchar_t *wcsncpy (wchar_t *__restrict __dest,
      __THROW __nonnull ((1, 2));
 
 #ifdef __USE_MISC
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 38) || __GLIBC__ > 2
 /* Copy at most N - 1 characters from SRC to DEST.  */
 extern size_t wcslcpy (wchar_t *__restrict __dest,
 		       const wchar_t *__restrict __src, size_t __n)
   __THROW __nonnull ((1, 2)) __attr_access ((__write_only__, 1, 3));
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 38) || __GLIBC__ > 2 */
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 38) || __GLIBC__ > 2
 /* Append SRC to DEST, possibly with truncation to keep the total size
    below N.  */
 extern size_t wcslcat (wchar_t *__restrict __dest,
 		       const wchar_t *__restrict __src, size_t __n)
   __THROW __nonnull ((1, 2))  __attr_access ((__read_write__, 1, 3));
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 38) || __GLIBC__ > 2 */
 #endif
 
 /* Append SRC onto DEST.  */

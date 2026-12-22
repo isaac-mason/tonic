@@ -52,6 +52,7 @@ __BEGIN_DECLS
 # define __pacify_uint16(n) ((uint16_t) (n))
 #endif
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 39) || __GLIBC__ > 2
 /* Count leading zeros.  */
 extern unsigned int stdc_leading_zeros_uc (unsigned char __x)
      __THROW __attribute_const__;
@@ -64,6 +65,7 @@ extern unsigned int stdc_leading_zeros_ul (unsigned long int __x)
 __extension__
 extern unsigned int stdc_leading_zeros_ull (unsigned long long int __x)
      __THROW __attribute_const__;
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 39) || __GLIBC__ > 2 */
 #if __glibc_has_builtin (__builtin_stdc_leading_zeros)
 # define stdc_leading_zeros(x) (__builtin_stdc_leading_zeros (x))
 #else
@@ -108,6 +110,7 @@ __clz8_inline (uint8_t __x)
 # define stdc_leading_zeros_ull(x) (__clz64_inline (x))
 #endif
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 39) || __GLIBC__ > 2
 /* Count leading ones.  */
 extern unsigned int stdc_leading_ones_uc (unsigned char __x)
      __THROW __attribute_const__;
@@ -120,6 +123,7 @@ extern unsigned int stdc_leading_ones_ul (unsigned long int __x)
 __extension__
 extern unsigned int stdc_leading_ones_ull (unsigned long long int __x)
      __THROW __attribute_const__;
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 39) || __GLIBC__ > 2 */
 #if __glibc_has_builtin (__builtin_stdc_leading_ones)
 # define stdc_leading_ones(x) (__builtin_stdc_leading_ones (x))
 #else
@@ -164,6 +168,7 @@ __clo8_inline (uint8_t __x)
 # define stdc_leading_ones_ull(x) (__clo64_inline (x))
 #endif
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 39) || __GLIBC__ > 2
 /* Count trailing zeros.  */
 extern unsigned int stdc_trailing_zeros_uc (unsigned char __x)
      __THROW __attribute_const__;
@@ -176,6 +181,7 @@ extern unsigned int stdc_trailing_zeros_ul (unsigned long int __x)
 __extension__
 extern unsigned int stdc_trailing_zeros_ull (unsigned long long int __x)
      __THROW __attribute_const__;
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 39) || __GLIBC__ > 2 */
 #if __glibc_has_builtin (__builtin_stdc_trailing_zeros)
 # define stdc_trailing_zeros(x) (__builtin_stdc_trailing_zeros (x))
 #else
@@ -222,6 +228,7 @@ __ctz8_inline (uint8_t __x)
 # define stdc_trailing_zeros_ull(x) (__ctz64_inline (x))
 #endif
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 39) || __GLIBC__ > 2
 /* Count trailing ones.  */
 extern unsigned int stdc_trailing_ones_uc (unsigned char __x)
      __THROW __attribute_const__;
@@ -234,6 +241,7 @@ extern unsigned int stdc_trailing_ones_ul (unsigned long int __x)
 __extension__
 extern unsigned int stdc_trailing_ones_ull (unsigned long long int __x)
      __THROW __attribute_const__;
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 39) || __GLIBC__ > 2 */
 #if __glibc_has_builtin (__builtin_stdc_trailing_ones)
 # define stdc_trailing_ones(x) (__builtin_stdc_trailing_ones (x))
 #else
@@ -276,6 +284,7 @@ __cto8_inline (uint8_t __x)
 # define stdc_trailing_ones_ull(x) (__cto64_inline (x))
 #endif
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 39) || __GLIBC__ > 2
 /* First leading zero.  */
 extern unsigned int stdc_first_leading_zero_uc (unsigned char __x)
      __THROW __attribute_const__;
@@ -288,6 +297,7 @@ extern unsigned int stdc_first_leading_zero_ul (unsigned long int __x)
 __extension__
 extern unsigned int stdc_first_leading_zero_ull (unsigned long long int __x)
      __THROW __attribute_const__;
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 39) || __GLIBC__ > 2 */
 #if __glibc_has_builtin (__builtin_stdc_first_leading_zero)
 # define stdc_first_leading_zero(x) (__builtin_stdc_first_leading_zero (x))
 #else
@@ -334,6 +344,7 @@ __flz8_inline (uint8_t __x)
 # define stdc_first_leading_zero_ull(x) (__flz64_inline (x))
 #endif
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 39) || __GLIBC__ > 2
 /* First leading one.  */
 extern unsigned int stdc_first_leading_one_uc (unsigned char __x)
      __THROW __attribute_const__;
@@ -346,6 +357,7 @@ extern unsigned int stdc_first_leading_one_ul (unsigned long int __x)
 __extension__
 extern unsigned int stdc_first_leading_one_ull (unsigned long long int __x)
      __THROW __attribute_const__;
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 39) || __GLIBC__ > 2 */
 #if __glibc_has_builtin (__builtin_stdc_first_leading_one)
 # define stdc_first_leading_one(x) (__builtin_stdc_first_leading_one (x))
 #else
@@ -392,6 +404,7 @@ __flo8_inline (uint8_t __x)
 # define stdc_first_leading_one_ull(x) (__flo64_inline (x))
 #endif
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 39) || __GLIBC__ > 2
 /* First trailing zero.  */
 extern unsigned int stdc_first_trailing_zero_uc (unsigned char __x)
      __THROW __attribute_const__;
@@ -404,6 +417,7 @@ extern unsigned int stdc_first_trailing_zero_ul (unsigned long int __x)
 __extension__
 extern unsigned int stdc_first_trailing_zero_ull (unsigned long long int __x)
      __THROW __attribute_const__;
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 39) || __GLIBC__ > 2 */
 #if __glibc_has_builtin (__builtin_stdc_first_trailing_zero)
 # define stdc_first_trailing_zero(x) (__builtin_stdc_first_trailing_zero (x))
 #else
@@ -450,6 +464,7 @@ __ftz8_inline (uint8_t __x)
 # define stdc_first_trailing_zero_ull(x) (__ftz64_inline (x))
 #endif
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 39) || __GLIBC__ > 2
 /* First trailing one.  */
 extern unsigned int stdc_first_trailing_one_uc (unsigned char __x)
      __THROW __attribute_const__;
@@ -462,6 +477,7 @@ extern unsigned int stdc_first_trailing_one_ul (unsigned long int __x)
 __extension__
 extern unsigned int stdc_first_trailing_one_ull (unsigned long long int __x)
      __THROW __attribute_const__;
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 39) || __GLIBC__ > 2 */
 #if __glibc_has_builtin (__builtin_stdc_first_trailing_one)
 # define stdc_first_trailing_one(x) (__builtin_stdc_first_trailing_one (x))
 #else
@@ -508,6 +524,7 @@ __fto8_inline (uint8_t __x)
 # define stdc_first_trailing_one_ull(x) (__fto64_inline (x))
 #endif
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 39) || __GLIBC__ > 2
 /* Count zeros.  */
 extern unsigned int stdc_count_zeros_uc (unsigned char __x)
      __THROW __attribute_const__;
@@ -520,6 +537,7 @@ extern unsigned int stdc_count_zeros_ul (unsigned long int __x)
 __extension__
 extern unsigned int stdc_count_zeros_ull (unsigned long long int __x)
      __THROW __attribute_const__;
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 39) || __GLIBC__ > 2 */
 #if __glibc_has_builtin (__builtin_stdc_count_zeros)
 # define stdc_count_zeros(x) (__builtin_stdc_count_zeros (x))
 #else
@@ -564,6 +582,7 @@ __cz8_inline (uint8_t __x)
 # define stdc_count_zeros_ull(x) (__cz64_inline (x))
 #endif
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 39) || __GLIBC__ > 2
 /* Count ones.  */
 extern unsigned int stdc_count_ones_uc (unsigned char __x)
      __THROW __attribute_const__;
@@ -576,6 +595,7 @@ extern unsigned int stdc_count_ones_ul (unsigned long int __x)
 __extension__
 extern unsigned int stdc_count_ones_ull (unsigned long long int __x)
      __THROW __attribute_const__;
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 39) || __GLIBC__ > 2 */
 #if __glibc_has_builtin (__builtin_stdc_count_ones)
 # define stdc_count_ones(x) (__builtin_stdc_count_ones (x))
 #else
@@ -618,6 +638,7 @@ __co8_inline (uint8_t __x)
 # define stdc_count_ones_ull(x) (__co64_inline (x))
 #endif
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 39) || __GLIBC__ > 2
 /* Single-bit check.  */
 extern bool stdc_has_single_bit_uc (unsigned char __x)
      __THROW __attribute_const__;
@@ -630,6 +651,7 @@ extern bool stdc_has_single_bit_ul (unsigned long int __x)
 __extension__
 extern bool stdc_has_single_bit_ull (unsigned long long int __x)
      __THROW __attribute_const__;
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 39) || __GLIBC__ > 2 */
 #if __glibc_has_builtin (__builtin_stdc_has_single_bit)
 # define stdc_has_single_bit(x) (__builtin_stdc_has_single_bit (x))
 #else
@@ -673,6 +695,7 @@ __hsb8_inline (uint8_t __x)
 #endif
 #define stdc_has_single_bit_ull(x) (__hsb64_inline (x))
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 39) || __GLIBC__ > 2
 /* Bit width.  */
 extern unsigned int stdc_bit_width_uc (unsigned char __x)
      __THROW __attribute_const__;
@@ -685,6 +708,7 @@ extern unsigned int stdc_bit_width_ul (unsigned long int __x)
 __extension__
 extern unsigned int stdc_bit_width_ull (unsigned long long int __x)
      __THROW __attribute_const__;
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 39) || __GLIBC__ > 2 */
 #if __glibc_has_builtin (__builtin_stdc_bit_width)
 # define stdc_bit_width(x) (__builtin_stdc_bit_width (x))
 #else
@@ -727,6 +751,7 @@ __bw8_inline (uint8_t __x)
 # define stdc_bit_width_ull(x) (__bw64_inline (x))
 #endif
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 39) || __GLIBC__ > 2
 /* Bit floor.  */
 extern unsigned char stdc_bit_floor_uc (unsigned char __x)
      __THROW __attribute_const__;
@@ -739,6 +764,7 @@ extern unsigned long int stdc_bit_floor_ul (unsigned long int __x)
 __extension__
 extern unsigned long long int stdc_bit_floor_ull (unsigned long long int __x)
      __THROW __attribute_const__;
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 39) || __GLIBC__ > 2 */
 #if __glibc_has_builtin (__builtin_stdc_bit_floor)
 # define stdc_bit_floor(x) (__builtin_stdc_bit_floor (x))
 #else
@@ -783,6 +809,7 @@ __bf8_inline (uint8_t __x)
 # define stdc_bit_floor_ull(x) ((unsigned long long int) __bf64_inline (x))
 #endif
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 39) || __GLIBC__ > 2
 /* Bit ceiling.  */
 extern unsigned char stdc_bit_ceil_uc (unsigned char __x)
      __THROW __attribute_const__;
@@ -795,6 +822,7 @@ extern unsigned long int stdc_bit_ceil_ul (unsigned long int __x)
 __extension__
 extern unsigned long long int stdc_bit_ceil_ull (unsigned long long int __x)
      __THROW __attribute_const__;
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 39) || __GLIBC__ > 2 */
 #if __glibc_has_builtin (__builtin_stdc_bit_ceil)
 # define stdc_bit_ceil(x) (__builtin_stdc_bit_ceil (x))
 #else
