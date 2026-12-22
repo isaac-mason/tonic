@@ -110,7 +110,7 @@ std::vector<std::string> cxxDefines(const Target &target) {
         defines.push_back("-D_LIBCPP_HAS_TIME_ZONE_DATABASE");
     }
     defines.push_back("-D_LIBCPP_PSTL_BACKEND_SERIAL");
-    defines.push_back("-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_NONE");
-    defines.push_back("-D_LIBCPP_ASSERTION_SEMANTIC_DEFAULT=_LIBCPP_ASSERTION_SEMANTIC_IGNORE");
+    defines.push_back("-D_LIBCPP_HARDENING_MODE_DEFAULT=_LIBCPP_HARDENING_MODE_NONE");
+    defines.push_back("-D_LIBCPP_ASSERTION_SEMANTIC_DEFAULT=_LIBCPP_ASSERTION_SEMANTIC_HARDENING_DEPENDENT");
     return defines;
 }
