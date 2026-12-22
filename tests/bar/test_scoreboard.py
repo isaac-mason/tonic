@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import matrix
-from report import BUILDERS, HOSTS, TARGETS, UBSAN, measure_sizes
+from report import BUILDERS, EXPECTED, HOSTS, REJECTIONS, SANITIZERS, TARGETS, UBSAN, measure_sizes
 
 HERE = Path(__file__).resolve().parent
 GOOD, BAD = "a" * 64, "b" * 64
@@ -71,12 +71,8 @@ def fixture(root):
         write("runs.txt", "".join(runs))
         write("programs.txt", "".join(programs))
         for suite in ["asan", "tsan", "ubsan"]:
-            rows = []
-            for target in UBSAN + (["aarch64-macos.11.0"] if suite == "ubsan" else []):
-                if suite == "tsan" and "windows" in target:
-                    continue
-                status = "rejected -" if suite == "asan" and target == "aarch64-windows-gnu" else "passed " + GOOD
-                rows.extend(f"{target} {lang} {status}\n" for lang in ["c", "cxx"])
+            rows = [f"{target} {test} passed {GOOD}\n" for target, test in sorted(EXPECTED[suite])]
+            rows += [f"{target} {test} rejected -\n" for target, test in sorted(REJECTIONS.get(suite, ()))]
             write(suite + ".txt", "".join(rows))
         write("tsan-negative.txt", "".join(f"{t} {lang} rejected\n" for t in TARGETS
                                            if "windows" in t for lang in ["cc", "c++"]))
@@ -116,7 +112,7 @@ def fixture(root):
                                                   jobs=jobs)))
 
 
-INFORM = "Unmet, not blocking the release: "
+INFORM = "Not required for the release: "
 
 
 def check(root, reason=None, live=False, env=None, unmet=None):
@@ -132,7 +128,7 @@ def check(root, reason=None, live=False, env=None, unmet=None):
     if unmet:
         assert proc.returncode == 0 and "Failed checks" not in proc.stdout + proc.stderr, proc.stderr
         assert any(line.startswith(INFORM) and unmet in line for line in proc.stderr.splitlines()), proc.stderr
-        assert unmet in proc.stdout.partition("Unmet, not blocking the release\n")[2], proc.stdout
+        assert unmet in proc.stdout.partition("Not required for the release\n")[2], proc.stdout
     elif reason is None:
         assert proc.returncode == 0 and not proc.stderr, proc.stderr
         assert "`lib/file-14`" in proc.stdout and "15,999,986" in proc.stdout
@@ -156,6 +152,26 @@ def corrupt(root, name, old, new, reason, host=HOSTS[0], unmet=False):
         check(root, **{"unmet" if unmet else "reason": reason})
     finally:
         path.write_text(original)
+
+
+def excluded_fixture(root, matrix_file, runs_file):
+    saved = matrix_file.read_text(), runs_file.read_text()
+    ten = {*TARGETS, "x86_64-linux-gnu", "aarch64-linux-gnu", "wasm32-freestanding", "wasm64-freestanding"}
+    try:
+        data = json.loads(saved[0])
+        data["targets"] = {name: tests for name, tests in data["targets"].items() if name in ten}
+        data["glibc"] = {name: test for name, test in data["glibc"].items() if name.split(".")[0] in ten}
+        matrix_file.write_text(json.dumps(data))
+        runs_file.write_text("".join(row for row in saved[1].splitlines(True) if row.split()[0] in ten))
+        output = check(root, unmet="R1 other targets (235 of 235 did not pass or were not measured)")
+        assert "R1 other execution (710 of 710 did not pass or were not measured)" in output
+        assert output.partition("Not required for the release\n")[2].count("\n- ") == 5, output
+        del data["targets"]["x86_64-linux-gnu"]
+        matrix_file.write_text(json.dumps(data))
+        check(root, "R1 current targets (1 of 10 did not pass or were not measured)")
+    finally:
+        matrix_file.write_text(saved[0])
+        runs_file.write_text(saved[1])
 
 
 def compile_fixture(root, bad):
@@ -236,6 +252,41 @@ def separator_rule():
     assert compare(plain, slashed.replace(b"obj", b"obi"), True) == "mismatch"
     assert compare(plain, slashed + b"\0", True) == "mismatch"
 
+
+
+def suite_rows_fixture(root):
+    stubs = root / "bin"
+    stubs.mkdir()
+    for name, text in {
+        "uname": 'case $1 in -s) echo Linux ;; -m) echo none ;; esac',
+        "tonic": """output= target= previous= link=1
+for argument in "$@"; do
+    case $previous in -o) output=$argument ;; -target) target=$argument ;; esac
+    case $argument in -c) link= ;; -\\#\\#\\#) echo '"-fsanitize=address"'; exit 0 ;; esac
+    previous=$argument
+done
+if [ -n "$link" ] && [ "$target" = aarch64-windows-gnu ]; then
+    case "$*" in *-fsanitize=address*) echo "AddressSanitizer is not supported for $target"; exit 1 ;; esac
+fi
+echo "$*" > "$output"
+if [ -n "${TONIC_GLOBAL_CACHE_DIR:-}" ]; then
+    mkdir -p "$TONIC_GLOBAL_CACHE_DIR/o/piece"
+    for runtime in asan_dynamic-x86_64.dll asan_osx_dynamic.dylib tsan_osx_dynamic.dylib; do
+        echo runtime > "$TONIC_GLOBAL_CACHE_DIR/o/piece/libclang_rt.$runtime"
+    done
+fi""",
+    }.items():
+        (stubs / name).write_text("#!/bin/sh\n" + text + "\n")
+        (stubs / name).chmod(0o755)
+    env = dict(os.environ, PATH=f"{stubs}{os.pathsep}{os.environ['PATH']}", TONIC_DOCKER="0")
+    for name in ("TONIC_GLOBAL_CACHE_DIR", "TONIC_ASAN_TARGETS", "TONIC_TSAN_TARGETS", "TONIC_UBSAN_TARGETS"):
+        env.pop(name, None)
+    for suite in SANITIZERS:
+        proc = subprocess.run([HERE.parent / (suite + ".sh"), stubs / "tonic", root / suite],
+                              env=env, capture_output=True, text=True)
+        rows = {tuple(line.split()[:2]): line.split()[2] for line in proc.stdout.splitlines()}
+        assert {key for key, status in rows.items() if status == "built"} == EXPECTED[suite], proc.stdout + proc.stderr
+        assert {key for key, status in rows.items() if status != "built"} == REJECTIONS.get(suite, set()), proc.stdout
 
 
 def early_update_fixture(root):
@@ -320,8 +371,9 @@ done
 
 def main(root):
     separator_rule()
-    with tempfile.TemporaryDirectory() as workspace:
-        early_update_fixture(Path(workspace))
+    for case in (suite_rows_fixture, early_update_fixture):
+        with tempfile.TemporaryDirectory() as workspace:
+            case(Path(workspace))
     archive = root / "archive"
     archive.write_bytes(b"test")
     tree = root / "tree"
@@ -346,10 +398,24 @@ def main(root):
     fixture(root)
     check(root)
     tests = [
+        ("matrix.json", '"aarch64be-linux-gnu": {"hello": {"sha256": "' + GOOD,
+         '"aarch64be-linux-gnu": {"hello": {"sha256": "' + BAD, "R2 other target identity"),
+        ("matrix.json", '"aarch64-linux-gnu": {"hello": {"sha256": "' + GOOD,
+         '"aarch64-linux-gnu": {"hello": {"sha256": "' + BAD, "R2 target identity"),
+        ("runs.txt", "aarch64-linux-gnu hello passed", "aarch64-linux-gnu hello unknown", "R1 current execution of"),
+        ("runs.txt", "aarch64-linux-gnu hello passed", "aarch64-linux-gnu hello passed extra", "R1 current execution of"),
+        ("runs.txt", "aarch64-macos hello passed", "aarch64-macos hello built",
+         "R1 current execution on this host (1 of 8 did not pass or were not measured)"),
+        ("asan.txt", "aarch64-macos c passed", "aarch64-macos c built", "R6 asan on this host"),
+        ("asan.txt", f"x86_64-linux-musl pie passed {GOOD}\n", "", "R6 asan support (missing x86_64-linux-musl pie)"),
+        ("asan.txt", f"x86_64-linux-musl mismatch passed {GOOD}\n", "", "R2 asan digests"),
+        ("tsan.txt", "aarch64-linux-gnu.2.38 new passed", "aarch64-linux-gnu.2.38 new failed(1)", "R6 tsan support"),
+        ("ubsan.txt", f"x86_64-linux-musl pie passed {GOOD}", f"x86_64-linux-musl pie passed {BAD}", "R2 ubsan identity"),
+        ("tsan.txt", "aarch64-macos c passed", f"aarch64-macos other passed {GOOD}\naarch64-macos c passed",
+         "R6 tsan support (unlisted aarch64-macos other)"),
         ("build.json", "stage2.yml", "stage1.yml", "R4/R5 stage 2 release"),
         ("build.json", "stage2.yml", "test.yml", "R4/R5 stage 2 release"),
         ("build.json", '"id": 123', '"id": 124', "R4/R5 package source"),
-        ("build.json", '"id": 123', '"practice": true, "id": 123', "R4/R5 practice build"),
         ("build.json", COMMIT, "0" * 40, "R4/R5 package source"),
         ("build.json", HOSTS[0], HOSTS[1], "R4/R5 package host"),
         ("build.json", '"compiler": "' + GOOD, '"compiler": "' + BAD, "R4/R5 compiler"),
@@ -361,17 +427,12 @@ def main(root):
         ("run.json", '"attempt": 1', '"attempt": 2', "R4/R5 package attempt", None),
         ("compiles.json", '"clang": "' + GOOD, '"clang": "' + BAD, "R3 sqlite"),
         ("compiles.json", '"0": {', '"0": {"mismatch": true,', "R3 sqlite"),
-        ("matrix.json", GOOD, BAD, "R2 target"),
-        ("matrix.json", '"glibc": {', '"glibc": {"unknown": {},', "R1 glibc versions measured"),
-        ("matrix.json", '"targets": {', '"targets": {"unknown": {},', "R1 targets measured"),
         ("matrix.json", '"aarch64-linux-gnu": {"hello": {"sha256"', '"aarch64-linux-gnu": {"hello": {"missing"', "R1 current targets"),
         ("matrix.json", '"aarch64-linux-gnu": {"hello": {"sha256"', '"aarch64-linux-gnu": {"hello": {"missing"', "R2 target identity"),
         ("matrix.json", '"aarch64-linux-gnu.2.17.0": {"sha256"', '"aarch64-linux-gnu.2.17.0": {"error"', "R1 current glibc"),
         ("matrix.json", '"aarch64-linux-gnu.2.17.0": {"sha256"', '"aarch64-linux-gnu.2.17.0": {"error"', "R2 glibc identity"),
-        ("runs.txt", "aarch64-linux-gnu hello passed", "aarch64-linux-gnu hello failed", "R1 execution of aarch64-linux-gnu hello"),
+        ("runs.txt", "aarch64-linux-gnu hello passed", "aarch64-linux-gnu hello failed", "R1 current execution of aarch64-linux-gnu hello"),
         ("runs.txt", "aarch64-linux-gnu hello passed\n", "", "R1 current execution coverage"),
-        ("runs.txt", "passed", "unknown", "R1 execution"),
-        ("sizes.json", "55000000", "0", "R5 sizes"),
         ("matrix.json", '"ar": ""', '"ar": "error"', "R1 tools"),
         ("matrix.json", '"prebuilt": []', '"prebuilt": ["crt.o"]', "R1 prebuilt"),
         ("matrix.json", '"reused": 4', '"reused": 3', "R1 cache"),
@@ -382,24 +443,19 @@ def main(root):
         ("ubsan.txt", GOOD, BAD, "R2 ubsan"),
         ("asan.txt", GOOD, BAD, "R2 asan"),
         ("tsan.txt", GOOD, BAD, "R2 tsan"),
-        ("asan.txt", GOOD, BAD, "GetModuleFileNameW", "x86_64-windows"),
-        ("tsan.txt", GOOD, BAD, "GetModuleFileNameW", "aarch64-windows"),
+        ("asan.txt", "aarch64-macos c passed " + GOOD, "aarch64-macos c passed " + BAD, "GetModuleFileNameW",
+         "x86_64-windows"),
+        ("tsan.txt", "aarch64-macos c passed " + GOOD, "aarch64-macos c passed " + BAD, "GetModuleFileNameW",
+         "aarch64-windows"),
         ("compiles.json", '"cxx": {"hashes": {', '"cxx": {"hashes": {"extra": {"tonic": "x", "clang": "x"},', "R3 cxx"),
         ("compiles.json", '"124": {', '"124": {"mismatch": true,', "R3 real"),
         ("matrix.json", '"glibc": {"aarch64-linux-gnu.2.17.0": {"sha256": "' + GOOD,
          '"glibc": {"aarch64-linux-gnu.2.17.0": {"sha256": "' + BAD, "R2 glibc"),
-        ("runs.txt", "hello passed", "hello passed extra", "R1 execution"),
         ("programs.txt", "hello ", "missing ", "R1 release targets"),
         ("programs.txt", GOOD, "bad", "R2 programs"),
         ("host", HOSTS[0], "unknown", "wrong host"),
         ("baseline.txt", "ThinLTO + PGO", "Release", "R3/R4 baseline"),
         ("baseline.txt", "Linux-ARM64", "Linux-X64", "R3/R4 baseline", "aarch64-linux"),
-        ("compiles.json", '"clang": [1.0]', '"clang": [0.0]', "R4 sqlite"),
-        ("compiles.json", json.dumps([10] * 31), json.dumps([10] * 30), "R4 tonic startup samples"),
-        ("compiles.json", json.dumps([12] * 31), json.dumps([12] * 30 + [0]), "R4 clang startup samples"),
-        ("compiles.json", json.dumps([12] * 31), "[]", "R4 clang startup samples"),
-        ("sizes.json", '"lib/file-0": 16000000, ', '', "R5 largest files"),
-        ("sizes.json", '"lib/file-0": 16000000', '"lib/file-0": -1', "R5 largest files"),
         ("asan.txt", "passed", "failed", "R6 asan"),
         ("tsan.txt", "passed", "failed", "R6 tsan"),
         ("ubsan.txt", "passed", "failed", "R6 ubsan"),
@@ -414,14 +470,34 @@ def main(root):
         ("update.json", COMMIT, "0" * 40, "R7 update evidence"),
         ("update.json", HOSTS[0], HOSTS[1], "R7 update evidence"),
         ("update.json", GOOD, BAD, "R7 update evidence"),
-        ("cores-0", "12", "abc", "R7 missing compile job count", None),
-        ("cores-0", "12", "0", "R7 missing compile job count", None),
         ("run.json", "success", "failure", "R7 CI", None),
         ("baseline.txt", "Sema.cpp", "untrained", "R3/R4 baseline", "x86_64-windows"),
     ]
     informed = [
-        ("matrix.json", '"sha256":', '"missing":', "R1 targets"),
-        ("runs.txt", "passed", "failed", "R1 execution"),
+        ("matrix.json", '"aarch64be-linux-gnu.2.17.0": {', '"unknown": {', "R1 other glibc"),
+        ("runs.txt", "aarch64-freebsd hello passed", "aarch64-freebsd hello unknown", "R1 other execution"),
+        ("runs.txt", "aarch64-freebsd hello passed", "aarch64-freebsd hello passed extra", "R1 other execution"),
+        ("runs.txt", "aarch64-freebsd hello passed", "aarch64-freebsd hello failed",
+         "R1 other execution (1 of 710 did not pass or were not measured)"),
+        ("runs.txt", "aarch64be-linux-gnu hello passed\n", "", "R1 other execution"),
+        ("matrix.json", '"aarch64be-linux-gnu": {"hello": {"sha256"', '"aarch64be-linux-gnu": {"hello": {"missing"',
+         "R1 other targets (1 of 235 did not pass or were not measured)"),
+        ("matrix.json", '"aarch64be-linux-gnu": {"hello": {"sha256"', '"aarch64be-linux-gnu": {"hello": {"missing"',
+         "R2 other target coverage"),
+        ("matrix.json", '"aarch64be-linux-gnu.2.17.0": {"sha256"', '"aarch64be-linux-gnu.2.17.0": {"error"', "R1 other glibc"),
+        ("matrix.json", '"aarch64be-linux-gnu.2.17.0": {"sha256"', '"aarch64be-linux-gnu.2.17.0": {"error"',
+         "R2 other glibc coverage"),
+        ("sizes.json", "55000000", "0", "R5 sizes"),
+        ("sizes.json", '"lib/file-0": 16000000, ', '', "R5 largest files"),
+        ("sizes.json", '"lib/file-0": 16000000', '"lib/file-0": -1', "R5 largest files"),
+        ("compiles.json", '"clang": [1.0]', '"clang": [0.0]', "R4 sqlite samples"),
+        ("compiles.json", '"times": {"tonic": [1.0]', '"times": {"other": [1.0]', "R4 sqlite samples"),
+        ("compiles.json", json.dumps([10] * 31), json.dumps([10] * 30), "R4 tonic startup samples"),
+        ("compiles.json", json.dumps([12] * 31), json.dumps([12] * 30 + [0]), "R4 clang startup samples"),
+        ("compiles.json", json.dumps([12] * 31), "[]", "R4 clang startup samples"),
+        ("cores-0", "12", "abc", "R7 missing compile job count", None),
+        ("cores-0", "12", "0", "R7 missing compile job count", None),
+        ("build.json", '"id": 123', '"practice": true, "id": 123', "R4/R5 practice build"),
         ("sizes.json", "55000000", "58000001", "R5 archive", "x86_64-linux"),
         ("sizes.json", "55000000", "102000001", "R5 archive", "x86_64-windows"),
         ("compiles.json", '"tonic": [1.0]', '"tonic": [1.031]', "R4 sqlite"),
@@ -430,10 +506,6 @@ def main(root):
         ("sizes.json", "55000000", "55000001", "R5 archive"),
         ("sizes.json", "430000000", "430000001", "R5 installed"),
         ("run.json", "13:00:00", "13:00:01", "R7 CI", None),
-        ("matrix.json", '"sha256":', '"missing":', "R2 target coverage"),
-        ("matrix.json", '"aarch64be-linux-gnu.2.17.0": {"sha256"', '"aarch64be-linux-gnu.2.17.0": {"error"', "R1 glibc"),
-        ("matrix.json", '"aarch64be-linux-gnu.2.17.0": {"sha256"', '"aarch64be-linux-gnu.2.17.0": {"error"', "R2 glibc coverage"),
-        ("runs.txt", "aarch64be-linux-gnu hello passed\n", "", "R1 execution coverage"),
     ]
     for key in ["cxx", "real"]:
         original = json.loads((root / ("results-" + HOSTS[0]) / "compiles.json").read_text())[key]
@@ -505,7 +577,7 @@ def main(root):
     try:
         paths[0].unlink()
         paths[1].write_text("0\n")
-        check(root, "R7 missing compile job count")
+        check(root, unmet="R7 missing compile job count")
     finally:
         for path, text in zip(paths, texts):
             path.write_text(text)
@@ -535,7 +607,7 @@ def main(root):
         assert "Unverified" in check(root, "R4/R5 stage 2 release")
     finally:
         source.write_text(manifest)
-    for name, row, expected in [("runs.txt", "aarch64-freebsd hello ", dict(unmet="R1 runtime coverage")),
+    for name, row, expected in [("runs.txt", "aarch64-freebsd hello ", dict(unmet="R1 other runtime coverage")),
                                 ("runs.txt", "aarch64-linux-gnu hello ", dict(reason="R1 current runtime coverage")),
                                 ("tsan.txt", "", dict(reason="R6 runtime coverage"))]:
         for host in HOSTS:
@@ -604,13 +676,23 @@ def main(root):
     run_file.write_text(json.dumps(run))
     check(root, unmet="R7 stage 2")
     run_file.write_text(saved_run)
-    corrupt(root, "cores-0", "12", "", "R7 missing compile job count", None)
+    corrupt(root, "cores-0", "12", "", "R7 missing compile job count", None, unmet=True)
     tools = root / ("results-" + HOSTS[0]) / "tools.txt"
     saved_tools = tools.read_text()
     tools.unlink()
     check(root, "R1 tool outputs")
     tools.write_text(saved_tools)
-    (root / ("results-" + HOSTS[0]) / "sizes.json").unlink()
+    results = root / ("results-" + HOSTS[0])
+    excluded_fixture(root, results / "matrix.json", results / "runs.txt")
+    (results / "sizes.json").unlink()
+    check(root, unmet="R5 sizes")
+    for name in ("asan.txt", "matrix.json", "compiles.json", "runs.txt"):
+        path = results / name
+        saved = path.read_text()
+        path.unlink()
+        check(root, "invalid measurement")
+        path.write_text(saved)
+    (results / "host").unlink()
     check(root, "missing scoreboard")
     print(f"Passed the separator rule, the complete scoreboard and {len(tests)+len(informed)+10} corrupted fixtures")
 
