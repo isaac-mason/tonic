@@ -19,7 +19,7 @@ struct TempDir {
 
     TempDir() {
         const char *base = std::getenv("TMPDIR");
-        if (base == nullptr || base[0] == '\0') base = "/tmp";
+        if (base == nullptr || base[0] == '\0') base = ".";
         std::string pattern = std::string(base) + "/tonic-rc-XXXXXX";
         std::vector<char> buffer(pattern.begin(), pattern.end());
         buffer.push_back('\0');
@@ -50,6 +50,14 @@ struct TempDir {
         return path + "/" + name;
     }
 };
+
+int makeDirectory(const std::string &path) {
+#ifdef _WIN32
+    return mkdir(path.c_str());
+#else
+    return mkdir(path.c_str(), 0700);
+#endif
+}
 
 void writeFile(const std::string &path, const char *contents) {
     std::FILE *file = std::fopen(path.c_str(), "wb");
@@ -102,8 +110,8 @@ TEST("preprocess -I search order") {
     TempDir dir;
     std::string firstDir = dir.file("a");
     std::string secondDir = dir.file("b");
-    EXPECT_EQ(0, mkdir(firstDir.c_str(), 0700));
-    EXPECT_EQ(0, mkdir(secondDir.c_str(), 0700));
+    EXPECT_EQ(0, makeDirectory(firstDir));
+    EXPECT_EQ(0, makeDirectory(secondDir));
     writeFile(firstDir + "/h.h", "FIRST\n");
     writeFile(secondDir + "/h.h", "SECOND\n");
     writeFile(dir.file("main.rc"), "#include <h.h>\n");

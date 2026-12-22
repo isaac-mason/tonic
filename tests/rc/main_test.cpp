@@ -42,7 +42,7 @@ void writeFile(const std::string &path, std::string_view data) {
 } // namespace
 
 TEST("rcMain no-preprocess compile") {
-    char dir_template[] = "/tmp/tonic_rc_main_test_XXXXXX";
+    char dir_template[] = "tonic_rc_main_test_XXXXXX";
     char *dir_ptr = mkdtemp(dir_template);
     EXPECT_EQ(true, dir_ptr != nullptr);
     if (dir_ptr == nullptr) return;

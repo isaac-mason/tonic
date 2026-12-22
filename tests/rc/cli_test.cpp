@@ -532,7 +532,7 @@ TEST("parse: input and output formats") {
 TEST("maybeAppendRC") {
     char old_cwd[4096];
     EXPECT_EQ(true, getcwd(old_cwd, sizeof(old_cwd)) != nullptr);
-    std::string tmpl = "/tmp/rc_cli_test_XXXXXX";
+    std::string tmpl = "rc_cli_test_XXXXXX";
     const char *temp = mkdtemp(tmpl.data());
     EXPECT_EQ(true, temp != nullptr);
     if (temp == nullptr) return;
