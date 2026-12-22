@@ -9,6 +9,7 @@ output=$(cd "$output" && pwd)
 . "$here/host.sh"
 targets=${TONIC_TSAN_TARGETS:-"x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu.2.28 aarch64-linux-gnu.2.38 x86_64-macos aarch64-macos"}
 report="ThreadSanitizer: data race"
+out_of_memory="ThreadSanitizer: out of memory: allocator is trying to allocate"
 emulated="ThreadSanitizer: .*memory layout"
 cache_base=${TONIC_GLOBAL_CACHE_DIR:-$output/tonic-cache}
 
@@ -32,13 +33,15 @@ check() {
     target=$1
     name=$2
     program=$3
+    wanted_report=${4:-$report}
+    options=symbolize=0${5:+:$5}
     status=0
-    run_target "$target" "$output" env TSAN_OPTIONS=symbolize=0 "$program" > "$program.out" 2>&1 || status=$?
+    run_target "$target" "$output" env TSAN_OPTIONS="$options" "$program" > "$program.out" 2>&1 || status=$?
     if [ $status -eq 77 ] || grep -q "$emulated" "$program.out"; then
         printf '%s %s built %s\n' "$target" "$name" "$(digest "$program")"
         return 0
     fi
-    if [ $status -eq 0 ] || ! grep -q "$report" "$program.out"; then
+    if [ $status -eq 0 ] || ! grep -q "$wanted_report" "$program.out" || grep -q '^after$' "$program.out"; then
         printf '%s %s failed(%s) %s\n' "$target" "$name" "$status" "$(digest "$program")"
         cat "$program.out"
         return 1
@@ -95,11 +98,15 @@ for target in $targets; do
     fi
     check "$target" cxx "$output/tsan-cxx-$target" || failed=1
     case $target in
+    *-linux-*)
+        "$tonic" c++ -target "$target" -O0 -g -fsanitize=thread tsan_new.cpp -o "$output/tsan-new-$target"
+        check "$target" new "$output/tsan-new-$target" "$out_of_memory" allocator_may_return_null=1 || failed=1
+        ;;
     *-macos*) check_in_place || failed=1 ;;
     esac
 done
 wanted="c cxx"
-if [ "$host_os" = linux ]; then wanted="$wanted pie"; fi
+if [ "$host_os" = linux ]; then wanted="$wanted pie new"; fi
 if [ "$host_os" != windows ]; then
     require_native "$passed" $wanted || failed=1
 fi

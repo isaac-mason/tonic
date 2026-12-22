@@ -9,6 +9,7 @@ output=$(cd "$output" && pwd)
 . "$here/host.sh"
 targets=${TONIC_ASAN_TARGETS:-"x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu.2.28 aarch64-linux-gnu.2.38 x86_64-macos aarch64-macos x86_64-windows-gnu aarch64-windows-gnu"}
 report="AddressSanitizer: heap-use-after-free"
+mismatch="AddressSanitizer: alloc-dealloc-mismatch (operator new vs free)"
 cache_base=${TONIC_GLOBAL_CACHE_DIR:-$output/tonic-cache}
 
 place_runtime() {
@@ -31,6 +32,7 @@ check() {
     target=$1
     name=$2
     program=$3
+    wanted_report=${4:-$report}
     status=0
     options=symbolize=0
     if [ "$host_arch" = aarch64 ] && [ "$target" = x86_64-windows-gnu ]; then
@@ -41,7 +43,7 @@ check() {
         printf '%s %s built %s\n' "$target" "$name" "$(digest "$program")"
         return 0
     fi
-    if [ $status -eq 0 ] || ! grep -q "$report" "$program.out" || grep -q '^after$' "$program.out"; then
+    if [ $status -eq 0 ] || ! grep -q "$wanted_report" "$program.out" || grep -q '^after$' "$program.out"; then
         printf '%s %s failed(%s) %s\n' "$target" "$name" "$status" "$(digest "$program")"
         cat "$program.out"
         return 1
@@ -126,11 +128,15 @@ for target in $targets; do
     "$tonic" c++ -target "$target" -O0 -g -fsanitize=address $search_path asan.cpp -o "$output/asan-cxx-$target$extension"
     check "$target" cxx "$output/asan-cxx-$target$extension" || failed=1
     case $target in
+    *-linux-*)
+        "$tonic" c++ -target "$target" -O0 -g -fsanitize=address asan_mismatch.cpp -o "$output/asan-mismatch-$target"
+        check "$target" mismatch "$output/asan-mismatch-$target" "$mismatch" || failed=1
+        ;;
     *-macos*) check_in_place || failed=1 ;;
     esac
 done
 wanted="c cxx"
-if [ "$host_os" = linux ]; then wanted="$wanted pie"; fi
+if [ "$host_os" = linux ]; then wanted="$wanted pie mismatch"; fi
 if [ "$host_arch-$host_os" != aarch64-windows ]; then
     require_native "$passed" $wanted || failed=1
 fi
