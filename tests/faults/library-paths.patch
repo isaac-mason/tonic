@@ -1,9 +1,10 @@
 diff --git a/src/driver.cpp b/src/driver.cpp
+index 3e41d12..6b54f71 100644
 --- a/src/driver.cpp
 +++ b/src/driver.cpp
-@@ -354,7 +354,7 @@
-     if (library.empty() && line.parsed.hasArg(options::OPT_print_libgcc_file_name) && !line.parsed.hasArg(options::OPT_resource_dir)) {
-         library = "libcompiler_rt.a";
+@@ -358,7 +358,7 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
+     if (library.empty() && line.parsed.hasArg(options::OPT_print_std_module_manifest_path) && !line.parsed.hasArg(options::OPT_nostdlib)) {
+         library = "libc++.modules.json";
      }
 -    if (!library.empty() && !userProvidesFile(line, target, library)) {
 +    if (library == "libcompiler_rt.a" && !userProvidesFile(line, target, library)) {

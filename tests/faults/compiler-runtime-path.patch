@@ -1,12 +1,13 @@
 diff --git a/src/driver.cpp b/src/driver.cpp
+index 3e41d12..b42ec31 100644
 --- a/src/driver.cpp
 +++ b/src/driver.cpp
-@@ -352,7 +352,7 @@
+@@ -353,7 +353,7 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
  
      llvm::StringRef library = line.parsed.getLastArgValue(options::OPT_print_file_name_EQ);
      if (library.empty() && line.parsed.hasArg(options::OPT_print_libgcc_file_name) && !line.parsed.hasArg(options::OPT_resource_dir)) {
 -        library = "libcompiler_rt.a";
 +        library = "";
      }
-     if (!library.empty() && !userProvidesFile(line, target, library)) {
-         std::string path;
+     if (library.empty() && line.parsed.hasArg(options::OPT_print_std_module_manifest_path) && !line.parsed.hasArg(options::OPT_nostdlib)) {
+         library = "libc++.modules.json";
