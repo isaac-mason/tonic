@@ -44,6 +44,7 @@ check() {
         return 1
     fi
     printf '%s %s passed %s\n' "$target" "$name" "$(digest "$program")"
+    passed="$passed $target/$name"
 }
 
 check_in_place() {
@@ -59,6 +60,7 @@ check_in_place() {
     fi
 }
 
+passed=
 cd "$here/programs"
 failed=0
 for target in $targets; do
@@ -80,6 +82,12 @@ for target in $targets; do
         test "$paths" = '@executable_path'
     fi
     check "$target" c "$output/tsan-c-$target" || failed=1
+    case $target in
+    *-linux-*)
+        "$tonic" cc -target "$target" -O0 -g -fPIE -pie -fsanitize=thread tsan.c -o "$output/tsan-pie-$target"
+        check "$target" pie "$output/tsan-pie-$target" || failed=1
+        ;;
+    esac
     "$tonic" c++ -target "$target" -O0 -g -fsanitize=thread $search_path tsan.cpp -o "$output/tsan-cxx-$target"
     if [ "$host_os" = macos ] && [ "$(target_os "$target")" = macos ]; then
         paths=$(otool -l "$output/tsan-cxx-$target" | awk '/cmd LC_RPATH/ {getline; getline; print $2}')
@@ -90,4 +98,9 @@ for target in $targets; do
     *-macos*) check_in_place || failed=1 ;;
     esac
 done
+wanted="c cxx"
+if [ "$host_os" = linux ]; then wanted="$wanted pie"; fi
+if [ "$host_os" != windows ]; then
+    require_native "$passed" $wanted || failed=1
+fi
 exit $failed

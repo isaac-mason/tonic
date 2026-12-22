@@ -37,8 +37,10 @@ check() {
         fi
     fi
     printf '%s %s passed %s\n' "$target" "$name" "$(digest "$program")"
+    passed="$passed $target/$name"
 }
 
+passed=
 cd "$here/programs"
 # The Windows driver can spell its compiler-rt resource paths either way.
 # The bundled runtime must replace Clang's implicit archive in both cases.
@@ -57,7 +59,16 @@ for target in $targets; do
     esac
     "$tonic" cc -target "$target" -O0 -g -fsanitize=undefined ubsan.c -o "$output/ubsan-c-$target$extension"
     check "$target" c "$overflow" "$output/ubsan-c-$target$extension" || failed=1
+    case $target in
+    *-linux-*)
+        "$tonic" c++ -target "$target" -O0 -g -fPIE -pie -fsanitize=undefined,vptr ubsan.cpp -o "$output/ubsan-pie-$target"
+        check "$target" pie "$downcast" "$output/ubsan-pie-$target" || failed=1
+        ;;
+    esac
     "$tonic" c++ -target "$target" -O0 -g -fsanitize=undefined,vptr ubsan.cpp -o "$output/ubsan-cxx-$target$extension"
     check "$target" cxx "$downcast" "$output/ubsan-cxx-$target$extension" || failed=1
 done
+wanted="c cxx"
+if [ "$host_os" = linux ]; then wanted="$wanted pie"; fi
+require_native "$passed" $wanted || failed=1
 exit $failed

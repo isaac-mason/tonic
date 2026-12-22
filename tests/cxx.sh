@@ -13,6 +13,8 @@ shared_out="library caught=3
 program caught=4"
 atomics_out="atomics wide=80000 pair=80000,80000 torn=0"
 failed=0
+passed=
+python=$(command -v python3 || command -v python)
 
 build() {
     name=$1
@@ -38,6 +40,7 @@ run() {
 report() {
     if [ "$2" = 1 ]; then
         printf '%s %s passed\n' "$target" "$1"
+        passed="$passed $target/$1"
     else
         printf '%s %s failed(%s)\n' "$target" "$1" "$status"
         cat "$output/$1-$target.out"
@@ -52,10 +55,31 @@ expect_output() {
     report "$1" "$good"
 }
 
-expect_stop() {
+expect_image() {
+    image=$("$python" -B "$here/image.py" "$2" | tr -d '\r')
+    case $image in
+    $3) return 0 ;;
+    esac
+    printf '%s %s failed(%s)\n' "$target" "$1" "$image"
+    failed=1
+    return 1
+}
+
+expect_trap() {
+    run "$1" "$2" || return 0
+    case $target in
+    aarch64-linux-* | aarch64-macos*) trap_status=133 ;;
+    *) trap_status=132 ;;
+    esac
+    good=0
+    if [ "$status" -eq "$trap_status" ] && ! grep -q unchecked "$output/$1-$target.out"; then good=1; fi
+    report "$1" "$good"
+}
+
+expect_assertion() {
     run "$1" "$2" || return 0
     good=0
-    if [ "$status" -ne 0 ] && ! grep -q unchecked "$output/$1-$target.out" && { [ -z "$3" ] || grep -q "$3" "$output/$1-$target.out"; }; then good=1; fi
+    if [ "$status" -ne 0 ] && ! grep -q unchecked "$output/$1-$target.out" && grep -q "$3" "$output/$1-$target.out"; then good=1; fi
     report "$1" "$good"
 }
 
@@ -93,7 +117,14 @@ for target in $targets; do
     case $target in
     *-linux-*)
         if build pie c++ -target "$target" -O2 -fPIE -pie "$programs/use_cxx_library.cpp" "$programs/cxx_library.cpp" -o "pie-$target"; then
-            expect_output pie "pie-$target" "$shared_out"
+            if expect_image pie "pie-$target" 'elf DYN * textrel=no'; then
+                expect_output pie "pie-$target" "$shared_out"
+            fi
+        fi
+        if [ -n "$dynamic" ] && build pie-dynamic c++ -target "$target" -O2 -fPIE -pie $dynamic $rpath "$programs/use_cxx_library.cpp" "$library" -o "pie-dynamic-$target"; then
+            if expect_image pie-dynamic "pie-dynamic-$target" "elf DYN interpreter=/lib/ld-musl-*$library* textrel=no"; then
+                expect_output pie-dynamic "pie-dynamic-$target" "$shared_out"
+            fi
         fi
         ;;
     esac
@@ -103,15 +134,21 @@ for target in $targets; do
     fi
     for mode in FAST EXTENSIVE; do
         if build "hardening-$mode" c++ -target "$target" -O2 -Werror "-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_$mode" "$programs/hardening.cpp" -o "hardening-$mode-$target$extension"; then
-            expect_stop "hardening-$mode" "hardening-$mode-$target$extension" ''
+            expect_trap "hardening-$mode" "hardening-$mode-$target$extension"
         fi
     done
+    if build hardening-warnings c++ -target "$target" -O2 -D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST "$programs/hardening.cpp" -o "hardening-warnings-$target$extension"; then
+        expect_trap hardening-warnings "hardening-warnings-$target$extension"
+    fi
     if build hardening-DEBUG c++ -target "$target" -O2 -Werror -D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_DEBUG "$programs/hardening.cpp" -o "hardening-DEBUG-$target$extension"; then
-        expect_stop hardening-DEBUG "hardening-DEBUG-$target$extension" 'vector\[\] index out of bounds'
+        expect_assertion hardening-DEBUG "hardening-DEBUG-$target$extension" 'vector\[\] index out of bounds'
     fi
 
     if build atomics cc -target "$target" -O2 -Wno-atomic-alignment "$programs/atomics.c" -latomic -o "atomics-$target$extension"; then
         expect_output atomics "atomics-$target$extension" "$atomics_out"
     fi
 done
+wanted="shared unhardened hardening-FAST hardening-EXTENSIVE hardening-warnings hardening-DEBUG atomics"
+if [ "$host_os" = linux ]; then wanted="$wanted pie"; fi
+require_native "$passed" $wanted || failed=1
 exit $failed

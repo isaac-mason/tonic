@@ -47,6 +47,7 @@ check() {
         return 1
     fi
     printf '%s %s passed %s\n' "$target" "$name" "$(digest "$program")"
+    passed="$passed $target/$name"
 }
 
 check_unsupported() {
@@ -80,6 +81,7 @@ check_in_place() {
     fi
 }
 
+passed=
 cd "$here/programs"
 failed=0
 for target in $targets; do
@@ -115,10 +117,21 @@ for target in $targets; do
         test "$paths" = '@executable_path'
     fi
     check "$target" c "$output/asan-c-$target$extension" || failed=1
+    case $target in
+    *-linux-*)
+        "$tonic" cc -target "$target" -O0 -g -fPIE -pie -fsanitize=address asan.c -o "$output/asan-pie-$target"
+        check "$target" pie "$output/asan-pie-$target" || failed=1
+        ;;
+    esac
     "$tonic" c++ -target "$target" -O0 -g -fsanitize=address $search_path asan.cpp -o "$output/asan-cxx-$target$extension"
     check "$target" cxx "$output/asan-cxx-$target$extension" || failed=1
     case $target in
     *-macos*) check_in_place || failed=1 ;;
     esac
 done
+wanted="c cxx"
+if [ "$host_os" = linux ]; then wanted="$wanted pie"; fi
+if [ "$host_arch-$host_os" != aarch64-windows ]; then
+    require_native "$passed" $wanted || failed=1
+fi
 exit $failed
