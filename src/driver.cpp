@@ -753,6 +753,10 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     }
 
     Sysroot sysroot = locateSysroot(self, target);
+    if (target.libc == Libc::Glibc && !checkGlibcVersion(sysroot.libc, target, error)) {
+        llvm::errs() << "tonic: error: " << error << '\n';
+        return 1;
+    }
     bool cxx = cpp || usesCxx(userArguments);
 
     llvm::SmallString<256> workingDirectory;
