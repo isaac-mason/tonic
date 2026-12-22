@@ -13,10 +13,10 @@ tools=$build/stage1/llvm
 
 case ${1:-} in
     --source-only)
-        llvm_checkout "$root/llvm-project" "$llvm_tag" "$llvm_commit" "$root/patches"
+        llvm_checkout "$root/llvm-project" "$llvm_tag" "$llvm_commit"
         ;;
     --tools | --profile-tools)
-        llvm_checkout "$root/llvm-project" "$llvm_tag" "$llvm_commit" "$root/patches"
+        llvm_checkout "$root/llvm-project" "$llvm_tag" "$llvm_commit"
         mode=$1
         set -- -DLLVM_ENABLE_ZLIB=OFF
         if [ "$mode" = --profile-tools ]; then

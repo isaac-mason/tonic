@@ -1,16 +1,54 @@
 llvm_sources="cmake third-party llvm clang lld utils libc libunwind libcxx libcxxabi compiler-rt runtimes"
 
+llvm_differs() {
+    echo "$1 differs from the pinned LLVM commit $2:" >&2
+    printf '%s\n' "$3" | sed 's/^/  /' >&2
+    return 1
+}
+
+llvm_unmodified() {
+    changes=$(git -C "$1" status --porcelain --untracked-files=all) || return 1
+    [ -z "$changes" ] || llvm_differs "$1" "$2" "$changes"
+}
+
+llvm_paths_unmodified() {
+    dir=$1
+    commit=$2
+    git_dir=$3
+    paths=$4
+    if [ -e "$dir/.git" ]; then
+        git_dir=$(git -C "$dir" rev-parse --absolute-git-dir) || return 1
+    elif [ -e "$git_dir" ]; then
+        git_dir=$(git --git-dir="$git_dir" rev-parse --absolute-git-dir) || return 1
+    else
+        echo "$dir cannot be compared with the pinned LLVM commit $commit: it is not a git checkout" >&2
+        return 1
+    fi
+    index=$(mktemp -d)
+    changes=$(
+        cd "$dir" || exit 1
+        export GIT_DIR="$git_dir" GIT_WORK_TREE=. GIT_INDEX_FILE="$index/index"
+        git read-tree "$commit" &&
+            git diff --name-only --no-renames -- $paths &&
+            git ls-files --others --exclude-standard -- $paths
+    ) || { rm -rf "$index"; return 1; }
+    rm -rf "$index"
+    [ -z "$changes" ] || llvm_differs "$dir" "$commit" "$changes"
+}
+
 llvm_checkout() {
     dir=$1
     tag=$2
     commit=$3
-    patches=$4
 
     if [ ! -d "$dir/.git" ]; then
         git init -q "$dir"
         git -C "$dir" remote add origin https://github.com/llvm/llvm-project.git
         git -C "$dir" config extensions.partialClone origin
         git -C "$dir" sparse-checkout init --cone
+    fi
+    if git -C "$dir" rev-parse -q --verify HEAD > /dev/null 2>&1; then
+        llvm_unmodified "$dir" "$(git -C "$dir" rev-parse HEAD)" || return 1
     fi
     wanted=$(printf '%s\n' $llvm_sources | sort | tr '\n' ' ')
     current=$(git -C "$dir" sparse-checkout list 2>/dev/null | sort | tr '\n' ' ')
@@ -26,16 +64,4 @@ llvm_checkout() {
         echo "$tag is not $commit" >&2
         return 1
     fi
-
-    for patch in "$patches"/*.patch "$patches"/runtimes/*.patch "$patches"/cross/*.patch; do
-        if [ ! -f "$patch" ]; then
-            continue
-        fi
-        if git -C "$dir" apply --check "$patch" 2>/dev/null; then
-            git -C "$dir" apply "$patch"
-        elif ! git -C "$dir" apply --reverse --check "$patch" 2>/dev/null; then
-            echo "$patch does not apply" >&2
-            return 1
-        fi
-    done
 }

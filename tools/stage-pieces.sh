@@ -25,6 +25,13 @@ else
     if [ "$#" -eq 3 ]; then
         llvm_source=$(cd "$3" && pwd)
     fi
+    if [ -n "$llvm_source" ]; then
+        sh "$0" --list "$repo" > /dev/null
+        . "$repo/pins"
+        . "$repo/tools/llvm_source.sh"
+        llvm_paths=$(awk '$1 ~ /^llvm:/ { sub(/^llvm:/, "", $1); gsub(/\+/, " ", $1); print $1 }' "$repo"/tools/pieces/*.inputs)
+        llvm_paths_unmodified "$llvm_source" "$llvm_commit" "$repo/llvm-project/.git" "$llvm_paths"
+    fi
 fi
 destinations=
 

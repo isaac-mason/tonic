@@ -21,8 +21,9 @@ mkdir -p "$install"
 cp "$tonic_source" "$install/tonic"
 cp -R "$install_source" "$install/lib"
 tonic=$install/tonic
-if [ -d "$repo/llvm-project" ]; then
-    sh "$repo/tools/stage-pieces.sh" "$repo" "$install/lib" "$repo/llvm-project"
+llvm_source=${TONIC_LLVM_SOURCE:-$repo/llvm-project}
+if [ -d "$llvm_source" ]; then
+    sh "$repo/tools/stage-pieces.sh" "$repo" "$install/lib" "$llvm_source"
 else
     sh "$repo/tools/stage-pieces.sh" "$repo" "$install/lib"
 fi

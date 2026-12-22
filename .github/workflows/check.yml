@@ -41,7 +41,7 @@ jobs:
       - name: Test the repository scripts
         if: ${{ !cancelled() }}
         run: |
-          tests/patch-loop.sh
+          tests/llvm-source.sh
           tests/profile.sh
           tests/update-failures.sh
           python3 -B tests/bar/test_scoreboard.py

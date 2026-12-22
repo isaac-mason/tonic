@@ -5,8 +5,7 @@ function(tonic_piece_identity_inputs result source)
         "${source}/src/*.def"
         "${source}/src/*.inc"
         "${source}/src/*.td"
-        "${source}/tools/pieces/*.inputs"
-        "${source}/patches/*.patch")
+        "${source}/tools/pieces/*.inputs")
     list(APPEND inputs CMakeLists.txt)
     list(SORT inputs)
     set(${result} "${inputs}" PARENT_SCOPE)

@@ -34,7 +34,7 @@ reject() {
 
 # Source-only checkout uses the real llvm_source helper against stubbed git and CMake.
 native=$work/native
-mkdir -p "$native/tests" "$native/tools" "$native/patches" "$native/bin"
+mkdir -p "$native/tests" "$native/tools" "$native/bin"
 cp "$root/tests/native-tools.sh" "$root/tests/host.sh" "$native/tests/"
 cp "$root/pins" "$native/pins"
 cp "$root/tools/llvm_source.sh" "$native/tools/"

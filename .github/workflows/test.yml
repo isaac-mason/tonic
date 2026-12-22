@@ -84,7 +84,7 @@ jobs:
         run: |
           . ./pins
           . tools/llvm_source.sh
-          llvm_checkout "$PWD/llvm-project" "$llvm_tag" "$llvm_commit" "$PWD/patches"
+          llvm_checkout "$PWD/llvm-project" "$llvm_tag" "$llvm_commit"
 
       - uses: ./.github/actions/test-host
         with:

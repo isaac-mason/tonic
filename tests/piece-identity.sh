@@ -39,10 +39,6 @@ for file in $files; do
 done
 [ "$(identity "$tree")" = "$original" ]
 
-mkdir -p "$tree/patches/cross"
-echo change > "$tree/patches/cross/a.patch"
-[ "$(identity "$tree")" != "$original" ]
-rm -r "$tree/patches"
 mv "$tree/src/driver.cpp" "$tree/src/renamed.cpp"
 [ "$(identity "$tree")" != "$original" ]
 mv "$tree/src/renamed.cpp" "$tree/src/driver.cpp"
