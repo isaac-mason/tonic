@@ -1,16 +1,16 @@
-diff --git b/CMakeLists.txt a/CMakeLists.txt
-index a4e0054..f616c53 100644
---- b/CMakeLists.txt
-+++ a/CMakeLists.txt
-@@ -116,7 +116,6 @@ add_executable(tonic
-     src/macos_jobs.cpp
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 5f8d1ff..c4b15c7 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -117,7 +117,6 @@ add_executable(tonic
+     src/runtime_exports.cpp
      src/runtimes.cpp
      src/macos_bundle_info.cpp
 -    src/macos_unwind.cpp
      src/rc/ani.cpp
      src/rc/ast.cpp
      src/rc/bmp.cpp
-@@ -152,13 +151,6 @@ add_executable(tonic
+@@ -153,13 +152,6 @@ add_executable(tonic
      ${LLVM_DSYMUTIL_DIR}/Reproducer.cpp
      ${LLVM_DSYMUTIL_DIR}/SwiftModule.cpp)
  set_source_files_properties(src/macos_bundle_info.cpp PROPERTIES INCLUDE_DIRECTORIES ${LLVM_DSYMUTIL_DIR})
@@ -24,11 +24,10 @@ index a4e0054..f616c53 100644
  file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/dsymutil-config/llvm/Config/config.h" CONTENT "")
  set_source_files_properties(${LLVM_DSYMUTIL_DIR}/DwarfLinkerForBinary.cpp PROPERTIES
      INCLUDE_DIRECTORIES "${CMAKE_CURRENT_BINARY_DIR}/dsymutil-config")
-diff --git b/src/macos_unwind.cpp a/src/macos_unwind.cpp
-deleted file mode 100644
-index 29a549f..0000000
---- b/src/macos_unwind.cpp
-+++ /dev/null
+diff --git a/src/macos_unwind.cpp b/src/macos_unwind.cpp
+index 29a549f..e69de29 100644
+--- a/src/macos_unwind.cpp
++++ b/src/macos_unwind.cpp
 @@ -1,41 +0,0 @@
 -#include "MachO/UnwindInfoSection.h"
 -#include "MachO/InputSection.h"

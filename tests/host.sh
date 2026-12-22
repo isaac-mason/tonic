@@ -37,6 +37,7 @@ exports_only_runtime() {
         echo "$target $1: the program exports its own functions"
         return 1
     fi
+    if "$tonic" cc -target "$target" "-fsanitize=$1" exports.c '-###' 2>&1 | grep -q '"-static"'; then return 0; fi
     for name in own_function __sanitizer_print_stack_trace; do
         if ! LC_ALL=C grep -aq "$name" "$output/exports-all-$target"; then
             echo "$target $1: -rdynamic does not export $name"

@@ -1,4 +1,5 @@
 diff --git a/src/compile_database.cpp b/src/compile_database.cpp
+index 706076b..bd3305b 100644
 --- a/src/compile_database.cpp
 +++ b/src/compile_database.cpp
 @@ -81,15 +81,6 @@ void writeCompileDatabase(const Compilation &compilation, const CommandLine &lin
@@ -33,6 +34,7 @@ diff --git a/src/compile_database.cpp b/src/compile_database.cpp
      }
  }
 diff --git a/src/glibc_stubs.cpp b/src/glibc_stubs.cpp
+index 2ca9b74..cd1ac31 100644
 --- a/src/glibc_stubs.cpp
 +++ b/src/glibc_stubs.cpp
 @@ -1,8 +1,7 @@
@@ -98,6 +100,7 @@ diff --git a/src/glibc_stubs.cpp b/src/glibc_stubs.cpp
              }
              llvm::sys::fs::remove(assemblyPath);
 diff --git a/src/mingw_implibs.cpp b/src/mingw_implibs.cpp
+index 363a073..554827c 100644
 --- a/src/mingw_implibs.cpp
 +++ b/src/mingw_implibs.cpp
 @@ -6,11 +6,8 @@
@@ -162,20 +165,10 @@ diff --git a/src/mingw_implibs.cpp b/src/mingw_implibs.cpp
                  }
                  result.outputs.push_back(parts[index] + ".lib");
 diff --git a/src/pieces.cpp b/src/pieces.cpp
+index dc83985..7038384 100644
 --- a/src/pieces.cpp
 +++ b/src/pieces.cpp
-@@ -1,10 +1,8 @@
- #include "pieces.h"
--#include "pieces/common.h"
- 
- #include "llvm/ADT/STLExtras.h"
- #include "llvm/ADT/StringRef.h"
- #include "llvm/Support/FileSystem.h"
--#include "llvm/Support/MemoryBuffer.h"
- #include "llvm/Support/Path.h"
- #include "llvm/Support/Process.h"
- #include "llvm/Support/Program.h"
-@@ -203,36 +201,9 @@ std::string failureMessage(const std::vector<std::string> &command, int status,
+@@ -204,36 +204,9 @@ std::string failureMessage(const std::vector<std::string> &command, int status,
      return message;
  }
  
@@ -213,7 +206,7 @@ diff --git a/src/pieces.cpp b/src/pieces.cpp
      if (arguments.empty()) {
          error = "empty piece command";
          return false;
-@@ -256,11 +227,20 @@ bool executeCommand(const PieceRunnerOptions &options, const std::string &workDi
+@@ -257,11 +230,20 @@ bool executeCommand(const PieceRunnerOptions &options, const std::string &workDi
      if (needsResponse) {
          size_t index = responseCounter.fetch_add(1);
          responsePath = joinPath(workDirectory, "response-" + std::to_string(index) + ".rsp");
@@ -237,7 +230,7 @@ diff --git a/src/pieces.cpp b/src/pieces.cpp
          runCommand.clear();
          runCommand.push_back(options.tonic);
          runCommand.push_back(arguments[0]);
-@@ -272,10 +252,19 @@ bool executeCommand(const PieceRunnerOptions &options, const std::string &workDi
+@@ -273,10 +255,19 @@ bool executeCommand(const PieceRunnerOptions &options, const std::string &workDi
      for (const std::string &argument : runCommand)
          runRefs.push_back(argument);
  
@@ -259,7 +252,7 @@ diff --git a/src/pieces.cpp b/src/pieces.cpp
  }
  
  std::string resolveWorkPath(const std::string &workDirectory, const std::string &expanded) {
-@@ -345,7 +334,7 @@ bool buildRecipe(const PieceRecipe &recipe, const PieceRunnerOptions &options, c
+@@ -346,7 +337,7 @@ bool buildRecipe(const PieceRecipe &recipe, const PieceRunnerOptions &options, c
              arguments.push_back("-MF");
              arguments.push_back(depPath);
          }
@@ -268,13 +261,17 @@ diff --git a/src/pieces.cpp b/src/pieces.cpp
      };
  
      std::vector<std::thread> workers;
-@@ -392,17 +381,16 @@ bool buildRecipe(const PieceRecipe &recipe, const PieceRunnerOptions &options, c
+@@ -393,7 +384,7 @@ bool buildRecipe(const PieceRecipe &recipe, const PieceRunnerOptions &options, c
              std::string expanded = expandPlaceholders(member, recipe, workDirectory);
              arguments.push_back(llvm::sys::path::is_absolute(expanded) ? expanded : joinPath(objectDirectory, expanded));
          }
 -        if (!executeCommand(options, workDirectory, environment, responseCounter, arguments, archivePath, error))
 +        if (!executeCommand(options, workDirectory, environment, responseCounter, arguments, error))
              return false;
+         if (!archive.exports.empty()) {
+             std::vector<std::string> extra;
+@@ -404,13 +395,12 @@ bool buildRecipe(const PieceRecipe &recipe, const PieceRunnerOptions &options, c
+         }
      }
  
 -    std::string commandOutput = resolveWorkPath(workDirectory, recipe.outputs.empty() ? "command" : recipe.outputs.front());
@@ -288,7 +285,7 @@ diff --git a/src/pieces.cpp b/src/pieces.cpp
              return false;
      }
  
-@@ -431,17 +419,6 @@ std::string lowerCase(std::string text) {
+@@ -439,17 +429,6 @@ std::string lowerCase(std::string text) {
  
  } // namespace
  
@@ -307,52 +304,13 @@ diff --git a/src/pieces.cpp b/src/pieces.cpp
                std::string &error) {
      if (options.tonic.empty()) {
 diff --git a/src/pieces.h b/src/pieces.h
+index a1fe4bc..50c74c8 100644
 --- a/src/pieces.h
 +++ b/src/pieces.h
-@@ -51,6 +51,4 @@ struct PieceRunnerOptions {
+@@ -53,6 +53,4 @@ struct PieceRunnerOptions {
  
  bool runPiece(Cache &cache, const PieceRecipe &recipe, const PieceRunnerOptions &options, CacheEntry &entry,
                std::string &error);
 -bool runPieceTool(const std::string &tonic, const std::vector<std::string> &arguments, const std::string &output,
 -                  std::string &error);
  std::string pieceObjectName(const std::string &source, std::set<std::string> &used);
-diff --git a/src/pieces/common.h b/src/pieces/common.h
---- a/src/pieces/common.h
-+++ b/src/pieces/common.h
-@@ -4,7 +4,6 @@
- #include "llvm/Support/FileSystem.h"
- #include "llvm/Support/MemoryBuffer.h"
- #include "llvm/Support/Path.h"
--#include "llvm/Support/raw_ostream.h"
- 
- #include "target.h"
- 
-@@ -24,28 +23,6 @@ inline std::string fileNameOf(const std::string &path) {
-     return llvm::sys::path::filename(path).str();
- }
- 
--inline bool writeFile(const std::string &path, llvm::StringRef contents, std::string &error, llvm::sys::fs::OpenFlags flags = llvm::sys::fs::OF_None) {
--    std::error_code ec;
--    llvm::raw_fd_ostream stream(path, ec, flags);
--    if (!ec) {
--        stream << contents;
--        stream.close();
--        ec = stream.error();
--        stream.clear_error();
--    }
--    if (ec) {
--        error = "unable to write " + path + ": " + ec.message();
--        return false;
--    }
--    return true;
--}
--
--inline bool canWrite(const std::string &path, std::string &error) {
--    bool written = writeFile(path, std::string(1 << 20, 'x'), error);
--    llvm::sys::fs::remove(path);
--    return written;
--}
--
- inline bool readDirectory(const std::string &path, std::vector<std::string> &names, std::string &error) {
-     std::error_code ec;
-     llvm::sys::fs::directory_iterator iterator(path, ec, false);
