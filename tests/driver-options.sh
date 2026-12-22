@@ -98,6 +98,23 @@ for target in x86_64-linux-musl x86_64-linux-gnu x86_64-macos x86_64-windows-gnu
     refuses "$target -nobuiltininc cpuid.h" "'cpuid.h' file not found" cc -target "$target" -nobuiltininc -c builtin.cpp -o header.o
 done
 
+cp main.c main.cpp
+for target in x86_64-linux-musl aarch64-linux-gnu; do
+    for pair in address:asan thread:tsan vptr:ubsan_standalone; do
+        sanitizer=${pair%:*}
+        runtime=libclang_rt.${pair#*:}
+        for compiler in cc c++; do
+            source=main.c
+            if [ "$compiler" = c++ ]; then source=main.cpp; fi
+            runs "$target $compiler -fsanitize=$sanitizer" "$compiler" -target "$target" "-fsanitize=$sanitizer" -### "$source" -o main
+            grep -Fq "$runtime.a\"" log || fail "$target $compiler -fsanitize=$sanitizer leaves out $runtime.a"
+            named=cc
+            if grep -Fq "${runtime}_cxx.a\"" log; then named=c++; fi
+            [ "$named" = "$compiler" ] || fail "$target $compiler -fsanitize=$sanitizer: wrong use of ${runtime}_cxx.a"
+        done
+    done
+done
+
 if [ "$failures" -ne 0 ]; then
     echo "driver options: $failures failed" >&2
     exit 1
