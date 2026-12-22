@@ -232,9 +232,10 @@ class Inputs(Fixture):
 class Package(Fixture):
     def package(self, host, builder, target, executable, practice=()):
         seed = {"run_id": 77, "path": STAGE1, "head_sha": self.sha, "inputs": "c" * 64,
-                "artifacts": {f"tonic-{builder}": B}}
+                "artifacts": {f"tonic-{builder}": A, BUILT_LLVM[builder]: B}}
         if practice:
             seed["practice"] = True
+            del seed["artifacts"][BUILT_LLVM[builder]]
         (self.work / "seed.json").write_text(json.dumps(seed))
         self.accept(self.python("provenance.py", *practice, "write-raw", host, self.work / "seed.json", "raw.json"))
         self.assertEqual(json.loads((self.repo / "raw.json").read_text())["target"], target)
@@ -255,6 +256,7 @@ class Package(Fixture):
                          sorted([name, name + ".sha256", f"tonic-{host}-practice.build.json"]))
         manifest = dist / f"tonic-{host}-practice.build.json"
         self.assertIs(json.loads(manifest.read_text())["practice"], True)
+        self.assertEqual(json.loads(manifest.read_text())["seed"]["artifacts"], {f"tonic-{builder}": A})
         verify = ("bash", ".github/scripts/verify-release.sh")
         self.accept(self.run_script(*verify, *PRACTICE, host))
         self.reject(self.run_script(*verify, host), "is a practice build, not a release")
@@ -297,6 +299,14 @@ class Package(Fixture):
         self.accept(self.run_script(*verify, host))
         self.assertIn(f"/{executable}\n", self.output.read_text())
         manifest = self.repo / "dist" / f"tonic-{host}.build.json"
+        llvm = BUILT_LLVM[builder]
+        seed = {"run_id": 77, "head_sha": self.sha, "inputs": "c" * 64, "artifacts": {f"tonic-{builder}": A, llvm: B}}
+        self.assertEqual(json.loads(manifest.read_text()).get("seed"), seed)
+        for changes, message in ((dict(run_id=0), "seed run id"), (dict(head_sha="main"), "seed head_sha"),
+                                 (dict(inputs="bad"), "seed inputs"), (dict(extra=1), "seed fields"),
+                                 (dict(artifacts={f"tonic-{builder}": A}), "seed artifacts are not"),
+                                 (dict(artifacts={f"tonic-{builder}": A, llvm: "bad"}), f"seed digest of {llvm}")):
+            self.corrupted(manifest, host, verify, message, {"seed": dict(seed, **changes)})
         for key, value in (("head_sha", "f" * 40), ("attempt", 4), ("id", 9002), ("builder", "other"),
                            ("compiler", "0" * 64), ("archive", "1" * 64), ("path", STAGE1)):
             self.corrupted(manifest, host, verify, f"manifest {key}", {key: value})
@@ -310,10 +320,16 @@ class Package(Fixture):
         self.reject(self.run_script(*verify, host), "2 release archives")
         raw = json.loads((self.repo / "raw.json").read_text())
         for changes, message in ((dict(head_sha="e" * 40), "manifest head_sha"), (dict(target="other"), "manifest target"),
-                                 (dict(seed=dict(raw["seed"], artifact="tonic-other")), "seed artifact"),
+                                 (dict(seed=dict(raw["seed"], artifacts={"tonic-other": A, llvm: B})), "seed artifacts are not"),
                                  (dict(seed=dict(raw["seed"], inputs="bad")), "seed inputs")):
             (self.repo / "raw.json").write_text(json.dumps(dict(raw, **changes)))
             self.reject(self.run_script("bash", ".github/scripts/package.sh", host, "raw.tar", "raw.json"), message)
+
+    def test_release_needs_the_llvm_artifact(self):
+        seed = {"run_id": 77, "path": STAGE1, "head_sha": self.sha, "inputs": "c" * 64, "artifacts": {"tonic-aarch64-linux": A}}
+        (self.work / "seed.json").write_text(json.dumps(seed))
+        self.reject(self.python("provenance.py", "write-raw", "aarch64-linux", self.work / "seed.json", "raw.json"),
+                    "the seed has no llvm-aarch64-linux")
 
     def test_macos(self):
         self.check_host("x86_64-macos", "aarch64-macos", "x86_64-macos", "tonic")

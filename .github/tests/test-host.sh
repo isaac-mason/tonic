@@ -374,6 +374,18 @@ for phase in version plugin; do
     expect_eq "$(log_phases "$CASE_DIR/log")" "$(log_sequence_for aarch64-macos 0 0 "")" "failing $phase stopped a later phase"
     grep -Fxq "test-host: failed phases: $phase" "$CASE_DIR/err" || fail "failing $phase was not named"
 done
+
+start_case aarch64-macos update 1 1 123
+export TONIC_KEEP_GOING=1 SCRIPT_FAIL=tests/version.sh
+status=0
+execute_case 2> "$CASE_DIR/err" || status=$?
+[ "$status" -ne 0 ] || fail "failing version and update were hidden in a release"
+expect_eq "$(log_phases "$CASE_DIR/log")" "$(log_sequence_for aarch64-macos 1 1 123 | sed 's/^version //')" "a failed release phase stopped a later phase"
+expect_eq "$(tr '\n' ' ' < "$CASE_DIR/results/failure-stage")" "version update " "failure-stage names the failed phases"
+start_case aarch64-macos "" 1 1 123
+export TONIC_KEEP_GOING=1
+execute_case || fail "a clean release run failed"
+[ ! -e "$CASE_DIR/results/failure-stage" ] || fail "a clean run has a failure-stage"
 echo "ok: TONIC_KEEP_GOING runs every phase and still fails"
 
 scripts_except() {

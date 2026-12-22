@@ -157,6 +157,8 @@ def chain_faults(jobs, runners):
         for step in job["steps"]:
             if step.get("uses") == "./.github/actions/test-host" and job["job"]["runs-on"] != runners.get(host):
                 found.append(f"stage2.yml: {key} is not tested on {runners.get(host)}")
+            if step.get("uses") == "./.github/actions/test-host" and step["with"].get("keep-going") != "true":
+                found.append(f"stage2.yml: {key} stops at the first failed phase")
     if sorted(hosts) != sorted(BUILDERS):
         found.append(f"stage2.yml: builds {sorted(hosts)}")
     if any(not re.search("(mac|host)", key) for key in jobs["compare"]["before"] if key != "mac_tools") or \
@@ -220,6 +222,16 @@ class Workflows(unittest.TestCase):
                 if step.get("uses") == "./.github/actions/seed":
                     step["with"]["host"] = "${{ inputs.host }}"
         self.reject("is built by", seed)
+
+    def test_keep_going(self):
+        def edit(value):
+            def change(_, jobs):
+                for step in jobs["stage2-host.yml"]["test"]["steps"]:
+                    if step.get("uses") == "./.github/actions/test-host":
+                        step["with"]["keep-going"] = value
+            return change
+        self.reject("stops at the first failed phase", edit("false"))
+        self.reject("stops at the first failed phase", edit("${{ inputs.practice }}"))
 
     def test_pins(self):
         def step(**changes):

@@ -25,4 +25,4 @@ case $host in
 *-windows) exe=tonic.exe archive=$out/tonic-$host-$version.zip ;;
 *) exe=tonic archive=$out/tonic-$host-$version.tar.xz ;;
 esac
-"$python" -B "$here/provenance.py" $practice write-manifest "$host" "dist/tree/$exe" "$archive" "$out/tonic-$host$suffix.build.json"
+"$python" -B "$here/provenance.py" $practice write-manifest "$host" "$metadata" "dist/tree/$exe" "$archive" "$out/tonic-$host$suffix.build.json"

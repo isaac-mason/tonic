@@ -188,12 +188,14 @@ jobs:
           compare-link: ${{ inputs.compare-link }}
           control: control/control-${{ inputs.host }}.tar
           bar-strict-update: "true"
-          keep-going: ${{ inputs.practice }}
+          keep-going: "true"
       - name: Record the failure stage
         if: failure()
         run: |
           mkdir -p results
-          if [ -s results/.durations.tsv ]; then
+          if [ -s results/failure-stage ]; then
+            cat results/failure-stage
+          elif [ -s results/.durations.tsv ]; then
             tail -n 1 results/.durations.tsv | awk '{print $1}' > results/failure-stage
           elif [ "${{ steps.download.outcome }}" != success ]; then
             echo download > results/failure-stage

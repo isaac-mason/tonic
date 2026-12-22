@@ -144,18 +144,38 @@ def verify_run(args):
         print(f"{name} {value}")
 
 
+def seed_artifacts(builder, practice):
+    compiler = f"tonic-{builder}"
+    return [compiler] if practice else [compiler, BUILT_LLVM[compiler]]
+
+
+def check_seed(data, builder, practice):
+    seed = data.get("seed")
+    require(isinstance(seed, dict) and set(seed) == {"run_id", "head_sha", "inputs", "artifacts"},
+            "seed fields are invalid")
+    require(type(seed["run_id"]) is int and seed["run_id"] > 0, "seed run id is invalid")
+    for key, pattern in (("head_sha", COMMIT), ("inputs", SHA256)):
+        require(isinstance(seed[key], str) and pattern.fullmatch(seed[key]), f"seed {key} is invalid")
+    artifacts, names = seed["artifacts"], seed_artifacts(builder, practice)
+    require(isinstance(artifacts, dict) and set(artifacts) == set(names), f"seed artifacts are not {names}")
+    for name, value in artifacts.items():
+        require(isinstance(value, str) and ARTIFACT.fullmatch(value), f"seed digest of {name} is invalid")
+    return seed
+
+
 def write_raw(args):
     builder, target = BUILDERS[args.host]
     seed = read_object(args.seed)
     require(seed.get("path") == STAGE1, "the seed did not come from stage 1")
     require_kind(args.practice, seed)
-    artifact = f"tonic-{builder}"
+    names = seed_artifacts(builder, args.practice)
+    for name in names:
+        require(name in seed["artifacts"], f"the seed has no {name}")
     write_object(args.output, dict(this_run(args.practice), builder=builder, host=args.host, target=target, seed={
         "run_id": seed["run_id"],
         "head_sha": seed["head_sha"],
         "inputs": seed["inputs"],
-        "artifact": artifact,
-        "digest": seed["artifacts"][artifact],
+        "artifacts": {name: seed["artifacts"][name] for name in names},
     }))
 
 
@@ -164,13 +184,7 @@ def check_raw(args):
     data = read_object(args.metadata)
     require_kind(args.practice, data)
     expect(data, dict(this_run(args.practice), builder=builder, host=args.host, target=target), {"seed"})
-    seed = data["seed"]
-    require(isinstance(seed, dict) and set(seed) == {"run_id", "head_sha", "inputs", "artifact", "digest"},
-            "seed fields are invalid")
-    require(type(seed["run_id"]) is int and seed["run_id"] > 0, "seed run id is invalid")
-    require(seed["artifact"] == f"tonic-{builder}", f"seed artifact is {seed['artifact']!r}")
-    for key, pattern in (("head_sha", COMMIT), ("inputs", SHA256), ("digest", ARTIFACT)):
-        require(isinstance(seed[key], str) and pattern.fullmatch(seed[key]), f"seed {key} is invalid")
+    check_seed(data, builder, args.practice)
 
 
 def checksum(archive):
@@ -184,8 +198,10 @@ def checksum(archive):
 
 
 def write_manifest(args):
-    data = dict(this_run(args.practice), builder=BUILDERS[args.host][0], host=args.host,
-                compiler=digest(args.compiler), archive=checksum(args.archive))
+    builder = BUILDERS[args.host][0]
+    data = dict(this_run(args.practice), builder=builder, host=args.host,
+                compiler=digest(args.compiler), archive=checksum(args.archive),
+                seed=check_seed(read_object(args.metadata), builder, args.practice))
     require_kind(args.practice, data, args.archive, args.output)
     write_object(args.output, data)
 
@@ -195,8 +211,10 @@ def check_manifest(args):
     require_kind(args.practice, data, args.archive, args.manifest)
     root = Path(args.compiler).resolve().parent.name
     require(Path(args.archive).name in (f"{root}.tar.xz", f"{root}.zip"), f"{args.archive} contains {root}")
-    expect(data, dict(this_run(args.practice), builder=BUILDERS[args.host][0], host=args.host,
-                      compiler=digest(args.compiler), archive=checksum(args.archive)), set())
+    builder = BUILDERS[args.host][0]
+    expect(data, dict(this_run(args.practice), builder=builder, host=args.host,
+                      compiler=digest(args.compiler), archive=checksum(args.archive)), {"seed"})
+    check_seed(data, builder, args.practice)
 
 
 def main():
@@ -211,7 +229,7 @@ def main():
     command.set_defaults(run_command=verify_run)
     for name, function, paths in (("write-raw", write_raw, ("seed", "output")),
                                   ("check-raw", check_raw, ("metadata",)),
-                                  ("write-manifest", write_manifest, ("compiler", "archive", "output")),
+                                  ("write-manifest", write_manifest, ("metadata", "compiler", "archive", "output")),
                                   ("check-manifest", check_manifest, ("compiler", "archive", "manifest"))):
         command = commands.add_parser(name)
         command.add_argument("host", choices=sorted(BUILDERS))

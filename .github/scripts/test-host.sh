@@ -57,7 +57,7 @@ timings=$results/.durations.tsv
 
 if [ "$mode" = pre ]; then
     : > "$timings"
-    rm -f "$results/durations.json" "$results/.failed-phases"
+    rm -f "$results/durations.json" "$results/.failed-phases" "$results/failure-stage"
 else
     [ -f "$timings" ] || : > "$timings"
     if [ -f "$results/.failed-phases" ]; then failed_phases=$(cat "$results/.failed-phases"); fi
@@ -273,5 +273,6 @@ if [ -n "$clang_run_id" ]; then
 fi
 if [ -n "$failed_phases" ]; then
     echo "test-host: failed phases:$failed_phases" >&2
+    printf '%s\n' $failed_phases > "$results/failure-stage"
     exit 1
 fi
