@@ -1,13 +1,13 @@
 diff --git a/src/driver.cpp b/src/driver.cpp
-index 7bcfbb6..7c7d445 100644
+index a437423..e9cb59d 100644
 --- a/src/driver.cpp
 +++ b/src/driver.cpp
-@@ -183,7 +183,7 @@ std::vector<std::string> systemHeaderArguments(const CommandLine &line, const Ta
+@@ -183,7 +183,7 @@ void clearHostEnvironment() {
+ std::vector<std::string> systemHeaderArguments(const CommandLine &line, const Target &target, const Sysroot &sysroot, bool cxx) {
      SystemHeaders headers = systemHeaders(line, target);
      std::vector<std::string> added;
-     auto addDirectory = [&](const std::string &directory) {
--        added.push_back("-internal-isystem");
-+        added.push_back("-isystem");
+-    auto addDirectory = [&](const std::string &directory, const char *option = "-internal-isystem") {
++    auto addDirectory = [&](const std::string &directory, const char *option = "-isystem") {
+         added.push_back(option);
          added.push_back(directory);
      };
-     auto addDefines = [&](const std::vector<std::string> &defines) {
