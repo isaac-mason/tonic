@@ -30,6 +30,7 @@ libc/musl/ldso
 libc/musl/libc.S
 libc/musl/src
 llvm/compiler-rt/include
+llvm/compiler-rt/lib/BlocksRuntime/Block.h
 llvm/compiler-rt/lib/asan
 llvm/compiler-rt/lib/builtins
 llvm/compiler-rt/lib/builtins/aarch64/siphash/SipHash.h

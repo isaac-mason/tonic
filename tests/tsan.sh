@@ -63,6 +63,18 @@ check_in_place() {
     fi
 }
 
+check_dispatch() {
+    program=$output/tsan-dispatch-$target
+    "$tonic" cc -target "$target" -O0 -g -fsanitize=thread $search_path tsan_dispatch.c -o "$program" || return 1
+    status=0
+    run_target "$target" "$output" "$program" > "$program.out" 2>&1 || status=$?
+    if [ $status -ne 77 ] && { [ $status -ne 0 ] || grep -q "$report" "$program.out"; }; then
+        printf '%s dispatch failed(%s)\n' "$target" "$status" >&2
+        cat "$program.out" >&2
+        return 1
+    fi
+}
+
 passed=
 cd "$here/programs"
 failed=0
@@ -102,7 +114,10 @@ for target in $targets; do
         "$tonic" c++ -target "$target" -O0 -g -fsanitize=thread tsan_new.cpp -o "$output/tsan-new-$target"
         check "$target" new "$output/tsan-new-$target" "$out_of_memory" allocator_may_return_null=1 || failed=1
         ;;
-    *-macos*) check_in_place || failed=1 ;;
+    *-macos*)
+        check_in_place || failed=1
+        check_dispatch || failed=1
+        ;;
     esac
 done
 wanted="c cxx"
