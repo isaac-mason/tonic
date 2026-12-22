@@ -94,6 +94,13 @@ check() {
     return $result
 }
 
+for fault in $faults; do
+    if ! grep -q "^$fault |" "$table"; then
+        echo "faults: $table has no row for $fault" >&2
+        exit 2
+    fi
+done
+
 failed=0
 ran=0
 exec 3< "$table"

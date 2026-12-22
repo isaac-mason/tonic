@@ -1,0 +1,13 @@
+diff --git a/src/pieces/registry.cpp b/src/pieces/registry.cpp
+index 6fd41eb..ba23626 100644
+--- a/src/pieces/registry.cpp
++++ b/src/pieces/registry.cpp
+@@ -89,7 +89,7 @@ bool resolvePiece(PieceSession &session, const Sysroot &sysroot, const PieceRequ
+ bool buildNamedLibrary(const Target &target, const Sysroot &sysroot, const std::string &self, llvm::StringRef name,
+                        std::string &path, std::string &error) {
+     path.clear();
+-    if (name == "libc++.modules.json") {
++    if (name.empty()) {
+         if (providesPiece(PieceRequest{"libc++.a", target, false, false, false})) {
+             llvm::SmallString<256> manifest(sysroot.library);
+             llvm::sys::path::append(manifest, "libcxx", name);
