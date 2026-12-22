@@ -322,7 +322,8 @@ void silenceHandledOptions(CommandLine &line, const Target &target, bool linking
     if (!linking) {
         return;
     }
-    line.silence({options::OPT_rtlib_EQ, options::OPT_static_libgcc, options::OPT_pthread, options::OPT_pg});
+    line.silence({options::OPT_rtlib_EQ, options::OPT_static_libgcc, options::OPT_pthread, options::OPT_pg,
+                  options::OPT_fopenmp, options::OPT_fopenmp_EQ, options::OPT_fno_openmp});
     if (cxx) {
         line.silence({options::OPT_stdlib_EQ});
     }
@@ -337,7 +338,7 @@ void silenceHandledOptions(CommandLine &line, const Target &target, bool linking
     if (target.isWindows) {
         line.silence({options::OPT_mthreads, options::OPT_coverage});
     } else {
-        line.silence({options::OPT_shared_libgcc, options::OPT_rdynamic, options::OPT_pthreads});
+        line.silence({options::OPT_shared_libgcc, options::OPT_rdynamic, options::OPT_pthreads, options::OPT_static_openmp});
     }
 }
 
@@ -492,6 +493,28 @@ void applyMacosMinimum(const CommandLine &line, Target &target, bool usesHost) {
     }
 }
 
+static bool chooseOpenMp(const llvm::opt::InputArgList &parsed, const Target &target, LibraryScan &scan, std::string &error) {
+    if (target.flavor == LinkerFlavor::Wasm || !parsed.hasFlag(options::OPT_fopenmp, options::OPT_fopenmp_EQ, options::OPT_fno_openmp, false)) {
+        return true;
+    }
+    const Arg *argument = parsed.getLastArg(options::OPT_fopenmp_EQ);
+    llvm::StringRef name = argument ? argument->getValue() : "libomp";
+    if (!llvm::is_contained({"libomp", "libgomp", "libiomp5"}, name)) {
+        error = "unsupported argument '" + name.str() + "' to option '" + argument->getSpelling().str() + "'";
+        return false;
+    }
+    std::string library = name.drop_front(3).str();
+    if (target.isWindows && library == "iomp5") {
+        library = "iomp5md";
+    }
+    scan.link.staticOpenMp = target.os == Os::Linux && parsed.hasArg(options::OPT_static_openmp);
+    scan.staticOnly = scan.staticOnly || scan.link.staticOpenMp;
+    if (!scan.provides(library)) {
+        scan.link.openMp = library;
+    }
+    return true;
+}
+
 bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &sysroot, bool linking, LinkOptions &link, std::string &error) {
     const llvm::opt::InputArgList &parsed = line.parsed;
     if (!linking) {
@@ -515,7 +538,8 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
     link.libc = !noLibraries && !parsed.hasArg(options::OPT_nolibc);
     link.cxxLibrary = !noLibraries && !parsed.hasArg(options::OPT_nostdlibxx);
     link.cxx = link.cxxLibrary && compilesCxx(line);
-    link.unwinder = !noLibraries && !link.relocatable && parsed.getLastArgValue(options::OPT_unwindlib_EQ) == "libunwind";
+    bool omitsUnwinder = parsed.getLastArgValue(options::OPT_unwindlib_EQ) == "none";
+    link.unwinder = !noLibraries && !link.relocatable && !omitsUnwinder;
     if (target.libc == Libc::Mingw && link.libc && parsed.hasArg(options::OPT_mwindows) &&
         !llvm::is_contained(parsed.getAllArgValues(options::OPT_l), "windowsapp")) {
         link.importLibraries = {"gdi32", "comdlg32"};
@@ -557,6 +581,10 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
             scan.keep(words);
             linkerArguments.push_back(argument);
         }
+    }
+    link.unwinder = link.unwinder || (link.cxx && !omitsUnwinder);
+    if (!noLibraries && !link.relocatable && !chooseOpenMp(parsed, target, scan, error)) {
+        return false;
     }
     for (const auto &[argument, words] : llvm::zip_equal(linkerArguments, scan.kept)) {
         if (words.empty()) {

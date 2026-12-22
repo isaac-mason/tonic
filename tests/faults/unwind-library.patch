@@ -1,11 +1,12 @@
 diff --git a/src/command_line.cpp b/src/command_line.cpp
 --- a/src/command_line.cpp
 +++ b/src/command_line.cpp
-@@ -472,7 +472,6 @@
-     link.libc = !noLibraries && !parsed.hasArg(options::OPT_nolibc);
+@@ -539,7 +539,7 @@
      link.cxxLibrary = !noLibraries && !parsed.hasArg(options::OPT_nostdlibxx);
      link.cxx = link.cxxLibrary && compilesCxx(line);
--    link.unwinder = !noLibraries && !link.relocatable && parsed.getLastArgValue(options::OPT_unwindlib_EQ) == "libunwind";
+     bool omitsUnwinder = parsed.getLastArgValue(options::OPT_unwindlib_EQ) == "none";
+-    link.unwinder = !noLibraries && !link.relocatable && !omitsUnwinder;
++    link.unwinder = !noLibraries && !link.relocatable && parsed.getLastArgValue(options::OPT_unwindlib_EQ) == "libunwind";
      if (target.libc == Libc::Mingw && link.libc && parsed.hasArg(options::OPT_mwindows) &&
          !llvm::is_contained(parsed.getAllArgValues(options::OPT_l), "windowsapp")) {
          link.importLibraries = {"gdi32", "comdlg32"};

@@ -1,7 +1,7 @@
 diff --git a/src/command_line.cpp b/src/command_line.cpp
 --- a/src/command_line.cpp
 +++ b/src/command_line.cpp
-@@ -469,7 +469,7 @@
+@@ -535,7 +535,7 @@
      link.startFiles = !parsed.hasArg(options::OPT_nostdlib, options::OPT_nostartfiles);
      link.defaultLibraries = !noLibraries;
      link.compilerRuntime = !noLibraries;
@@ -9,4 +9,4 @@ diff --git a/src/command_line.cpp b/src/command_line.cpp
 +    link.libc = !parsed.hasArg(options::OPT_nolibc);
      link.cxxLibrary = !noLibraries && !parsed.hasArg(options::OPT_nostdlibxx);
      link.cxx = link.cxxLibrary && compilesCxx(line);
-     link.unwinder = !noLibraries && !link.relocatable && parsed.getLastArgValue(options::OPT_unwindlib_EQ) == "libunwind";
+     bool omitsUnwinder = parsed.getLastArgValue(options::OPT_unwindlib_EQ) == "none";

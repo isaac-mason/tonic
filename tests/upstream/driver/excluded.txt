@@ -107,16 +107,9 @@ differs sanitizer-ld.c =CHECK-SHADOWCALLSTACK-LINUX-X86-64 : runtimes are named 
 differs sanitizer-ld.c =CHECK-TSAN-NO-LINK-RUNTIME-LINUX : runtimes are named as pieces that tonic builds, not as files of a resource directory
 differs sanitizer-ld.c =CHECK-UBSAN-COV-LINUX : runtimes are named as pieces that tonic builds, not as files of a resource directory
 differs split-stack-ld.c =CHECK-LINUX-X86-64 : split stacks need __morestack from libgcc, which is not shipped
-differs fopenmp.c %clang --target=x86_64-darwin : the OpenMP runtime is not shipped
-differs fopenmp.c --target=x86_64-linux-gnu*--check-prefix=CHECK-LD-ANY : the OpenMP runtime is not shipped
-differs fopenmp.c --target=x86_64-linux-gnu*--check-prefix=CHECK-LD-IOMP5 : the OpenMP runtime is not shipped
-differs fopenmp.c --target=x86_64-linux-gnu*--check-prefix=CHECK-LD-OMP : the OpenMP runtime is not shipped
-differs fopenmp.c --target=x86_64-linux-gnu*-static-openmp : the OpenMP runtime is not shipped
-differs fopenmp.c --target=x86_64-windows-gnu*--check-prefix=CHECK-LD-GOMP : the OpenMP runtime is not shipped
-differs fopenmp.c --target=x86_64-windows-gnu*--check-prefix=CHECK-LD-OMP : the OpenMP runtime is not shipped
-differs fopenmp.c =CHECK-LD-ANYMD : the OpenMP runtime is not shipped
-differs fopenmp.c =CHECK-LD-GOMP-RT : the OpenMP runtime is not shipped
-differs fopenmp.c =CHECK-LD-IOMP5MD : the OpenMP runtime is not shipped
+differs fopenmp.c =CHECK-LD-GOMP-RT : every glibc link already names librt, as a file tonic builds
+differs fopenmp.c =CHECK-LD-STATIC-IOMP5-NO-BDYNAMIC : glibc needs dynamic linking, so -static is refused
+differs fopenmp.c =CHECK-LD-STATIC-GOMP-RT : every glibc link already names librt, as a file tonic builds
 differs openmp-library-path.c * : the OpenMP runtime is not shipped
 differs darwin-sanitizer-ld.c -fsanitize=undefined : the UndefinedBehaviorSanitizer runtime is linked statically
 differs cpath.c,darwin-invalid-version-range.c,darwin-ld-platform-version-macos.c,darwin-sdk-version.c,darwin-sdk-with-prefix.c,xros-driver-requires-darwin-host.c env : the host's environment does not change the output

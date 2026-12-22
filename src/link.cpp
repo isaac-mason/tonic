@@ -55,7 +55,7 @@ bool addNamedLibraries(const LinkRequest &request, std::vector<std::string> &arg
         if (options.cxx) {
             names.insert(names.end(), {"libc++abi.a", "libc++.a"});
         }
-        if ((options.cxx || options.unwinder) && request.target.libc != Libc::Darwin) {
+        if (options.unwinder && request.target.libc != Libc::Darwin) {
             names.push_back("libunwind.a");
         }
     }
@@ -197,12 +197,18 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
     leading.insert(leading.end(), runtimes.leading.begin(), runtimes.leading.end());
     trailing.insert(trailing.end(), runtimes.trailing.begin(), runtimes.trailing.end());
 
-    if (cxx && target.libc != Libc::None) {
-        std::vector<std::string> names = {"libc++abi.a", "libc++.a"};
-        if (target.libc != Libc::Darwin) {
-            names.push_back("libunwind.a");
+    if (!options.openMp.empty()) {
+        bool switches = options.staticOpenMp && !options.staticLink;
+        if (switches) {
+            trailing.push_back("-Bstatic");
         }
-        for (const std::string &name : names) {
+        trailing.push_back("-l" + options.openMp);
+        if (switches) {
+            trailing.push_back("-Bdynamic");
+        }
+    }
+    if (cxx && target.libc != Libc::None) {
+        for (const char *name : {"libc++abi.a", "libc++.a"}) {
             std::string piece;
             if (!resolve(name, piece)) {
                 return 1;
@@ -210,7 +216,7 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
             addLibrary(piece);
         }
     }
-    if (options.unwinder && !cxx && target.libc != Libc::None && target.libc != Libc::Darwin) {
+    if (options.unwinder && target.libc != Libc::None && target.libc != Libc::Darwin) {
         std::string piece;
         if (!resolve("libunwind.a", piece)) {
             return 1;

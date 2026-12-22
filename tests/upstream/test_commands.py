@@ -13,6 +13,11 @@ REGRESSIONS = [
     ("link-pie-musl", "link.entry", "Scrt1.o", "crt1.o"),
     ("link-cxx-gnu", "link.defaults", "unwinder", "none"),
     ("link-cxx-musl", "link.defaults", "unwinder", "none"),
+    ("link-gnu", "link.defaults", "unwinder", "none"),
+    ("link-musl", "link.defaults", "unwinder", "none"),
+    ("link-windows", "link.defaults", "unwinder", "none"),
+    ("unwind-exceptions", "link.defaults", "unwinder", "none"),
+    ("openmp", "link.defaults", "omp", "none"),
     ("link-cxx-windows", "link.defaults", "unwinder", "none"),
     ("shared-cxx", "link.defaults", "unwinder", "none"),
     ("link-order", "link.inputs", "-lx", "none"),
@@ -32,9 +37,7 @@ ACCEPTED = [
     ("link-gnu", "link.mode", "pie", "dynamic"),
     ("link-gnu", "link.entry", "Scrt1.o", "crt1.o"),
     ("link-musl", "link.mode", "pie", "static"),
-    ("link-gnu", "link.defaults", "unwinder", "none"),
-    ("link-windows", "link.defaults", "unwinder", "none"),
-    ("link-order", "link.placement", "entry,inputs,defaults", "entry,inputs,defaults,inputs,defaults"),
+    ("link-order", "link.placement", "entry,inputs,defaults", "entry,inputs,defaults,inputs,defaults,inputs,defaults"),
     ("link-macos", "link.defaults", "none", "builtins"),
 ]
 

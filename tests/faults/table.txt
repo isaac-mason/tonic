@@ -43,7 +43,8 @@ glibc-version | any | tests/glibc-symbols.sh "$tonic" | glibc-symbols: aarch64-l
 glibc-threads-header | any | tests/glibc-symbols.sh "$tonic" | glibc-symbols: x86_64-linux-gnu.2.27 accepts threads.h, which that glibc does not have
 glibc-single-threaded-header | any | tests/glibc-symbols.sh "$tonic" | glibc-symbols: x86_64-linux-gnu.2.31 accepts sys/single_threaded.h, which that glibc does not have
 verbose-libraries | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-musl -v names, not -lc++abi -lc++ -lunwind -lc -lcompiler_rt
-unwind-library | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-musl -unwindlib=libunwind:
+unwind-library | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-gnu C with cleanups: ld.lld: error: undefined symbol: _Unwind_ForcedUnwind
+openmp-library | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-gnu OpenMP without its library: ld.lld: error: undefined symbol: __kmpc_fork_call
 gui-libraries | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-windows-gnu -mwindows:
 linker-relocatable | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-musl -Wl,-r  differs from -r
 glibc-nostdlib-pie | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-gnu -nostdlib -pie made elf DYN interpreter=none

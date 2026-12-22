@@ -1,0 +1,11 @@
+diff --git a/src/link.cpp b/src/link.cpp
+--- a/src/link.cpp
++++ b/src/link.cpp
+@@ -202,7 +202,6 @@
+         if (switches) {
+             trailing.push_back("-Bstatic");
+         }
+-        trailing.push_back("-l" + options.openMp);
+         if (switches) {
+             trailing.push_back("-Bdynamic");
+         }

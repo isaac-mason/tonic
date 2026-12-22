@@ -467,6 +467,100 @@ for target in wasm32-freestanding wasm64-freestanding; do
     cmp plain.wasm linked.wasm || fail "$target depends on the host's wasm-opt"
 done
 
+cat > forced.c <<'EOS'
+#include <stdio.h>
+#include <stdlib.h>
+#include <unwind.h>
+static struct _Unwind_Exception exception;
+static int cleaned;
+static void clean(int *value) { cleaned = *value; }
+static _Unwind_Reason_Code stop(int version, _Unwind_Action actions, _Unwind_Exception_Class kind,
+                                struct _Unwind_Exception *raised, struct _Unwind_Context *context, void *data) {
+    (void)version; (void)kind; (void)raised; (void)context; (void)data;
+    if (!cleaned && !(actions & _UA_END_OF_STACK)) return _URC_NO_REASON;
+    printf("cleaned=%d\n", cleaned);
+    fflush(stdout);
+    _Exit(cleaned == 7 ? 7 : 1);
+}
+static void forced(void) {
+    int value __attribute__((cleanup(clean))) = 7;
+    _Unwind_ForcedUnwind(&exception, stop, 0);
+    printf("returned with %d\n", value);
+}
+int main(void) { forced(); return 2; }
+EOS
+cat > parallel.c <<'EOS'
+int main(void) {
+    int sum = 0;
+#pragma omp parallel
+    sum++;
+    return sum == 1 ? 7 : 1;
+}
+EOS
+cat > omp.c <<'EOS'
+#include <stdarg.h>
+void __kmpc_fork_call(void *location, int count, void (*body)(int *, int *, ...), ...) {
+    int thread = 0;
+    va_list arguments;
+    va_start(arguments, body);
+    if (count == 1) ((void (*)(int *, int *, void *))body)(&thread, &thread, va_arg(arguments, void *));
+    va_end(arguments);
+}
+EOS
+runs() {
+    runs_label=$1 runs_target=$2 runs_expected=$3 runs_program=$4
+    runs_status=0
+    run_target "$runs_target" "$work" "$runs_program" > printed 2>&1 || runs_status=$?
+    runs_printed=$(tr -d '\r' < printed)
+    if [ "$runs_status" -eq 77 ]; then
+        if [ "${runs_target%-*}" = "$host_arch-$host_os" ]; then fail "$runs_label did not run on this host"; fi
+    elif [ "$runs_status" -ne 7 ] || [ "$runs_printed" != "$runs_expected" ]; then
+        fail "$runs_label exited with $runs_status and printed '$runs_printed'"
+    fi
+}
+for target in x86_64-linux-gnu aarch64-linux-gnu x86_64-linux-musl aarch64-linux-musl x86_64-windows-gnu aarch64-windows-gnu aarch64-macos; do
+    program=$target
+    limit=-Wl,--error-limit=0
+    intel=-liomp5$
+    case $target in
+    *-windows-*) program=$target.exe intel=-liomp5md$ ;;
+    *-macos) limit=-nodefaultlibs ;;
+    esac
+    links "$target C with cleanups" cc -target "$target" -fexceptions forced.c -o "forced-$program"
+    runs "$target C with cleanups" "$target" cleaned=7 "./forced-$program"
+    case $target in
+    *-macos) ;;
+    *)
+        for option in -nodefaultlibs -unwindlib=none; do
+            refuses "$target $option leaves out the unwinder" _Unwind_ForcedUnwind cc -target "$target" -fexceptions "$option" -Wl,--error-limit=0 forced.c -o left-out
+        done
+        ;;
+    esac
+    links "$target OpenMP object" cc -target "$target" -fopenmp -c parallel.c -o parallel.o
+    refuses "$target OpenMP without its library" -lomp cc -target "$target" -fopenmp parallel.o -o left-out
+    refuses "$target libiomp5" "$intel" cc -target "$target" -fopenmp=libiomp5 parallel.o -o left-out
+    refuses "$target an unknown OpenMP library" "unsupported argument 'libother'" cc -target "$target" -fopenmp=libother parallel.o -o left-out
+    refuses "$target OpenMP with -nodefaultlibs" __kmpc_fork_call cc -target "$target" -fopenmp -nodefaultlibs "$limit" parallel.o -o left-out
+    mkdir -p "openmp-$target"
+    links "$target OpenMP stand-in" cc -target "$target" -c omp.c -o omp.o
+    rm -f "openmp-$target/libomp.a"
+    "$tonic" ar rcs "openmp-$target/libomp.a" omp.o || fail "$target ar"
+    links "$target OpenMP" cc -target "$target" -fopenmp parallel.c "-Lopenmp-$target" -o "parallel-$program"
+    runs "$target OpenMP" "$target" '' "./parallel-$program"
+    case $target in
+    *-linux-*)
+        links "$target -static-openmp" cc -target "$target" -fopenmp -static-openmp parallel.c "-Lopenmp-$target" -o "parallel-$program"
+        links "$target shared OpenMP stand-in" cc -target "$target" -shared omp.o -Wl,-soname,libomp.so -o "openmp-$target/libomp.so"
+        links "$target shared OpenMP" cc -target "$target" -fopenmp parallel.c "-Lopenmp-$target" -o left-out
+        image=$("$python" -B "$here/image.py" left-out 2>&1) || true
+        case $image in *libomp.so*) ;; *) fail "$target OpenMP does not name libomp.so: $image" ;; esac
+        links "$target -static-openmp beside a shared library" cc -target "$target" -fopenmp -static-openmp parallel.c "-Lopenmp-$target" -o left-out
+        image=$("$python" -B "$here/image.py" left-out 2>&1) || true
+        case $image in *libomp.so*) fail "$target -static-openmp names libomp.so" ;; esac
+        ;;
+    esac
+done
+
 echo '#include <winsock2.h>
 int main(void) { return WSACleanup() == 0; }' > socket.c
 names() {
