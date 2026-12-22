@@ -125,7 +125,7 @@ function(source_list name)
     set(directories "${directories}" PARENT_SCOPE)
     set(built "${built}" PARENT_SCOPE)
     list(JOIN lines "\n" text)
-    file(WRITE "${OUTPUT}/${name}-sources.txt" "${text}\n")
+    file(CONFIGURE OUTPUT "${OUTPUT}/${name}-sources.txt" CONTENT "${text}\n" @ONLY NEWLINE_STYLE LF)
 endfunction()
 
 set(directories)

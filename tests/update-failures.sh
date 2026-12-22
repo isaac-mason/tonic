@@ -255,6 +255,56 @@ echo crt/extra.c > tools/pieces/mingw-extra-sources.txt
 reject_mingw "a source list nothing generates" "not generated: tools/pieces/mingw-extra-sources.txt"
 rm tools/pieces/mingw-extra-sources.txt
 
+(
+    mkdir -p drive/bin drive/llvm/compiler-rt/lib/builtins drive/recorded
+    cat > drive/bin/uname <<'EOF'
+#!/bin/sh
+echo MINGW64_NT-10.0
+EOF
+    cat > drive/bin/cygpath <<'EOF'
+#!/bin/sh
+echo "D:$2"
+EOF
+    cat > drive/bin/tonic <<'EOF'
+#!/bin/sh
+EOF
+    cat > drive/bin/cmake <<'EOF'
+#!/bin/sh
+while [ "$#" -gt 0 ]; do
+    case $1 in
+    -S) source=${2#D:} ;;
+    -B) build=${2#D:} ;;
+    esac
+    shift
+done
+cp "$build/../wrappers/"* "$recorded"
+include=$(printf '%s' "D:$source" | tr / '\\')
+cat > "$build/build.ninja" <<NINJA
+build a.dir/absvdi2.c.o: C_COMPILER__a D\$:$source/absvdi2.c || order
+  DEFINES = -DFIRST
+  FLAGS = -O3
+  INCLUDES = -I$include -I$include\\..\\..\\..\\third-party\\siphash\\include
+
+build a.dir/helpers.dir/cas.S.o: ASM_COMPILER__a D\$:$build/helpers.dir/cas.S || order
+  FLAGS = -O3
+
+build helpers.dir/cas.S | \${cmake_ninja_workdir}helpers.dir/cas.S: CUSTOM_COMMAND D\$:$source/aarch64/lse.S
+NINJA
+EOF
+    chmod +x drive/bin/*
+    export PATH="$work/drive/bin:$PATH" recorded="$work/drive/recorded"
+    sh "$source_root/tools/capture-builtins.sh" --tonic drive/bin/tonic --llvm-source drive/llvm \
+        --target aarch64-linux-gnu --out drive/list
+    cat > drive/expected <<'EOF'
+absvdi2.c.o absvdi2.c -DFIRST -I@root@/llvm/compiler-rt/lib/builtins -O3
+cas.S.o aarch64/lse.S -O3
+EOF
+    diff drive/expected drive/list
+    for name in cc ar ranlib; do
+        grep -Fq "\"D:$(cd -P drive/bin && pwd)/tonic\" $name %*" "drive/recorded/$name.cmd"
+    done
+)
+
 # On macOS mktemp uses TMPDIR only when the template names it.
 mkdir temporary recorded
 cat > recorded/mktemp <<EOF

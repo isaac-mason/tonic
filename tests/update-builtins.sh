@@ -24,6 +24,9 @@ ln -s "$source_root/lib" "$work/lib"
 ln -s "$source_root/src" "$work/src"
 cd "$work"
 . ./pins
+mkdir -p host/lib/cmake/llvm
+echo 'message(FATAL_ERROR "found the LLVM installed on the host")' > host/lib/cmake/llvm/LLVMConfig.cmake
+export CMAKE_PREFIX_PATH="$work/host"
 export ASMFLAGS=-DLEAK CFLAGS=-DLEAK CXXFLAGS=-DLEAK LC_ALL=en_US.UTF-8
 
 fail() {

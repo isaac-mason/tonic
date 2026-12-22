@@ -95,46 +95,44 @@ fi
 work=$(mktemp -d "${TMPDIR:-/tmp}/tonic-capture-builtins.XXXXXX")
 work=$(cd -P "$work" && pwd)
 trap 'rm -rf "$work"' EXIT HUP INT TERM
-wrappers=$work/wrappers
-build=$work/build
-mkdir -p "$wrappers" "$build"
-cat >"$wrappers/cc.sh" <<EOF
-#!/bin/sh
-set -eu
-arguments=""
-skip=0
-for argument in "\$@"; do
-    if [ "\$skip" = 1 ]; then skip=0; continue; fi
-    case "\$argument" in
-        --target=*) ;;
-        -target) skip=1 ;;
-        *) arguments="\$arguments '\$argument'" ;;
-    esac
-done
-eval exec "$tonic" cc -target $compile_target -ffile-prefix-map=$llvm_source=llvm-project \$arguments
-EOF
-cat >"$wrappers/ar.sh" <<EOF
-#!/bin/sh
-exec "$tonic" ar "\$@"
-EOF
-cat >"$wrappers/ranlib.sh" <<EOF
-#!/bin/sh
-exec "$tonic" ranlib "\$@"
-EOF
-chmod +x "$wrappers/cc.sh" "$wrappers/ar.sh" "$wrappers/ranlib.sh"
+mkdir -p "$work/wrappers" "$work/build"
+native_work=$work
+extension=sh
+case $(uname -s) in
+MINGW* | MSYS* | CYGWIN*)
+    tonic=$(cygpath -aml "$tonic")
+    llvm_source=$(cygpath -aml "$llvm_source")
+    native_work=$(cygpath -aml "$work")
+    extension=cmd
+    ;;
+esac
+wrappers=$native_work/wrappers
+build=$native_work/build
+write_wrapper() {
+    if [ "$extension" = cmd ]; then
+        printf '@echo off\r\n"%s" %s %%*%s\r\n' "$tonic" "$1" "$2" >"$work/wrappers/$1.cmd"
+    else
+        printf '#!/bin/sh\nexec "%s" %s "$@"%s\n' "$tonic" "$1" "$2" >"$work/wrappers/$1.sh"
+        chmod +x "$work/wrappers/$1.sh"
+    fi
+}
+write_wrapper cc " -target $compile_target \"-ffile-prefix-map=$llvm_source=llvm-project\""
+write_wrapper ar ""
+write_wrapper ranlib ""
 
 set -- cmake -S "$llvm_source/compiler-rt/lib/builtins" -B "$build" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_SYSTEM_NAME="$system_name" \
     -DCMAKE_SYSTEM_PROCESSOR="$arch" \
-    -DCMAKE_C_COMPILER="$wrappers/cc.sh" \
-    -DCMAKE_ASM_COMPILER="$wrappers/cc.sh" \
-    -DCMAKE_CXX_COMPILER="$wrappers/cc.sh" \
-    -DCMAKE_AR="$wrappers/ar.sh" \
-    -DCMAKE_RANLIB="$wrappers/ranlib.sh" \
+    -DCMAKE_C_COMPILER="$wrappers/cc.$extension" \
+    -DCMAKE_ASM_COMPILER="$wrappers/cc.$extension" \
+    -DCMAKE_CXX_COMPILER="$wrappers/cc.$extension" \
+    -DCMAKE_AR="$wrappers/ar.$extension" \
+    -DCMAKE_RANLIB="$wrappers/ranlib.$extension" \
     -DCMAKE_C_COMPILER_WORKS=ON \
     -DCMAKE_CXX_COMPILER_WORKS=ON \
     -DCMAKE_ASM_COMPILER_WORKS=ON \
+    -DCMAKE_DISABLE_FIND_PACKAGE_LLVM=ON \
     -DCOMPILER_RT_DEFAULT_TARGET_ONLY=ON \
     -DCOMPILER_RT_EXCLUDE_ATOMIC_BUILTIN=OFF \
     -DCMAKE_C_COMPILER_TARGET="$compiler_triple" \
@@ -162,6 +160,10 @@ function norm(path,    n, parts, i, stack, k, out) {
     out = (substr(path, 1, 1) == "/" ? "/" : "")
     for (i = 1; i <= k; i++) out = out (i > 1 ? "/" : "") stack[i]
     return out
+}
+function unescape(path) {
+    gsub(/\$:/, ":", path)
+    return path
 }
 function strip_prefix(path, prefix) {
     return substr(path, length(prefix) + 2)
@@ -193,7 +195,8 @@ function emit(record,    flags, tokens, i, count, token, path, rel, line, raw, n
         }
         if (substr(token, 1, 2) == "-I") {
             path = substr(token, 3)
-            if (substr(path, 1, 1) != "/") path = build_dir "/" path
+            if (path ~ /^[A-Za-z]:/) gsub(/\\/, "/", path)
+            if (path !~ /^([A-Za-z]:)?\//) path = build_dir "/" path
             path = norm(path)
             if (path != builtins && substr(path, 1, length(builtins) + 1) != builtins "/") continue
             rel = strip_prefix(path, llvm_source)
@@ -211,14 +214,14 @@ BEGIN {
 }
 /^build / {
     if ($3 == "|" && $5 == "CUSTOM_COMMAND") {
-        custom[$2] = $6
+        custom[unescape($2)] = unescape($6)
         next
     }
     if ($3 ~ /^(C|CXX|ASM)_COMPILER__/) {
         records++
         rec_output[records] = $2
         sub(/:$/, "", rec_output[records])
-        rec_source[records] = $4
+        rec_source[records] = unescape($4)
         rec_defines[records] = ""
         rec_includes[records] = ""
         rec_flags[records] = ""
@@ -240,4 +243,4 @@ END {
     }
     for (r = 1; r <= records; r++) emit(r)
 }
-' "$build/build.ninja" >"$out"
+' "$work/build/build.ninja" >"$out"
