@@ -8,6 +8,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import attempts
 import stage1_inputs
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -71,6 +72,13 @@ def require_kind(practice, data, *names):
     for name in names:
         require(("-practice" in Path(name).name) == practice, f"{name} is {'not ' if practice else ''}a practice build")
     require(data.get("practice", False) is practice, f"this is {'not ' if practice else ''}a practice build")
+
+
+def expected_run(practice, data):
+    run, attempt = this_run(practice), data.get("attempt")
+    require(type(attempt) is int and 1 <= attempt <= run["attempt"],
+            f"manifest attempt is {attempt!r}, expected 1 to {run['attempt']}")
+    return dict(run, attempt=attempt)
 
 
 def expect(data, expected, extra):
@@ -232,7 +240,7 @@ def check_raw(args):
     builder, target = BUILDERS[args.host]
     data = read_object(args.metadata)
     require_kind(args.practice, data)
-    expect(data, dict(this_run(args.practice), builder=builder, host=args.host, target=target), {"seed"})
+    expect(data, dict(expected_run(args.practice, data), builder=builder, host=args.host, target=target), {"seed"})
     check_seed(data, builder, args.practice)
 
 
@@ -261,7 +269,7 @@ def check_manifest(args):
     root = Path(args.compiler).resolve().parent.name
     require(Path(args.archive).name in (f"{root}.tar.xz", f"{root}.zip"), f"{args.archive} contains {root}")
     builder = BUILDERS[args.host][0]
-    expect(data, dict(this_run(args.practice), builder=builder, host=args.host,
+    expect(data, dict(expected_run(args.practice, data), builder=builder, host=args.host,
                       compiler=digest(args.compiler), archive=checksum(args.archive)), {"seed"})
     seed = check_seed(data, builder, args.practice)
     if args.practice:
@@ -285,9 +293,24 @@ def require_green(run_id, producer):
     return run
 
 
+def attempts_of(run):
+    path = f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{run['id']}/attempts"
+    return [[job for page in api(f"{path}/{attempt}/jobs?per_page=100", paginate=True) for job in page["jobs"]]
+            for attempt in range(1, run["run_attempt"] + 1)]
+
+
+def verify_tested(host, data, history, results):
+    tested = read_object(results / f"results-{host}" / "build.json")
+    require(tested == data, f"the tests of {host} ran on another package")
+    attempt = read_object(results / f"results-{host}" / "update.json").get("attempt")
+    found = attempts.faults(host, history, data.get("attempt"), int(attempt) if str(attempt).isdigit() else attempt)
+    require(not found, f"{host}: {'; '.join(found)}")
+
+
 def verify_release(args):
     require(args.run.isdigit(), f"input run id {args.run!r} is not numeric")
     run = require_green(int(args.run), STAGE2)
+    history = attempts_of(run)
     seeds = set()
     for host, (builder, _) in sorted(BUILDERS.items()):
         path = Path(args.manifests) / f"tonic-{host}" / f"tonic-{host}.build.json"
@@ -296,10 +319,13 @@ def verify_release(args):
         expected = {"id": run["id"], "path": STAGE2, "head_sha": run["head_sha"], "builder": builder, "host": host}
         for key, value in expected.items():
             require(data.get(key) == value, f"{path} {key} is {data.get(key)!r}, expected {value!r}")
+        verify_tested(host, data, history, Path(args.results))
         seeds.add(check_seed(data, builder, False)["run_id"])
     require(len(seeds) == 1, f"the hosts were built from different seeds: {sorted(seeds)}")
     require_green(seeds.pop(), STAGE1)
     warn_of_old_profiles(run["head_sha"])
+    for line in attempts.repeated(history):
+        warn("A job ran more than once", line)
     print(f"every job of run {args.run} and of its seed passed")
 
 
@@ -316,6 +342,7 @@ def main():
     command = commands.add_parser("verify-release")
     command.add_argument("run")
     command.add_argument("manifests")
+    command.add_argument("results")
     command.set_defaults(run_command=verify_release)
     for name, function, paths in (("write-raw", write_raw, ("seed", "output")),
                                   ("check-raw", check_raw, ("metadata",)),

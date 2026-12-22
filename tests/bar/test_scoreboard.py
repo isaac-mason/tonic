@@ -100,6 +100,8 @@ def fixture(root):
             label = f"LLVM {binary[host]} (sha256:{GOOD})"
         write("baseline.txt", label)
     jobs = []
+    history = [dict(name=f"{host} / {step}", started_at="2026-01-01T12:00:00Z", conclusion="success")
+               for host in HOSTS for step in ("build (a, b, c)", "package", "test")]
     for job_id, host in enumerate(HOSTS):
         builder = BUILDERS[host]
         step = dict(name=f"Cross-compile for {host}", conclusion="success",
@@ -111,7 +113,7 @@ def fixture(root):
     (root / "run.json").write_text(json.dumps(dict(databaseId=123, headSha=COMMIT, workflowName="stage2",
                                                   attempt=1, conclusion="success",
                                                   createdAt="2026-01-01T12:00:00Z", updatedAt="2026-01-01T13:00:00Z",
-                                                  jobs=jobs)))
+                                                  jobs=jobs, attempts=[history])))
 
 
 INFORM = "Not required for the release: "
@@ -229,7 +231,10 @@ case "$1 $2" in
     "api repos/fixture/actions/jobs/"*)
         echo "the response contains terminal escape sequences" >&2
         exit 1 ;;
-    "run view") cat results/run.json ;;
+    "run view") jq 'del(.attempts)' results/run.json ;;
+    "api --paginate")
+        [ "$3 $4" = "repos/fixture/actions/runs/123/attempts/1/jobs?per_page=100 --jq" ] || exit 2
+        jq '{jobs: .attempts[0]}' results/run.json | jq "$5" ;;
     *) exit 2 ;;
 esac
 """)
@@ -243,6 +248,65 @@ esac
         return subprocess.run([HERE / "ci.sh", name], cwd=root, env=env, capture_output=True, text=True)
 
     return step("collect"), step("publish")
+
+
+def attempts_fixture(root):
+    # The jobs of stage 2 run 51127370940, where only aarch64-linux was built again.
+    history = json.loads((HERE / "attempts.json").read_text())
+    run_file = root / "run.json"
+    files = [run_file, *(root / f"results-{host}" / name for host in HOSTS for name in ("build.json", "update.json"))]
+    saved = {path: path.read_text() for path in files}
+
+    def set_attempt(host, name, attempt):
+        path = root / f"results-{host}" / name
+        path.write_text(json.dumps(dict(json.loads(saved[path]), attempt=attempt)))
+
+    def write(attempts, moved=()):
+        run_file.write_text(json.dumps(dict(json.loads(saved[run_file]), attempt=len(attempts), attempts=attempts)))
+        for host in HOSTS:
+            newest = 2 if host == "aarch64-linux" else 1
+            set_attempt(host, "build.json", newest)
+            set_attempt(host, "update.json", str(newest))
+        for host, name, attempt in moved:
+            set_attempt(host, name, attempt)
+
+    def again(step, conclusion="success", host="x86_64-linux"):
+        last = copy.deepcopy(history[-1])
+        for job in last:
+            if job["name"].startswith(f"{host} / {step}"):
+                job.update(started_at="2026-12-23T01:00:00Z", conclusion=conclusion)
+        return [*history, last]
+
+    try:
+        write(history)
+        output = check(root)
+        assert "| Attempt of the build / package / tests | 1 / 1 / 1 | 1 / 1 / 1 | 2 / 2 / 2 | 1 / 1 / 1 |" in output, output
+        assert "- aarch64-linux / build: failure in attempt 1, success in attempt 2\n" in output, output
+        assert "- compare: failure in attempt 1, failure in attempt 2\n" in output and "- x86_64-linux" not in output, output
+        write(again("test"), [("x86_64-linux", "update.json", "3")])
+        assert "| 1 / 1 / 3 |" in check(root)
+        failed = again("test", "failure")
+        passed = copy.deepcopy(failed[-1])
+        for job in passed:
+            if job["name"] == "x86_64-linux / test":
+                job.update(started_at="2026-12-23T02:00:00Z", conclusion="success")
+        write([*failed, passed], [("x86_64-linux", "update.json", "4")])
+        output = check(root)
+        assert "- x86_64-linux / test: success in attempt 1, failure in attempt 3, success in attempt 4\n" in output, output
+        for attempts, moved, reason in (
+                (history, [("aarch64-linux", "build.json", 1)], "the package is of attempt 1, and the newest is of attempt 2"),
+                (history, [("aarch64-linux", "update.json", "1")], "the results are of attempt 1, and the newest tests are of attempt 2"),
+                (again("test"), [], "the results are of attempt 1, and the newest tests are of attempt 3"),
+                (again("test", "failure"), [], "the newest test job, of attempt 3, is 'failure'"),
+                (again("build"), [], "the package of attempt 1 is older than the build of attempt 3"),
+                (again("build", "cancelled"), [], "the newest build job, of attempt 3, is 'cancelled'"),
+                (again("package"), [("x86_64-linux", "build.json", 3)],
+                 "the tests of attempt 1 are older than the package of attempt 3")):
+            write(attempts, moved)
+            check(root, f"R4/R5 package attempt ({reason}")
+    finally:
+        for path, text in saved.items():
+            path.write_text(text)
 
 
 def separator_rule():
@@ -432,11 +496,13 @@ def main(root):
         ("build.json", HOSTS[0], HOSTS[1], "R4/R5 package host"),
         ("build.json", '"compiler": "' + GOOD, '"compiler": "' + BAD, "R4/R5 compiler"),
         ("build.json", '"archive": "' + GOOD, '"archive": "' + BAD, "R4/R5 archive"),
-        ("build.json", '"attempt": 1', '"attempt": 2', "R4/R5 package attempt"),
+        ("build.json", '"attempt": 1', '"attempt": 2', "R4/R5 package attempt (the package is of attempt 2, and the newest is of attempt 1)"),
+        ("build.json", '"attempt": 1', '"attempt": true', "R4/R5 package attempt"),
         ("build.json", '"builder": "aarch64-macos"', '"builder": "x86_64-macos"', "R7 build manifest"),
         ("archive.sha256", GOOD, "bad", "R4/R5 archive"),
         ("run.json", "stage2", "stage1", "R4/R5 package source", None),
-        ("run.json", '"attempt": 1', '"attempt": 2', "R4/R5 package attempt", None),
+        ("run.json", '"attempt": 1', '"attempt": 2', "R7 build run attempt", None),
+        ("run.json", '"attempts"', '"other"', "R7 build run attempt", None),
         ("compiles.json", '"clang": "' + GOOD, '"clang": "' + BAD, "R3 sqlite"),
         ("compiles.json", '"0": {', '"0": {"mismatch": true,', "R3 sqlite"),
         ("matrix.json", '"aarch64-linux-gnu": {"hello": {"sha256"', '"aarch64-linux-gnu": {"hello": {"missing"', "R1 current targets"),
@@ -478,7 +544,8 @@ def main(root):
         ("update.log", "ok: llvm", "differs: llvm", "R7 components"),
         ("update.exit", "0", "1", "R7 update"),
         ("update.json", '"run": "123"', '"run": "124"', "R7 update evidence"),
-        ("update.json", '"attempt": "1"', '"attempt": "2"', "R7 update evidence"),
+        ("update.json", '"attempt": "1"', '"attempt": "2"', "R4/R5 package attempt (the results are of attempt 2, and the newest tests are of attempt 1)"),
+        ("update.json", '"attempt": "1"', '"attempt": "x"', "R7 update evidence"),
         ("update.json", COMMIT, "0" * 40, "R7 update evidence"),
         ("update.json", HOSTS[0], HOSTS[1], "R7 update evidence"),
         ("update.json", GOOD, BAD, "R7 update evidence"),
@@ -630,6 +697,7 @@ def main(root):
             path = root / ("results-" + host) / name
             path.write_text(path.read_text().replace(row + "built", row + "passed", 1))
     check(root)
+    attempts_fixture(root)
     run_file = root / "run.json"
     saved_run = run_file.read_text()
     now = datetime.now(timezone.utc)

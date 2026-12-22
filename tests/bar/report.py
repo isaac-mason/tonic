@@ -11,6 +11,9 @@ from matrix import targets, versions
 from update import (COMPONENTS, expected_evidence, validate_evidence,
                     validate_logs)
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / ".github/scripts"))
+import attempts
+
 UPSTREAM_TOOL_HOSTS = {"x86_64-linux", "aarch64-linux", "aarch64-windows"}
 HOSTS = ["aarch64-macos", "x86_64-macos", "aarch64-linux", "x86_64-linux", "aarch64-windows", "x86_64-windows"]
 BUILDERS = {"aarch64-macos": "aarch64-macos", "x86_64-macos": "aarch64-macos",
@@ -245,7 +248,20 @@ def baseline(host, text, check):
     return "Source, " + recipe.split("/")[-1] if recipe in text else text
 
 
-def package_source(host, directory, digest, run, check):
+def history_of(run):
+    history = run.get("attempts")
+    return history if isinstance(history, list) and history and len(history) == run.get("attempt") else None
+
+
+def tested_attempt(directory):
+    try:
+        attempt = json.loads((directory / "update.json").read_text()).get("attempt")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return int(attempt) if isinstance(attempt, str) and attempt.isdigit() else None
+
+
+def package_source(host, directory, digest, run, check, tested):
     metadata = directory / "build.json"
     source = json.loads(metadata.read_text()) if metadata.exists() else {}
     workflow = source.get("path")
@@ -254,8 +270,9 @@ def package_source(host, directory, digest, run, check):
     if run:
         check(run.get("workflowName") == "stage2" and source.get("id") == run["databaseId"]
               and source.get("head_sha") == run["headSha"], "R4/R5 package source")
-        check(type(source.get("attempt")) is int and source.get("attempt") == run.get("attempt"),
-              "R4/R5 package attempt")
+        if history_of(run):
+            for fault in attempts.faults(host, history_of(run), source.get("attempt"), tested):
+                check(False, "R4/R5 package attempt", f"({fault})")
     if not source:
         if run and run.get("workflowName") == "stage1":
             return "Stage 1 workflow (unverified)"
@@ -360,6 +377,9 @@ def host_scores(host, directory, gate, run):
     check(valid_sizes, "R5 largest files")
     components, complete, code, update_errors = validate_logs(directory)
     expected, context_errors = expected_evidence(directory)
+    tested = tested_attempt(directory)
+    if run and tested:
+        expected["attempt"] = str(tested)
     evidence_errors = context_errors + validate_evidence(directory, expected)
     for message in update_errors + evidence_errors:
         check(False, "R7 update checks", f"({message})")
@@ -392,7 +412,8 @@ def host_scores(host, directory, gate, run):
         "R2 program rows built": f"{len(hashes['programs'].keys() & EXPECTED['programs'])}/{len(EXPECTED['programs'])}",
         "R2 UBSan rows built (incl. macOS 11)": f"{len(hashes['ubsan'].keys() & EXPECTED['ubsan'])}/{len(EXPECTED['ubsan'])}",
         "R3 equal objects, SQLite / C++ / real": " · ".join(counts),
-        "R4/R5 package": package_source(host, directory, digest, run, check),
+        "R4/R5 package": package_source(host, directory, digest, run, check, tested),
+        "Attempt of the build / package / tests": attempts.newest(host, history_of(run)) if run and history_of(run) else "unknown",
         "R4 SQLite (s)": times[0],
         "R4 C++ tools (s)": times[1],
         "R4 real (s)": times[2],
@@ -422,11 +443,16 @@ def build_scores(run_file, run, directories, gate, live=False):
     durations, twelve = [], []
     pairs = set()
 
-    attempt = run.get("attempt")
     run_id = run.get("databaseId")
     head_sha = run.get("headSha")
-    if type(attempt) is not int or attempt < 1:
-        gate.check(False, "R7 build run attempt")
+    history = history_of(run)
+    gate.check(history, "R7 build run attempt", "(run.json does not list the jobs of every attempt)")
+    repeated = attempts.repeated(history) if history else []
+    if repeated:
+        print("Jobs that ran more than once:\n")
+        for line in repeated:
+            print("-", line)
+        print()
     if type(run_id) is not int or not isinstance(head_sha, str) or not re.fullmatch("[0-9a-f]{40}", head_sha):
         gate.check(False, "R7 build run identity")
 
@@ -473,7 +499,6 @@ def build_scores(run_file, run, directories, gate, live=False):
                            and manifest.get("path") == ".github/workflows/stage2.yml"
                            and manifest.get("id") == run_id
                            and manifest.get("head_sha") == head_sha
-                           and manifest.get("attempt") == attempt
                            and manifest.get("host") == target
                            and manifest.get("builder") == builder
                            and manifest.get("compiler") == digest

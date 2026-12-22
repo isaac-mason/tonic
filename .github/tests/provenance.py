@@ -260,7 +260,8 @@ class Release(Fixture):
         for target in TARGETS:
             self.write(f"profiles/{target}.txt", f"target {target}\nllvm first\nsource {trained}\n")
         self.sha = self.commit()
-        self.runs = {"9001": {"id": 9001, "path": STAGE2, "head_sha": self.sha, "status": "completed", "conclusion": "success"},
+        self.runs = {"9001": {"id": 9001, "path": STAGE2, "head_sha": self.sha, "status": "completed", "conclusion": "success",
+                              "run_attempt": 1},
                      "77": {"id": 77, "path": STAGE1, "head_sha": self.sha, "status": "completed", "conclusion": "success"}}
         self.jobs = {"9001": {f"{host} / {job}": "success" for host in HOSTS for job in ("build", "package", "test")},
                      "77": {f"build / machine / {host} / test": "success" for host in HOSTS}}
@@ -273,8 +274,10 @@ class Release(Fixture):
                 "id": 9001, "path": STAGE2, "head_sha": self.sha, "attempt": 1, "builder": builder, "host": host,
                 "seed": {"run_id": 77, "head_sha": self.sha, "inputs": "c" * 64,
                          "artifacts": {f"tonic-{builder}": A, BUILT_LLVM[builder]: B}}}
+        self.starts, self.tested, self.results = [{}], {}, {}
 
     def release(self):
+        self.runs["9001"]["run_attempt"] = len(self.starts)
         for run, data in self.runs.items():
             (self.fake / run).write_text(json.dumps(data))
             jobs = [{"name": name, "conclusion": conclusion} for name, conclusion in self.jobs[run].items()]
@@ -285,7 +288,20 @@ class Release(Fixture):
             path = packages / f"tonic-{host}" / f"tonic-{host}.build.json"
             path.parent.mkdir(parents=True)
             path.write_text(json.dumps(data))
-        return self.python("provenance.py", "verify-release", "9001", packages, GREEN="1")
+        started = {}
+        for attempt, changes in enumerate(self.starts, 1):
+            started = {name: changes.get(name, started.get(name, ("1", "success"))) for name in self.jobs["9001"]}
+            jobs = [{"name": name, "started_at": start, "conclusion": conclusion} for name, (start, conclusion) in started.items()]
+            (self.fake / f"9001-attempts-{attempt}-jobs").write_text(
+                "\n".join(json.dumps({"jobs": page}) for page in (jobs[:4], jobs[4:])))
+        results = self.work / "results"
+        shutil.rmtree(results, ignore_errors=True)
+        for host, data in self.manifests.items():
+            path = results / f"results-{host}"
+            path.mkdir(parents=True)
+            (path / "build.json").write_text(json.dumps(self.results.get(host, data)))
+            (path / "update.json").write_text(json.dumps({"attempt": self.tested.get(host, "1")}))
+        return self.python("provenance.py", "verify-release", "9001", packages, results, GREEN="1")
 
     def change(self, data, key, value, message):
         saved = dict(data)
@@ -340,6 +356,33 @@ class Release(Fixture):
         self.change(data, "head_sha", "f" * 40, "head_sha is")
         self.change(data, "seed", dict(data["seed"], run_id=78), "different seeds: [77, 78]")
         self.change(self.manifests, "x86_64-linux", None, "x86_64-linux.build.json")
+
+    def test_accepts_jobs_that_ran_again_and_names_them(self):
+        self.starts = [{"x86_64-linux / test": ("1", "failure")}, {"x86_64-linux / test": ("2", "success")}]
+        self.tested["x86_64-linux"] = "2"
+        proc = self.release()
+        self.accept(proc)
+        self.assertIn("x86_64-linux / test: failure in attempt 1, success in attempt 2", proc.stdout)
+        self.starts = [{}, {f"x86_64-linux / {step}": ("2", "success") for step in ("build", "package", "test")}]
+        self.manifests["x86_64-linux"]["attempt"] = 2
+        self.accept(self.release())
+
+    def test_refuses_a_package_or_tests_that_are_not_the_newest(self):
+        host = "x86_64-linux"
+        rebuilt = {f"{host} / {step}": ("2", "success") for step in ("build", "package", "test")}
+        for changes, attempt, tested, message in (
+                (rebuilt, 1, "2", "the package is of attempt 1, and the newest is of attempt 2"),
+                (rebuilt, 2, "1", "the results are of attempt 1, and the newest tests are of attempt 2"),
+                ({f"{host} / build": ("2", "success")}, 1, "1", "the package of attempt 1 is older than the build of attempt 2"),
+                ({f"{host} / package": ("2", "success")}, 2, "1", "the tests of attempt 1 are older than the package of attempt 2"),
+                ({f"{host} / test": ("2", "failure")}, 1, "2", "the newest test job, of attempt 2, is 'failure'")):
+            self.starts, self.manifests[host]["attempt"], self.tested[host] = [{}, changes], attempt, tested
+            with self.subTest(message):
+                self.reject(self.release(), f"{host}: {message}")
+
+    def test_refuses_tests_of_another_package(self):
+        self.results["x86_64-linux"] = dict(self.manifests["x86_64-linux"], archive="0" * 64)
+        self.reject(self.release(), "the tests of x86_64-linux ran on another package")
 
 
 class Inputs(Fixture):
@@ -496,7 +539,11 @@ class Package(Fixture):
                                  (dict(artifacts={f"tonic-{builder}": A}), "seed artifacts are not"),
                                  (dict(artifacts={f"tonic-{builder}": A, llvm: "bad"}), f"seed digest of {llvm}")):
             self.corrupted(manifest, host, verify, message, {"seed": dict(seed, **changes)})
-        for key, value in (("head_sha", "f" * 40), ("attempt", 4), ("id", 9002), ("builder", "other"),
+        built = json.loads(manifest.read_text())
+        manifest.write_text(json.dumps(dict(built, attempt=2)))
+        self.accept(self.run_script(*verify, host))
+        manifest.write_text(json.dumps(built))
+        for key, value in (("head_sha", "f" * 40), ("attempt", 4), ("attempt", 0), ("attempt", True), ("id", 9002), ("builder", "other"),
                            ("compiler", "0" * 64), ("archive", "1" * 64), ("path", STAGE1)):
             self.corrupted(manifest, host, verify, f"manifest {key}", {key: value})
         self.corrupted(manifest, host, verify, "manifest fields", {"extra": 1})
@@ -509,6 +556,7 @@ class Package(Fixture):
         self.reject(self.run_script(*verify, host), "2 release archives")
         raw = json.loads((self.repo / "raw.json").read_text())
         for changes, message in ((dict(head_sha="e" * 40), "manifest head_sha"), (dict(target="other"), "manifest target"),
+                                 (dict(attempt=4), "manifest attempt"),
                                  (dict(seed=dict(raw["seed"], artifacts={"tonic-other": A, llvm: B})), "seed artifacts are not"),
                                  (dict(seed=dict(raw["seed"], inputs="bad")), "seed inputs")):
             (self.repo / "raw.json").write_text(json.dumps(dict(raw, **changes)))
@@ -591,7 +639,7 @@ class Tools(Fixture):
         self.assertEqual({path.name for path in tools.iterdir()}, set(self.TOOLS))
         self.assertTrue(all(os.access(path, os.X_OK) for path in tools.iterdir()))
 
-    def test_macos_also_takes_libtool(self):
+    def test_macos_also_takes_its_own_tools(self):
         self.accept(self.take("aarch64-macos"))
         self.assertEqual({path.name for path in (self.repo / "build/stage1/llvm/bin").iterdir()}, {*self.TOOLS, "llvm-libtool-darwin"})
 

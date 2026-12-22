@@ -5,7 +5,12 @@ case "$1" in
     collect)
         gh run view "$BUILD_RUN_ID" -R "$GITHUB_REPOSITORY" \
           --json jobs,attempt,createdAt,updatedAt,conclusion,headSha,databaseId,workflowName > run.tmp
-        mv run.tmp run.json
+        for attempt in $(seq "$(jq .attempt run.tmp)"); do
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID/attempts/$attempt/jobs?per_page=100" \
+            --jq '.jobs[] | {name, started_at, conclusion}' | jq -s . || exit 1
+        done > attempts.tmp
+        jq --slurpfile attempts attempts.tmp '.attempts = $attempts' run.tmp > run.json
+        rm run.tmp attempts.tmp
         status=0
         # New gh versions reject ANSI in job logs even when piped. Only the
         # numeric job count leaves the filter. Older gh lacks the flag.
