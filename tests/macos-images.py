@@ -46,8 +46,9 @@ def require(condition, message):
         raise AssertionError(message)
 
 
-def run(directory, *arguments, compiler="cc", succeeds=True):
-    result = subprocess.run([tonic, compiler, *arguments], cwd=directory, env=environment, capture_output=True, text=True)
+def run(directory, *arguments, compiler="cc", succeeds=True, path=None):
+    variables = dict(environment, PATH=path) if path else environment
+    result = subprocess.run([tonic, compiler, *arguments], cwd=directory, env=variables, capture_output=True, text=True)
     text = result.stdout + result.stderr
     require((result.returncode == 0) == succeeds, f"{' '.join(arguments)}: exit {result.returncode}\n{text}")
     require("warning: " not in text or "/compiler-rt/" in text, f"{' '.join(arguments)}: {text}")
@@ -212,6 +213,23 @@ def universal_bitcode(directory):
     execute(directory / "linked", "42\n")
 
 
+def universal_host_lipo(directory):
+    host = directory / "host"
+    host.mkdir()
+    called = directory / "called"
+    if os.name == "nt":
+        (host / "lipo.bat").write_text(f'@echo called> "{called}"\n')
+    else:
+        (host / "lipo").write_text(f'#!/bin/sh\necho called > "{called}"\n')
+        (host / "lipo").chmod(0o755)
+    flags = ["-target", "aarch64-macos", "-arch", "arm64", "-arch", "x86_64"]
+    path = f"{host}{os.pathsep}{environment['PATH']}"
+    for arguments, output in ((["-c", "main.c"], "main.o"), (["main.c", "helper.c", "-o", "linked"], "linked")):
+        run(directory, *flags, *arguments, path=path)
+        require(not called.exists(), f"{output}: the host's lipo ran")
+        require(set(slices(directory / output)) == {X86_64, ARM64}, f"{output} is not universal")
+
+
 def one_architecture(directory):
     for target, own in TARGETS.items():
         for name, cpu in CPUS.items():
@@ -245,7 +263,7 @@ def repeatable(directory):
 
 
 CASES = (one_step, one_step_library, one_step_lto, dsym_directory, two_steps, source_with_debug_object, universal_program,
-         universal_cxx, universal_objects, universal_bitcode, one_architecture, unsupported_architecture, repeatable)
+         universal_cxx, universal_objects, universal_bitcode, universal_host_lipo, one_architecture, unsupported_architecture, repeatable)
 selected = set(sys.argv[2:])
 unknown = selected - {case.__name__ for case in CASES}
 if unknown:
