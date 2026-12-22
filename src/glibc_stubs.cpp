@@ -1,7 +1,7 @@
 #include "glibc_stubs.h"
 
-#include "driver.h"
 #include "glibc_symbols.h"
+#include "pieces.h"
 #include "pieces/common.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/MemoryBuffer.h"
@@ -176,22 +176,17 @@ bool generateGlibcStubs(PieceSession &session, const Target &target, const Sysro
             if (!writeFile(assemblyPath, assembly, buildError)) {
                 return false;
             }
-            if (runCompiler(compiler, {"-target", target.name, "-fno-integrated-cc1", "-c", assemblyPath, "-o", objectPath}) != 0) {
-                if (canWrite(objectPath, buildError)) {
-                    buildError = "unable to assemble the glibc stub for lib" + std::string(library.name);
-                }
+            if (!runPieceTool(compiler, {"cc", "-target", target.name, "-c", assemblyPath, "-o", objectPath}, objectPath, buildError)) {
                 return false;
             }
             std::string soname = strcmp(library.name, "ld") == 0 ? dynamicLinkerFileName(target)
                                                                  : "lib" + std::string(library.name) + ".so." + std::to_string(library.sover);
             std::string libraryName = "lib" + std::string(library.name) + ".so";
             std::string sharedPath = workDirectory + "/" + libraryName;
-            if (runLinker(LinkerFlavor::Elf,
-                          {"-shared", "-soname", soname, "--version-script", mapPath, "--no-undefined-version", "-z", "notext",
-                           "--build-id=none", "-o", sharedPath, objectPath}) != 0) {
-                if (canWrite(sharedPath, buildError)) {
-                    buildError = "unable to link lib" + std::string(library.name) + ".so";
-                }
+            if (!runPieceTool(compiler,
+                              {"ld.lld", "-shared", "-soname", soname, "--version-script", mapPath, "--no-undefined-version", "-z",
+                               "notext", "--build-id=none", "-o", sharedPath, objectPath},
+                              sharedPath, buildError)) {
                 return false;
             }
             llvm::sys::fs::remove(assemblyPath);

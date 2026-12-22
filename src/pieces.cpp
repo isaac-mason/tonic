@@ -4,6 +4,7 @@
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/FileSystem.h"
+#include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/Process.h"
 #include "llvm/Support/Program.h"
@@ -202,9 +203,36 @@ std::string failureMessage(const std::vector<std::string> &command, int status, 
     return message;
 }
 
+bool runTool(const std::string &tonic, const std::vector<llvm::StringRef> &arguments,
+             const std::vector<llvm::StringRef> &environment, const std::vector<std::string> &command,
+             const std::string &output, std::string &error) {
+    std::string logPath = output + ".log";
+    std::optional<llvm::StringRef> redirects[] = {std::nullopt, std::nullopt, llvm::StringRef(logPath)};
+    std::string errMsg;
+    bool executionFailed = false;
+    int status = llvm::sys::ExecuteAndWait(tonic, arguments, std::optional<llvm::ArrayRef<llvm::StringRef>>(environment),
+                                           redirects, 0, 0, &errMsg, &executionFailed);
+    std::string printed;
+    if (auto log = llvm::MemoryBuffer::getFile(logPath, false, true, true))
+        printed = (*log)->getBuffer().str();
+    llvm::sys::fs::remove(logPath);
+
+    bool succeeded = status == 0 && !executionFailed;
+    if (!succeeded && !canWrite(output, error))
+        return false;
+    if (!printed.empty()) {
+        static std::mutex printMutex;
+        std::lock_guard<std::mutex> guard(printMutex);
+        llvm::errs() << printed;
+    }
+    if (!succeeded)
+        error = failureMessage(command, status, errMsg);
+    return succeeded;
+}
+
 bool executeCommand(const PieceRunnerOptions &options, const std::string &workDirectory,
                     const std::vector<llvm::StringRef> &environment, std::atomic<size_t> &responseCounter,
-                    const std::vector<std::string> &arguments, std::string &error) {
+                    const std::vector<std::string> &arguments, const std::string &output, std::string &error) {
     if (arguments.empty()) {
         error = "empty piece command";
         return false;
@@ -244,19 +272,10 @@ bool executeCommand(const PieceRunnerOptions &options, const std::string &workDi
     for (const std::string &argument : runCommand)
         runRefs.push_back(argument);
 
-    std::string errMsg;
-    bool executionFailed = false;
-    int status = llvm::sys::ExecuteAndWait(
-        options.tonic, runRefs, std::optional<llvm::ArrayRef<llvm::StringRef>>(environment),
-        llvm::ArrayRef<std::optional<llvm::StringRef>>(), 0, 0, &errMsg, &executionFailed);
-
+    bool succeeded = runTool(options.tonic, runRefs, environment, command, output, error);
     if (!responsePath.empty())
         llvm::sys::fs::remove(responsePath);
-
-    if (status == 0 && !executionFailed)
-        return true;
-    error = failureMessage(command, status, errMsg);
-    return false;
+    return succeeded;
 }
 
 std::string resolveWorkPath(const std::string &workDirectory, const std::string &expanded) {
@@ -326,7 +345,7 @@ bool buildRecipe(const PieceRecipe &recipe, const PieceRunnerOptions &options, c
             arguments.push_back("-MF");
             arguments.push_back(depPath);
         }
-        return executeCommand(options, workDirectory, environment, responseCounter, arguments, compileError);
+        return executeCommand(options, workDirectory, environment, responseCounter, arguments, objectPath, compileError);
     };
 
     std::vector<std::thread> workers;
@@ -373,16 +392,17 @@ bool buildRecipe(const PieceRecipe &recipe, const PieceRunnerOptions &options, c
             std::string expanded = expandPlaceholders(member, recipe, workDirectory);
             arguments.push_back(llvm::sys::path::is_absolute(expanded) ? expanded : joinPath(objectDirectory, expanded));
         }
-        if (!executeCommand(options, workDirectory, environment, responseCounter, arguments, error))
+        if (!executeCommand(options, workDirectory, environment, responseCounter, arguments, archivePath, error))
             return false;
     }
 
+    std::string commandOutput = resolveWorkPath(workDirectory, recipe.outputs.empty() ? "command" : recipe.outputs.front());
     for (const PieceCommand &pieceCommand : recipe.commands) {
         std::vector<std::string> arguments;
         arguments.reserve(pieceCommand.arguments.size());
         for (const std::string &argument : pieceCommand.arguments)
             arguments.push_back(expandPlaceholders(argument, recipe, workDirectory));
-        if (!executeCommand(options, workDirectory, environment, responseCounter, arguments, error))
+        if (!executeCommand(options, workDirectory, environment, responseCounter, arguments, commandOutput, error))
             return false;
     }
 
@@ -410,6 +430,17 @@ std::string lowerCase(std::string text) {
 }
 
 } // namespace
+
+bool runPieceTool(const std::string &tonic, const std::vector<std::string> &arguments, const std::string &output,
+                  std::string &error) {
+    PieceRunnerOptions options;
+    options.tonic = tonic;
+    std::vector<std::string> environment = collectEnvironment();
+    std::atomic<size_t> responseCounter{0};
+    return executeCommand(options, llvm::sys::path::parent_path(output).str(),
+                          std::vector<llvm::StringRef>(environment.begin(), environment.end()), responseCounter, arguments,
+                          output, error);
+}
 
 bool runPiece(Cache &cache, const PieceRecipe &recipe, const PieceRunnerOptions &options, CacheEntry &entry,
               std::string &error) {

@@ -51,4 +51,6 @@ struct PieceRunnerOptions {
 
 bool runPiece(Cache &cache, const PieceRecipe &recipe, const PieceRunnerOptions &options, CacheEntry &entry,
               std::string &error);
+bool runPieceTool(const std::string &tonic, const std::vector<std::string> &arguments, const std::string &output,
+                  std::string &error);
 std::string pieceObjectName(const std::string &source, std::set<std::string> &used);
