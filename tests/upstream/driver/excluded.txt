@@ -273,6 +273,7 @@ differs fsanitize-signed-integer-overflow.c %clang -### --target=x86_64-linux -f
 differs fsanitize-signed-integer-overflow.c -fno-strict-overflow : undefined behaviour stops the program unless the user asks to go on, as in Zig
 differs fsanitize-signed-integer-overflow.c =EXCLUDE : undefined behaviour stops the program unless the user asks to go on, as in Zig
 differs fsanitize-undefined.c --target=x86_64-w64-mingw32 : undefined behaviour stops the program unless the user asks to go on, as in Zig
+differs compilation_database.c -MD : the recorded command starts with tonic's cc or c++
 
 fault driver-only.c =CHECK-V : -fdriver-only runs the jobs
 fault driver-only.c cat : -fdriver-only runs the jobs
@@ -320,7 +321,4 @@ fault darwin-version.c =CHECK-VERSION-TDARWIN-FALL4 : options that choose an iOS
 fault ios-simulator-arcruntime.c x86_64-apple-darwin : options that choose an iOS, tvOS, watchOS or xrOS target build for macOS
 fault unavailable_aligned_allocation.cpp x86_64-apple-darwin*-check-prefix=UNAVAILABLE : options that choose an iOS, tvOS, watchOS or xrOS target build for macOS
 fault xros-driver-requires-darwin-host.c -isysroot : options that choose an iOS, tvOS, watchOS or xrOS target build for macOS
-fault compilation_database.c -MD : the recorded command holds the arguments tonic adds
 fault compilation_database_multiarch.c -MJ : the recorded command holds the arguments tonic adds
-fault gen-cdb-fragment.c FileCheck %s < %t.out : the recorded command holds the arguments tonic adds
-fault gen-cdb-fragment.c cat %t.cdb/*.json | FileCheck --check-prefix=CHECK %s : the recorded command holds the arguments tonic adds

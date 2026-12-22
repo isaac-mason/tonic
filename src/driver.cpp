@@ -35,6 +35,7 @@
 #include "llvm/TargetParser/Host.h"
 #include "llvm/TargetParser/Triple.h"
 #include "command_line.h"
+#include "compile_database.h"
 #include "glibc_stubs.h"
 #include "glibc_symbols.h"
 #include "link.h"
@@ -398,6 +399,7 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
         pointers.push_back(argument.c_str());
     }
 
+    line.drop({options::OPT_MJ, options::OPT_gen_cdb_fragment_path});
     silenceHandledOptions(line, target, linking);
     bool silent = false;
     for (const Word &word : line.words) {
@@ -442,6 +444,9 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     dropToolchainLibraryDirectories(*compilation, line, target);
 
     bool dryRun = compilation->getArgs().hasArg(options::OPT__HASH_HASH_HASH);
+    if (!dryRun) {
+        writeCompileDatabase(*compilation, line, target, self);
+    }
     if (diagnostics.hasErrorOccurred() && !dryRun) {
         compilation->CleanupFileList(compilation->getTempFiles(), true);
         return 1;

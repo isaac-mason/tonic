@@ -138,6 +138,7 @@ phase_frontend() {
     check tests/driver-options.sh "$tonic"
     check "$(command -v python3 || command -v python)" -B tests/linker-wrapper.py "$tonic"
     check "$(command -v python3 || command -v python)" -B tests/unicode.py "$tonic"
+    check "$(command -v python3 || command -v python)" -B tests/compile-database.py "$tonic"
     check tests/mingw-libc.sh "$tonic" "$host"
     check tests/libcxx-config.sh "$tonic"
     check tests/glibc-symbols.sh "$tonic"

@@ -101,6 +101,7 @@ add_executable(tonic
     src/target.cpp
     src/host_target.cpp
     src/command_line.cpp
+    src/compile_database.cpp
     src/libraries.cpp
     src/link.cpp
     src/windows_paths.cpp
