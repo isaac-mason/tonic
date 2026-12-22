@@ -32,7 +32,7 @@ cat > "$repo/tools/fetch.sh" <<'EOF'
 extract_archive() { :; }
 EOF
 sed -e "s/^llvm_tag=.*/llvm_tag=fixture/" -e "s/^llvm_commit=.*/llvm_commit=$commit/" "$root/pins" > "$repo/pins"
-printf 'llvm:compiler-rt/used llvm/used\nllvm:libunwind/used/file.txt+libcxx/used/file.txt llvm/joined.txt\n' > "$repo/tools/pieces/test.inputs"
+printf 'llvm:compiler-rt/used llvm/used\nllvm:libunwind/used/file.txt llvm/unwind.txt\nllvm:libcxx/used/file.txt llvm/cxx.txt\n' > "$repo/tools/pieces/test.inputs"
 source=$repo/llvm-project
 git -c core.autocrlf=false clone -q "$upstream" "$source"
 git -C "$source" config core.autocrlf false
@@ -73,7 +73,7 @@ checkout() {
 accept "clean checkout" checkout fixture "$commit"
 accept "clean checkout again" checkout fixture "$commit"
 accept "stage a clean checkout" stage "$source"
-printf 'base\nbase\n' | cmp - "$work/lib/llvm/joined.txt"
+cmp "$source/libcxx/used/file.txt" "$work/lib/llvm/cxx.txt"
 
 copy=$work/copy
 mkdir "$copy"
