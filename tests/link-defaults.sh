@@ -4,12 +4,14 @@ set -eu
 tonic=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/host.sh"
+. "$here/rows.sh"
 python=$(command -v python3 || command -v python)
-work=$(mktemp -d)
-output=$work
+output=$(mktemp -d)
+sources=$output/sources
 export MSYS2_ARG_CONV_EXCL=-L
-trap 'rm -rf "$work"' EXIT
-cd "$work"
+trap 'rm -rf "$output"' EXIT
+mkdir "$sources"
+cd "$sources"
 
 failures=0
 fail() {
@@ -125,193 +127,6 @@ int _Unwind_Backtrace(int (*)(void *, void *), void *);
 static int frame(void *context, void *data) { (void)context; (void)data; return 0; }
 int main(void) { return _Unwind_Backtrace(frame, 0) == 99; }
 EOS
-for arch in x86_64 aarch64; do
-    for target in "$arch-linux-musl" "$arch-linux-gnu"; do
-        links "$target -nostdlib" cc -target "$target" -nostdlib start.c -o start
-        links "$target -nostdlib raw" cc -target "$target" -nostdlib raw.c -o "raw-$target"
-        image=$("$python" -B "$here/image.py" "raw-$target" 2>&1) || true
-        case $image in
-        *'interpreter=none needed=none'*) ;;
-        *) fail "$target -nostdlib made $image" ;;
-        esac
-        status=0
-        printed=$(run_target "$target" "$work" "./raw-$target" 2>&1) || status=$?
-        if [ "$status" -eq 77 ]; then
-            if [ "$arch-linux" = "$host_arch-$host_os" ]; then fail "$target -nostdlib did not run on this host"; fi
-        elif [ "$status" -ne 7 ] || [ "$printed" != raw ]; then
-            fail "$target -nostdlib exited with $status and printed '$printed'"
-        fi
-        links "$target -nostartfiles" cc -target "$target" -nostartfiles libc.c -o start
-        links "$target -nostdlib -lc" cc -target "$target" -nostdlib libc.c -lc -o start
-        refuses "$target -nostdlib" puts cc -target "$target" -nostdlib libc.c -o start
-        refuses "$target -nodefaultlibs" puts cc -target "$target" -nodefaultlibs uses.c -o start
-        refuses "$target -nolibc" puts cc -target "$target" -nolibc uses.c -o start
-        refuses "$target -nostdlib++" 'undefined symbol' c++ -target "$target" -nostdlib++ string.cpp -o start
-        for library in gcc gcc_s gcc_eh atomic; do
-            links "$target -l$library" cc -target "$target" main.c "-l$library" -o main
-        done
-        links "$target -Wl,-lgcc_s" cc -target "$target" main.c -Wl,--as-needed,-lgcc_s,--no-as-needed -o main
-        for library in gcc_s gcc_eh; do
-            links "$target unwinding with -l$library" cc -target "$target" unwind.c "-l$library" -o main
-        done
-        links "$target -unwindlib=libunwind" cc -target "$target" unwind.c -rtlib=compiler-rt -unwindlib=libunwind -o main
-        "$tonic" cc -target "$target" -### main.c -o main 2> trace
-        if grep -Eq '"-L/(usr/)?lib' trace; then
-            fail "$target searches the host's libraries"
-        fi
-        if [ -n "$host_library" ]; then
-            refuses "$target -l:$host_library" 'unable to find library' cc -target "$target" main.c "-l:$host_library" -o main
-        fi
-        for linker in mold bfd gold; do
-            refuses "$target -fuse-ld=$linker" "invalid linker name in argument '-fuse-ld=$linker'" cc -target "$target" "-fuse-ld=$linker" main.c -o main
-        done
-        links "$target -fuse-ld=lld" cc -target "$target" -fuse-ld=lld main.c -o main
-        links "$target -v" cc -target "$target" -v main.c -o main
-        grep -Eq ' ld\.lld .* -o main ' log || fail "$target -v does not print the link"
-    done
-    for target in "$arch-linux-musl" "$arch-linux-gnu"; do
-        links "$target divide.o" cc -target "$target" -ffreestanding -c divide.c -o divide.o
-        for option in -pie -no-pie -static; do
-            links "$target -r $option" cc -target "$target" -r "$option" divide.o -o part.o
-        done
-        links "$target -r" cc -target "$target" -r divide.o -o part.o
-        links "$target helper.o" cc -target "$target" -c helper.c -o helper.o
-        links "$target -r helper.o" cc -target "$target" -r helper.o -o driver.o
-        for word in -Wl,-r '-Xlinker --relocatable'; do
-            for options in '' -nostdlib '-nostdlib -no-pie' '-nostdlib -pie'; do
-                rm -f word.o
-                # shellcheck disable=SC2086
-                links "$target $word $options" cc -target "$target" $options $word helper.o -o word.o
-                cmp word.o driver.o || fail "$target $word $options differs from -r"
-            done
-        done
-        links "$target after -Wl,-r" cc -target "$target" use_helper.c word.o -o main
-        refuses "$target after -r" __udivti3 cc -target "$target" -nostdlib part.o -o start
-        links "$target -r -lgcc" cc -target "$target" -r -nostdlib divide.o -lgcc -o part.o
-        links "$target after -r -lgcc" cc -target "$target" -nostdlib part.o -o start
-    done
-    target=$arch-linux-gnu
-    case $arch in
-    x86_64) interpreter=/lib64/ld-linux-x86-64.so.2 ;;
-    aarch64) interpreter=/lib/ld-linux-aarch64.so.1 ;;
-    esac
-    for option in -nostdlib '-nodefaultlibs -nostartfiles' '-nolibc -nostartfiles'; do
-        rm -f table
-        # shellcheck disable=SC2086
-        links "$target $option -pie" cc -target "$target" $option -fPIE -pie table.c -o table
-        image=$("$python" -B "$here/image.py" table 2>&1) || true
-        case $image in
-        *"interpreter=$interpreter "*) ;;
-        *) fail "$target $option -pie made $image" ;;
-        esac
-        status=0
-        printed=$(run_target "$target" "$work" ./table 2>&1) || status=$?
-        if [ "$status" -eq 77 ]; then
-            if [ "$arch-linux" = "$host_arch-$host_os" ]; then fail "$target $option -pie did not run on this host"; fi
-        elif [ "$status" -ne 7 ] || [ "$printed" != table ]; then
-            fail "$target $option -pie exited with $status and printed '$printed'"
-        fi
-    done
-    links "$target -nostdlib -static-pie" cc -target "$target" -nostdlib -fPIE -static-pie table.c -o table
-    image=$("$python" -B "$here/image.py" table 2>&1) || true
-    case $image in
-    *'interpreter=none '*) ;;
-    *) fail "$target -nostdlib -static-pie made $image" ;;
-    esac
-
-    target=$arch-linux-musl
-    links "$target -r -lc" cc -target "$target" -r -nostdlib -ffreestanding length.c -lc -o part.o
-    links "$target after -r -lc" cc -target "$target" -nostdlib part.o -o start
-    refuses "$arch-linux-gnu -r -lc" 'glibc requires dynamic linking' cc -target "$arch-linux-gnu" -r length.c -lc -o part.o
-    refuses "$arch-linux-gnu -shared -static" 'glibc requires dynamic linking' cc -target "$arch-linux-gnu" -shared -static uses.c -o uses.so
-    links "$arch-linux-gnu unclosed -Bstatic" cc -target "$arch-linux-gnu" uses.c -Wl,-Bstatic -o main
-    links "$arch-linux-musl unclosed -Bstatic" cc -target "$arch-linux-musl" -dynamic uses.c -Wl,-Bstatic -o main
-    links "$arch-linux-musl -shared -static" cc -target "$arch-linux-musl" -shared -static -fPIC uses.c -o uses.so
-    refuses "$arch-linux-gnu -static" 'glibc requires dynamic linking' cc -target "$arch-linux-gnu" -static main.c -o main
-
-    target=$arch-linux-musl
-    rm -rf shared script
-    mkdir shared script
-    links "$target -shared" cc -target "$target" -shared -fPIC helper.c -o shared/libhelper.so
-    links "$target file.so" cc -target "$target" use_helper.c shared/libhelper.so -o by-path
-    links "$target -l" cc -target "$target" use_helper.c -Lshared -lhelper -o by-name
-    links "$target -pie -l" cc -target "$target" -fPIE -pie use_helper.c -Lshared -lhelper -o by-name-pie
-    echo 'GROUP ( libhelper.so )' > script/libscripted.so
-    links "$target linker script" cc -target "$target" use_helper.c -Lscript -Lshared -lscripted -o by-script
-    for program in by-path by-name by-name-pie by-script; do
-        if [ ! -f "$program" ] || [ "$(needs_interpreter "$program")" != yes ]; then
-            fail "$target $program is not dynamic"
-        fi
-    done
-    links "$target helper.o" cc -target "$target" -c helper.c -o helper.o
-    links "$target libhelper.a" ar rcs shared/libhelper.a helper.o
-    links "$target -static -l" cc -target "$target" -static use_helper.c -Lshared -lhelper -o by-archive
-    links "$target -Bstatic -l" cc -target "$target" use_helper.c -Lshared -Wl,-Bstatic -lhelper -Wl,-Bdynamic -o by-mode
-    for program in by-archive by-mode; do
-        if [ ! -f "$program" ] || [ "$(needs_interpreter "$program")" != no ]; then
-            fail "$target $program is not static"
-        fi
-    done
-
-    for case in linux-musl:util linux-gnu:util macos:info macos:poll windows-gnu:bits; do
-        target=$arch-${case%:*}
-        library=${case#*:}
-        rm -rf own
-        mkdir own
-        links "$target own helper.o" cc -target "$target" -c helper.c -o own/helper.o
-        links "$target own lib$library.a" ar rcs "own/lib$library.a" own/helper.o
-        links "$target own -l$library" cc -target "$target" use_helper.c -Lown "-l$library" -o own/main.exe
-        case $target in
-        *-macos) ;;
-        *) links "$target own -Xlinker -l" cc -target "$target" use_helper.c -Lown -Xlinker -l -Xlinker "$library" -o own/main.exe ;;
-        esac
-        links "$target -Xlinker -l" cc -target "$target" main.c -Xlinker -l -Xlinker "$library" -o own/main.exe
-        for option in -Wl,-Lown -Wl,-L,own '-Xlinker -L -Xlinker own'; do
-            # shellcheck disable=SC2086
-            links "$target $option -l$library" cc -target "$target" use_helper.c $option "-l$library" -o own/main.exe
-        done
-        case $target in *-linux-*) ;; *) continue ;; esac
-        for name in -library-path --library-path; do
-            for option in "-Wl,$name=own" "-Wl,$name,own" "-Wl,$name -Wl,own" "-Xlinker $name -Xlinker own"; do
-                # shellcheck disable=SC2086
-                links "$target $option -l$library" cc -target "$target" use_helper.c $option "-l$library" -o own/main.exe
-            done
-        done
-        for option in "-Wl,-l,$library" "-Wl,-l -Wl,$library" "-Xlinker -l -Xlinker $library" "-Wl,-library=$library" "-Wl,-library,$library" \
-            "-Wl,--library,$library" "-Xlinker --library -Xlinker $library" "-Wl,--as-needed,--library -Wl,$library,--no-as-needed"; do
-            # shellcheck disable=SC2086
-            links "$target own $option" cc -target "$target" use_helper.c -Lown $option -o own/main.exe
-            # shellcheck disable=SC2086
-            links "$target $option" cc -target "$target" main.c $option -o own/main.exe
-        done
-    done
-
-    refuses "$arch-windows-gnu -nostdlib" puts cc -target "$arch-windows-gnu" -nostdlib uses.c -o main.exe
-    refuses "$arch-macos -nostdlib" puts cc -target "$arch-macos" -nostdlib uses.c -o main
-    for flag in -nodefaultlibs -nolibc; do
-        refuses "$arch-windows-gnu $flag" puts cc -target "$arch-windows-gnu" "$flag" -nostartfiles uses.c -o main.exe
-        refuses "$arch-macos $flag" puts cc -target "$arch-macos" "$flag" uses.c -o main
-    done
-    links "$arch-windows-gnu -municode wWinMain" cc -target "$arch-windows-gnu" -municode wide.c -o wide.exe
-    refuses "$arch-windows-gnu wWinMain without -municode" WinMain cc -target "$arch-windows-gnu" wide.c -o wide.exe
-    links "$arch-windows-gnu -municode wmain" cc -target "$arch-windows-gnu" -municode wide_main.c -o wide_main.exe
-    links "$arch-windows-gnu -mwindows" cc -target "$arch-windows-gnu" -mwindows gui.c -o gui.exe
-    links "$arch-windows-gnu C library by name" cc -target "$arch-windows-gnu" -nodefaultlibs uses.c -l:libpthread.a -lmsvcrt -lgcc -o named.exe
-    refuses "$arch-windows-gnu without -mwindows" 'undefined symbol' cc -target "$arch-windows-gnu" gui.c -o no-gui.exe
-    if [ "$arch-$host_os" = "$host_arch-windows" ]; then
-        status=0
-        ./gui.exe || status=$?
-        [ "$status" -eq 7 ] || fail "$arch-windows-gnu -mwindows exited with $status"
-        status=0
-        ./wide_main.exe || status=$?
-        [ "$status" -eq 7 ] || fail "$arch-windows-gnu wmain exited with $status"
-    fi
-    refuses "$arch-windows-gnu -nostartfiles" mainCRTStartup cc -target "$arch-windows-gnu" -nostartfiles main.c -o main.exe
-    links "$arch-macos -nostartfiles" cc -target "$arch-macos" -nostartfiles main.c -o main
-    refuses "$arch-windows-gnu -nostdlib++" 'undefined symbol' c++ -target "$arch-windows-gnu" -nostdlib++ string.cpp -o main.exe
-    refuses "$arch-macos -nostdlib++" 'undefined symbol' c++ -target "$arch-macos" -nostdlib++ string.cpp -o main
-done
-
 cat > distribute.py <<'EOS'
 import json
 import subprocess
@@ -323,42 +138,6 @@ for job in plan["jobs"]:
 with open("distributed", "w", encoding="utf-8") as file:
     print(len(plan["jobs"]), file=file)
 EOS
-for target in x86_64-linux-musl aarch64-linux-gnu; do
-    rm -f distributed
-    links "$target distributed ThinLTO" cc -target "$target" -O2 -flto=thin "-fthinlto-distributor=$python" -Xthinlto-distributor=distribute.py use_helper.c helper.c -o main
-    [ "$(cat distributed 2>&1 | tr -d '\r')" = 2 ] || fail "$target distributed ThinLTO compiled $(cat distributed 2>&1) files of 2"
-done
-
-for target in x86_64-linux-musl aarch64-linux-gnu x86_64-windows-gnu aarch64-macos wasm32-freestanding wasm64-freestanding; do
-    for option in -O0 --sysroot=; do
-        links "$target $option -###" cc -target "$target" "$option" -### main.c -o main
-        if grep -q '"-L' log; then
-            fail "$target $option searches $(grep -o '"-L[^"]*"' log | tr '\n' ' ')"
-        fi
-    done
-    links "$target -L/usr/lib -###" cc -target "$target" -L/usr/lib -### main.c -o main
-    [ "$(grep -o '"-L[^"]*"' log)" = '"-L/usr/lib"' ] || fail "$target -L/usr/lib searches $(grep -o '"-L[^"]*"' log | tr '\n' ' ')"
-done
-
-arguments() {
-    tr -d '"' < "$1" | grep -e '-o dry\.exe' | tr ' ' '\n' | grep -v '^-L' | sed -E 's|.*[/\\]||; s/^lib([a-z_+]+[0-9]*)\.(a|so)$/-l\1/'
-}
-for target in x86_64-linux-musl aarch64-linux-gnu x86_64-windows-gnu aarch64-macos wasm32-freestanding; do
-    links "$target dry.o" cc -target "$target" -c main.c -o dry.o
-    for option in -O0 -shared -r; do
-        case $target$option in *windows*-r | *macos*-r | wasm*-shared) continue ;; esac
-        rm -f dry.exe
-        TONIC_GLOBAL_CACHE_DIR=$work/untouched "$tonic" cc -target "$target" "$option" dry.o -o dry.exe '-###' 2> dry.log || fail "$target $option -###: $(head -n 3 dry.log)"
-        if [ -e dry.exe ] || [ -e untouched ]; then
-            fail "$target $option -### writes files"
-        fi
-        links "$target $option -v" cc -target "$target" "$option" dry.o -o dry.exe -v
-        arguments dry.log > dry.arguments
-        arguments log > real.arguments
-        [ -s dry.arguments ] && cmp dry.arguments real.arguments || fail "$target $option -### prints another link: $(diff dry.arguments real.arguments | head -n 5)"
-    done
-done
-
 cat > export.cpp <<'EOS'
 #include <stdexcept>
 #include <string>
@@ -376,97 +155,8 @@ EOS
 echo '#include <string>
 std::string attempt(int value);
 int main() { return attempt(42) == "42" ? 0 : 1; }' > import.cpp
-for target in x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linux-gnu x86_64-windows-gnu aarch64-windows-gnu aarch64-macos; do
-    links "$target object" c++ -target "$target" -fPIC -c export.cpp -o export.o
-    "$tonic" c++ -target "$target" -shared -v export.o -o whole.so 2>&1 | grep -- '-L' > printed || fail "$target -v prints no link"
-    startup=
-    libraries=
-    seen=
-    : > folders
-    for word in $(cat printed); do
-        case $word in
-        export.o) seen=yes ;;
-        -L*) printf '%s\n' "${word#-L}" >> folders ;;
-        -l*)
-            libraries="$libraries $word"
-            found=
-            while IFS= read -r folder; do
-                [ ! -f "$folder/lib${word#-l}.a" ] && [ ! -f "$folder/lib${word#-l}.so" ] || found=yes
-            done < folders
-            [ -n "$found" ] || fail "$target -v names $word, which is in none of its folders"
-            ;;
-        *.o) [ -n "$seen" ] || startup="$startup $word" ;;
-        esac
-    done
-    shared=libexport.so
-    case $target in
-    *-musl) expected=' -lc++abi -lc++ -lunwind -lc -lcompiler_rt' ;;
-    *-linux-gnu) expected=' -lc++abi -lc++ -lunwind -lm -lc -lresolv -lpthread -ldl -lrt -lutil -lcompiler_rt' ;;
-    *-windows-*)
-        shared=libexport.dll
-        expected=' -lc++abi -lc++ -lunwind -lmingw32 -lcompiler_rt'
-        ;;
-    *-macos) expected=' -lc++abi -lc++ -lcompiler_rt' ;;
-    esac
-    [ "$libraries" = "$expected" ] || fail "$target -v names$libraries, not$expected"
-    case $target in *-macos) continue ;; esac
-    # shellcheck disable=SC2086
-    links "$target from the libraries -v names" c++ -target "$target" -shared -nostdlib $startup export.o $libraries -o "$shared"
-    links "$target with that library" c++ -target "$target" import.cpp "$shared" -o import
-    case $target in
-    *-linux-*) grep -aq 'libc\.so' libexport.so || fail "$target library does not name libc" ;;
-    esac
-done
-
-mkdir mine
 echo 'void mark(void) {}' > mark.c
 echo 'void mark(void); int main(void) { mark(); return 0; }' > marked.c
-for target in x86_64-linux-gnu aarch64-linux-musl x86_64-windows-gnu aarch64-macos; do
-    links "$target mark.o" cc -target "$target" -c mark.c -o mark.o
-    links "$target marked.o" cc -target "$target" -c marked.c -o marked.o
-    rm -f mine/*
-    for name in unwind c++ m ld; do
-        "$tonic" ar rcs "mine/lib$name.a" mark.o || fail "$target ar"
-    done
-    case $target in
-    *-macos)
-        for option in -Wl,-weak-lc++ -Wl,-hidden-lc++ -Wl,-needed-lc++; do
-            links "$target $option in the user's folder" c++ -target "$target" marked.o -Lmine "$option" -o marked
-        done
-        rm mine/*
-        links "$target libc++.dylib" cc -target "$target" -dynamiclib mark.c -Wl,-install_name,/unwanted/libc++.dylib -o mine/libc++.dylib
-        links "$target -search_dylibs_first" c++ -target "$target" string.cpp -Lmine -Wl,-search_dylibs_first -o searched
-        ! grep -aq /unwanted/ searched || fail "$target -search_dylibs_first links a library nobody named"
-        ;;
-    *)
-        for option in -l:libunwind.a -l:libc++.a; do
-            links "$target $option in the user's folder" c++ -target "$target" marked.o -Lmine "$option" -o marked
-        done
-        ;;
-    esac
-    case $target in
-    *-linux-gnu)
-        echo 'INPUT(-lm)' > mine/libviam.so
-        links "$target INPUT(-lm) in the user's folder" cc -target "$target" marked.o -Lmine -lviam -o marked
-        links "$target -lld in the user's folder" cc -target "$target" marked.o -Lmine -lld -o marked
-        ;;
-    esac
-done
-
-mkdir optimizer
-path=$PATH
-printf '#!/bin/sh\nexit 9\n' > optimizer/wasm-opt
-cp optimizer/wasm-opt optimizer/wasm-opt.exe
-chmod +x optimizer/wasm-opt optimizer/wasm-opt.exe
-for target in wasm32-freestanding wasm64-freestanding; do
-    links "$target -O2" cc -target "$target" -O2 -Wl,--export-all helper.c -o linked.wasm
-    cp linked.wasm plain.wasm
-    PATH=$work/optimizer:$path
-    links "$target -O2 with wasm-opt on PATH" cc -target "$target" -O2 -Wl,--export-all helper.c -o linked.wasm
-    PATH=$path
-    cmp plain.wasm linked.wasm || fail "$target depends on the host's wasm-opt"
-done
-
 cat > forced.c <<'EOS'
 #include <stdio.h>
 #include <stdlib.h>
@@ -507,6 +197,340 @@ void __kmpc_fork_call(void *location, int count, void (*body)(int *, int *, ...)
     va_end(arguments);
 }
 EOS
+echo '#include <winsock2.h>
+int main(void) { return WSACleanup() == 0; }' > socket.c
+
+without_libraries() {
+    target=$1
+    arch=$2
+    links "$target -nostdlib" cc -target "$target" -nostdlib start.c -o start
+    links "$target -nostdlib raw" cc -target "$target" -nostdlib raw.c -o "raw-$target"
+    image=$("$python" -B "$here/image.py" "raw-$target" 2>&1) || true
+    case $image in
+    *'interpreter=none needed=none'*) ;;
+    *) fail "$target -nostdlib made $image" ;;
+    esac
+    status=0
+    printed=$(run_target "$target" "$work" "./raw-$target" 2>&1) || status=$?
+    if [ "$status" -eq 77 ]; then
+        if [ "$arch-linux" = "$host_arch-$host_os" ]; then fail "$target -nostdlib did not run on this host"; fi
+    elif [ "$status" -ne 7 ] || [ "$printed" != raw ]; then
+        fail "$target -nostdlib exited with $status and printed '$printed'"
+    fi
+    links "$target -nostartfiles" cc -target "$target" -nostartfiles libc.c -o start
+    links "$target -nostdlib -lc" cc -target "$target" -nostdlib libc.c -lc -o start
+    refuses "$target -nostdlib" puts cc -target "$target" -nostdlib libc.c -o start
+    refuses "$target -nodefaultlibs" puts cc -target "$target" -nodefaultlibs uses.c -o start
+    refuses "$target -nolibc" puts cc -target "$target" -nolibc uses.c -o start
+    refuses "$target -nostdlib++" 'undefined symbol' c++ -target "$target" -nostdlib++ string.cpp -o start
+    for library in gcc gcc_s gcc_eh atomic; do
+        links "$target -l$library" cc -target "$target" main.c "-l$library" -o main
+    done
+    links "$target -Wl,-lgcc_s" cc -target "$target" main.c -Wl,--as-needed,-lgcc_s,--no-as-needed -o main
+    for library in gcc_s gcc_eh; do
+        links "$target unwinding with -l$library" cc -target "$target" unwind.c "-l$library" -o main
+    done
+    links "$target -unwindlib=libunwind" cc -target "$target" unwind.c -rtlib=compiler-rt -unwindlib=libunwind -o main
+    "$tonic" cc -target "$target" -### main.c -o main 2> trace
+    if grep -Eq '"-L/(usr/)?lib' trace; then
+        fail "$target searches the host's libraries"
+    fi
+    if [ -n "$host_library" ]; then
+        refuses "$target -l:$host_library" 'unable to find library' cc -target "$target" main.c "-l:$host_library" -o main
+    fi
+    for linker in mold bfd gold; do
+        refuses "$target -fuse-ld=$linker" "invalid linker name in argument '-fuse-ld=$linker'" cc -target "$target" "-fuse-ld=$linker" main.c -o main
+    done
+    links "$target -fuse-ld=lld" cc -target "$target" -fuse-ld=lld main.c -o main
+    links "$target -v" cc -target "$target" -v main.c -o main
+    grep -Eq ' ld\.lld .* -o main ' log || fail "$target -v does not print the link"
+}
+
+relocatable() {
+    target=$1
+    arch=$2
+    links "$target divide.o" cc -target "$target" -ffreestanding -c divide.c -o divide.o
+    for option in -pie -no-pie -static; do
+        links "$target -r $option" cc -target "$target" -r "$option" divide.o -o part.o
+    done
+    links "$target -r" cc -target "$target" -r divide.o -o part.o
+    links "$target helper.o" cc -target "$target" -c helper.c -o helper.o
+    links "$target -r helper.o" cc -target "$target" -r helper.o -o driver.o
+    for word in -Wl,-r '-Xlinker --relocatable'; do
+        for options in '' -nostdlib '-nostdlib -no-pie' '-nostdlib -pie'; do
+            rm -f word.o
+            # shellcheck disable=SC2086
+            links "$target $word $options" cc -target "$target" $options $word helper.o -o word.o
+            cmp word.o driver.o || fail "$target $word $options differs from -r"
+        done
+    done
+    links "$target after -Wl,-r" cc -target "$target" use_helper.c word.o -o main
+    refuses "$target after -r" __udivti3 cc -target "$target" -nostdlib part.o -o start
+    links "$target -r -lgcc" cc -target "$target" -r -nostdlib divide.o -lgcc -o part.o
+    links "$target after -r -lgcc" cc -target "$target" -nostdlib part.o -o start
+}
+
+without_libc() {
+    arch=$1
+    target=$arch-linux-gnu
+    case $arch in
+    x86_64) interpreter=/lib64/ld-linux-x86-64.so.2 ;;
+    aarch64) interpreter=/lib/ld-linux-aarch64.so.1 ;;
+    esac
+    for option in -nostdlib '-nodefaultlibs -nostartfiles' '-nolibc -nostartfiles'; do
+        rm -f table
+        # shellcheck disable=SC2086
+        links "$target $option -pie" cc -target "$target" $option -fPIE -pie table.c -o table
+        image=$("$python" -B "$here/image.py" table 2>&1) || true
+        case $image in
+        *"interpreter=$interpreter "*) ;;
+        *) fail "$target $option -pie made $image" ;;
+        esac
+        status=0
+        printed=$(run_target "$target" "$work" ./table 2>&1) || status=$?
+        if [ "$status" -eq 77 ]; then
+            if [ "$arch-linux" = "$host_arch-$host_os" ]; then fail "$target $option -pie did not run on this host"; fi
+        elif [ "$status" -ne 7 ] || [ "$printed" != table ]; then
+            fail "$target $option -pie exited with $status and printed '$printed'"
+        fi
+    done
+    links "$target -nostdlib -static-pie" cc -target "$target" -nostdlib -fPIE -static-pie table.c -o table
+    image=$("$python" -B "$here/image.py" table 2>&1) || true
+    case $image in
+    *'interpreter=none '*) ;;
+    *) fail "$target -nostdlib -static-pie made $image" ;;
+    esac
+}
+
+static_libc() {
+    arch=$1
+    target=$arch-linux-musl
+    links "$target -r -lc" cc -target "$target" -r -nostdlib -ffreestanding length.c -lc -o part.o
+    links "$target after -r -lc" cc -target "$target" -nostdlib part.o -o start
+    refuses "$arch-linux-gnu -r -lc" 'glibc requires dynamic linking' cc -target "$arch-linux-gnu" -r length.c -lc -o part.o
+    refuses "$arch-linux-gnu -shared -static" 'glibc requires dynamic linking' cc -target "$arch-linux-gnu" -shared -static uses.c -o uses.so
+    links "$arch-linux-gnu unclosed -Bstatic" cc -target "$arch-linux-gnu" uses.c -Wl,-Bstatic -o main
+    links "$arch-linux-musl unclosed -Bstatic" cc -target "$arch-linux-musl" -dynamic uses.c -Wl,-Bstatic -o main
+    links "$arch-linux-musl -shared -static" cc -target "$arch-linux-musl" -shared -static -fPIC uses.c -o uses.so
+    refuses "$arch-linux-gnu -static" 'glibc requires dynamic linking' cc -target "$arch-linux-gnu" -static main.c -o main
+}
+
+shared_library() {
+    arch=$1
+    target=$arch-linux-musl
+    mkdir shared script
+    links "$target -shared" cc -target "$target" -shared -fPIC helper.c -o shared/libhelper.so
+    links "$target file.so" cc -target "$target" use_helper.c shared/libhelper.so -o by-path
+    links "$target -l" cc -target "$target" use_helper.c -Lshared -lhelper -o by-name
+    links "$target -pie -l" cc -target "$target" -fPIE -pie use_helper.c -Lshared -lhelper -o by-name-pie
+    echo 'GROUP ( libhelper.so )' > script/libscripted.so
+    links "$target linker script" cc -target "$target" use_helper.c -Lscript -Lshared -lscripted -o by-script
+    for program in by-path by-name by-name-pie by-script; do
+        if [ ! -f "$program" ] || [ "$(needs_interpreter "$program")" != yes ]; then
+            fail "$target $program is not dynamic"
+        fi
+    done
+    links "$target helper.o" cc -target "$target" -c helper.c -o helper.o
+    links "$target libhelper.a" ar rcs shared/libhelper.a helper.o
+    links "$target -static -l" cc -target "$target" -static use_helper.c -Lshared -lhelper -o by-archive
+    links "$target -Bstatic -l" cc -target "$target" use_helper.c -Lshared -Wl,-Bstatic -lhelper -Wl,-Bdynamic -o by-mode
+    for program in by-archive by-mode; do
+        if [ ! -f "$program" ] || [ "$(needs_interpreter "$program")" != no ]; then
+            fail "$target $program is not static"
+        fi
+    done
+}
+
+own_library() {
+    target=$1
+    library=$2
+    mkdir own
+    links "$target own helper.o" cc -target "$target" -c helper.c -o own/helper.o
+    links "$target own lib$library.a" ar rcs "own/lib$library.a" own/helper.o
+    links "$target own -l$library" cc -target "$target" use_helper.c -Lown "-l$library" -o own/main.exe
+    case $target in
+    *-macos) ;;
+    *) links "$target own -Xlinker -l" cc -target "$target" use_helper.c -Lown -Xlinker -l -Xlinker "$library" -o own/main.exe ;;
+    esac
+    links "$target -Xlinker -l" cc -target "$target" main.c -Xlinker -l -Xlinker "$library" -o own/main.exe
+    for option in -Wl,-Lown -Wl,-L,own '-Xlinker -L -Xlinker own'; do
+        # shellcheck disable=SC2086
+        links "$target $option -l$library" cc -target "$target" use_helper.c $option "-l$library" -o own/main.exe
+    done
+    case $target in *-linux-*) ;; *) return ;; esac
+    for name in -library-path --library-path; do
+        for option in "-Wl,$name=own" "-Wl,$name,own" "-Wl,$name -Wl,own" "-Xlinker $name -Xlinker own"; do
+            # shellcheck disable=SC2086
+            links "$target $option -l$library" cc -target "$target" use_helper.c $option "-l$library" -o own/main.exe
+        done
+    done
+    for option in "-Wl,-l,$library" "-Wl,-l -Wl,$library" "-Xlinker -l -Xlinker $library" "-Wl,-library=$library" "-Wl,-library,$library" \
+        "-Wl,--library,$library" "-Xlinker --library -Xlinker $library" "-Wl,--as-needed,--library -Wl,$library,--no-as-needed"; do
+        # shellcheck disable=SC2086
+        links "$target own $option" cc -target "$target" use_helper.c -Lown $option -o own/main.exe
+        # shellcheck disable=SC2086
+        links "$target $option" cc -target "$target" main.c $option -o own/main.exe
+    done
+}
+
+windows_and_macos() {
+    arch=$1
+    refuses "$arch-windows-gnu -nostdlib" puts cc -target "$arch-windows-gnu" -nostdlib uses.c -o main.exe
+    refuses "$arch-macos -nostdlib" puts cc -target "$arch-macos" -nostdlib uses.c -o main
+    for flag in -nodefaultlibs -nolibc; do
+        refuses "$arch-windows-gnu $flag" puts cc -target "$arch-windows-gnu" "$flag" -nostartfiles uses.c -o main.exe
+        refuses "$arch-macos $flag" puts cc -target "$arch-macos" "$flag" uses.c -o main
+    done
+    links "$arch-windows-gnu -municode wWinMain" cc -target "$arch-windows-gnu" -municode wide.c -o wide.exe
+    refuses "$arch-windows-gnu wWinMain without -municode" WinMain cc -target "$arch-windows-gnu" wide.c -o wide.exe
+    links "$arch-windows-gnu -municode wmain" cc -target "$arch-windows-gnu" -municode wide_main.c -o wide_main.exe
+    links "$arch-windows-gnu -mwindows" cc -target "$arch-windows-gnu" -mwindows gui.c -o gui.exe
+    links "$arch-windows-gnu C library by name" cc -target "$arch-windows-gnu" -nodefaultlibs uses.c -l:libpthread.a -lmsvcrt -lgcc -o named.exe
+    refuses "$arch-windows-gnu without -mwindows" 'undefined symbol' cc -target "$arch-windows-gnu" gui.c -o no-gui.exe
+    if [ "$arch-$host_os" = "$host_arch-windows" ]; then
+        status=0
+        ./gui.exe || status=$?
+        [ "$status" -eq 7 ] || fail "$arch-windows-gnu -mwindows exited with $status"
+        status=0
+        ./wide_main.exe || status=$?
+        [ "$status" -eq 7 ] || fail "$arch-windows-gnu wmain exited with $status"
+    fi
+    refuses "$arch-windows-gnu -nostartfiles" mainCRTStartup cc -target "$arch-windows-gnu" -nostartfiles main.c -o main.exe
+    links "$arch-macos -nostartfiles" cc -target "$arch-macos" -nostartfiles main.c -o main
+    refuses "$arch-windows-gnu -nostdlib++" 'undefined symbol' c++ -target "$arch-windows-gnu" -nostdlib++ string.cpp -o main.exe
+    refuses "$arch-macos -nostdlib++" 'undefined symbol' c++ -target "$arch-macos" -nostdlib++ string.cpp -o main
+}
+
+distributed() {
+    target=$1
+    links "$target distributed ThinLTO" cc -target "$target" -O2 -flto=thin "-fthinlto-distributor=$python" -Xthinlto-distributor=distribute.py use_helper.c helper.c -o main
+    [ "$(cat distributed 2>&1 | tr -d '\r')" = 2 ] || fail "$target distributed ThinLTO compiled $(cat distributed 2>&1) files of 2"
+}
+
+searches() {
+    target=$1
+    for option in -O0 --sysroot=; do
+        links "$target $option -###" cc -target "$target" "$option" -### main.c -o main
+        if grep -q '"-L' log; then
+            fail "$target $option searches $(grep -o '"-L[^"]*"' log | tr '\n' ' ')"
+        fi
+    done
+    links "$target -L/usr/lib -###" cc -target "$target" -L/usr/lib -### main.c -o main
+    [ "$(grep -o '"-L[^"]*"' log)" = '"-L/usr/lib"' ] || fail "$target -L/usr/lib searches $(grep -o '"-L[^"]*"' log | tr '\n' ' ')"
+}
+
+arguments() {
+    tr -d '"' < "$1" | grep -e '-o dry\.exe' | tr ' ' '\n' | grep -v '^-L' | sed -E 's|.*[/\\]||; s/^lib([a-z_+]+[0-9]*)\.(a|so)$/-l\1/'
+}
+
+dry_run() {
+    target=$1
+    links "$target dry.o" cc -target "$target" -c main.c -o dry.o
+    for option in -O0 -shared -r; do
+        case $target$option in *windows*-r | *macos*-r | wasm*-shared) continue ;; esac
+        rm -f dry.exe
+        TONIC_GLOBAL_CACHE_DIR=$work/untouched "$tonic" cc -target "$target" "$option" dry.o -o dry.exe '-###' 2> dry.log || fail "$target $option -###: $(head -n 3 dry.log)"
+        if [ -e dry.exe ] || [ -e untouched ]; then
+            fail "$target $option -### writes files"
+        fi
+        links "$target $option -v" cc -target "$target" "$option" dry.o -o dry.exe -v
+        arguments dry.log > dry.arguments
+        arguments log > real.arguments
+        [ -s dry.arguments ] && cmp dry.arguments real.arguments || fail "$target $option -### prints another link: $(diff dry.arguments real.arguments | head -n 5)"
+    done
+}
+
+verbose_libraries() {
+    target=$1
+    links "$target object" c++ -target "$target" -fPIC -c export.cpp -o export.o
+    "$tonic" c++ -target "$target" -shared -v export.o -o whole.so 2>&1 | grep -- '-L' > printed || fail "$target -v prints no link"
+    startup=
+    libraries=
+    seen=
+    : > folders
+    for word in $(cat printed); do
+        case $word in
+        export.o) seen=yes ;;
+        -L*) printf '%s\n' "${word#-L}" >> folders ;;
+        -l*)
+            libraries="$libraries $word"
+            found=
+            while IFS= read -r folder; do
+                [ ! -f "$folder/lib${word#-l}.a" ] && [ ! -f "$folder/lib${word#-l}.so" ] || found=yes
+            done < folders
+            [ -n "$found" ] || fail "$target -v names $word, which is in none of its folders"
+            ;;
+        *.o) [ -n "$seen" ] || startup="$startup $word" ;;
+        esac
+    done
+    shared=libexport.so
+    case $target in
+    *-musl) expected=' -lc++abi -lc++ -lunwind -lc -lcompiler_rt' ;;
+    *-linux-gnu) expected=' -lc++abi -lc++ -lunwind -lm -lc -lresolv -lpthread -ldl -lrt -lutil -lcompiler_rt' ;;
+    *-windows-*)
+        shared=libexport.dll
+        expected=' -lc++abi -lc++ -lunwind -lmingw32 -lcompiler_rt'
+        ;;
+    *-macos) expected=' -lc++abi -lc++ -lcompiler_rt' ;;
+    esac
+    [ "$libraries" = "$expected" ] || fail "$target -v names$libraries, not$expected"
+    case $target in *-macos) return ;; esac
+    # shellcheck disable=SC2086
+    links "$target from the libraries -v names" c++ -target "$target" -shared -nostdlib $startup export.o $libraries -o "$shared"
+    links "$target with that library" c++ -target "$target" import.cpp "$shared" -o import
+    case $target in
+    *-linux-*) grep -aq 'libc\.so' libexport.so || fail "$target library does not name libc" ;;
+    esac
+}
+
+own_folder() {
+    target=$1
+    mkdir mine
+    links "$target mark.o" cc -target "$target" -c mark.c -o mark.o
+    links "$target marked.o" cc -target "$target" -c marked.c -o marked.o
+    for name in unwind c++ m ld; do
+        "$tonic" ar rcs "mine/lib$name.a" mark.o || fail "$target ar"
+    done
+    case $target in
+    *-macos)
+        for option in -Wl,-weak-lc++ -Wl,-hidden-lc++ -Wl,-needed-lc++; do
+            links "$target $option in the user's folder" c++ -target "$target" marked.o -Lmine "$option" -o marked
+        done
+        rm mine/*
+        links "$target libc++.dylib" cc -target "$target" -dynamiclib mark.c -Wl,-install_name,/unwanted/libc++.dylib -o mine/libc++.dylib
+        links "$target -search_dylibs_first" c++ -target "$target" string.cpp -Lmine -Wl,-search_dylibs_first -o searched
+        ! grep -aq /unwanted/ searched || fail "$target -search_dylibs_first links a library nobody named"
+        ;;
+    *)
+        for option in -l:libunwind.a -l:libc++.a; do
+            links "$target $option in the user's folder" c++ -target "$target" marked.o -Lmine "$option" -o marked
+        done
+        ;;
+    esac
+    case $target in
+    *-linux-gnu)
+        echo 'INPUT(-lm)' > mine/libviam.so
+        links "$target INPUT(-lm) in the user's folder" cc -target "$target" marked.o -Lmine -lviam -o marked
+        links "$target -lld in the user's folder" cc -target "$target" marked.o -Lmine -lld -o marked
+        ;;
+    esac
+}
+
+optimizer() {
+    target=$1
+    mkdir optimizer
+    path=$PATH
+    printf '#!/bin/sh\nexit 9\n' > optimizer/wasm-opt
+    cp optimizer/wasm-opt optimizer/wasm-opt.exe
+    chmod +x optimizer/wasm-opt optimizer/wasm-opt.exe
+    links "$target -O2" cc -target "$target" -O2 -Wl,--export-all helper.c -o linked.wasm
+    cp linked.wasm plain.wasm
+    PATH=$work/optimizer:$path
+    links "$target -O2 with wasm-opt on PATH" cc -target "$target" -O2 -Wl,--export-all helper.c -o linked.wasm
+    PATH=$path
+    cmp plain.wasm linked.wasm || fail "$target depends on the host's wasm-opt"
+}
+
 runs() {
     runs_label=$1 runs_target=$2 runs_expected=$3 runs_program=$4
     runs_status=0
@@ -518,7 +542,9 @@ runs() {
         fail "$runs_label exited with $runs_status and printed '$runs_printed'"
     fi
 }
-for target in x86_64-linux-gnu aarch64-linux-gnu x86_64-linux-musl aarch64-linux-musl x86_64-windows-gnu aarch64-windows-gnu aarch64-macos; do
+
+unwinder_and_openmp() {
+    target=$1
     program=$target
     limit=-Wl,--error-limit=0
     intel=-liomp5$
@@ -559,10 +585,8 @@ for target in x86_64-linux-gnu aarch64-linux-gnu x86_64-linux-musl aarch64-linux
         case $image in *libomp.so*) fail "$target -static-openmp names libomp.so" ;; esac
         ;;
     esac
-done
+}
 
-echo '#include <winsock2.h>
-int main(void) { return WSACleanup() == 0; }' > socket.c
 names() {
     label=$1
     shift
@@ -576,29 +600,33 @@ names_file() {
     esac
     fail "$label names $named"
 }
-for arch in x86_64 aarch64; do
-    for target in "$arch-linux-musl" "$arch-linux-gnu" "$arch-macos" "$arch-windows-gnu"; do
-        names_file "$target -print-libgcc-file-name" -target "$target" -print-libgcc-file-name
-        links "$target \$(-print-libgcc-file-name)" cc -target "$target" main.c "$named" -o main.exe
-        files='libc++.a libc++abi.a libclang_rt.profile.a'
-        case $target in
-        *-musl) files="$files crt1.o Scrt1.o libc.a libc.so libunwind.a libclang_rt.builtins.a" ;;
-        *-gnu) files="$files libunwind.a libclang_rt.builtins.a" ;;
-        esac
-        case $target in
-        *-linux-gnu) files="$files crt1.o Scrt1.o libc_nonshared.a libc.so libm.so libpthread.so" ;;
-        *-windows-gnu) files="$files crt2.o dllcrt2.o libmingw32.a libws2_32.a libkernel32.a" ;;
-        esac
-        for file in $files; do names_file "$target -print-file-name=$file" -target "$target" "-print-file-name=$file"; done
-        names_file "$target -print-file-name=libc++.modules.json" -target "$target" -print-file-name=libc++.modules.json
-        manifest=$named
-        names "$target -print-library-module-manifest-path" -target "$target" -print-library-module-manifest-path
-        [ "$named" = "$manifest" ] || fail "$target -print-library-module-manifest-path names $named"
-        for file in libnobody.a nobody.o; do
-            names "$target -print-file-name=$file" -target "$target" "-print-file-name=$file"
-            [ "$named" = "$file" ] || fail "$target -print-file-name=$file names $named"
-        done
+
+file_names() {
+    target=$1
+    names_file "$target -print-libgcc-file-name" -target "$target" -print-libgcc-file-name
+    links "$target \$(-print-libgcc-file-name)" cc -target "$target" main.c "$named" -o main.exe
+    files='libc++.a libc++abi.a libclang_rt.profile.a'
+    case $target in
+    *-musl) files="$files crt1.o Scrt1.o libc.a libc.so libunwind.a libclang_rt.builtins.a" ;;
+    *-gnu) files="$files libunwind.a libclang_rt.builtins.a" ;;
+    esac
+    case $target in
+    *-linux-gnu) files="$files crt1.o Scrt1.o libc_nonshared.a libc.so libm.so libpthread.so" ;;
+    *-windows-gnu) files="$files crt2.o dllcrt2.o libmingw32.a libws2_32.a libkernel32.a" ;;
+    esac
+    for file in $files; do names_file "$target -print-file-name=$file" -target "$target" "-print-file-name=$file"; done
+    names_file "$target -print-file-name=libc++.modules.json" -target "$target" -print-file-name=libc++.modules.json
+    manifest=$named
+    names "$target -print-library-module-manifest-path" -target "$target" -print-library-module-manifest-path
+    [ "$named" = "$manifest" ] || fail "$target -print-library-module-manifest-path names $named"
+    for file in libnobody.a nobody.o; do
+        names "$target -print-file-name=$file" -target "$target" "-print-file-name=$file"
+        [ "$named" = "$file" ] || fail "$target -print-file-name=$file names $named"
     done
+}
+
+named_files() {
+    arch=$1
     names_file "$arch-linux-musl builtins" -target "$arch-linux-musl" -print-libgcc-file-name
     links "$arch-linux-musl divide.c with the builtins it names" cc -target "$arch-linux-musl" -nostdlib divide.c "$named" -o start
     names_file "$arch-linux-gnu libm.so" -target "$arch-linux-gnu" -print-file-name=libm.so
@@ -607,42 +635,83 @@ for arch in x86_64 aarch64; do
     links "$arch-windows-gnu with the ws2_32 it names" cc -target "$arch-windows-gnu" socket.c "$named" -o main.exe
     names "$arch-linux-gnu.2.34 libpthread.so" -target "$arch-linux-gnu.2.34" -print-file-name=libpthread.so
     [ "$named" = libpthread.so ] || fail "$arch-linux-gnu.2.34 -print-file-name=libpthread.so names $named"
-done
+}
 
-names_file 'the host -print-file-name=libc++.modules.json' -print-file-name=libc++.modules.json
-for target in wasm32-freestanding x86_64-linux-none; do
-    names "$target -print-file-name=libc++.modules.json" -target "$target" -print-file-name=libc++.modules.json
-    [ "$named" = libc++.modules.json ] || fail "$target -print-file-name=libc++.modules.json names $named"
-done
-mkdir -p moved/lib
-ln "$tonic" moved/ 2> /dev/null || cp "$tonic" moved/
-cp -R "$(dirname "$tonic")/lib/libcxx" moved/lib/libcxx
-"moved/$(basename "$tonic")" c++ -target x86_64-linux-musl -print-file-name=libc++.modules.json > named 2> log || fail "the moved compiler: $(head -n 3 log)"
-named=$(tr -d '\r' < named)
-case $(printf %s "$named" | tr '\\' /) in
-*moved/lib/libcxx/libc++.modules.json) [ -f "$named" ] || fail "the moved compiler names $named" ;;
-*) fail "the moved compiler names $named" ;;
-esac
-
-mkdir -p named_root/lib
-echo '!<arch>' > named_root/lib/libc.a
-cp named_root/lib/libc.a named_root/lib/libws2_32.a
-for option in -Bnamed_root/lib --sysroot=named_root; do
-    for case in x86_64-linux-musl:libc.a x86_64-windows-gnu:libws2_32.a; do
-        names "${case%:*} $option" -target "${case%:*}" "$option" "-print-file-name=${case#*:}"
-        [ "$(printf %s "$named" | tr '\\' /)" = "named_root/lib/${case#*:}" ] || fail "${case%:*} $option -print-file-name=${case#*:} names $named"
+other_names() {
+    names_file 'the host -print-file-name=libc++.modules.json' -print-file-name=libc++.modules.json
+    for target in wasm32-freestanding x86_64-linux-none; do
+        names "$target -print-file-name=libc++.modules.json" -target "$target" -print-file-name=libc++.modules.json
+        [ "$named" = libc++.modules.json ] || fail "$target -print-file-name=libc++.modules.json names $named"
     done
+    mkdir -p moved/lib
+    ln "$tonic" moved/ 2> /dev/null || cp "$tonic" moved/
+    cp -R "$(dirname "$tonic")/lib/libcxx" moved/lib/libcxx
+    "moved/$(basename "$tonic")" c++ -target x86_64-linux-musl -print-file-name=libc++.modules.json > named 2> log || fail "the moved compiler: $(head -n 3 log)"
+    named=$(tr -d '\r' < named)
+    case $(printf %s "$named" | tr '\\' /) in
+    *moved/lib/libcxx/libc++.modules.json) [ -f "$named" ] || fail "the moved compiler names $named" ;;
+    *) fail "the moved compiler names $named" ;;
+    esac
+
+    mkdir -p named_root/lib
+    echo '!<arch>' > named_root/lib/libc.a
+    cp named_root/lib/libc.a named_root/lib/libws2_32.a
+    for option in -Bnamed_root/lib --sysroot=named_root; do
+        for case in x86_64-linux-musl:libc.a x86_64-windows-gnu:libws2_32.a; do
+            names "${case%:*} $option" -target "${case%:*}" "$option" "-print-file-name=${case#*:}"
+            [ "$(printf %s "$named" | tr '\\' /)" = "named_root/lib/${case#*:}" ] || fail "${case%:*} $option -print-file-name=${case#*:} names $named"
+        done
+    done
+}
+
+import_library_alone() {
+    export TONIC_GLOBAL_CACHE_DIR="$work/alone"
+    names_file 'ws2_32 alone' -target x86_64-windows-gnu -print-file-name=libws2_32.a
+    set -- alone/o/*
+    [ $# -eq 1 ] || fail "-print-file-name=libws2_32.a builds $# pieces"
+    rm -rf alone/o
+    names_file 'ws2_32 again' -target x86_64-windows-gnu -print-file-name=libws2_32.a
+}
+
+check_row() {
+    work=$output/$(printf '%s-' "$@")
+    mkdir "$work"
+    cp "$sources"/* "$work/"
+    cd "$work"
+    "$@"
+    [ "$failures" -eq 0 ]
+}
+check() { row check_row "$@"; }
+
+begin_rows "$output/rows"
+for arch in x86_64 aarch64; do
+    for target in "$arch-linux-musl" "$arch-linux-gnu"; do check without_libraries "$target" "$arch"; done
 done
+for arch in x86_64 aarch64; do
+    for case in linux-musl:util linux-gnu:util macos:info macos:poll windows-gnu:bits; do check own_library "$arch-${case%:*}" "${case#*:}"; done
+    for target in "$arch-linux-musl" "$arch-linux-gnu"; do check relocatable "$target" "$arch"; done
+    check without_libc "$arch"
+    check static_libc "$arch"
+    check shared_library "$arch"
+    check windows_and_macos "$arch"
+done
+for target in x86_64-linux-musl aarch64-linux-gnu; do check distributed "$target"; done
+for target in x86_64-linux-musl aarch64-linux-gnu x86_64-windows-gnu aarch64-macos wasm32-freestanding wasm64-freestanding; do check searches "$target"; done
+for target in x86_64-linux-musl aarch64-linux-gnu x86_64-windows-gnu aarch64-macos wasm32-freestanding; do check dry_run "$target"; done
+for target in x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linux-gnu x86_64-windows-gnu aarch64-windows-gnu aarch64-macos; do check verbose_libraries "$target"; done
+for target in x86_64-linux-gnu aarch64-linux-musl x86_64-windows-gnu aarch64-macos; do check own_folder "$target"; done
+for target in wasm32-freestanding wasm64-freestanding; do check optimizer "$target"; done
+for target in x86_64-linux-gnu aarch64-linux-gnu x86_64-linux-musl aarch64-linux-musl x86_64-windows-gnu aarch64-windows-gnu aarch64-macos; do check unwinder_and_openmp "$target"; done
+for arch in x86_64 aarch64; do
+    for target in "$arch-linux-musl" "$arch-linux-gnu" "$arch-macos" "$arch-windows-gnu"; do check file_names "$target"; done
+    check named_files "$arch"
+done
+check other_names
+check import_library_alone
+run_rows
 
-export TONIC_GLOBAL_CACHE_DIR="$work/alone"
-names_file 'ws2_32 alone' -target x86_64-windows-gnu -print-file-name=libws2_32.a
-set -- alone/o/*
-[ $# -eq 1 ] || fail "-print-file-name=libws2_32.a builds $# pieces"
-rm -rf alone/o
-names_file 'ws2_32 again' -target x86_64-windows-gnu -print-file-name=libws2_32.a
-
-if [ "$failures" -ne 0 ]; then
-    echo "link defaults: $failures failed" >&2
+if [ "$failures" -ne 0 ] || [ "$rows_failed" -ne 0 ]; then
+    echo "link defaults: $rows_failed of $row_count rows failed" >&2
     exit 1
 fi
-echo 'link defaults passed'
+echo "link defaults passed"
