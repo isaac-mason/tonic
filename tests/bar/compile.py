@@ -131,12 +131,12 @@ def compile_corpus(tonic, clang, source, results, override):
     return report
 
 
-def measure_startup(tonic, clang):
+def measure_startup(tonic, clang, rounds=31):
     pair = [("tonic", tonic), ("clang", clang)]
     samples = {name: [] for name, _ in pair}
     for _, exe in pair:
         timed([exe, "--version"])
-    for _ in range(31):
+    for _ in range(rounds):
         for name, exe in pair:
             samples[name].append(timed([exe, "--version"]) * 1000)
         pair.reverse()
