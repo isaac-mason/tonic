@@ -32,6 +32,7 @@ flags = [
     f'-DCMAKE_AR="{tools}/llvm-ar{suffix}"',
     f'-DCMAKE_RANLIB="{tools}/llvm-ranlib{suffix}"',
     "-DCMAKE_LINK_DEPENDS_USE_LINKER=OFF",
+    lit_config.params["host_libraries"],
 ]
 if os.name == "nt":
     flags.append(f'-DCMAKE_RC_COMPILER="{tools}/llvm-rc.exe"')

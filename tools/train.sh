@@ -33,13 +33,15 @@ test -x "$tonic"
 rm -rf "$work"
 mkdir -p "$work" "$out"
 export PYTHONDONTWRITEBYTECODE=1
+host_libraries="-DLLVM_ENABLE_ZLIB=OFF -DLLVM_ENABLE_ZSTD=OFF -DLLVM_ENABLE_LIBXML2=OFF -DLLVM_ENABLE_LIBEDIT=OFF -DLLVM_ENABLE_LIBPFM=OFF"
 if [ "$host_os" = windows ]; then
     # llvm/utils/release/build_llvm_release.bat:546-572. CMake probes are
     # outside the workload. Only the build of Sema.cpp and its prerequisites
     # contribute to the profile.
     workload=tools/clang/lib/Sema/CMakeFiles/obj.clangSema.dir/Sema.cpp.obj
     export LLVM_PROFILE_FILE="$work/configure-%4m.profraw"
-    cmake -G Ninja -S "$llvm/llvm" -B "$work/train" \
+    # shellcheck disable=SC2086
+    cmake -G Ninja -S "$llvm/llvm" -B "$work/train" $host_libraries \
         -DCMAKE_BUILD_TYPE=Release -DLLVM_ENABLE_PROJECTS=clang -DCLANG_ENABLE_CIR=OFF \
         -DLLVM_TARGETS_TO_BUILD=Native -DLLVM_ENABLE_RPMALLOC=ON \
         "-DCMAKE_C_COMPILER=$tonic;cc;-target;$target" \
@@ -56,7 +58,8 @@ else
     # Keep the failing command visible after a verbose LLVMSupport build.
     "$python" "$llvm/llvm/utils/lit/lit.py" -sv -j 2 --param output_limit=1048576 \
         --param llvm="$llvm" --param tonic="$tonic" --param target="$target" \
-        --param tools="$tools" --param work="$work" --param jobs="${TONIC_JOBS:-6}" tools/training
+        --param tools="$tools" --param work="$work" --param jobs="${TONIC_JOBS:-6}" \
+        --param host_libraries="$host_libraries" tools/training
     "$python" "$llvm/clang/utils/perf-training/perf-helper.py" merge \
         "$profdata" "$work/clang.profdata" "$work"
 fi
