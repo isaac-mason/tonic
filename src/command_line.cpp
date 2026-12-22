@@ -362,7 +362,7 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
     }
 
     bool interposes = interposesLibc(line.remaining());
-    bool shareable = target.libc == Libc::Glibc || interposes || scan.findsShared;
+    bool shareable = (target.libc == Libc::Glibc && link.libc) || interposes || scan.findsShared;
     line.drop({options::OPT_dynamic});
     if (link.relocatable) {
         if (link.libc && target.libc == Libc::Glibc) {

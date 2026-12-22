@@ -4,7 +4,9 @@ set -eu
 tonic=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/host.sh"
+python=$(command -v python3 || command -v python)
 work=$(mktemp -d)
+output=$work
 export MSYS2_ARG_CONV_EXCL=-L
 trap 'rm -rf "$work"' EXIT
 cd "$work"
@@ -45,6 +47,32 @@ void _start(void) { length = strlen(text); for (;;) {} }' > length.c
 echo 'int helper(void); int main(void) { return helper() - 7; }' > use_helper.c
 echo '#include <string>
 int main() { return static_cast<int>(std::to_string(1).size()) - 1; }' > string.cpp
+cat > raw.c <<'EOS'
+static long call(long number, long first, const void *second, long third) {
+#if defined(__x86_64__)
+    long result;
+    __asm__ volatile("syscall" : "=a"(result) : "a"(number), "D"(first), "S"(second), "d"(third) : "rcx", "r11", "memory");
+    return result;
+#else
+    register long x8 __asm__("x8") = number;
+    register long x0 __asm__("x0") = first;
+    register const void *x1 __asm__("x1") = second;
+    register long x2 __asm__("x2") = third;
+    __asm__ volatile("svc 0" : "+r"(x0) : "r"(x8), "r"(x1), "r"(x2) : "memory");
+    return x0;
+#endif
+}
+void _start(void) {
+#if defined(__x86_64__)
+    call(1, 1, "raw\n", 4);
+    call(60, 7, 0, 0);
+#else
+    call(64, 1, "raw\n", 4);
+    call(93, 7, 0, 0);
+#endif
+    for (;;) {}
+}
+EOS
 host_library=
 if [ "$host_os" = linux ]; then
     for directory in "/usr/lib/$host_arch-linux-gnu" "/lib/$host_arch-linux-gnu" /usr/lib64 /lib64 /usr/lib /lib; do
@@ -62,6 +90,19 @@ EOS
 for arch in x86_64 aarch64; do
     for target in "$arch-linux-musl" "$arch-linux-gnu"; do
         links "$target -nostdlib" cc -target "$target" -nostdlib start.c -o start
+        links "$target -nostdlib raw" cc -target "$target" -nostdlib raw.c -o "raw-$target"
+        image=$("$python" -B "$here/image.py" "raw-$target")
+        case $image in
+        *'interpreter=none needed=none'*) ;;
+        *) fail "$target -nostdlib made $image" ;;
+        esac
+        status=0
+        printed=$(run_target "$target" "$work" "./raw-$target" 2>&1) || status=$?
+        if [ "$status" -eq 77 ]; then
+            if [ "$arch-linux" = "$host_arch-$host_os" ]; then fail "$target -nostdlib did not run on this host"; fi
+        elif [ "$status" -ne 7 ] || [ "$printed" != raw ]; then
+            fail "$target -nostdlib exited with $status and printed '$printed'"
+        fi
         links "$target -nostartfiles" cc -target "$target" -nostartfiles libc.c -o start
         links "$target -nostdlib -lc" cc -target "$target" -nostdlib libc.c -lc -o start
         refuses "$target -nostdlib" puts cc -target "$target" -nostdlib libc.c -o start
@@ -145,6 +186,14 @@ for arch in x86_64 aarch64; do
 
     refuses "$arch-windows-gnu -nostdlib" puts cc -target "$arch-windows-gnu" -nostdlib uses.c -o main.exe
     refuses "$arch-macos -nostdlib" puts cc -target "$arch-macos" -nostdlib uses.c -o main
+    for flag in -nodefaultlibs -nolibc; do
+        refuses "$arch-windows-gnu $flag" puts cc -target "$arch-windows-gnu" "$flag" -nostartfiles uses.c -o main.exe
+        refuses "$arch-macos $flag" puts cc -target "$arch-macos" "$flag" uses.c -o main
+    done
+    refuses "$arch-windows-gnu -nostartfiles" mainCRTStartup cc -target "$arch-windows-gnu" -nostartfiles main.c -o main.exe
+    links "$arch-macos -nostartfiles" cc -target "$arch-macos" -nostartfiles main.c -o main
+    refuses "$arch-windows-gnu -nostdlib++" 'undefined symbol' c++ -target "$arch-windows-gnu" -nostdlib++ string.cpp -o main.exe
+    refuses "$arch-macos -nostdlib++" 'undefined symbol' c++ -target "$arch-macos" -nostdlib++ string.cpp -o main
 done
 
 for target in x86_64-linux-musl aarch64-linux-gnu x86_64-windows-gnu aarch64-macos wasm32-freestanding wasm64-freestanding; do
