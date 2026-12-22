@@ -112,6 +112,18 @@ for target in x86_64-linux-musl x86_64-linux-gnu x86_64-macos x86_64-windows-gnu
     refuses "$target -nobuiltininc cpuid.h" "'cpuid.h' file not found" cc -target "$target" -nobuiltininc -c builtin.cpp -o header.o
 done
 
+for case in x86_64-linux-gnu:ld.lld aarch64-linux-musl:ld.lld aarch64-macos:ld64.lld x86_64-windows-gnu:ld.lld wasm32-freestanding:wasm-ld; do
+    runs "${case%:*} -print-prog-name=ld" cc -target "${case%:*}" -print-prog-name=ld
+    linker=$(tr -d '\r' < out)
+    case $linker in
+    ld) [ ! -x "$(dirname "$tonic")/${case#*:}" ] || fail "${case%:*} does not name the linker beside tonic" ;;
+    */"${case#*:}" | *\\"${case#*:}".exe) "$linker" --version 2>&1 | grep -q LLD || fail "$linker does not run" ;;
+    *) fail "${case%:*} names the linker $linker" ;;
+    esac
+done
+runs '-print-prog-name=nm' cc -target x86_64-linux-gnu -print-prog-name=nm
+[ "$(tr -d '\r' < out)" = nm ] || fail "-print-prog-name=nm names $(cat out)"
+
 cp main.c main.cpp
 for target in x86_64-linux-musl aarch64-linux-gnu; do
     for pair in address:asan thread:tsan vptr:ubsan_standalone; do

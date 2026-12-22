@@ -245,6 +245,13 @@ void dropToolchainLibraryDirectories(Compilation &compilation, const CommandLine
     }
 }
 
+void printProgramName(const std::string &self, const Target &target, llvm::StringRef query) {
+    std::string name = query == "ld" ? linkerName(target.flavor) : query.str();
+    llvm::SmallString<256> path(llvm::sys::path::parent_path(self));
+    llvm::sys::path::append(path, name + (llvm::StringRef(self).ends_with_insensitive(".exe") ? ".exe" : ""));
+    llvm::outs() << (llvm::sys::fs::can_execute(path) ? path.str() : query) << '\n';
+}
+
 bool runsLinker(const Command &job) {
     return job.getCreator().isLinkJob() && llvm::sys::path::stem(job.getExecutable()) != "wasm-opt";
 }
@@ -303,6 +310,12 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     if (!parseTarget(targetName, target, error)) {
         llvm::errs() << "tonic: " << error << '\n';
         return 1;
+    }
+
+    llvm::StringRef queried = line.parsed.getLastArgValue(options::OPT_print_prog_name_EQ);
+    if (!queried.empty()) {
+        printProgramName(self, target, queried);
+        return 0;
     }
 
     target.hasOsVersion = target.hasOsVersion && !usesHost;
