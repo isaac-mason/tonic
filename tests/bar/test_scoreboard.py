@@ -261,16 +261,24 @@ def suite_rows_fixture(root):
     stubs.mkdir()
     for name, text in {
         "uname": 'case $1 in -s) echo Linux ;; -m) echo none ;; esac',
-        "tonic": """output= target= previous= link=1
+        "tonic": """output= target= previous= link=1 trace= runtime= exports= list=
 for argument in "$@"; do
     case $previous in -o) output=$argument ;; -target) target=$argument ;; esac
-    case $argument in -c) link= ;; -\\#\\#\\#) echo '"-fsanitize=address"'; exit 0 ;; esac
+    case $argument in
+    -c) link= ;;
+    -\\#\\#\\#) trace=1 ;;
+    -rdynamic) exports='own_function __sanitizer_print_stack_trace' ;;
+    -fsanitize=address) runtime=asan list=-fsanitize-system-ignorelist=share/asan_ignorelist.txt ;;
+    -fsanitize=thread) runtime=tsan/rtl ;;
+    -fsanitize=undefined*) runtime=ubsan ;;
+    esac
     previous=$argument
 done
+if [ -n "$trace" ]; then echo "$* $list" >&2; exit 0; fi
 if [ -n "$link" ] && [ "$target" = aarch64-windows-gnu ]; then
     case "$*" in *-fsanitize=address*) echo "AddressSanitizer is not supported for $target"; exit 1 ;; esac
 fi
-echo "$*" > "$output"
+printf '%s\\n' "$*" "llvm-project/compiler-rt/lib/$runtime" $exports > "$output"
 if [ -n "${TONIC_GLOBAL_CACHE_DIR:-}" ]; then
     mkdir -p "$TONIC_GLOBAL_CACHE_DIR/o/piece"
     for runtime in asan_dynamic-x86_64.dll asan_osx_dynamic.dylib tsan_osx_dynamic.dylib; do
@@ -286,7 +294,9 @@ fi""",
     for suite in SANITIZERS:
         proc = subprocess.run([HERE.parent / (suite + ".sh"), stubs / "tonic", root / suite],
                               env=env, capture_output=True, text=True)
-        rows = {tuple(line.split()[:2]): line.split()[2] for line in proc.stdout.splitlines()}
+        lines = [line.split() for line in proc.stdout.splitlines()]
+        assert all(len(line) == 4 for line in lines), proc.stdout + proc.stderr
+        rows = {(target, name): status for target, name, status, _ in lines}
         assert {key for key, status in rows.items() if status == "built"} == EXPECTED[suite], proc.stdout + proc.stderr
         assert {key for key, status in rows.items() if status != "built"} == REJECTIONS.get(suite, set()), proc.stdout
 
