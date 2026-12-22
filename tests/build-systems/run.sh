@@ -123,11 +123,11 @@ checked() {
 build_cmake() {
     set -- -G Ninja -S "$project" -B "$work/build" -DCMAKE_TOOLCHAIN_FILE="$root/cmake/tonic.cmake" \
         -DTONIC_EXECUTABLE="$tonic" -DTONIC_TARGET="$target" -DCMAKE_BUILD_TYPE=Release
+    if [ "$target" = "$native" ] || [ "$target" = "$host_arch-$host_os-none" ]; then set -- "$@" -DTONIC_NATIVE=ON; fi
     case $target in
     *-freestanding* | *-linux-none*) ;;
     *)
         set -- "$@" -DTONIC_LIBRARIES="$(printf %s "$mode" | tr '[:lower:]' '[:upper:]')"
-        if [ "$target" = "$native" ]; then set -- "$@" -DTONIC_NATIVE=ON; fi
         ;;
     esac
     checked configure cmake "$@" || return 1
