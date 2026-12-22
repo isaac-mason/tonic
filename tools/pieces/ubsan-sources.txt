@@ -1,6 +1,6 @@
 ubsan/ubsan_diag.cpp
+ubsan/ubsan_init.cpp
 ubsan/ubsan_flags.cpp
 ubsan/ubsan_handlers.cpp
-ubsan/ubsan_init.cpp
 ubsan/ubsan_monitor.cpp
 ubsan/ubsan_value.cpp

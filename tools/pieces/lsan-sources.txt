@@ -1,3 +1,4 @@
 lsan/lsan_common.cpp
+lsan/lsan_common_fuchsia.cpp
 lsan/lsan_common_linux.cpp
 lsan/lsan_common_mac.cpp

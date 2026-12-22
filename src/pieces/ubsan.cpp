@@ -4,7 +4,6 @@
 #include "sysroot.h"
 #include "target.h"
 
-#include <fstream>
 #include <set>
 #include <string>
 #include <utility>
@@ -20,25 +19,6 @@ bool isUbsanTarget(const Target &target) {
     if (target.os == Os::Linux)
         return target.libc == Libc::Musl || target.libc == Libc::Glibc;
     return false;
-}
-
-bool readSourceList(const std::string &path, std::vector<std::string> &lines, std::string &error) {
-    std::ifstream stream(path);
-    if (!stream) {
-        error = "read source list '" + path + "'";
-        return false;
-    }
-    std::string line;
-    while (std::getline(stream, line)) {
-        while (!line.empty() && (line.back() == ' ' || line.back() == '\t' || line.back() == '\r'))
-            line.pop_back();
-        size_t start = 0;
-        while (start < line.size() && (line[start] == ' ' || line[start] == '\t'))
-            start++;
-        if (start < line.size())
-            lines.push_back(line.substr(start));
-    }
-    return true;
 }
 
 std::vector<std::string> runtimeFlags(const Target &target) {
@@ -115,7 +95,10 @@ bool buildUbsan(const PieceContext &context, const PieceRequest &request, CacheE
         if (!readSourceList(context.sysroot.library + "/pieces/ubsan-cxx-sources.txt", sources, error))
             return false;
     } else {
-        for (const char *list : {"sanitizer-common-sources.txt", "sanitizer-coverage-sources.txt", "ubsan-sources.txt", "ubsan-standalone-sources.txt"}) {
+        std::vector<std::string> lists = {"sanitizer-common-sources.txt", "sanitizer-coverage-sources.txt", "ubsan-sources.txt", "ubsan-standalone-sources.txt"};
+        if (target.os != Os::Macos)
+            lists.push_back("ubsan-standalone-preinit-sources.txt");
+        for (const std::string &list : lists) {
             if (!readSourceList(context.sysroot.library + "/pieces/" + list, sources, error))
                 return false;
         }

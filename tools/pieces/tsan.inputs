@@ -1,4 +1,4 @@
-tools/pieces/tsan-sources.txt pieces/tsan-sources.txt
+tools/pieces/sanitizer-common-sources.txt pieces/sanitizer-common-sources.txt
 tools/pieces/tsan-linux-sources.txt pieces/tsan-linux-sources.txt
 tools/pieces/tsan-darwin-sources.txt pieces/tsan-darwin-sources.txt
 tools/pieces/tsan-cxx-sources.txt pieces/tsan-cxx-sources.txt

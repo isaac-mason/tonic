@@ -2,6 +2,7 @@
 
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/FileSystem.h"
+#include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Path.h"
 
 #include "target.h"
@@ -36,6 +37,25 @@ inline bool readDirectory(const std::string &path, std::vector<std::string> &nam
             return false;
         }
         names.push_back(iterator->path());
+    }
+    return true;
+}
+
+inline bool readSourceList(const std::string &path, std::vector<std::string> &names, std::string &error) {
+    auto buffer = llvm::MemoryBuffer::getFile(path);
+    if (!buffer) {
+        error = "read source list '" + path + "': " + buffer.getError().message();
+        return false;
+    }
+    size_t count = names.size();
+    for (llvm::StringRef text = buffer->get()->getBuffer(); !text.empty();) {
+        auto [line, rest] = text.split('\n');
+        if (!line.trim().empty()) names.push_back(line.trim().str());
+        text = rest;
+    }
+    if (names.size() == count) {
+        error = "source list '" + path + "' is empty";
+        return false;
     }
     return true;
 }

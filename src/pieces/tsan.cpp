@@ -1,5 +1,3 @@
-#include "llvm/Support/MemoryBuffer.h"
-
 #include "pieces.h"
 #include "pieces/common.h"
 #include "pieces/registry.h"
@@ -12,26 +10,6 @@
 #include <vector>
 
 namespace {
-
-bool readSourceList(const std::string &path, std::vector<std::string> &names, std::string &error) {
-    auto buffer = llvm::MemoryBuffer::getFile(path);
-    if (!buffer) {
-        error = "read source list '" + path + "': " + buffer.getError().message();
-        return false;
-    }
-    llvm::StringRef text = buffer->get()->getBuffer();
-    while (!text.empty()) {
-        size_t newline = text.find('\n');
-        llvm::StringRef line = newline == llvm::StringRef::npos ? text : text.substr(0, newline);
-        line = line.trim();
-        if (!line.empty())
-            names.push_back(line.str());
-        if (newline == llvm::StringRef::npos)
-            break;
-        text = text.drop_front(newline + 1);
-    }
-    return true;
-}
 
 std::vector<std::string> tsanFlags(const Target &target) {
     std::vector<std::string> flags = commonFlags(target, true);
@@ -67,7 +45,7 @@ bool buildTsan(const PieceContext &context, const PieceRequest &request, CacheEn
     const Target &target = request.target;
     const std::string listRoot = context.sysroot.library + "/pieces";
     std::vector<std::string> mainNames;
-    for (const char *list : {"tsan-sources.txt", "sanitizer-coverage-sources.txt",
+    for (const char *list : {"sanitizer-common-sources.txt", "sanitizer-coverage-sources.txt",
                              target.os == Os::Macos ? "tsan-darwin-sources.txt" : "tsan-linux-sources.txt",
                              "ubsan-sources.txt"}) {
         if (!readSourceList(listRoot + "/" + list, mainNames, error))

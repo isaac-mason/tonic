@@ -4,7 +4,6 @@
 #include "sysroot.h"
 #include "target.h"
 
-#include <algorithm>
 #include <set>
 #include <string>
 #include <utility>
@@ -39,19 +38,15 @@ bool buildFuzzer(const PieceContext &context, const PieceRequest &request, Cache
     recipe.sourceRoot = root;
     recipe.identity = pieceIdentity();
 
-    std::vector<std::string> paths;
-    if (!readDirectory(root + "/llvm/compiler-rt/lib/fuzzer", paths, error))
+    std::vector<std::string> names;
+    if (!readSourceList(root + "/pieces/fuzzer-sources.txt", names, error))
         return false;
-    std::sort(paths.begin(), paths.end());
     std::set<std::string> used;
     PieceArchive archive;
     archive.name = request.name;
-    for (const std::string &path : paths) {
-        std::string name = fileNameOf(path);
-        if (!endsWith(name, ".cpp") || name == "FuzzerInterceptors.cpp")
-            continue;
+    for (const std::string &name : names) {
         PieceCompile compile;
-        compile.source = "@root@/llvm/compiler-rt/lib/fuzzer/" + name;
+        compile.source = "@root@/llvm/compiler-rt/lib/" + name;
         compile.object = pieceObjectName(compile.source, used);
         compile.flags = fuzzerFlags(request.target);
         archive.objects.push_back(compile.object);

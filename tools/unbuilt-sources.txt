@@ -1,0 +1,25 @@
+compiler-rt/lib/asan/asan_malloc_win_thunk.cpp : only MSVC's static C runtime needs it, and MinGW links the dynamic runtime's thunk
+compiler-rt/lib/asan/asan_win_static_runtime_thunk.cpp : only MSVC's static C runtime needs it, and MinGW links the dynamic runtime's thunk
+compiler-rt/lib/asan/tests/ : upstream's tests
+compiler-rt/lib/fuzzer/FuzzerInterceptors.cpp : macOS replaces the C functions through the sanitizer runtime, and the fuzzer is built only there
+compiler-rt/lib/fuzzer/afl/ : a driver users compile themselves
+compiler-rt/lib/fuzzer/dataflow/ : needs the DataFlowSanitizer, which is refused
+compiler-rt/lib/fuzzer/standalone/ : a driver users compile themselves
+compiler-rt/lib/fuzzer/tests/ : upstream's tests
+compiler-rt/lib/interception/tests/ : upstream's tests
+compiler-rt/lib/profile/InstrProfilingPlatformROCm.cpp : belongs to clang_rt.profile_rocm, the runtime for AMD GPUs
+compiler-rt/lib/profile/InstrProfilingPlatformROCmHSA.cpp : belongs to clang_rt.profile_rocm, the runtime for AMD GPUs
+compiler-rt/lib/rtsan/rtsan_preinit.cpp : upstream leaves it out of the macOS runtime, the only one built
+compiler-rt/lib/rtsan/tests/ : upstream's tests
+compiler-rt/lib/sanitizer_common/sanitizer_common_nolibc.cpp : stands in for the C library, and every runtime built has one
+compiler-rt/lib/sanitizer_common/symbolizer/ : the internal symbolizer, which upstream builds only when asked
+compiler-rt/lib/sanitizer_common/tests/ : upstream's tests
+compiler-rt/lib/tsan/rtl/tsan_platform_windows.cpp : upstream's build files do not name it
+compiler-rt/lib/ubsan/ubsan_loop_detect.cpp : belongs to clang_rt.ubsan_loop_detect, which is refused
+libcxx/src/experimental/ : belongs to libc++experimental, which is not built
+libcxx/src/filesystem/int128_builtins.cpp : compiler-rt provides the function
+libcxx/src/pstl/libdispatch.cpp : belongs to libc++experimental, which is not built
+libcxx/src/support/ibm/ : for z/OS
+libcxx/src/support/win32/compiler_rt_shims.cpp : compiler-rt provides the functions
+libcxxabi/src/vendor/apple/shims.cpp : upstream's build files do not name it
+libunwind/src/Unwind_AIXExtras.cpp : for AIX

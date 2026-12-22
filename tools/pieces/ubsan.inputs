@@ -8,4 +8,5 @@ tools/pieces/sanitizer-common-sources.txt pieces/sanitizer-common-sources.txt
 tools/pieces/sanitizer-coverage-sources.txt pieces/sanitizer-coverage-sources.txt
 tools/pieces/ubsan-sources.txt pieces/ubsan-sources.txt
 tools/pieces/ubsan-standalone-sources.txt pieces/ubsan-standalone-sources.txt
+tools/pieces/ubsan-standalone-preinit-sources.txt pieces/ubsan-standalone-preinit-sources.txt
 tools/pieces/ubsan-cxx-sources.txt pieces/ubsan-cxx-sources.txt

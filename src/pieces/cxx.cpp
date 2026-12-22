@@ -4,7 +4,6 @@
 #include "sysroot.h"
 #include "target.h"
 
-#include <fstream>
 #include <set>
 #include <string>
 #include <utility>
@@ -20,25 +19,6 @@ bool isCxxTarget(const Target &target) {
     if (target.os == Os::Linux)
         return target.libc == Libc::Musl || target.libc == Libc::Glibc;
     return false;
-}
-
-bool readSourceList(const std::string &path, std::vector<std::string> &lines, std::string &error) {
-    std::ifstream stream(path);
-    if (!stream) {
-        error = "read source list '" + path + "'";
-        return false;
-    }
-    std::string line;
-    while (std::getline(stream, line)) {
-        while (!line.empty() && (line.back() == ' ' || line.back() == '\t' || line.back() == '\r'))
-            line.pop_back();
-        size_t start = 0;
-        while (start < line.size() && (line[start] == ' ' || line[start] == '\t'))
-            start++;
-        if (start < line.size())
-            lines.push_back(line.substr(start));
-    }
-    return true;
 }
 
 std::vector<std::string> cxxFlags(const Target &target) {

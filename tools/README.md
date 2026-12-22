@@ -12,6 +12,7 @@ These regenerate the data under `lib/libc`. They are built with `cmake -DTONIC_B
 | `fetch_macos_headers --include <SDK>/usr/include --frameworks <SDK>/System/Library/Frameworks --out <directory> <depfile>...` | dependency files from preprocessing `tools/macos-headers.c` per architecture | the SDK headers they list, united, as `any-darwin-any` |
 | `gen_macos_headers_source <SDK>/usr/include` | an SDK header directory | a list of every header, on standard output |
 | `process_headers --abi <glibc\|musl> --search-path <dir> --out <dir>` | one install per target as `<dir>/<triple>/usr/include` (glibc) or `<dir>/<arch>/usr/local/musl/include` (musl) | `generic-<abi>` and one `<arch>-linux-<abi>` per target |
+| `source_lists.cmake` (`-DLLVM_SOURCE=<llvm-project> -DOUTPUT=<dir>`) | the `CMakeLists.txt` files of the LLVM runtimes | `*-sources.txt` for `tools/pieces` |
 | `gen_stubs <dir>` | `<dir>/<arch>/lib/libc.so` from a musl build per architecture | `libc.S` on standard output |
 
 The generated data lives in `lib/libc`: `glibc`, `musl` and `mingw` hold upstream source trees, `darwin` holds `libSystem.tbd` (the SDK's `usr/lib/libSystem.B.tbd`) and `SDKSettings.json`, and `include` holds the header sets `any-darwin-any`, `any-linux-any`, `any-windows-any`, `generic-glibc`, `generic-musl`, and per-architecture `<arch>-linux-any`, `<arch>-linux-gnu` and `<arch>-linux-musl` trees. `bootstrap` installs the headers, `libcxx/include` and `libcxxabi/include` under `<install>/lib`.
@@ -22,7 +23,7 @@ The generated data lives in `lib/libc`: `glibc`, `musl` and `mingw` hold upstrea
 
 ### LLVM
 
-1. `./update llvm <tag>` updates `llvm_tag` and `llvm_commit` in `pins`.
+1. `./update llvm <tag>` updates `llvm_tag` and `llvm_commit` in `pins` and the LLVM lists in `tools/pieces`. It needs a built `tonic` at `build/stage1/out/tonic` or `TONIC_EXECUTABLE`.
 2. Compare `src/cc1_main.cpp`, `src/cc1as_main.cpp`, `src/ar_main.cpp`, `src/driver.cpp` and `src/linkers.cpp` with the new tag's files, adjust `llvm_flags` in `bootstrap`, and update the digests in `tests/determinism.sh`.
 3. `./bootstrap`.
 

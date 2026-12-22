@@ -1,10 +1,12 @@
-asan/asan_activation.cpp
+asan/asan_aix.cpp
 asan/asan_allocator.cpp
+asan/asan_activation.cpp
 asan/asan_debugging.cpp
 asan/asan_descriptions.cpp
 asan/asan_errors.cpp
 asan/asan_fake_stack.cpp
 asan/asan_flags.cpp
+asan/asan_fuchsia.cpp
 asan/asan_globals.cpp
 asan/asan_globals_win.cpp
 asan/asan_interceptors.cpp

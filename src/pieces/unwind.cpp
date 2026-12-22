@@ -29,10 +29,14 @@ bool buildUnwind(const PieceContext &context, const PieceRequest &request, Cache
     recipe.sourceRoot = context.sysroot.library;
     recipe.identity = pieceIdentity();
 
+    std::vector<std::string> names;
+    if (!readSourceList(context.sysroot.library + "/pieces/libunwind-sources.txt", names, error))
+        return false;
+
     std::set<std::string> used;
-    for (const char *name : {"libunwind.cpp", "Unwind-EHABI.cpp", "Unwind-seh.cpp", "UnwindLevel1.c", "UnwindLevel1-gcc-ext.c", "Unwind-sjlj.c", "Unwind-wasm.c", "UnwindRegistersRestore.S", "UnwindRegistersSave.S"}) {
+    for (const std::string &name : names) {
         PieceCompile compile;
-        compile.source = std::string("@root@/llvm/libunwind/src/") + name;
+        compile.source = "@root@/llvm/libunwind/" + name;
         compile.object = pieceObjectName(compile.source, used);
         compile.flags = commonFlags(target, true);
         if (endsWith(compile.source, ".c")) {

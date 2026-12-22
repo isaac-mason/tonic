@@ -1,3 +1,10 @@
+tools/pieces/fuzzer-sources.txt pieces/fuzzer-sources.txt
+tools/pieces/lsan-sources.txt pieces/lsan-sources.txt
+tools/pieces/lsan-standalone-sources.txt pieces/lsan-standalone-sources.txt
+tools/pieces/profile-sources.txt pieces/profile-sources.txt
+tools/pieces/rtsan-sources.txt pieces/rtsan-sources.txt
+tools/pieces/tysan-sources.txt pieces/tysan-sources.txt
+tools/pieces/ubsan-minimal-sources.txt pieces/ubsan-minimal-sources.txt
 tools/pieces/sanitizer-common-sources.txt pieces/sanitizer-common-sources.txt
 tools/pieces/sanitizer-coverage-sources.txt pieces/sanitizer-coverage-sources.txt
 tools/pieces/ubsan-sources.txt pieces/ubsan-sources.txt

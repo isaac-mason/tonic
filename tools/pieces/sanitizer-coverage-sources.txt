@@ -1,3 +1,4 @@
 sanitizer_common/sancov_flags.cpp
+sanitizer_common/sanitizer_coverage_fuchsia.cpp
 sanitizer_common/sanitizer_coverage_libcdep_new.cpp
 sanitizer_common/sanitizer_coverage_win_sections.cpp

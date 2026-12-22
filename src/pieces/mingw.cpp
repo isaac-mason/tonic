@@ -4,29 +4,11 @@
 #include "sysroot.h"
 #include "target.h"
 
-#include <fstream>
 #include <set>
 #include <string>
 #include <vector>
 
 namespace {
-
-bool readSourceList(const std::string &path, std::vector<std::string> &sources, std::string &error) {
-    std::ifstream stream(path);
-    if (!stream) {
-        error = "read '" + path + "'";
-        return false;
-    }
-    std::string line;
-    while (std::getline(stream, line)) {
-        size_t start = line.find_first_not_of(" \t\r\n");
-        if (start == std::string::npos)
-            continue;
-        size_t end = line.find_last_not_of(" \t\r\n");
-        sources.push_back(line.substr(start, end - start + 1));
-    }
-    return true;
-}
 
 std::vector<std::string> mingwFlags(const Target &target, bool runtime) {
     std::vector<std::string> flags = commonFlags(target, false, !runtime);

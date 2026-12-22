@@ -1,13 +1,9 @@
-#include "llvm/Support/FileSystem.h"
-
 #include "pieces.h"
 #include "pieces/common.h"
 #include "pieces/registry.h"
 #include "sysroot.h"
 #include "target.h"
 
-#include <algorithm>
-#include <fstream>
 #include <set>
 #include <string>
 #include <utility>
@@ -21,17 +17,11 @@ enum Supports : unsigned {
     MINGW = 4,
 };
 
-enum Shares : unsigned {
-    COMMON = 1,
-    COVERAGE = 2,
-    UNDEFINED = 4,
-};
-
 struct Runtime {
     const char *name;
     unsigned supports;
     const char *directory;
-    unsigned shares;
+    std::vector<const char *> lists;
     std::vector<const char *> flags;
 };
 
@@ -39,11 +29,11 @@ const char *const kDynamicSuffix = "_osx_dynamic.dylib";
 
 const std::vector<Runtime> &runtimes() {
     static const std::vector<Runtime> table = {
-        {"lsan", LINUX | MACOS, "lsan/", COMMON | COVERAGE, {}},
-        {"rtsan", MACOS, "rtsan/", COMMON | COVERAGE, {"-DSANITIZER_COMMON_NO_REDEFINE_BUILTINS"}},
-        {"tysan", MACOS, "tysan/", COMMON | COVERAGE | UNDEFINED, {"-ffreestanding", "-DTYSAN_DYNAMIC=1"}},
-        {"ubsan_minimal", MACOS, "ubsan_minimal/", 0, {"-DSANITIZER_COMMON_NO_REDEFINE_BUILTINS"}},
-        {"profile", LINUX | MACOS | MINGW, "profile/", 0, {}},
+        {"lsan", LINUX | MACOS, "lsan/", {"lsan-standalone", "lsan", "sanitizer-common", "sanitizer-coverage"}, {}},
+        {"rtsan", MACOS, "rtsan/", {"rtsan", "sanitizer-common", "sanitizer-coverage"}, {"-DSANITIZER_COMMON_NO_REDEFINE_BUILTINS"}},
+        {"tysan", MACOS, "tysan/", {"tysan", "sanitizer-common", "sanitizer-coverage", "ubsan"}, {"-ffreestanding", "-DTYSAN_DYNAMIC=1"}},
+        {"ubsan_minimal", MACOS, "ubsan_minimal/", {"ubsan-minimal"}, {"-DSANITIZER_COMMON_NO_REDEFINE_BUILTINS"}},
+        {"profile", LINUX | MACOS | MINGW, "profile/", {"profile"}, {}},
     };
     return table;
 }
@@ -78,45 +68,6 @@ const Runtime *findRuntime(const PieceRequest &request) {
             return &runtime;
     }
     return nullptr;
-}
-
-bool readSourceList(const std::string &path, std::vector<std::string> &names, std::string &error) {
-    std::ifstream stream(path);
-    if (!stream) {
-        error = "read source list '" + path + "'";
-        return false;
-    }
-    std::string line;
-    while (std::getline(stream, line)) {
-        llvm::StringRef name = llvm::StringRef(line).trim();
-        if (!name.empty())
-            names.push_back(name.str());
-    }
-    return true;
-}
-
-bool collectSources(const std::string &root, const Runtime &runtime, std::vector<std::string> &names, std::string &error) {
-    std::vector<std::string> paths;
-    if (!readDirectory(root + "/llvm/compiler-rt/lib/" + runtime.directory, paths, error))
-        return false;
-    std::sort(paths.begin(), paths.end());
-    for (const std::string &path : paths) {
-        std::string name = fileNameOf(path);
-        if ((endsWith(name, ".c") || endsWith(name, ".cpp")) && !startsWith(name, "InstrProfilingPlatformROCm"))
-            names.push_back(runtime.directory + name);
-    }
-    const std::pair<unsigned, const char *> shared[] = {
-        {COMMON, "sanitizer-common-sources.txt"},
-        {COVERAGE, "sanitizer-coverage-sources.txt"},
-        {UNDEFINED, "ubsan-sources.txt"},
-    };
-    for (const auto &[bits, list] : shared) {
-        if (!(runtime.shares & bits))
-            continue;
-        if (!readSourceList(root + "/pieces/" + list, names, error))
-            return false;
-    }
-    return true;
 }
 
 std::vector<std::string> compileFlags(const Runtime &runtime, const std::string &source, const Target &target) {
@@ -156,8 +107,10 @@ bool buildRuntime(const PieceContext &context, const PieceRequest &request, Cach
     const Runtime &runtime = *findRuntime(request);
     const Target &target = request.target;
     std::vector<std::string> names;
-    if (!collectSources(context.sysroot.library, runtime, names, error))
-        return false;
+    for (const char *list : runtime.lists) {
+        if (!readSourceList(context.sysroot.library + "/pieces/" + list + "-sources.txt", names, error))
+            return false;
+    }
 
     PieceRecipe recipe;
     recipe.kind = std::string("runtime-") + runtime.name;
