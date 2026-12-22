@@ -50,8 +50,8 @@ def configure(tonic, llvm, target, source, build):
                f"-DCMAKE_PREFIX_PATH={llvm}",
                f"-DCMAKE_FIND_ROOT_PATH={llvm}",
                f"-DLLVM_TABLEGEN={tools / 'llvm-tblgen'}"]
-    for package in ("ZLIB", "zstd"):
-        command += [f"-D{package}_INCLUDE_DIR={llvm / 'include'}", f"-D{package}_LIBRARY={llvm / 'lib'}"]
+    for package, library in (("ZLIB", "libz.a"), ("zstd", "libzstd.a")):
+        command += [f"-D{package}_INCLUDE_DIR={llvm / 'include'}", f"-D{package}_LIBRARY={llvm / 'lib' / library}"]
     run(command, f"configuring for {target}")
 
 
