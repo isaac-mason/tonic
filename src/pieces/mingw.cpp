@@ -30,8 +30,7 @@ bool readSourceList(const std::string &path, std::vector<std::string> &sources, 
 
 std::vector<std::string> mingwFlags(const Target &target, bool runtime) {
     std::vector<std::string> flags = commonFlags(target, false, !runtime);
-    flags.insert(flags.end(), {"-w", "-std=gnu11", "-D__USE_MINGW_ANSI_STDIO=0", "-isystem",
-                               "@root@/libc/include/any-windows-any"});
+    flags.insert(flags.end(), {"-w", "-std=gnu11", "-D__USE_MINGW_ANSI_STDIO=0"});
     if (runtime) {
         flags.insert(flags.end(), {"-D__MSVCRT_VERSION__=0x700", "-D_CRTBLD", "-D_SYSCRT=1",
                                    "-D_WIN32_WINNT=0x0f00", "-DCRTDLL=1", "-DHAVE_CONFIG_H", "-I",

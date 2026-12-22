@@ -30,3 +30,4 @@ const Version defaultMacosVersion = {15, 0, 0};
 
 bool parseTarget(const std::string &name, Target &target, std::string &error);
 const char *archName(Arch arch);
+std::string hostTargetName();

@@ -38,6 +38,10 @@ tablegen(LLVM StripOpts.inc -gen-opt-parser-defs EXTRA_INCLUDES ${LLVM_OBJCOPY_D
 set(LLVM_TARGET_DEFINITIONS ${LLVM_OBJCOPY_DIR}/ExtractBundleEntryOpts.td)
 tablegen(LLVM ExtractBundleEntryOpts.inc -gen-opt-parser-defs EXTRA_INCLUDES ${LLVM_OBJCOPY_DIR})
 
+set(LLVM_DSYMUTIL_DIR ${CMAKE_CURRENT_SOURCE_DIR}/llvm-project/llvm/tools/dsymutil)
+set(LLVM_TARGET_DEFINITIONS ${LLVM_DSYMUTIL_DIR}/Options.td)
+tablegen(LLVM Options.inc -gen-opt-parser-defs EXTRA_INCLUDES ${LLVM_DSYMUTIL_DIR})
+
 add_custom_target(ObjcopyOptsTableGen DEPENDS ${TABLEGEN_OUTPUT})
 
 file(GLOB PIECE_FAMILY_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/pieces/*.cpp")
@@ -86,6 +90,10 @@ add_executable(tonic
     ${CMAKE_CURRENT_BINARY_DIR}/piece_families.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/piece_identity.cpp
     src/target.cpp
+    src/host_target.cpp
+    src/command_line.cpp
+    src/libraries.cpp
+    src/link.cpp
     src/windows_paths.cpp
     src/sysroot.cpp
     src/glibc_stubs.cpp
@@ -95,6 +103,8 @@ add_executable(tonic
     src/cc1as_main.cpp
     src/ar_main.cpp
     src/objcopy_main.cpp
+    src/macos_jobs.cpp
+    src/macos_bundle_info.cpp
     src/rc/ani.cpp
     src/rc/ast.cpp
     src/rc/bmp.cpp
@@ -118,7 +128,20 @@ add_executable(tonic
     src/rc/utils.cpp
     src/rc/windows1252.cpp
     ${LLVM_OBJCOPY_DIR}/llvm-objcopy.cpp
-    ${LLVM_OBJCOPY_DIR}/ObjcopyOptions.cpp)
+    ${LLVM_OBJCOPY_DIR}/ObjcopyOptions.cpp
+    ${LLVM_DSYMUTIL_DIR}/dsymutil.cpp
+    ${LLVM_DSYMUTIL_DIR}/BinaryHolder.cpp
+    ${LLVM_DSYMUTIL_DIR}/DebugMap.cpp
+    ${LLVM_DSYMUTIL_DIR}/DwarfLinkerForBinary.cpp
+    ${LLVM_DSYMUTIL_DIR}/MachODebugMapParser.cpp
+    ${LLVM_DSYMUTIL_DIR}/MachOUtils.cpp
+    ${LLVM_DSYMUTIL_DIR}/RelocationMap.cpp
+    ${LLVM_DSYMUTIL_DIR}/Reproducer.cpp
+    ${LLVM_DSYMUTIL_DIR}/SwiftModule.cpp)
+set_source_files_properties(src/macos_bundle_info.cpp PROPERTIES INCLUDE_DIRECTORIES ${LLVM_DSYMUTIL_DIR})
+file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/dsymutil-config/llvm/Config/config.h" CONTENT "")
+set_source_files_properties(${LLVM_DSYMUTIL_DIR}/DwarfLinkerForBinary.cpp PROPERTIES
+    INCLUDE_DIRECTORIES "${CMAKE_CURRENT_BINARY_DIR}/dsymutil-config")
 
 add_dependencies(tonic ObjcopyOptsTableGen)
 target_include_directories(tonic PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/llvm-project/third-party/siphash/include)
@@ -142,6 +165,7 @@ endif()
 
 llvm_map_components_to_libnames(LLVM_LIBRARIES all dlltooldriver libdriver windowsdriver)
 llvm_map_components_to_libnames(LLVM_OBJCOPY_LIBRARIES ObjCopy Option)
+llvm_map_components_to_libnames(LLVM_DSYMUTIL_LIBRARIES DWARFLinker DWARFLinkerClassic DWARFLinkerParallel)
 
 target_link_libraries(tonic PRIVATE
     ${LLVM_OBJCOPY_LIBRARIES}
@@ -166,6 +190,7 @@ target_link_libraries(tonic PRIVATE
     lldMachO
     lldWasm
     lldCommon
+    ${LLVM_DSYMUTIL_LIBRARIES}
     ${LLVM_LIBRARIES})
 
 option(TONIC_INSTRUMENT "Build the compiler that collects the IR profile" OFF)

@@ -1,0 +1,98 @@
+#!/bin/sh
+set -eu
+
+tonic=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cd "$work"
+
+failures=0
+fail() {
+    echo "link-defaults: $*" >&2
+    failures=$((failures + 1))
+}
+links() {
+    label=$1
+    shift
+    "$tonic" "$@" 2> log || fail "$label: $(head -n 3 log)"
+}
+refuses() {
+    label=$1
+    expected=$2
+    shift 2
+    if "$tonic" "$@" 2> log; then
+        fail "$label: linked"
+    elif ! grep -q -- "$expected" log; then
+        fail "$label: $(head -n 3 log)"
+    fi
+}
+needs_interpreter() {
+    if grep -aq '/ld-musl-' "$1"; then echo yes; else echo no; fi
+}
+
+echo 'int main(void) { return 0; }' > main.c
+echo 'int helper(void) { return 7; }' > helper.c
+echo 'int helper(void); int main(void) { return helper() - 7; }' > use_helper.c
+cat > unwind.c <<'EOS'
+int _Unwind_Backtrace(int (*)(void *, void *), void *);
+static int frame(void *context, void *data) { (void)context; (void)data; return 0; }
+int main(void) { return _Unwind_Backtrace(frame, 0) == 99; }
+EOS
+for arch in x86_64 aarch64; do
+    for target in "$arch-linux-musl" "$arch-linux-gnu"; do
+        for library in gcc gcc_s gcc_eh atomic; do
+            links "$target -l$library" cc -target "$target" main.c "-l$library" -o main
+        done
+        links "$target -Wl,-lgcc_s" cc -target "$target" main.c -Wl,--as-needed,-lgcc_s,--no-as-needed -o main
+        for library in gcc_s gcc_eh; do
+            links "$target unwinding with -l$library" cc -target "$target" unwind.c "-l$library" -o main
+        done
+        for linker in mold bfd gold; do
+            refuses "$target -fuse-ld=$linker" "invalid linker name in argument '-fuse-ld=$linker'" cc -target "$target" "-fuse-ld=$linker" main.c -o main
+        done
+        links "$target -fuse-ld=lld" cc -target "$target" -fuse-ld=lld main.c -o main
+        links "$target -v" cc -target "$target" -v main.c -o main
+        grep -Eq '"ld\.lld".*"-o" "main"' log || fail "$target -v does not print the link"
+    done
+    refuses "$arch-linux-gnu -static" 'glibc requires dynamic linking' cc -target "$arch-linux-gnu" -static main.c -o main
+
+    target=$arch-linux-musl
+    rm -rf shared script
+    mkdir shared script
+    links "$target -shared" cc -target "$target" -shared -fPIC helper.c -o shared/libhelper.so
+    links "$target file.so" cc -target "$target" use_helper.c shared/libhelper.so -o by-path
+    links "$target -l" cc -target "$target" use_helper.c -Lshared -lhelper -o by-name
+    links "$target -pie -l" cc -target "$target" -fPIE -pie use_helper.c -Lshared -lhelper -o by-name-pie
+    echo 'GROUP ( libhelper.so )' > script/libscripted.so
+    links "$target linker script" cc -target "$target" use_helper.c -Lscript -Lshared -lscripted -o by-script
+    for program in by-path by-name by-name-pie by-script; do
+        if [ ! -f "$program" ] || [ "$(needs_interpreter "$program")" != yes ]; then
+            fail "$target $program is not dynamic"
+        fi
+    done
+    links "$target helper.o" cc -target "$target" -c helper.c -o helper.o
+    links "$target libhelper.a" ar rcs shared/libhelper.a helper.o
+    links "$target -static -l" cc -target "$target" -static use_helper.c -Lshared -lhelper -o by-archive
+    links "$target -Bstatic -l" cc -target "$target" use_helper.c -Lshared -Wl,-Bstatic -lhelper -Wl,-Bdynamic -o by-mode
+    for program in by-archive by-mode; do
+        if [ ! -f "$program" ] || [ "$(needs_interpreter "$program")" != no ]; then
+            fail "$target $program is not static"
+        fi
+    done
+
+    for case in linux-musl:util linux-gnu:util macos:info macos:poll windows-gnu:bits; do
+        target=$arch-${case%:*}
+        library=${case#*:}
+        rm -rf own
+        mkdir own
+        links "$target own helper.o" cc -target "$target" -c helper.c -o own/helper.o
+        links "$target own lib$library.a" ar rcs "own/lib$library.a" own/helper.o
+        links "$target own -l$library" cc -target "$target" use_helper.c -Lown "-l$library" -o own/main.exe
+    done
+done
+
+if [ "$failures" -ne 0 ]; then
+    echo "link defaults: $failures failed" >&2
+    exit 1
+fi
+echo 'link defaults passed'
