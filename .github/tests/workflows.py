@@ -18,7 +18,7 @@ ENTRIES = (("stage1.yml", {}), ("stage2.yml", {"practice": False}), ("stage2.yml
 
 ORDER = {
     "build": ("verify-run", "verify-reference.sh", "profiles/$TONIC_TARGET.txt", "./.github/actions/seed",
-              ('= "$MAC_TOOLS_DIGEST"', None), ("mac-tools.sh verify-unpack", "native-tools.sh --tools"), ("native-tools.sh --source-only", None),
+              ('= "$MAC_TOOLS_DIGEST"', None), ("mac-tools.sh verify-unpack", "llvm-tools.sh"), ("native-tools.sh --source-only", None),
               './cross "$TONIC_TARGET"', "write-raw", "raw-HOST.json", ("headers-HOST.tar", None)),
     "package": ("raw-HOST", "package.sh", "tonic-HOST"),
     "test": ("verify-reference.sh", "tonic-HOST", ("headers-HOST", None), "verify-release.sh", "steps.verify.outputs.tonic",
@@ -257,7 +257,7 @@ def wiring_faults(documents):
             condition = str(job["steps"][position].get("if", ""))
             if condition and not re.fullmatch(r"(\$\{\{ )?!?endsWith\(inputs\.host, '-macos'\)( \}\})?", condition):
                 found.append(f"stage2.yml: {key} may skip {wanted}")
-        if kind == "build" and mac and any("native-tools.sh --tools" in text(step) for step in job["steps"]):
+        if kind == "build" and mac and any("llvm-tools.sh" in text(step) for step in job["steps"]):
             found.append(f"stage2.yml: {key} builds the tools mac_tools made")
         if kind == "test":
             options = next((step["with"] for step in job["steps"] if step.get("uses") == "./.github/actions/test-host"), {})
@@ -359,14 +359,14 @@ class Workflows(unittest.TestCase):
         def option(name, value):
             return edit("test", "actions/test-host", lambda steps, index: steps[index]["with"].update({name: value}))
         for job, wanted in (("build", "verify-run"), ("build", "verify-reference.sh"), ("build", "profiles/"),
-                            ("build", "--source-only"), ("build", "native-tools.sh --tools"), ("build", "write-raw"),
+                            ("build", "--source-only"), ("build", "llvm-tools.sh"), ("build", "write-raw"),
                             ("package", "package.sh"), ("test", "verify-reference.sh"), ("test", "verify-release.sh")):
             with self.subTest(wanted):
                 self.reject("does not run", edit(job, wanted, lambda steps, index: steps.pop(index)))
                 self.reject("may skip", edit(job, wanted, lambda steps, index: steps[index].update({"if": "inputs.practice"})))
         self.reject("does not run verify-release.sh in order",
                     edit("test", "verify-release.sh", lambda steps, index: steps.insert(0, steps.pop(index))))
-        self.reject("builds the tools", edit("build", "native-tools.sh --tools", lambda steps, index: steps[index].pop("if")))
+        self.reject("builds the tools", edit("build", "llvm-tools.sh", lambda steps, index: steps[index].pop("if")))
         self.reject("as tonic", option("tonic", "${{ steps.verify.outputs.tonic }}"))
         self.reject("as bar-strict-update", option("bar-strict-update", "false"))
         self.reject("as windows-clang-run-id", option("windows-clang-run-id", ""))

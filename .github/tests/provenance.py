@@ -192,6 +192,21 @@ class ProducerRun(Fixture):
         self.assertNotIn("::warning", proc.stdout)
         self.assertFalse((self.work / "summary").exists())
 
+    def test_practice_records_llvm_only_when_it_matches(self):
+        for name, pins, llvm, kept in (("tests/check.sh", "changed", ("llvm-aarch64-macos",), True),
+                                       ("tests/check.sh", "changed again", (), False),
+                                       ("pins", "llvm_commit=other", ("llvm-aarch64-macos",), False)):
+            with self.subTest(name, llvm=llvm):
+                self.write(name, pins)
+                self.accept(self.verify(options=PRACTICE, llvm=llvm, GITHUB_SHA=self.commit()))
+                seed = json.loads((self.work / "seed.json").read_text())
+                self.assertEqual("llvm-aarch64-macos" in seed["artifacts"], kept)
+                self.accept(self.python("provenance.py", *PRACTICE, "write-raw", "aarch64-macos", self.work / "seed.json",
+                                        self.work / "raw.json", GITHUB_SHA=self.git("rev-parse", "HEAD")))
+                self.assertEqual(json.loads((self.work / "raw.json").read_text())["seed"]["artifacts"], seed["artifacts"])
+                self.accept(self.python("provenance.py", *PRACTICE, "check-raw", "aarch64-macos", self.work / "raw.json",
+                                        GITHUB_SHA=self.git("rev-parse", "HEAD")))
+
     def test_practice_needs_every_artifact(self):
         for changes, message in ((dict(run={"path": ".github/workflows/check.yml"}), "check.yml"),
                                  (dict(run={"status": "queued"}), "not completed"),
@@ -435,6 +450,58 @@ class Prebuilt(Fixture):
         self.reject(self.fetch(corrupt=True), "recorded")
         for changes in (dict(expired=True), dict(fork=2), dict(branch="other"), dict(run=".github/workflows/check.yml")):
             self.reject(self.fetch(**changes), "dispatch stage1")
+
+
+class Tools(Fixture):
+    TOOLS = ("llvm-tblgen", "clang-tblgen", "llvm-ar", "llvm-ranlib", "llvm-rc")
+
+    def take(self, builder="x86_64-linux", recorded=True, corrupt=False, held=True, expired=False, missing=None, **env):
+        name = f"llvm-{builder}"
+        tree = self.work / "install"
+        shutil.rmtree(tree, ignore_errors=True)
+        for tool in (*self.TOOLS, "clang"):
+            if tool != missing:
+                (tree / "bin").mkdir(parents=True, exist_ok=True)
+                (tree / "bin" / tool).write_text(tool)
+                (tree / "bin" / tool).chmod(0o755)
+        subprocess.run(["tar", "-cf", self.work / f"{name}.tar", "-C", tree, "."], check=True)
+        (self.fake / "zip").unlink(missing_ok=True)
+        subprocess.run(["cmake", "-E", "tar", "cf", self.fake / "zip", "--format=zip", f"{name}.tar"], cwd=self.work, check=True)
+        digest = "sha256:" + hashlib.sha256((self.fake / "zip").read_bytes()).hexdigest()
+        if corrupt:
+            (self.fake / "zip").write_bytes(b"other")
+        entry = {"id": 5, "name": name, "expired": expired, "digest": digest if held else B}
+        (self.fake / "found").write_text(json.dumps({"artifacts": [entry]}))
+        (self.work / "seed.json").write_text(json.dumps(
+            {"run_id": 77, "head_sha": self.sha, "artifacts": {name: digest} if recorded else {}}))
+        self.write("tests/native-tools.sh", "#!/bin/sh\necho built $*\n")
+        (self.repo / "tests/native-tools.sh").chmod(0o755)
+        shutil.rmtree(self.repo / "build", ignore_errors=True)
+        return self.run_script("bash", ".github/scripts/llvm-tools.sh", builder, self.work / "seed.json", **env)
+
+    def test_release_takes_the_recorded_tools(self):
+        proc = self.take()
+        self.accept(proc)
+        self.assertNotIn("built --tools", proc.stdout)
+        tools = self.repo / "build/stage1/llvm/bin"
+        self.assertEqual({path.name for path in tools.iterdir()}, set(self.TOOLS))
+        self.assertTrue(all(os.access(path, os.X_OK) for path in tools.iterdir()))
+
+    def test_release_refuses_any_other_tools(self):
+        for changes, message in ((dict(corrupt=True), "recorded"), (dict(held=False), "no longer holds"),
+                                 (dict(expired=True), "no longer holds"), (dict(recorded=False), "the seed has no llvm-x86_64-linux"),
+                                 (dict(missing="llvm-rc"), "llvm-rc")):
+            with self.subTest(message):
+                proc = self.take(**changes)
+                self.reject(proc, message)
+                self.assertNotIn("built --tools", proc.stdout)
+
+    def test_builds_the_tools_that_stage_1_does_not_have(self):
+        for proc in (self.take("x86_64-windows"), self.take(recorded=False, PRACTICE="--practice")):
+            self.accept(proc)
+            self.assertIn("built --tools", proc.stdout)
+        self.assertNotIn("built --tools", self.take(PRACTICE="--practice").stdout)
+        self.reject(self.take(corrupt=True, PRACTICE="--practice"), "recorded")
 
 
 class Compare(Fixture):

@@ -75,9 +75,9 @@ jobs:
           test "$(shasum -a 256 mac-tools/mac-tools.tar | cut -d' ' -f1)" = "$MAC_TOOLS_DIGEST"
           .github/scripts/mac-tools.sh verify-unpack mac-tools/mac-tools.tar mac-tools/mac-tools.json "$TONIC_BUILD" "$TONIC_HOST"
           tests/native-tools.sh --source-only
-      - name: Build native tools at the pinned LLVM commit
+      - name: Take the LLVM tools from stage 1, or build them for Windows
         if: ${{ !endsWith(inputs.host, '-macos') }}
-        run: tests/native-tools.sh --tools
+        run: .github/scripts/llvm-tools.sh "${{ inputs.builder }}" seed.json
       - name: Cross-compile for ${{ inputs.host }}
         run: ./cross "$TONIC_TARGET"
       - name: Relink the control executable

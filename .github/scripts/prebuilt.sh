@@ -1,15 +1,21 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+seed=
+if [ "$1" = --seed ]; then
+    seed=$2
+    shift 2
+fi
 name=$1
 directory=$2
+shift 2
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 
-python3 -B - "$name" > "$scratch/found" <<'PY'
+python3 -B - "$name" "$seed" > "$scratch/found" <<'PY'
 import json, os, subprocess, sys
 
-name = sys.argv[1]
+name, seed = sys.argv[1:]
 repository = os.environ["GITHUB_REPOSITORY"]
 
 
@@ -18,6 +24,17 @@ def api(path):
                                      stdout=subprocess.PIPE, encoding="utf-8").stdout)
 
 
+if seed:
+    with open(seed, encoding="utf-8") as source:
+        seed = json.load(source)
+    digest = seed.get("artifacts", {}).get(name)
+    if not digest:
+        raise SystemExit(f"prebuilt: the seed has no {name}")
+    for artifact in api(f"actions/runs/{seed['run_id']}/artifacts?name={name}&per_page=100")["artifacts"]:
+        if artifact["name"] == name and artifact["digest"] == digest and not artifact["expired"]:
+            print(artifact["id"], digest.removeprefix("sha256:"), seed["run_id"], seed["head_sha"])
+            raise SystemExit
+    raise SystemExit(f"prebuilt: stage 1 run {seed['run_id']} no longer holds {name} with {digest}")
 artifacts = api(f"actions/artifacts?name={name}&per_page=100")["artifacts"]
 for artifact in sorted(artifacts, key=lambda entry: entry["created_at"], reverse=True):
     producer = artifact["workflow_run"]
@@ -45,5 +62,5 @@ fi
 (cd "$scratch" && cmake -E tar xf artifact.zip && rm artifact.zip)
 rm -rf "$directory"
 mkdir -p "$directory"
-tar -xf "$scratch/$name.tar" -C "$directory"
+tar -xf "$scratch/$name.tar" -C "$directory" "$@"
 echo "$name from stage 1 run $run at $revision"

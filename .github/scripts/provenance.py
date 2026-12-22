@@ -102,7 +102,7 @@ def seed_inputs(seed, current, practice):
             print(f"stage 1 input differs: {path}", file=sys.stderr)
     require(practice or stage1_inputs.digest(seed) == stage1_inputs.digest(current),
             f"stage 1 inputs of {seed} are not those of {current}")
-    return stage1_inputs.digest(seed)
+    return stage1_inputs.digest(seed), before.get("pins") == after.get("pins")
 
 
 def warn_of_another_commit(seed):
@@ -134,14 +134,20 @@ def verify_run(args):
                 f"run {args.run} is {run.get('conclusion')!r}, not successful")
     artifacts = [entry for page in api(f"repos/{repository}/actions/runs/{args.run}/artifacts", paginate=True)
                  for entry in page.get("artifacts", [])]
-    names = list(args.artifacts)
+    names, optional = list(args.artifacts), []
     if seed and not args.practice:
         for name in args.artifacts:
             require(name in BUILT_LLVM, f"{name} is not a stage 1 compiler")
             names.append(BUILT_LLVM[name])
+    if seed:
+        inputs, same_pins = seed_inputs(head, sha, args.practice)
+        if args.practice and same_pins:
+            optional = [BUILT_LLVM[name] for name in args.artifacts if name in BUILT_LLVM]
     digests = {}
-    for name in names:
+    for name in names + optional:
         matches = [entry for entry in artifacts if entry.get("name") == name]
+        if name in optional and not matches:
+            continue
         require(len(matches) == 1, f"artifact {name} appears {len(matches)} times in run {args.run}")
         require(not matches[0].get("expired"), f"artifact {name} of run {args.run} is expired")
         value = matches[0].get("digest")
@@ -149,7 +155,7 @@ def verify_run(args):
         digests[name] = value
     data = {"run_id": int(args.run), "path": args.producer, "head_sha": head, "artifacts": digests}
     if seed:
-        data["inputs"] = seed_inputs(head, sha, args.practice)
+        data["inputs"] = inputs
     if args.practice:
         data["practice"] = True
         if seed:
@@ -159,9 +165,10 @@ def verify_run(args):
         print(f"{name} {value}")
 
 
-def seed_artifacts(builder, practice):
+def seed_artifacts(seed, builder, practice):
     compiler = f"tonic-{builder}"
-    return [compiler] if practice else [compiler, BUILT_LLVM[compiler]]
+    llvm = BUILT_LLVM[compiler]
+    return [compiler, llvm] if not practice or llvm in seed["artifacts"] else [compiler]
 
 
 def check_seed(data, builder, practice):
@@ -171,8 +178,10 @@ def check_seed(data, builder, practice):
     require(type(seed["run_id"]) is int and seed["run_id"] > 0, "seed run id is invalid")
     for key, pattern in (("head_sha", COMMIT), ("inputs", SHA256)):
         require(isinstance(seed[key], str) and pattern.fullmatch(seed[key]), f"seed {key} is invalid")
-    artifacts, names = seed["artifacts"], seed_artifacts(builder, practice)
-    require(isinstance(artifacts, dict) and set(artifacts) == set(names), f"seed artifacts are not {names}")
+    artifacts = seed["artifacts"]
+    require(isinstance(artifacts, dict), "seed artifacts are not an object")
+    names = seed_artifacts(seed, builder, practice)
+    require(set(artifacts) == set(names), f"seed artifacts are not {names}")
     for name, value in artifacts.items():
         require(isinstance(value, str) and ARTIFACT.fullmatch(value), f"seed digest of {name} is invalid")
     return seed
@@ -183,7 +192,7 @@ def write_raw(args):
     seed = read_object(args.seed)
     require(seed.get("path") == STAGE1, "the seed did not come from stage 1")
     require_kind(args.practice, seed)
-    names = seed_artifacts(builder, args.practice)
+    names = seed_artifacts(seed, builder, args.practice)
     for name in names:
         require(name in seed["artifacts"], f"the seed has no {name}")
     write_object(args.output, dict(this_run(args.practice), builder=builder, host=args.host, target=target, seed={
