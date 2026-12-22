@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <map>
 #include <mutex>
 
@@ -25,6 +26,9 @@ const unsigned char HASH_KEY[16] = {
 
 const uint32_t CACHE_FORMAT_VERSION = 2;
 const char *CACHE_VERSION_TAG_PREFIX = "tonic-cache-v";
+const std::chrono::hours USE_INTERVAL(1);
+const std::chrono::hours PRUNE_INTERVAL(7 * 24);
+const std::chrono::hours PRUNE_AFTER(31 * 24);
 const char CACHE_MAGIC[8] = {'T', 'O', 'N', 'I', 'C', 'M', 'F', '2'};
 
 thread_local int builderDepth = 0;
@@ -138,6 +142,20 @@ std::mutex &processMutexFor(const std::string &path) {
 
 int64_t modificationTimeNs(const llvm::sys::fs::file_status &status) {
     return std::chrono::duration_cast<std::chrono::nanoseconds>(status.getLastModificationTime().time_since_epoch()).count();
+}
+
+bool isWriteRefusal(const std::error_code &ec) {
+    return ec == std::errc::permission_denied || ec == std::errc::operation_not_permitted ||
+           ec == std::errc::read_only_file_system;
+}
+
+void setModificationTimeToNow(const std::string &path) {
+    std::error_code ignored;
+    std::filesystem::last_write_time(std::filesystem::u8path(path), std::filesystem::file_time_type::clock::now(), ignored);
+}
+
+bool isOlderThan(const llvm::sys::fs::file_status &status, std::chrono::hours age) {
+    return std::chrono::system_clock::now() - status.getLastModificationTime() > age;
 }
 
 struct PathStat {
@@ -429,6 +447,47 @@ bool decodeRecords(const std::string &payload, std::vector<FileRecord> &records)
         offset += static_cast<size_t>(stride);
     }
     return true;
+}
+
+bool parseManifest(const std::string &content, std::vector<FileRecord> &records, Manifest::CheckResult &failure) {
+    if (content.size() < 25 || std::memcmp(content.data(), CACHE_MAGIC, 8) != 0) {
+        failure = Manifest::CheckResult::IncompleteManifest;
+        return false;
+    }
+    failure = Manifest::CheckResult::InvalidManifest;
+    Digest checksum = cacheHashBytes(content.substr(24));
+    if (std::memcmp(checksum.bytes, content.data() + 8, 16) != 0 || content.back() != '\0')
+        return false;
+    return decodeRecords(content.substr(24, content.size() - 25), records);
+}
+
+Digest outputDigest(const Digest &inputDigest, const std::vector<FileRecord> &records) {
+    Hasher hasher;
+    hasher.update(inputDigest.bytes, 16);
+    for (const FileRecord &record : records) {
+        if (!record.isOutput())
+            hasher.update(record.digest.bytes, 16);
+    }
+    return hasher.final();
+}
+
+bool parseDigest(llvm::StringRef text, Digest &digest) {
+    if (text.size() != 32)
+        return false;
+    for (unsigned i = 0; i < 16; ++i) {
+        uint8_t value = 0;
+        if (text.substr(i * 2, 2).getAsInteger(16, value))
+            return false;
+        digest.bytes[i] = value;
+    }
+    return digest.hex() == text;
+}
+
+bool isSameFile(int fd, const std::string &path) {
+    llvm::sys::fs::file_status opened;
+    llvm::sys::fs::file_status current;
+    return !llvm::sys::fs::status(llvm::sys::fs::convertFDToNativeFile(fd), opened) &&
+           !llvm::sys::fs::status(path, current) && opened.getUniqueID() == current.getUniqueID();
 }
 
 bool isSafeRelativeName(const std::string &name) {
@@ -947,9 +1006,9 @@ bool resolveGlobalCacheRoot(std::string &root, std::string &variable, std::strin
         }
         if (!found) {
 #ifdef _WIN32
-            error = "global cache directory unavailable: LOCALAPPDATA is not set (and XDG_CACHE_HOME and HOME are empty)";
+            error = "global cache directory unavailable: none of TONIC_GLOBAL_CACHE_DIR, LOCALAPPDATA, XDG_CACHE_HOME and HOME is set";
 #else
-            error = "global cache directory unavailable: HOME is not set (and XDG_CACHE_HOME is empty)";
+            error = "global cache directory unavailable: none of TONIC_GLOBAL_CACHE_DIR, XDG_CACHE_HOME and HOME is set";
 #endif
             return false;
         }
@@ -961,6 +1020,96 @@ bool resolveGlobalCacheRoot(std::string &root, std::string &variable, std::strin
     }
     return true;
 }
+
+namespace {
+
+bool setAside(const Cache &cache, const std::string &path, const std::function<bool(const std::string &)> &unused) {
+    llvm::SmallString<256> directory;
+    if (llvm::sys::fs::createUniqueDirectory(joinPath(cache.temporary, "tmp"), directory))
+        return false;
+    std::string aside = joinPath(directory.str().str(), "entry");
+    bool removed = false;
+    if (!llvm::sys::fs::rename(path, aside)) {
+        removed = unused(aside);
+        if (!removed && !llvm::sys::fs::exists(path))
+            llvm::sys::fs::rename(aside, path);
+    }
+    llvm::sys::fs::remove_directories(directory, true);
+    return removed;
+}
+
+bool isUnused(const std::string &path) {
+    llvm::sys::fs::file_status status;
+    return !llvm::sys::fs::status(path, status) && isOlderThan(status, PRUNE_AFTER);
+}
+
+void pruneManifest(const Cache &cache, const Digest &inputDigest) {
+    const std::string path = joinPath(cache.manifests, inputDigest.hex());
+    std::mutex &processMutex = processMutexFor(path);
+    if (!processMutex.try_lock())
+        return;
+    CacheLock lock;
+    lock.processMutex = &processMutex;
+    int fd = -1;
+    if (llvm::sys::fs::openFileForReadWrite(path, fd, llvm::sys::fs::CD_OpenExisting, llvm::sys::fs::OF_None))
+        return;
+    lock.fd = fd;
+    if (llvm::sys::fs::tryLockFile(fd, std::chrono::milliseconds(0), llvm::sys::fs::LockKind::Exclusive))
+        return;
+    if (!isUnused(path) || !isSameFile(fd, path))
+        return;
+    std::string content;
+    std::string ignored;
+    if (!readWholeFile(fd, content, ignored))
+        return;
+    std::vector<FileRecord> records;
+    Manifest::CheckResult failure;
+    if (parseManifest(content, records, failure))
+        setAside(cache, joinPath(cache.outputs, outputDigest(inputDigest, records).hex()),
+                 [](const std::string &) { return true; });
+    setAside(cache, path, [](const std::string &) { return true; });
+}
+
+std::vector<std::string> directoryEntries(const std::string &directory) {
+    std::vector<std::string> paths;
+    std::error_code ec;
+    for (llvm::sys::fs::directory_iterator it(directory, ec, false), end; it != end && !ec; it.increment(ec))
+        paths.push_back(it->path());
+    return paths;
+}
+
+void pruneCache(const Cache &cache) {
+    const std::string timestamp = joinPath(cache.root, "prune.timestamp");
+    llvm::sys::fs::file_status status;
+    std::error_code ec = llvm::sys::fs::status(timestamp, status);
+    if (ec && ec != std::errc::no_such_file_or_directory)
+        return;
+    const bool due = !ec && isOlderThan(status, PRUNE_INTERVAL);
+    if (!ec && !due)
+        return;
+    int fd = -1;
+    if (llvm::sys::fs::openFileForWrite(timestamp, fd, llvm::sys::fs::CD_CreateAlways))
+        return;
+    llvm::sys::Process::SafelyCloseFileDescriptor(fd);
+    if (!due)
+        return;
+
+    Digest digest;
+    for (const std::string &path : directoryEntries(cache.manifests)) {
+        if (parseDigest(llvm::sys::path::filename(path), digest) && isUnused(path))
+            pruneManifest(cache, digest);
+    }
+    for (const std::string &path : directoryEntries(cache.outputs)) {
+        if (parseDigest(llvm::sys::path::filename(path), digest) && isUnused(path))
+            setAside(cache, path, isUnused);
+    }
+    for (const std::string &path : directoryEntries(cache.temporary)) {
+        if (llvm::sys::path::filename(path).starts_with("tmp-") && isUnused(path))
+            llvm::sys::fs::remove_directories(path, true);
+    }
+}
+
+} // namespace
 
 Cache::Cache() = default;
 
@@ -1024,11 +1173,14 @@ bool Cache::open(const std::string &rootValue, std::string &error) {
     for (const char *name : names) {
         std::string path = joinPath(root, name);
         std::error_code ec = llvm::sys::fs::create_directories(path);
+        if (ec && isWriteRefusal(ec) && (path == temporary || llvm::sys::fs::is_directory(path)))
+            continue;
         if (ec) {
             error = "create directory '" + path + "' failed: " + ec.message() + " (" + rootVariable + ")";
             return false;
         }
     }
+    pruneCache(*this);
     return true;
 }
 
@@ -1040,6 +1192,8 @@ struct Manifest::Impl {
     Digest inputDigest;
     bool haveInputDigest = false;
     CacheLock lock;
+    bool readOnly = false;
+    bool recentlyUsed = false;
     bool wantRefreshTimestamp = true;
     std::vector<FileRecord> inputRecords;
     std::vector<FileRecord> files;
@@ -1135,6 +1289,50 @@ struct Manifest::Impl {
         return true;
     }
 
+    void closeManifest() {
+        llvm::sys::fs::unlockFile(lock.fd);
+        llvm::sys::Process::SafelyCloseFileDescriptor(lock.fd);
+        lock.fd = -1;
+        lock.exclusive = false;
+    }
+
+    bool openAndLock(bool wantSharedLock, std::string &writeError, std::string &error) {
+        readOnly = false;
+        std::error_code ec = llvm::sys::fs::openFileForReadWrite(manifestPath, lock.fd, llvm::sys::fs::CD_OpenAlways,
+                                                                 llvm::sys::fs::OF_None);
+        if (ec) {
+            lock.fd = -1;
+            writeError = "open manifest file '" + manifestPath + "' for writing: " + ec.message() + " (" +
+                         cache->rootVariable + ")";
+            if (!wantSharedLock || !isWriteRefusal(ec) ||
+                llvm::sys::fs::openFileForRead(manifestPath, lock.fd, llvm::sys::fs::OF_None)) {
+                lock.fd = -1;
+                error = writeError;
+                return false;
+            }
+            readOnly = true;
+        }
+        if (!readOnly) {
+            ec = llvm::sys::fs::tryLockFile(lock.fd, std::chrono::milliseconds(0), llvm::sys::fs::LockKind::Exclusive);
+            if (!ec) {
+                lock.exclusive = true;
+                return true;
+            }
+            if (ec != std::errc::no_lock_available) {
+                error = "lock manifest file '" + manifestPath + "' exclusive: " + ec.message();
+                return false;
+            }
+        }
+        ec = llvm::sys::fs::lockFile(lock.fd, wantSharedLock ? llvm::sys::fs::LockKind::Shared
+                                                             : llvm::sys::fs::LockKind::Exclusive);
+        if (ec) {
+            error = "lock manifest file '" + manifestPath + "' " + (wantSharedLock ? "shared: " : "exclusive: ") + ec.message();
+            return false;
+        }
+        lock.exclusive = !wantSharedLock;
+        return true;
+    }
+
     // Returns false only for fatal errors; otherwise sets result to Hit or a miss reason.
     bool checkLocked(CheckResult &result, std::string &error) {
         files = inputRecords;
@@ -1147,6 +1345,7 @@ struct Manifest::Impl {
             error = "stat manifest file '" + manifestPath + "': " + ec.message();
             return false;
         }
+        recentlyUsed = !isOlderThan(manifestStatus, USE_INTERVAL);
         uint64_t manifestSize = manifestStatus.getSize();
         const uint64_t maxManifestSize = 256ull * 1024 * 1024;
         if (manifestSize == 0) {
@@ -1162,25 +1361,9 @@ struct Manifest::Impl {
             error = "read manifest file '" + manifestPath + "': " + error;
             return false;
         }
-        if (content.size() < 25 || std::memcmp(content.data(), CACHE_MAGIC, 8) != 0) {
-            result = CheckResult::IncompleteManifest;
-            return true;
-        }
-        Digest checksum = cacheHashBytes(content.substr(24));
-        if (std::memcmp(checksum.bytes, content.data() + 8, 16) != 0) {
-            result = CheckResult::InvalidManifest;
-            return true;
-        }
-        if (content.back() != '\0') {
-            result = CheckResult::InvalidManifest;
-            return true;
-        }
-        std::string payload = content.substr(24, content.size() - 25);
         std::vector<FileRecord> diskRecords;
-        if (!decodeRecords(payload, diskRecords)) {
-            result = CheckResult::InvalidManifest;
+        if (!parseManifest(content, diskRecords, result))
             return true;
-        }
 
         if (diskRecords.size() < inputRecords.size()) {
             result = CheckResult::IncompleteManifest;
@@ -1471,50 +1654,19 @@ bool Manifest::check(bool wantSharedLock, std::string &error) {
     std::mutex *processMutex = &processMutexFor(impl->manifestPath);
     processMutex->lock();
 
-    int fd = -1;
-    std::error_code ec = llvm::sys::fs::openFileForReadWrite(
-        impl->manifestPath, fd, llvm::sys::fs::CD_OpenAlways, llvm::sys::fs::OF_None);
-    if (ec) {
-        processMutex->unlock();
-        error = "open manifest file '" + impl->manifestPath + "': " + ec.message();
-        return false;
-    }
-    impl->lock.fd = fd;
     impl->lock.processMutex = processMutex;
-    impl->lock.exclusive = false;
-
-    bool failedLock = false;
-    if (wantSharedLock) {
-        ec = llvm::sys::fs::tryLockFile(fd, std::chrono::milliseconds(0), llvm::sys::fs::LockKind::Exclusive);
-        if (!ec) {
-            impl->lock.exclusive = true;
-        } else if (ec == std::make_error_code(std::errc::no_lock_available)) {
-            ec = llvm::sys::fs::lockFile(fd, llvm::sys::fs::LockKind::Shared);
-            if (ec) {
-                error = "lock manifest file '" + impl->manifestPath + "' shared: " + ec.message();
-                failedLock = true;
-            }
-        } else {
-            error = "lock manifest file '" + impl->manifestPath + "' exclusive: " + ec.message();
-            failedLock = true;
+    std::string writeError;
+    for (;;) {
+        if (!impl->openAndLock(wantSharedLock, writeError, error)) {
+            impl->lock.release();
+            return false;
         }
-    } else {
-        ec = llvm::sys::fs::tryLockFile(fd, std::chrono::milliseconds(0), llvm::sys::fs::LockKind::Exclusive);
-        if (ec) {
-            if (ec == std::make_error_code(std::errc::no_lock_available))
-                ec = llvm::sys::fs::lockFile(fd, llvm::sys::fs::LockKind::Exclusive);
-            if (ec) {
-                error = "lock manifest file '" + impl->manifestPath + "' exclusive: " + ec.message();
-                failedLock = true;
-            }
-        }
-        if (!failedLock)
-            impl->lock.exclusive = true;
+        if (impl->readOnly || isSameFile(impl->lock.fd, impl->manifestPath))
+            break;
+        impl->closeManifest();
     }
-    if (failedLock) {
-        impl->lock.release();
-        return false;
-    }
+    const int fd = impl->lock.fd;
+    std::error_code ec;
 
     impl->wantRefreshTimestamp = true;
     for (;;) {
@@ -1541,6 +1693,11 @@ bool Manifest::check(bool wantSharedLock, std::string &error) {
             impl->state = Impl::State::Miss;
             return true;
         }
+        if (impl->readOnly) {
+            error = writeError;
+            impl->lock.release();
+            return false;
+        }
         std::error_code unlockError = llvm::sys::fs::unlockFile(fd);
         if (unlockError) {
             error = "unlock manifest file '" + impl->manifestPath + "': " + unlockError.message();
@@ -1566,11 +1723,7 @@ bool Manifest::hitDigest(Digest &digest, std::string &error) {
         error = "manifest hit digest requested without a hit";
         return false;
     }
-    Hasher hasher;
-    hasher.update(impl->inputDigest.bytes, 16);
-    for (const FileRecord &record : impl->files)
-        hasher.update(record.digest.bytes, 16);
-    digest = hasher.final();
+    digest = outputDigest(impl->inputDigest, impl->files);
     impl->state = Impl::State::HitDigested;
     return true;
 }
@@ -1689,11 +1842,7 @@ bool Manifest::missDigest(Digest &digest, std::string &error) {
         error = "manifest miss digest requested without a miss";
         return false;
     }
-    Hasher hasher;
-    hasher.update(impl->inputDigest.bytes, 16);
-    for (const FileRecord &record : impl->files)
-        hasher.update(record.digest.bytes, 16);
-    digest = hasher.final();
+    digest = outputDigest(impl->inputDigest, impl->files);
     impl->state = Impl::State::MissDigested;
     return true;
 }
@@ -1805,6 +1954,13 @@ bool Manifest::finalize(std::string &error) {
     return false;
 }
 
+void Manifest::markUsed(const std::string &directory) {
+    if (impl->readOnly || impl->recentlyUsed)
+        return;
+    setModificationTimeToNow(directory);
+    setModificationTimeToNow(impl->manifestPath);
+}
+
 CacheLock Manifest::takeLock() {
     CacheLock result = std::move(impl->lock);
     impl->lock = CacheLock();
@@ -1865,6 +2021,7 @@ bool Cache::getOrBuild(const std::vector<CacheInput> &inputs, const CacheBuilder
             if (valid) {
                 if (!manifest.downgradeToShared(error))
                     return false;
+                manifest.markUsed(directory);
                 entry.directory = directory;
                 entry.digest = digest;
                 entry.lock = manifest.takeLock();

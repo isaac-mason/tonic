@@ -142,6 +142,7 @@ public:
     bool writeManifest(std::string &error);
     bool finalize(std::string &error);
     bool downgradeToShared(std::string &error);
+    void markUsed(const std::string &directory);
     CacheLock takeLock();
     const std::vector<ManifestOutput> &outputs() const;
     const std::string &manifestPath() const;

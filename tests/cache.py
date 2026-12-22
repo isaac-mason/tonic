@@ -552,6 +552,139 @@ def test_unwritable_root():
         check("home" in combined or "localappdata" in combined, "missing base did not name variable: %s" % combined)
 
 
+def age(path, days):
+    moment = time.time() - days * 86400
+    os.utime(path, (moment, moment))
+
+
+def make_writable(root, writable):
+    for directory, _, names in os.walk(root):
+        os.chmod(directory, 0o755 if writable else 0o555)
+        for name in names:
+            os.chmod(os.path.join(directory, name), 0o644 if writable else 0o444)
+
+
+def test_read_only_cache():
+    with tempfile.TemporaryDirectory() as temp:
+        root = os.path.join(temp, "cache")
+        count = os.path.join(temp, "count")
+        source = os.path.join(temp, "source.c")
+        with open(source, "w", encoding="utf-8") as handle:
+            handle.write("one\n")
+        args = ["--file", source, "--write", "out=read-only", "--output", "out", "--count", count]
+        digest, _ = run_get(root, args)
+        shutil.rmtree(os.path.join(root, "tmp"))
+        make_writable(root, False)
+        try:
+            check(run_get(root, args)[0] == digest and read_count(count) == 1, "read-only hit")
+            if os.access(os.path.join(root, "h"), os.W_OK):
+                return
+            readers = [
+                subprocess.Popen(
+                    get_args(root, args + ["--hold-ms", "300"]),
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=base_env(),
+                )
+                for _ in range(4)
+            ]
+            for reader in readers:
+                stdout, stderr = reader.communicate(timeout=30)
+                check(reader.returncode == 0 and parse_result(stdout)[0] == digest, "read-only readers: %s" % stderr)
+            with open(source, "w", encoding="utf-8") as handle:
+                handle.write("two\n")
+            for extra in (args, ["--bytes", "absent"] + args):
+                proc = invoke(["get", "--root", root] + extra)
+                check(proc.returncode == 1, "read-only miss succeeded")
+                check(os.path.join(root, "h") in proc.stderr and "for writing" in proc.stderr,
+                      "read-only miss error: %s" % proc.stderr)
+            check(read_count(count) == 1, "read-only miss ran the builder")
+        finally:
+            make_writable(root, True)
+
+
+def test_pruning():
+    with tempfile.TemporaryDirectory() as temp:
+        root = os.path.join(temp, "cache")
+        count = os.path.join(temp, "count")
+        base = ["--write", "out=pruned", "--output", "out", "--count", count]
+        source = os.path.join(temp, "source.c")
+
+        def write_source(text):
+            with open(source, "w", encoding="utf-8") as handle:
+                handle.write(text)
+
+        def manifests():
+            return sorted(name for name in os.listdir(os.path.join(root, "h")) if name != "timestamp")
+
+        def outputs():
+            return sorted(os.listdir(os.path.join(root, "o")))
+
+        def age_everything(days):
+            for folder in ("h", "o", "tmp"):
+                for name in os.listdir(os.path.join(root, folder)):
+                    age(os.path.join(root, folder, name), days)
+
+        used = ["--bytes", "used"] + base
+        replaced = ["--file", source] + base
+        used_digest, _ = run_get(root, used)
+        used_manifest = manifests()
+        write_source("one\n")
+        first, _ = run_get(root, replaced)
+        write_source("two\n")
+        second, _ = run_get(root, replaced)
+        check(first != second and set(outputs()) == {used_digest, first, second}, "outputs before pruning")
+
+        stamp = os.path.join(root, "prune.timestamp")
+        age_everything(30)
+        age(stamp, 8)
+        run_get(root, ["--bytes", "other"] + base)
+        check({used_digest, first, second} <= set(outputs()), "pruned an entry unused for only 30 days")
+        check(time.time() - os.stat(stamp).st_mtime < 3600, "pruning time not refreshed")
+
+        age_everything(32)
+        run_get(root, used)
+        check(set(outputs()) >= {first, second}, "pruned again before a week had passed")
+        age(stamp, 8)
+        if os.name == "posix":
+            import fcntl
+            locked_name = [name for name in manifests() if name not in used_manifest][0]
+            with open(os.path.join(root, "h", locked_name), "r+b") as locked:
+                fcntl.lockf(locked, fcntl.LOCK_EX)
+                run_get(root, used)
+                check(locked_name in manifests(), "pruned a locked manifest")
+            age(stamp, 8)
+        run_get(root, used)
+        check(manifests() == used_manifest, "manifests after pruning: %s" % manifests())
+        check(outputs() == [used_digest], "outputs after pruning: %s" % outputs())
+        check(os.listdir(os.path.join(root, "tmp")) == [], "temporary directories after pruning")
+        builds = read_count(count)
+        check(run_get(root, used)[0] == used_digest and read_count(count) == builds, "used entry rebuilt")
+        check(run_get(root, replaced)[0] == second and read_count(count) == builds + 1, "pruned entry not rebuilt")
+
+
+def test_manifest_replaced_while_waiting():
+    if os.name != "posix":
+        return
+    import fcntl
+    with tempfile.TemporaryDirectory() as temp:
+        root = os.path.join(temp, "cache")
+        count = os.path.join(temp, "count")
+        args = ["--bytes", "replaced", "--write", "out=x", "--output", "out", "--count", count]
+        run_get(root, args)
+        directory = os.path.join(root, "h")
+        manifest = os.path.join(directory, [name for name in os.listdir(directory) if name != "timestamp"][0])
+        with open(manifest, "r+b") as held:
+            fcntl.lockf(held, fcntl.LOCK_EX)
+            waiter = subprocess.Popen(
+                get_args(root, args), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=base_env())
+            time.sleep(0.5)
+            check(waiter.poll() is None, "waiter did not wait")
+            os.remove(manifest)
+        stdout, stderr = waiter.communicate(timeout=30)
+        check(waiter.returncode == 0, "waiter failed: %s" % stderr)
+        check(read_count(count) == 2, "waiter used a removed manifest")
+        check(os.path.getsize(manifest) > 0, "waiter wrote a removed manifest")
+
+
 TESTS = [
     test_fixed_vectors,
     test_relocation,
@@ -561,6 +694,9 @@ TESTS = [
     test_damage_and_rebuild,
     test_races,
     test_unwritable_root,
+    test_read_only_cache,
+    test_pruning,
+    test_manifest_replaced_while_waiting,
 ]
 
 
