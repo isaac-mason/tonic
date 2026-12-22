@@ -1,4 +1,6 @@
 *.sh text eol=lf
 pins text eol=lf
+lib/** -text
+tools/pieces/** text eol=lf
 tests/programs/*.c text eol=lf
 tests/programs/*.cpp text eol=lf

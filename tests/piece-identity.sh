@@ -11,6 +11,11 @@ repo=$(cd "$here/.." && pwd)
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/tonic-piece-identity.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT HUP INT TERM
 
+fail() {
+    echo "piece-identity: $*" >&2
+    exit 1
+}
+
 identity() {
     (
         cd "$scratch"
@@ -19,21 +24,39 @@ identity() {
     )
 }
 
+cat > "$scratch/inputs.cmake" <<'EOF'
+include("${REPO}/cmake/PieceIdentity.cmake")
+tonic_piece_identity_inputs(inputs "${REPO}")
+list(JOIN inputs "\n" lines)
+file(WRITE inputs.txt "${lines}\n")
+EOF
+(cd "$scratch" && cmake "-DREPO=$repo" -P inputs.cmake)
+LC_ALL=C sort "$scratch/inputs.txt" > "$scratch/inputs"
+(
+    cd "$repo"
+    find lib/libc src tools/pieces -type f ! -name .DS_Store
+    printf '%s\n' CMakeLists.txt bootstrap cross pins tools/config_site.cmake tools/stage-pieces.sh
+) | LC_ALL=C sort > "$scratch/expected-inputs"
+diff "$scratch/expected-inputs" "$scratch/inputs" >&2 || fail "the identity does not cover every input"
+
 tree=$scratch/tree
-mkdir -p "$tree/tools"
-cp "$repo/CMakeLists.txt" "$tree/"
+mkdir -p "$tree/tools" "$tree/lib/libc/musl" "$tree/lib/libc/glibc"
+cp "$repo/CMakeLists.txt" "$repo/bootstrap" "$repo/cross" "$repo/pins" "$tree/"
 cp -R "$repo/src" "$tree/src"
 cp -R "$repo/tools/pieces" "$tree/tools/pieces"
+cp "$repo/tools/config_site.cmake" "$repo/tools/stage-pieces.sh" "$tree/tools/"
+cp -R "$repo/lib/libc/musl/crt" "$tree/lib/libc/musl/crt"
+cp "$repo/lib/libc/glibc/abilists" "$tree/lib/libc/glibc/"
 original=$(identity "$tree")
 [ "${#original}" -eq 64 ]
 
-files=$(cd "$tree" && find src CMakeLists.txt -type f)
-for file in $files; do
+for file in CMakeLists.txt bootstrap cross pins tools/config_site.cmake tools/stage-pieces.sh \
+    tools/pieces/asan-sources.txt tools/pieces/cxx.inputs src/driver.cpp \
+    lib/libc/musl/crt/crt1.c lib/libc/glibc/abilists; do
     cp "$tree/$file" "$scratch/saved"
     echo >> "$tree/$file"
     if [ "$(identity "$tree")" = "$original" ]; then
-        echo "piece-identity: $file does not change the identity" >&2
-        exit 1
+        fail "$file does not change the identity"
     fi
     cp "$scratch/saved" "$tree/$file"
 done
@@ -42,11 +65,23 @@ done
 mv "$tree/src/driver.cpp" "$tree/src/renamed.cpp"
 [ "$(identity "$tree")" != "$original" ]
 mv "$tree/src/renamed.cpp" "$tree/src/driver.cpp"
-awk '{ printf "%s\r\n", $0 }' "$repo/src/driver.cpp" > "$tree/src/driver.cpp"
-[ "$(identity "$tree")" = "$original" ]
+for file in src/driver.cpp bootstrap tools/pieces/asan-sources.txt; do
+    awk '{ printf "%s\r\n", $0 }' "$repo/$file" > "$tree/$file"
+    [ "$(identity "$tree")" = "$original" ] || fail "line endings in $file change the identity"
+    cp "$repo/$file" "$tree/$file"
+done
+: > "$tree/lib/libc/.DS_Store"
+[ "$(identity "$tree")" = "$original" ] || fail "a Finder file changes the identity"
+
+if [ -e "$repo/.git" ]; then
+    (cd "$repo" && git ls-files lib | git check-attr --stdin text) > "$scratch/attributes"
+    [ -s "$scratch/attributes" ] || fail "git tracks no file in lib"
+    if grep -v ': text: unset$' "$scratch/attributes" | head -n 5 | grep . >&2; then
+        fail "git may convert line endings in lib"
+    fi
+fi
 
 if [ "$#" -eq 1 ] && ! grep -Fqa "$(identity "$repo")" "$1"; then
-    echo "piece-identity: $1 does not carry the identity of its sources" >&2
-    exit 1
+    fail "$1 does not carry the identity of its sources"
 fi
 echo "piece-identity: PASS"
