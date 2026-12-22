@@ -2,6 +2,7 @@
 set -eu
 
 . "$(cd "$(dirname "$0")" && pwd)/cache-common.sh"
+. "$here/rows.sh"
 
 output=$out
 bootstrap_targets="x86_64-linux-none aarch64-linux-none x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linux-gnu x86_64-macos aarch64-macos x86_64-windows-gnu aarch64-windows-gnu wasm32-freestanding wasm64-freestanding"
@@ -30,7 +31,7 @@ timed_link() {
     _tl_label=$2
     _tl_trace=$3
     shift 3
-    python3 - "$_tl_dir/timings.tsv" "$_tl_label" "$_tl_trace" "$@" <<'PY'
+    python3 - "$_tl_dir/$_tl_label.timing" "$_tl_label" "$_tl_trace" "$@" <<'PY'
 import subprocess
 import sys
 import time
@@ -40,7 +41,7 @@ started = time.monotonic()
 with open(trace, "wb") as handle:
     proc = subprocess.run(command, stderr=handle)
 elapsed = time.monotonic() - started
-with open(timings, "a", encoding="utf-8") as handle:
+with open(timings, "w", encoding="utf-8") as handle:
     handle.write("%s\t%.6f\t%d\n" % (label, elapsed, proc.returncode))
 sys.exit(proc.returncode)
 PY
@@ -53,54 +54,78 @@ link_one() {
     timed_link "$_lo_dir" "$_lo_label" "$_lo_dir/$_lo_label.trace" "$@"
 }
 
+extension_of() {
+    case $1 in
+    *-windows*) echo .exe ;;
+    esac
+}
+
+link_programs() {
+    extension=$(extension_of "$2")
+    link_one "$1" "hello-$2" "$tonic" cc -target "$2" -O2 "$hello_source" -o "$out/hello-$2$extension"
+    link_one "$1" "cxx-$2" "$tonic" c++ -target "$2" -O2 "$programs/cxx.cpp" -o "$out/cxx-$2$extension"
+}
+
+link_asan() {
+    extension=$(extension_of "$2")
+    link_one "$1" "asan-c-$2" "$tonic" cc -target "$2" -O0 -g -fsanitize=address \
+        "$programs/asan.c" -o "$out/asan-c-$2$extension"
+    link_one "$1" "asan-cxx-$2" "$tonic" c++ -target "$2" -O0 -g -fsanitize=address \
+        -fsanitize-link-c++-runtime "$programs/asan.cpp" -o "$out/asan-cxx-$2$extension"
+}
+
+link_ubsan() {
+    extension=$(extension_of "$2")
+    link_one "$1" "ubsan-c-$2" "$tonic" cc -target "$2" -O0 -g -fsanitize=undefined \
+        "$programs/ubsan.c" -o "$out/ubsan-c-$2$extension"
+    link_one "$1" "ubsan-cxx-$2" "$tonic" c++ -target "$2" -O0 -g -fsanitize=undefined,vptr \
+        "$programs/ubsan.cpp" -o "$out/ubsan-cxx-$2$extension"
+}
+
+link_tsan() {
+    extension=$(extension_of "$2")
+    extra=
+    case $2 in
+    *-macos) ;;
+    *) extra=--driver-mode=g++ ;;
+    esac
+    link_one "$1" "tsan-c-$2" "$tonic" cc -target "$2" -O0 -g -fsanitize=thread \
+        "$programs/tsan.c" -o "$out/tsan-c-$2$extension"
+    link_one "$1" "tsan-cxx-$2" "$tonic" c++ $extra -target "$2" -O0 -g -fsanitize=thread \
+        "$programs/tsan.cpp" -o "$out/tsan-cxx-$2$extension"
+}
+
+finish_links() {
+    run_rows
+    if [ "$rows_failed" -ne 0 ]; then
+        echo "cache-all: $rows_failed of $row_count links failed" >&2
+        for _fl_trace in "$1"/*.trace; do
+            if ! tail -n 1 "${_fl_trace%.trace}.timing" | grep -q '	0$'; then
+                echo "== $_fl_trace" >&2
+                cat "$_fl_trace" >&2
+            fi
+        done
+        exit 1
+    fi
+}
+
 run_links() {
-    _rl_pass=$1
-    _rl_dir=$scratch/$_rl_pass
+    _rl_dir=$scratch/$1
     mkdir -p "$_rl_dir"
-    : >"$_rl_dir/timings.tsv"
+    begin_rows "$scratch/rows"
     for target in $link_targets; do
-        extension=
-        case $target in
-        *-windows*) extension=.exe ;;
-        esac
-        link_one "$_rl_dir" "hello-$target" "$tonic" cc -target "$target" -O2 "$hello_source" -o "$out/hello-$target$extension"
-        link_one "$_rl_dir" "cxx-$target" "$tonic" c++ -target "$target" -O2 "$programs/cxx.cpp" -o "$out/cxx-$target$extension"
+        case $target in *-gnu.*) continue ;; esac
+        row link_programs "$_rl_dir" "$target"
     done
-    for target in $asan_targets; do
-        extension=
-        case $target in
-        *-windows*) extension=.exe ;;
-        esac
-        link_one "$_rl_dir" "asan-c-$target" "$tonic" cc -target "$target" -O0 -g -fsanitize=address \
-            "$programs/asan.c" -o "$out/asan-c-$target$extension"
-        link_one "$_rl_dir" "asan-cxx-$target" "$tonic" c++ -target "$target" -O0 -g -fsanitize=address \
-            -fsanitize-link-c++-runtime "$programs/asan.cpp" -o "$out/asan-cxx-$target$extension"
+    finish_links "$_rl_dir"
+    begin_rows "$scratch/rows"
+    for target in $link_targets; do
+        case $target in *-gnu.*) row link_programs "$_rl_dir" "$target" ;; esac
     done
-    for target in $ubsan_targets; do
-        extension=
-        case $target in
-        *-windows*) extension=.exe ;;
-        esac
-        link_one "$_rl_dir" "ubsan-c-$target" "$tonic" cc -target "$target" -O0 -g -fsanitize=undefined \
-            "$programs/ubsan.c" -o "$out/ubsan-c-$target$extension"
-        link_one "$_rl_dir" "ubsan-cxx-$target" "$tonic" c++ -target "$target" -O0 -g -fsanitize=undefined,vptr \
-            "$programs/ubsan.cpp" -o "$out/ubsan-cxx-$target$extension"
-    done
-    for target in $tsan_targets; do
-        extension=
-        case $target in
-        *-windows*) extension=.exe ;;
-        esac
-        extra=
-        case $target in
-        *-macos) ;;
-        *) extra=--driver-mode=g++ ;;
-        esac
-        link_one "$_rl_dir" "tsan-c-$target" "$tonic" cc -target "$target" -O0 -g -fsanitize=thread \
-            "$programs/tsan.c" -o "$out/tsan-c-$target$extension"
-        link_one "$_rl_dir" "tsan-cxx-$target" "$tonic" c++ $extra -target "$target" -O0 -g -fsanitize=thread \
-            "$programs/tsan.cpp" -o "$out/tsan-cxx-$target$extension"
-    done
+    for target in $asan_targets; do row link_asan "$_rl_dir" "$target"; done
+    for target in $tsan_targets; do row link_tsan "$_rl_dir" "$target"; done
+    for target in $ubsan_targets; do row link_ubsan "$_rl_dir" "$target"; done
+    finish_links "$_rl_dir"
 }
 
 run_program() {
@@ -204,7 +229,7 @@ for target in $link_targets; do
 done
 
 awk -F '\t' '{ total += $2; if ($2 > max) { max = $2; label = $1 } } END { printf "cache-all: cold total %.2fs, slowest request %.2fs (%s)\n", total, max, label }' \
-    "$scratch/cold/timings.tsv"
+    "$scratch"/cold/*.timing
 
 run_links warm
 warm_builds=0
