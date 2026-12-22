@@ -10,6 +10,9 @@ here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/.." && pwd)
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/tonic-piece-identity.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT HUP INT TERM
+case $(uname -s) in
+MINGW* | MSYS* | CYGWIN*) scratch=$(cygpath -m "$scratch") ;;
+esac
 
 fail() {
     echo "piece-identity: $*" >&2
