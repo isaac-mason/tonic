@@ -7,6 +7,7 @@ from statistics import median
 
 ROOT = Path(__file__).resolve().parents[2]
 LIMIT = 1.03
+NOTICE = 1.01
 MEASURED = {"startup": 31, "sqlite": 10, "cxx": 10, "real": 5}
 
 
@@ -25,6 +26,11 @@ def faults(times):
         if ratio > LIMIT:
             found.append(f"{name} is slower: {100 * (ratio - 1):+.1f}%")
     return found
+
+
+def slower(times):
+    changes = {name: median([a / b for a, b in zip(times[name]["new"], times[name]["old"])]) for name in MEASURED}
+    return [f"{name} {100 * (ratio - 1):+.1f}%" for name, ratio in changes.items() if ratio > NOTICE]
 
 
 def table(host, times):
@@ -64,6 +70,8 @@ def main():
     differ = sum("mismatch" in pair for name in corpora for pair in corpora[name]["hashes"].values())
     print(f"\n{differ} objects differ between the two builds.")
     found = faults(times)
+    for change in [] if found else slower(times):
+        print(f"::warning title={host} is slower::{change}")
     if found:
         sys.exit(f"speed: {host}: " + "; ".join(found))
 

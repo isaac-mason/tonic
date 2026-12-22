@@ -31,6 +31,8 @@ def check_speed(args, manifests):
         found = speed.faults(data["times"])
         require(not found, f"{host}: {'; '.join(found)}")
         print(speed.table(host, data["times"]) + "\n")
+        for change in speed.slower(data["times"]):
+            provenance.warn(f"{host} is slower", change)
     require(len(baselines) == 1, f"the hosts were compared with different runs: {sorted(baselines)}")
     baseline, commit = baselines.pop()
     require(baseline != int(args.run), f"run {args.run} was compared with itself")

@@ -285,7 +285,7 @@ class Release(Fixture):
             self.speeds[host] = {
                 "host": host, "new": {key: self.manifests[host][key] for key in ("id", "head_sha", "archive")},
                 "old": {"id": 55, "head_sha": "d" * 40, "archive": "e" * 64},
-                "times": {name: {"new": [1.02] * count, "old": [1.0] * count}
+                "times": {name: {"new": [1.0] * count, "old": [1.0] * count}
                           for name, count in (("startup", 31), ("sqlite", 10), ("cxx", 10), ("real", 5))}}
 
     speed_run = "88"
@@ -397,6 +397,15 @@ class Release(Fixture):
         for entry in self.speeds.values():
             entry["old"]["id"] = 9001
         self.reject(self.release(), "compared with itself")
+
+    def test_reports_a_small_slowdown(self):
+        self.speeds["x86_64-linux"]["times"]["cxx"]["new"] = [1.009] * 10
+        self.speeds["x86_64-linux"]["times"]["sqlite"]["new"] = [1.02] * 10
+        proc = self.release()
+        self.accept(proc)
+        self.assertIn("title=x86_64-linux is slower::sqlite +2.0%", proc.stdout)
+        self.assertNotIn("title=x86_64-linux is slower::cxx", proc.stdout)
+        self.assertIn("| cxx | 1.00 s | 1.01 s | +0.9% |", proc.stdout)
 
     def test_refuses_other_files(self):
         data = self.manifests["x86_64-linux"]
