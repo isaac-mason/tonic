@@ -308,10 +308,12 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
     }
     case Libc::Darwin:
         leading.push_back("-adhoc_codesign");
-        leading.push_back("-syslibroot");
-        leading.push_back(sysroot.libc + "/darwin");
+        if (request.sdk.empty()) {
+            leading.push_back("-syslibroot");
+            leading.push_back(sysroot.libc + "/darwin");
+        }
         if (options.libc) {
-            trailing.push_back(sysroot.libc + "/darwin/libSystem.tbd");
+            trailing.push_back(request.sdk.empty() ? sysroot.libc + "/darwin/libSystem.tbd" : "-lSystem");
         }
         break;
     }

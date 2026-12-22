@@ -155,6 +155,14 @@ build_cmake_scanned() {
     run_program "$work/build" "main$extension"
 }
 
+build_cmake_sdk() {
+    checked configure cmake -G Ninja -S "$here/sdk" -B "$work/build" "-DCMAKE_C_COMPILER=$tonic;cc;-target;$target" \
+        "-DCMAKE_CXX_COMPILER=$tonic;c++;-target;$target" -DCMAKE_OSX_ARCHITECTURES="$(printf %s "${target%%-*}" | sed 's/aarch64/arm64/')" \
+        -DCMAKE_BUILD_TYPE=Release || return 1
+    checked build cmake --build "$work/build" -j "$jobs" || return 1
+    run_program "$work/build" main
+}
+
 meson_system() {
     case $1 in
     macos) echo darwin ;;
@@ -353,6 +361,9 @@ for system in $systems; do
         each_target "static shared" build_cmake
         prepare_decoys
         each_target "scan modules" build_cmake_scanned
+        for target in $targets; do
+            if [ "$host_os-$(target_os "$target")" = macos-macos ]; then row build_target cmake "$target" sdk build_cmake_sdk; fi
+        done
         if [ -z "${TONIC_BUILD_SYSTEMS_TARGETS:-}" ]; then
             for target in wasm32-freestanding wasm64-freestanding x86_64-linux-none aarch64-linux-none; do
                 row build_target cmake "$target" static build_cmake

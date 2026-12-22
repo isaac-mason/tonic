@@ -265,11 +265,10 @@ differs DTLTO/dtlto.c =FORWARD : the test's helper takes the compiler as one wor
 differs cc1-spawnprocess.c CCC_OVERRIDE_OPTIONS=+-fno-integrated-cc1 : CCC_OVERRIDE_OPTIONS is ignored, like the other variables that change a build unseen
 differs darwin-ld.c =LINK_IPHONEOS_VERSION_MIN : tonic builds for no other Apple system, so their deployment target variables are ignored
 differs darwin-ld.c =LINK_TVOS_SIMULATOR_VERSION_MIN : tonic builds for no other Apple system, so their deployment target variables are ignored
+differs darwin-header-search-system.cpp =CHECK-SYSTEM : the compiler's own headers are tonic's, not those of -resource-dir
+differs darwin-framework-search-paths.c %S/Inputs/MacOSX15.1.sdk -c : the search folders come before -resource-dir on the line, which changes nothing
 
-fault darwin-framework-search-paths.c %S/Inputs/MacOSX15.1.sdk -c : headers of an SDK or sysroot the user names are not searched
-fault darwin-header-search-system.cpp %S/Inputs/basic_darwin_sdk_usr_and_usr_local -nobuiltininc : headers of an SDK or sysroot the user names are not searched
-fault darwin-header-search-system.cpp =CHECK-BUILTINC-NOBUILTININC : headers of an SDK or sysroot the user names are not searched
-fault darwin-header-search-system.cpp =CHECK-SYSTEM : headers of an SDK or sysroot the user names are not searched
+fault darwin-header-search-system.cpp =CHECK-NOBUILTININC-BUILTINC : -ibuiltininc after -nobuiltininc puts the compiler's own headers last
 fault crash-diagnostics-dir-3.c,crash-report-crashfile.m env : no crash reproducer is written
 fault crash-diagnostics-dir.c,crash-ir-repro.cpp not : no crash reproducer is written
 fault crash-diagnostics-modules.c,crash-report-header.h,crash-report-modules.m,crash-report-spaces.c FileCheck : no crash reproducer is written

@@ -480,6 +480,16 @@ SystemHeaders systemHeaders(const CommandLine &line) {
     return headers;
 }
 
+std::string namedSdk(const CommandLine &line, const Target &target, SdkUse use) {
+    if (!target.isDarwin) {
+        return "";
+    }
+    const Arg *headers = line.parsed.getLastArg(options::OPT_isysroot);
+    const Arg *linking = line.parsed.getLastArg(options::OPT__sysroot_EQ);
+    const Arg *named = use == SdkUse::Headers ? (headers ? headers : linking) : (linking ? linking : headers);
+    return named ? named->getValue() : "";
+}
+
 void applyMacosMinimum(const CommandLine &line, Target &target, bool usesHost) {
     if (!target.isDarwin || target.hasOsVersion) {
         return;
