@@ -107,7 +107,6 @@ struct LibraryScan {
             saved.pop_back();
         }
         if (isLinkerFlag(token, {"-shared", "--shared", "-dll", "--dll", "-dylib", "-bundle"})) link.shared = true;
-        if (isLinkerFlag(token, {"-r", "--relocatable"})) link.relocatable = true;
         if (isLinkerFlag(token, {"-pie", "--pie"})) link.pie = true;
     }
 
@@ -137,6 +136,16 @@ struct LibraryScan {
         return kept;
     }
 };
+
+bool linksRelocatable(const CommandLine &line) {
+    return llvm::any_of(line.parsed, [](const Arg *argument) {
+        return matches(*argument, {options::OPT_r}) ||
+               (matches(*argument, {options::OPT_Wl_COMMA, options::OPT_Xlinker}) &&
+                llvm::any_of(argument->getValues(), [](llvm::StringRef token) {
+                    return isLinkerFlag(token, {"-r", "-relocatable", "--relocatable"});
+                }));
+    });
+}
 
 std::vector<std::string> librarySearchDirectories(const CommandLine &line, const Target &target) {
     std::string sysroot = line.parsed.getLastArgValue(options::OPT__sysroot_EQ).str();
@@ -332,7 +341,7 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
         return true;
     }
     link.shared = parsed.hasArg(options::OPT_shared, options::OPT_dynamiclib, options::OPT_bundle, options::OPT_mdll);
-    link.relocatable = parsed.hasArg(options::OPT_r);
+    link.relocatable = linksRelocatable(line);
     link.pie = parsed.hasArg(options::OPT_static_pie) || parsed.hasFlag(options::OPT_pie, options::OPT_no_pie, false);
     link.verbose = parsed.hasArg(options::OPT_v);
 
@@ -378,6 +387,9 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
             return false;
         }
         line.drop({options::OPT_static_pie, options::OPT_pie, options::OPT_no_pie, options::OPT_nopie});
+        if (target.flavor == LinkerFlavor::Elf) {
+            line.drop({options::OPT_r});
+        }
         return true;
     }
     link.dynamic = (link.shared && !(wantsStatic && target.flavor == LinkerFlavor::Elf)) || wantsDynamic || (!wantsStatic && shareable);
@@ -398,7 +410,13 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
 }
 
 std::vector<std::string> linkModeArguments(const LinkOptions &link, const Target &target) {
-    if (target.flavor != LinkerFlavor::Elf || link.shared || link.relocatable) {
+    if (target.flavor != LinkerFlavor::Elf) {
+        return {};
+    }
+    if (link.relocatable) {
+        return {"-r"};
+    }
+    if (link.shared) {
         return {};
     }
     if (link.staticLink) {

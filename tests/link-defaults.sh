@@ -136,6 +136,17 @@ for arch in x86_64 aarch64; do
             links "$target -r $option" cc -target "$target" -r "$option" divide.o -o part.o
         done
         links "$target -r" cc -target "$target" -r divide.o -o part.o
+        links "$target helper.o" cc -target "$target" -c helper.c -o helper.o
+        links "$target -r helper.o" cc -target "$target" -r helper.o -o driver.o
+        for word in -Wl,-r '-Xlinker --relocatable'; do
+            for options in '' -nostdlib '-nostdlib -no-pie' '-nostdlib -pie'; do
+                rm -f word.o
+                # shellcheck disable=SC2086
+                links "$target $word $options" cc -target "$target" $options $word helper.o -o word.o
+                cmp word.o driver.o || fail "$target $word $options differs from -r"
+            done
+        done
+        links "$target after -Wl,-r" cc -target "$target" use_helper.c word.o -o main
         refuses "$target after -r" __udivti3 cc -target "$target" -nostdlib part.o -o start
         links "$target -r -lgcc" cc -target "$target" -r -nostdlib divide.o -lgcc -o part.o
         links "$target after -r -lgcc" cc -target "$target" -nostdlib part.o -o start
