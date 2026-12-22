@@ -16,6 +16,7 @@ libc/mingw/intrincs
 libc/mingw/libsrc
 libc/mingw/math
 libc/mingw/misc
+libc/mingw/ssp
 libc/mingw/stdio
 libc/mingw/string
 libc/mingw/winpthreads
@@ -228,10 +229,9 @@ pieces/builtins-x86_64-windows-gnu.txt
 pieces/libcxx-sources.txt
 pieces/libcxxabi-sources.txt
 pieces/lsan-sources.txt
-pieces/mingw-arm-sources.txt
-pieces/mingw-generic-sources.txt
+pieces/mingw-aarch64-sources.txt
 pieces/mingw-winpthreads-sources.txt
-pieces/mingw-x86-sources.txt
+pieces/mingw-x86_64-sources.txt
 pieces/sanitizer-common-sources.txt
 pieces/sanitizer-coverage-sources.txt
 pieces/sanitizer-thunk-sources.txt

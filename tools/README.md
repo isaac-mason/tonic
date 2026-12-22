@@ -6,7 +6,7 @@ These regenerate the data under `lib/libc`. They are built with `cmake -DTONIC_B
 |---|---|---|
 | `update_glibc <glibc source> <tonic>` | a glibc source tree | `lib/libc/glibc` and `lib/libc/include/generic-glibc` |
 | `update_glibc_symbols <dir> <tonic>` | the libraries of one glibc package per version and architecture, as `<dir>/<version>-<arch>` | `lib/libc/glibc/symbol-changes` |
-| `update_mingw <tonic> <mingw-w64 source>` | a mingw-w64 source tree | `lib/libc/mingw` |
+| `update_mingw <tonic> <mingw-w64 source> <headers build>` | a mingw-w64 source tree and its configured `mingw-w64-headers` | `lib/libc/mingw`, `lib/libc/include/any-windows-any` and `tools/pieces/mingw-*-sources.txt` |
 | `update_linux_headers --search-path <dir> --out <dir>` | `make headers_install` output per architecture, as `<dir>/<arch>/include` | `any-linux-any` and one `<arch>-linux-any` per architecture |
 | `extract_pkg <package> <directory> <path> [--only <path>]...` | a macOS installer package and a path in its payload | the files below `<path>` |
 | `fetch_macos_headers --include <SDK>/usr/include --frameworks <SDK>/System/Library/Frameworks --out <directory> <depfile>...` | dependency files from preprocessing `tools/macos-headers.c` per architecture | the SDK headers they list, united, as `any-darwin-any` |
@@ -41,7 +41,7 @@ The generated data lives in `lib/libc`: `glibc`, `musl` and `mingw` hold upstrea
 
 ### mingw-w64
 
-1. `./update mingw <commit>` updates `mingw_commit` in `pins` and rewrites `lib/libc/mingw` through `update_mingw`.
+1. `./update mingw <commit>` updates `mingw_commit` in `pins` and rewrites `lib/libc/mingw`, `lib/libc/include/any-windows-any` and `tools/pieces/mingw-*-sources.txt`.
 2. `./update --check mingw`.
 
 ### Linux kernel headers

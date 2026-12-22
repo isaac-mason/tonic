@@ -202,13 +202,23 @@ EOF
 )
 
 failed=0
+mkdir -p lib/libc/include/any-windows-any tools/pieces "build/upstream/mingw-w64-$mingw_commit/mingw-w64-headers"
+echo '#!/bin/sh' > "build/upstream/mingw-w64-$mingw_commit/mingw-w64-headers/configure"
+echo crt/fixture.c > tools/pieces/mingw-x86_64-sources.txt
 for component in glibc mingw; do
     echo original > "lib/libc/$component/header.h"
+    echo header > lib/libc/include/any-windows-any/header.h
     cat > "build/tools/update_$component" <<'EOF'
 #!/bin/sh
 if [ "$failure" = generator ]; then
     echo "fixture generator failed" >&2
     exit 23
+fi
+if [ "${0##*/}" = update_mingw ]; then
+    test -d "$3"
+    mkdir -p "$1/tools/pieces"
+    echo crt/fixture.c > "$1/tools/pieces/mingw-x86_64-sources.txt"
+    echo header > "$1/lib/libc/include/any-windows-any/header.h"
 fi
 EOF
     chmod +x "build/tools/update_$component"
@@ -223,6 +233,22 @@ EOF
         fi
     done
 done
+reject_mingw() {
+    if failure=none ./update --check mingw > log 2>&1 || grep -q '^ok:' log || ! grep -Fq "$2" log; then
+        echo "mingw: $1 was accepted" >&2
+        cat log >&2
+        failed=1
+    fi
+}
+echo stale > lib/libc/include/any-windows-any/header.h
+reject_mingw "a stale header" "differs: lib/libc/include/any-windows-any"
+echo header > lib/libc/include/any-windows-any/header.h
+echo crt/extra.c >> tools/pieces/mingw-x86_64-sources.txt
+reject_mingw "a stale source list" "differs: tools/pieces/mingw-x86_64-sources.txt"
+echo crt/fixture.c > tools/pieces/mingw-x86_64-sources.txt
+echo crt/extra.c > tools/pieces/mingw-extra-sources.txt
+reject_mingw "a source list nothing generates" "not generated: tools/pieces/mingw-extra-sources.txt"
+rm tools/pieces/mingw-extra-sources.txt
 
 # A source that exists but cannot be copied must not preserve a stale header.
 c++ -std=c++17 tools/update_glibc.cpp -o build/tools/update_glibc

@@ -94,6 +94,25 @@ generate_builtins() {
     done
 }
 
+check_lists() {
+    lists_status=0
+    for list in "$2"/*.txt; do
+        list_name=${list##*/}
+        if ! cmp -s "$1/$list_name" "$list"; then
+            echo "differs: tools/pieces/$list_name"
+            diff -u "$1/$list_name" "$list" || true
+            lists_status=1
+        fi
+    done
+    for list_name in $3; do
+        if [ ! -f "$2/$list_name" ]; then
+            echo "not generated: tools/pieces/$list_name"
+            lists_status=1
+        fi
+    done
+    return $lists_status
+}
+
 check_llvm_inventory() {
     source=$1
     inventory_status=0
@@ -302,7 +321,11 @@ generate_mingw() {
     commit=$2
     fetch_source mingw-w64 https://github.com/mingw-w64/mingw-w64.git "$commit" "$commit"
     build_tools update_mingw
-    run_generator "$build/tools/update_mingw" "$dest" "$source_dir"
+    headers=$(mktemp -d)
+    (cd "$headers" && run_generator sh "$source_dir/mingw-w64-headers/configure" --host=x86_64-w64-mingw32 \
+        --prefix=/ --with-default-msvcrt=ucrt CC=false && rm -f "$generator_log")
+    run_generator "$build/tools/update_mingw" "$dest" "$source_dir" "$headers"
+    rm -rf "$headers"
     tail -n 5 "$generator_log"
     rm -f "$generator_log"
 }
@@ -458,10 +481,11 @@ component_mingw() {
     ref=${2:-$mingw_commit}
     if [ "$mode" = check ]; then
         scratch=$(mktemp -d)
-        copy_into "$root" "$scratch" mingw
+        copy_into "$root" "$scratch" "mingw include/any-windows-any"
         generate_mingw "$scratch" "$mingw_commit"
         result=0
-        differences "$root" "$scratch" mingw || result=1
+        differences "$root" "$scratch" "mingw include/any-windows-any" || result=1
+        check_lists "$root/tools/pieces" "$scratch/tools/pieces" "$(cd "$root/tools/pieces" && ls | sed -n '/^mingw-.*\.txt$/p')" || result=1
         rm -rf "$scratch"
         return $result
     fi
@@ -471,6 +495,7 @@ component_mingw() {
         commit=$(resolve_tag https://github.com/mingw-w64/mingw-w64.git "$ref")
     fi
     generate_mingw "$root" "$commit"
+    sh "$root/tools/stage-pieces.sh" --list > "$root/tools/pieces/staged.txt"
     set_pin mingw_commit "$commit"
 }
 

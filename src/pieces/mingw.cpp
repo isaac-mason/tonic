@@ -67,10 +67,7 @@ bool buildMingw(const PieceContext &context, const PieceRequest &request, CacheE
     } else {
         recipe.kind = "mingw-mingw32";
         std::vector<std::string> sources;
-        if (!readSourceList(context.sysroot.library + "/pieces/mingw-generic-sources.txt", sources, error))
-            return false;
-        std::string archList = target.arch == Arch::X86_64 ? "mingw-x86-sources.txt" : "mingw-arm-sources.txt";
-        if (!readSourceList(context.sysroot.library + "/pieces/" + archList, sources, error))
+        if (!readSourceList(context.sysroot.library + "/pieces/mingw-" + archName(target.arch) + "-sources.txt", sources, error))
             return false;
         for (const std::string &source : sources) {
             PieceCompile compile;
