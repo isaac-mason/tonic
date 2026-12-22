@@ -6,6 +6,7 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 . "$root/pins"
 . "$root/tools/fetch.sh"
 . "$root/tests/host.sh"
+. "$root/tests/rows.sh"
 output=${2:-$(mktemp -d)}
 mkdir -p "$output"
 output=$(cd "$output" && pwd)
@@ -18,7 +19,7 @@ esac
 projects=${TONIC_REAL_PROJECTS:-"zstd sqlite box2d $host_projects"}
 targets=${TONIC_REAL_TARGETS:-"aarch64-macos x86_64-macos x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu.2.28 aarch64-linux-gnu.2.38 x86_64-windows-gnu aarch64-windows-gnu"}
 duration=${TONIC_REAL_SECONDS:-20}
-jobs=${TONIC_REAL_JOBS:-4}
+jobs=${TONIC_REAL_JOBS:-2}
 
 fetch_source() {
     source_name=$1
@@ -189,7 +190,18 @@ shared_library() {
 . "$root/tests/real/yaml-cpp.sh"
 
 python=$(command -v python3 || command -v python)
-failed=0
+
+build_target() {
+    sources=$3
+    failed=0
+    "$(echo "$1" | tr - _)_target" "$2"
+    return $failed
+}
+
+if [ "${TONIC_REAL_FETCH_ONLY:-0}" != 1 ]; then
+    for target in $targets; do make_tools "$target"; done
+fi
+begin_rows "$output/rows"
 for project in $projects; do
     case $project in
     zstd)
@@ -221,8 +233,8 @@ for project in $projects; do
             if [ -z "${TONIC_REAL_TARGETS:-}" ] && [ "$(target_os "$target")" != "$host_os" ]; then continue; fi
             ;;
         esac
-        make_tools "$target"
-        "$(echo "$project" | tr - _)_target" "$target"
+        row build_target "$project" "$target" "$sources"
     done
 done
-exit $failed
+run_rows
+[ "$rows_failed" -eq 0 ]
