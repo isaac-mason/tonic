@@ -97,6 +97,7 @@ add_executable(tonic
     ${CMAKE_CURRENT_BINARY_DIR}/piece_families.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/piece_identity.cpp
     src/target.cpp
+    src/windows_paths.cpp
     src/sysroot.cpp
     src/glibc_stubs.cpp
     src/mingw_implibs.cpp
