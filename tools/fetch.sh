@@ -49,6 +49,7 @@ archive_url() {
         mimalloc) printf 'https://codeload.github.com/microsoft/mimalloc/tar.gz/%s\n' "$2" ;;
         sqlite) printf 'https://sqlite.org/%s/sqlite-src-%s.zip\n' "${sqlite_year:?}" "$2" ;;
         sqlite_amalgamation) printf 'https://sqlite.org/%s/sqlite-amalgamation-%s.zip\n' "${sqlite_year:?}" "$2" ;;
+        jq) printf 'https://github.com/jqlang/jq/releases/download/jq-%s/jq-%s.tar.gz\n' "$2" "$2" ;;
         box2d) printf 'https://github.com/erincatto/box2d/archive/refs/tags/v%s.tar.gz\n' "$2" ;;
     esac
 }

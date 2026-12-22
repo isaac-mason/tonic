@@ -48,7 +48,7 @@ if [ "${TONIC_BAR_REUSE:-0}" != 1 ]; then
         }
     done
 fi
-TONIC_REAL_FETCH_ONLY=1 tests/real/run.sh "$tonic" "$work/real"
+TONIC_REAL_FETCH_ONLY=1 TONIC_REAL_PROJECTS="zstd sqlite box2d" tests/real/run.sh "$tonic" "$work/real"
 
 "$python" -B tests/bar/matrix.py "$tonic" "$work/matrix" "$results"
 tests/run-programs.sh "$work/programs" tests/bar/targets.txt > "$results/runs.txt" || :

@@ -9,7 +9,12 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 output=${2:-$(mktemp -d)}
 mkdir -p "$output"
 output=$(cd "$output" && pwd)
-projects=${TONIC_REAL_PROJECTS:-"zstd sqlite box2d"}
+host_projects=
+case $host_os in
+linux) host_projects="jq" ;;
+macos) host_projects="jq" ;;
+esac
+projects=${TONIC_REAL_PROJECTS:-"zstd sqlite box2d $host_projects"}
 targets=${TONIC_REAL_TARGETS:-"aarch64-macos x86_64-macos x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu.2.28 aarch64-linux-gnu.2.38 x86_64-windows-gnu aarch64-windows-gnu"}
 duration=${TONIC_REAL_SECONDS:-20}
 jobs=${TONIC_REAL_JOBS:-4}
@@ -154,6 +159,32 @@ box2d_target() {
     report box2d "$target" $status
 }
 
+triple_of() {
+    case $1 in
+    x86_64-macos*) echo x86_64-apple-darwin20 ;;
+    aarch64-macos*) echo aarch64-apple-darwin20 ;;
+    *-windows-gnu) echo "${1%%-*}-w64-mingw32" ;;
+    *-linux-gnu*) echo "${1%%-*}-linux-gnu" ;;
+    *) echo "$1" ;;
+    esac
+}
+
+shared_library() {
+    case $3 in
+    *macos*) pattern="lib$2.*.dylib" ;;
+    *windows*) pattern="lib$2*.dll" ;;
+    *) pattern="lib$2.so.*" ;;
+    esac
+    found=$(find "$1" -type f -name "$pattern")
+    if [ -z "$found" ]; then
+        echo "real: $target built no shared $2 library" >> "$work/build.log"
+        return 1
+    fi
+    printf '%s\n' "$found"
+}
+
+. "$root/tests/real/jq.sh"
+
 failed=0
 for project in $projects; do
     case $project in
@@ -169,11 +200,19 @@ for project in $projects; do
     box2d)
         fetch_source box2d "box2d-$box2d_version.tar.gz" "$box2d_sha256" "$(archive_url box2d "$box2d_version")"
         ;;
+    jq)
+        fetch_source jq "jq-$jq_version.tar.gz" "$jq_sha256" "$(archive_url jq "$jq_version")"
+        ;;
     esac
     if [ "${TONIC_REAL_FETCH_ONLY:-0}" = 1 ]; then continue; fi
     for target in $targets; do
-        if [ "$project" != box2d ]; then make_tools "$target"; fi
-        "${project}_target" "$target"
+        case $project in
+        jq)
+            if [ -z "${TONIC_REAL_TARGETS:-}" ] && [ "$(target_os "$target")" != "$host_os" ]; then continue; fi
+            ;;
+        esac
+        make_tools "$target"
+        "$(echo "$project" | tr - _)_target" "$target"
     done
 done
 exit $failed

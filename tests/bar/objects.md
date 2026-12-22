@@ -13,7 +13,7 @@ The reference was unmodified Clang 23.1.8 at `8bd1f7f0e77138b8a5a310dd1d74e74510
 Set `old`, `tonic` and `clang` to the original tonic, the corrected tonic and the reference executable. Keep each tonic beside its own `lib`. Run these commands from the root of the corrected checkout.
 
 ```sh
-TONIC_REAL_FETCH_ONLY=1 tests/real/run.sh "$tonic" build/r3
+TONIC_REAL_FETCH_ONLY=1 TONIC_REAL_PROJECTS="zstd sqlite box2d" tests/real/run.sh "$tonic" build/r3
 mkdir -p build/r3/before build/r3/after
 python3 -B tests/bar/compile.py "$old" "$clang" build/r3/source build/r3/before
 # The original driver exits 1 after saving all the comparisons.
