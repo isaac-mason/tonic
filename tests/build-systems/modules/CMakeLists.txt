@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.28)
+project(modules CXX)
+set(CMAKE_CXX_STANDARD 20)
+add_executable(main main.cpp)
+target_sources(main PRIVATE FILE_SET CXX_MODULES FILES answer.cppm)

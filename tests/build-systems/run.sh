@@ -139,6 +139,23 @@ build_cmake() {
     check_install
 }
 
+prepare_decoys() {
+    version=$("$tonic" --version | sed -n 's/.*clang version \([0-9]*\.[0-9]*\)\..*/\1/p')
+    decoys=$output/decoys
+    mkdir -p "$decoys"
+    for name in clang-scan-deps "clang-scan-deps${version%.*}" "clang-scan-deps-${version%.*}" "clang-scan-deps-$version"; do
+        printf '#!/bin/sh\necho "$0 is not the scanner of tonic" >&2\nexit 1\n' > "$decoys/$name"
+        chmod +x "$decoys/$name"
+    done
+}
+
+build_cmake_scanned() {
+    checked configure env PATH="$(cd "$decoys" && pwd):$PATH" cmake -G Ninja -S "$here/$mode" -B "$work/build" \
+        -DCMAKE_TOOLCHAIN_FILE="$root/cmake/tonic.cmake" -DTONIC_EXECUTABLE="$tonic" -DTONIC_TARGET="$target" -DCMAKE_BUILD_TYPE=Release || return 1
+    checked build cmake --build "$work/build" -j "$jobs" || return 1
+    run_program "$work/build" "main$extension"
+}
+
 meson_system() {
     case $1 in
     macos) echo darwin ;;
@@ -287,7 +304,8 @@ each_target() {
 
 for system in $required; do
     case $system in
-    cmake | meson | autotools) wanted="$wanted $system-static $system-shared" ;;
+    cmake) wanted="$wanted cmake-static cmake-shared cmake-scan cmake-modules" ;;
+    meson | autotools) wanted="$wanted $system-static $system-shared" ;;
     make) wanted="$wanted make-both" ;;
     cargo) wanted="$wanted cargo-release" ;;
     cgo) wanted="$wanted cgo-exe cgo-pie" ;;
@@ -298,6 +316,8 @@ for system in $systems; do
     cmake)
         need cmake ninja || continue
         each_target "static shared" build_cmake
+        prepare_decoys
+        each_target "scan modules" build_cmake_scanned
         if [ -z "${TONIC_BUILD_SYSTEMS_TARGETS:-}" ]; then
             mode=static extension=
             for target in wasm32-freestanding wasm64-freestanding x86_64-linux-none aarch64-linux-none; do

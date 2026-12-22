@@ -29,6 +29,8 @@ MemorySanitizer | runtimes.txt | * memory | | linux-musl linux-gnu linux-gnu.old
 fuzzer | runtimes.txt | * fuzzer | macos | linux-musl linux-gnu linux-gnu.old windows-gnu
 profile | runtimes.txt | * profile | linux-musl linux-gnu linux-gnu.old macos windows-gnu |
 coverage | runtimes.txt | * coverage | linux-musl linux-gnu linux-gnu.old macos windows-gnu |
+CMake, C++20 sources | build-systems.txt | cmake * scan | linux-musl linux-gnu macos windows-gnu |
+CMake, C++20 modules | build-systems.txt | cmake * modules | linux-musl linux-gnu macos windows-gnu |
 CMake, static | build-systems.txt | cmake * static | linux-musl linux-gnu macos windows-gnu |
 CMake, shared | build-systems.txt | cmake * shared | linux-musl linux-gnu macos windows-gnu |
 Meson, static | build-systems.txt | meson * static | linux-musl linux-gnu macos windows-gnu |

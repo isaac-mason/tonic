@@ -262,6 +262,7 @@ class Package(Fixture):
         super().setUp()
         (self.repo / "tools").mkdir()
         shutil.copy2(REPO / "tools/licence_files.sh", self.repo / "tools")
+        shutil.copy2(REPO / "cmake/linker-names.txt", self.repo / "cmake")
         names = subprocess.run(["sh", "tools/licence_files.sh"], cwd=self.repo, check=True, stdout=subprocess.PIPE,
                                text=True).stdout.split()
         self.licences = {name: b"staged" if name.startswith("lib/llvm/") else (REPO / name).read_bytes()
@@ -284,6 +285,10 @@ class Package(Fixture):
         (tree / "lib").mkdir(parents=True)
         (tree / executable).write_bytes(b"compiler")
         (tree / "lib" / "marker").write_text("lib")
+        self.tools = (REPO / "cmake/linker-names.txt").read_text().split() + ["clang-scan-deps", "clang-scan-deps-1.2"]
+        self.tools = [name + Path(executable).suffix for name in self.tools]
+        for name in self.tools:
+            (tree / name).write_bytes(b"tool")
         for name, text in self.licences.items():
             (tree / name).parent.mkdir(parents=True, exist_ok=True)
             (tree / name).write_bytes(text)
@@ -383,6 +388,8 @@ class Package(Fixture):
         verify = ("bash", ".github/scripts/verify-release.sh")
         self.accept(self.run_script(*verify, host))
         self.assertIn(f"/{executable}\n", self.output.read_text())
+        unpacked = next((self.repo / "dist/tree").iterdir())
+        self.assertEqual([name for name in self.tools if not (unpacked / name).exists()], [])
         manifest = self.repo / "dist" / f"tonic-{host}.build.json"
         llvm = BUILT_LLVM[builder]
         seed = {"run_id": 77, "head_sha": self.sha, "inputs": "c" * 64, "artifacts": {f"tonic-{builder}": A, llvm: B}}

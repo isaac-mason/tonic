@@ -1,0 +1,17 @@
+diff --git a/src/command_line.cpp b/src/command_line.cpp
+index 3b4aab3..dac2e41 100644
+--- a/src/command_line.cpp
++++ b/src/command_line.cpp
+@@ -43,9 +43,9 @@ std::vector<types::ID> inputTypes(const CommandLine &line) {
+             types::ID type = forced;
+             if (type == types::TY_INVALID && extension.consume_front(".")) {
+                 type = types::lookupTypeForExtension(extension);
+-                if (line.cxxMode && type != types::TY_INVALID) {
+-                    type = types::lookupCXXTypeForCType(type);
+-                }
++            }
++            if (line.cxxMode && type != types::TY_INVALID) {
++                type = types::lookupCXXTypeForCType(type);
+             }
+             result.push_back(type);
+         }

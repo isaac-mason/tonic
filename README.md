@@ -7,6 +7,7 @@ A C and C++ toolchain in one executable, built on clang, lld and LLVM at a pinne
     tonic cc -target aarch64-macos hello.c -o hello
     tonic c++ -target x86_64-windows-gnu app.cpp -o app.exe
     tonic ld.lld | ld64.lld | lld-link | wasm-ld
+    tonic clang-scan-deps -format=p1689 -- tonic c++ -target aarch64-macos -std=c++20 -c app.cpp -o app.o
     tonic ar | ranlib | dlltool | lib | objcopy | rc
 
 Targets are `<arch>-<os>[-<abi>]`: `x86_64-linux-musl`, `aarch64-linux-gnu`, `x86_64-macos`, `aarch64-windows-gnu`,

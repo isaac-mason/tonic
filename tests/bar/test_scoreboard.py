@@ -25,7 +25,7 @@ def fixture(root):
     def write(name, text):
         (directory / name).write_text(text)
 
-    tools = "cc c++ ld.lld ld64.lld lld-link wasm-ld ar ranlib objcopy rc dlltool lib"
+    tools = "cc c++ ld.lld ld64.lld lld-link wasm-ld ar ranlib objcopy rc dlltool lib clang-scan-deps"
     cache = dict(cold="", warm="", pieces=4, reused=4)
     builds = dict(targets={}, glibc={}, prebuilt=[], cache=cache, tools=dict.fromkeys(tools.split(), ""))
     runs = []

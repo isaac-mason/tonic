@@ -65,6 +65,7 @@ def check_tools(tonic, directory):
         ("rc /fo unit.res unit.rc", "unit.res"),
         ("dlltool -m i386:x86-64 -d unit.def -l probe.a", "probe.a"),
         ("lib /out:unit.lib win.obj", "unit.lib"),
+        ("clang-scan-deps -format=p1689 -o unit.ddi -- tonic c++ -target x86_64-linux-musl -c unit.cpp -o cxx.o", "unit.ddi"),
     ]
     results = {}
     for command, output in tools:

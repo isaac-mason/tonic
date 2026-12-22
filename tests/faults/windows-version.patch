@@ -1,14 +1,15 @@
 diff --git a/src/driver.cpp b/src/driver.cpp
+index 7bcfbb6..6fd5d61 100644
 --- a/src/driver.cpp
 +++ b/src/driver.cpp
-@@ -193,9 +193,7 @@
-         };
-         auto addDefines = [&](const std::vector<std::string> &defines) {
-             for (const std::string &define : defines) {
--                if (!definesMacro(line, define)) {
--                    added.push_back(define);
--                }
-+                added.push_back(define);
-             }
-         };
-         if (cxx && headers.cxx && target.libc != Libc::None) {
+@@ -188,9 +188,7 @@ std::vector<std::string> systemHeaderArguments(const CommandLine &line, const Ta
+     };
+     auto addDefines = [&](const std::vector<std::string> &defines) {
+         for (const std::string &define : defines) {
+-            if (!definesMacro(line, define)) {
+-                added.push_back(define);
+-            }
++            added.push_back(define);
+         }
+     };
+     if (cxx && headers.cxx && target.libc != Libc::None) {

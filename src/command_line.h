@@ -57,6 +57,7 @@ struct SystemHeaders {
 
 CommandLine parseCommandLine(llvm::ArrayRef<const char *> arguments, bool clMode, bool cxxMode);
 bool stopsBeforeLinking(const CommandLine &line);
+bool hasCxxInput(const CommandLine &line);
 bool compilesCxx(const CommandLine &line);
 void silenceHandledOptions(CommandLine &line, const Target &target, bool linking);
 bool enablesSanitizer(const CommandLine &line, llvm::StringRef name);

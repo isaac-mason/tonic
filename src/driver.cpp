@@ -179,44 +179,47 @@ void clearHostEnvironment() {
     }
 }
 
-void addSystemHeaders(Compilation &compilation, const CommandLine &line, const Target &target, const Sysroot &sysroot, bool keepStaticMacro) {
+std::vector<std::string> systemHeaderArguments(const CommandLine &line, const Target &target, const Sysroot &sysroot, bool cxx) {
     SystemHeaders headers = systemHeaders(line);
+    std::vector<std::string> added;
+    auto addDirectory = [&](const std::string &directory) {
+        added.push_back("-internal-isystem");
+        added.push_back(directory);
+    };
+    auto addDefines = [&](const std::vector<std::string> &defines) {
+        for (const std::string &define : defines) {
+            if (!definesMacro(line, define)) {
+                added.push_back(define);
+            }
+        }
+    };
+    if (cxx && headers.cxx && target.libc != Libc::None) {
+        addDirectory(sysroot.cxxHeaders);
+        addDirectory(sysroot.cxxabiHeaders);
+        addDefines(cxxDefines(target));
+    }
+    if (headers.builtin) {
+        addDirectory(sysroot.builtinHeaders);
+        addDirectory(sysroot.library + "/llvm/compiler-rt/include");
+    }
+    if (headers.libc) {
+        for (const std::string &directory : libcIncludeDirectories(sysroot, target)) {
+            addDirectory(directory);
+        }
+        addDefines(libcDefines(target));
+    }
+    return added;
+}
+
+void addSystemHeaders(Compilation &compilation, const CommandLine &line, const Target &target, const Sysroot &sysroot, bool keepStaticMacro) {
     for (Command &job : compilation.getJobs()) {
         const llvm::opt::ArgStringList &original = job.getArguments();
         if (original.empty() || llvm::StringRef(original.front()) != "-cc1") {
             continue;
         }
         bool cxx = llvm::any_of(job.getInputInfos(), [](const InputInfo &input) { return types::isCXX(input.getType()); });
-        std::vector<std::string> added;
-        auto addDirectory = [&](const std::string &directory) {
-            added.push_back("-internal-isystem");
-            added.push_back(directory);
-        };
-        auto addDefines = [&](const std::vector<std::string> &defines) {
-            for (const std::string &define : defines) {
-                if (!definesMacro(line, define)) {
-                    added.push_back(define);
-                }
-            }
-        };
-        if (cxx && headers.cxx && target.libc != Libc::None) {
-            addDirectory(sysroot.cxxHeaders);
-            addDirectory(sysroot.cxxabiHeaders);
-            addDefines(cxxDefines(target));
-        }
-        if (headers.builtin) {
-            addDirectory(sysroot.builtinHeaders);
-            addDirectory(sysroot.library + "/llvm/compiler-rt/include");
-        }
-        if (headers.libc) {
-            for (const std::string &directory : libcIncludeDirectories(sysroot, target)) {
-                addDirectory(directory);
-            }
-            addDefines(libcDefines(target));
-        }
-
         llvm::opt::ArgStringList arguments{original.front()};
-        for (const std::string &argument : added) {
+        for (const std::string &argument : systemHeaderArguments(line, target, sysroot, cxx)) {
             arguments.push_back(compilation.getArgs().MakeArgString(argument));
         }
         for (const char *argument : llvm::ArrayRef(original).drop_front()) {
@@ -265,6 +268,8 @@ bool runsLinker(const Command &job) {
     return job.getCreator().isLinkJob() && llvm::sys::path::stem(job.getExecutable()) != "wasm-opt";
 }
 
+int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<std::string> *command);
+
 }
 
 int runCompiler(const std::string &compiler, const std::vector<std::string> &arguments) {
@@ -277,6 +282,16 @@ int runCompiler(const std::string &compiler, const std::vector<std::string> &arg
 }
 
 int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
+    return runDriver(argv0, argc, argv, cpp, nullptr);
+}
+
+int driverCommand(const char *argv0, int argc, char **argv, bool cpp, std::vector<std::string> &command) {
+    return runDriver(argv0, argc, argv, cpp, &command);
+}
+
+namespace {
+
+int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<std::string> *command) {
     noteBottomOfStack();
     clearHostEnvironment();
     llvm::InitializeAllTargets();
@@ -293,7 +308,7 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
         return 1;
     }
     cpp = getDriverMode(program, llvm::ArrayRef(expanded).drop_front()) == "g++";
-    if (expanded.size() > 1 && expanded[1] && llvm::StringRef(expanded[1]).starts_with("-cc1")) {
+    if (!command && expanded.size() > 1 && expanded[1] && llvm::StringRef(expanded[1]).starts_with("-cc1")) {
         expanded[0] = self.c_str();
         return runIntegratedTool(expanded, fileSystem);
     }
@@ -423,6 +438,14 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
         arguments.push_back("-fno-sanitize-recover=all");
     }
 
+    if (command) {
+        arguments.push_back("-resource-dir");
+        arguments.push_back(sysroot.library);
+        for (const std::string &argument : systemHeaderArguments(line, target, sysroot, hasCxxInput(line))) {
+            arguments.push_back("-Xclang");
+            arguments.push_back(argument);
+        }
+    }
     arguments.push_back("--end-no-unused-arguments");
 
     llvm::SmallVector<const char *, 256> pointers;
@@ -442,6 +465,15 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
             pointers.push_back(silent ? "--start-no-unused-arguments" : "--end-no-unused-arguments");
         }
         pointers.push_back(word.lineEnd ? nullptr : word.text.c_str());
+    }
+    if (command) {
+        command->push_back(self);
+        for (const char *argument : llvm::ArrayRef(pointers).drop_front()) {
+            if (argument) {
+                command->push_back(argument);
+            }
+        }
+        return 0;
     }
 
     std::unique_ptr<DiagnosticOptions> diagnosticOptions = CreateAndPopulateDiagOpts(pointers);
@@ -570,7 +602,6 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     return status;
 }
 
-namespace {
 
 const char *artifactKindName(DiagnosticsEngine::Level Level) {
     switch (Level) {

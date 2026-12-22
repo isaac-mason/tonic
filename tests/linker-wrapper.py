@@ -42,6 +42,7 @@ STATUSES = [0, 1, 42, 255, 259, 0xC0000005, 0xFFFFFFFF]
 tonic = pathlib.Path(sys.argv[1]).resolve()
 root = pathlib.Path(__file__).resolve().parents[1]
 names = (root / "cmake/linker-names.txt").read_text().split()
+scanners = sorted(path.stem for path in tonic.parent.glob("clang-scan-deps*.exe"))
 failures = []
 
 
@@ -74,7 +75,7 @@ def pass_through(work):
     directory = work / "a folder \u00fc \u65e5\u672c"
     directory.mkdir()
     shutil.copy(work / "probe.exe", directory / "tonic.exe")
-    for name in names:
+    for name in names + scanners:
         shutil.copy(tonic.parent / f"{name}.exe", directory)
         wrapper = directory / f"{name}.exe"
         for tail in TAILS:

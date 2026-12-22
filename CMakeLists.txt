@@ -42,6 +42,10 @@ set(LLVM_DSYMUTIL_DIR ${CMAKE_CURRENT_SOURCE_DIR}/llvm-project/llvm/tools/dsymut
 set(LLVM_TARGET_DEFINITIONS ${LLVM_DSYMUTIL_DIR}/Options.td)
 tablegen(LLVM Options.inc -gen-opt-parser-defs EXTRA_INCLUDES ${LLVM_DSYMUTIL_DIR})
 
+set(CLANG_SCAN_DEPS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/llvm-project/clang/tools/clang-scan-deps)
+set(LLVM_TARGET_DEFINITIONS ${CLANG_SCAN_DEPS_DIR}/Opts.td)
+tablegen(LLVM Opts.inc -gen-opt-parser-defs EXTRA_INCLUDES ${CLANG_SCAN_DEPS_DIR})
+
 add_custom_target(ObjcopyOptsTableGen DEPENDS ${TABLEGEN_OUTPUT})
 
 file(GLOB PIECE_FAMILY_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/pieces/*.cpp")
@@ -113,6 +117,7 @@ add_executable(tonic
     src/cc1as_main.cpp
     src/ar_main.cpp
     src/objcopy_main.cpp
+    src/scan_deps_main.cpp
     src/macos_jobs.cpp
     src/runtime_exports.cpp
     src/runtimes.cpp
@@ -141,6 +146,7 @@ add_executable(tonic
     src/rc/source_mapping.cpp
     src/rc/utils.cpp
     src/rc/windows1252.cpp
+    ${CLANG_SCAN_DEPS_DIR}/ClangScanDeps.cpp
     ${LLVM_OBJCOPY_DIR}/llvm-objcopy.cpp
     ${LLVM_OBJCOPY_DIR}/ObjcopyOptions.cpp
     ${LLVM_DSYMUTIL_DIR}/dsymutil.cpp
@@ -190,6 +196,11 @@ llvm_map_components_to_libnames(LLVM_DSYMUTIL_LIBRARIES DWARFLinker DWARFLinkerC
 
 target_link_libraries(tonic PRIVATE
     ${LLVM_OBJCOPY_LIBRARIES}
+    clangDependencyScanning
+    clangTooling
+    clangToolingCore
+    clangToolingInclusions
+    clangFormat
     clangFrontendTool
     clangFrontend
     clangDriver
@@ -246,18 +257,21 @@ endif()
 
 install(TARGETS tonic RUNTIME DESTINATION .)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS cmake/linker-names.txt)
-file(STRINGS cmake/linker-names.txt linker_names)
+file(STRINGS cmake/linker-names.txt tool_names)
+list(APPEND tool_names clang-scan-deps "clang-scan-deps-${LLVM_VERSION_MAJOR}.${LLVM_VERSION_MINOR}")
+list(JOIN tool_names "\n" tool_name_lines)
+file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/tool-names.txt" CONTENT "${tool_name_lines}\n" NEWLINE_STYLE LF)
 if(WIN32)
     target_sources(tonic PRIVATE src/windows_strdup.cpp)
     add_executable(linker-wrapper src/linker_wrapper.c)
     add_dependencies(tonic linker-wrapper)
-    foreach(name IN LISTS linker_names)
+    foreach(name IN LISTS tool_names)
         add_custom_command(TARGET linker-wrapper POST_BUILD
             COMMAND "${CMAKE_COMMAND}" -E copy "$<TARGET_FILE:linker-wrapper>" "$<TARGET_FILE_DIR:linker-wrapper>/${name}.exe")
         install(PROGRAMS "$<TARGET_FILE_DIR:linker-wrapper>/${name}.exe" DESTINATION .)
     endforeach()
 else()
-    foreach(name IN LISTS linker_names)
+    foreach(name IN LISTS tool_names)
         add_custom_command(TARGET tonic POST_BUILD
             COMMAND "${CMAKE_COMMAND}" -E create_symlink tonic "$<TARGET_FILE_DIR:tonic>/${name}")
         install(FILES "$<TARGET_FILE_DIR:tonic>/${name}" DESTINATION .)

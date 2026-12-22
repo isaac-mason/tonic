@@ -29,7 +29,7 @@ BINARIES = {
     "aarch64-linux": f"LLVM-{VERSION}-Linux-ARM64.tar.zst",
     "x86_64-linux": f"LLVM-{VERSION}-Linux-X64.tar.zst",
 }
-TOOLS = set("cc c++ ld.lld ld64.lld lld-link wasm-ld ar ranlib objcopy rc dlltool lib".split())
+TOOLS = set("cc c++ ld.lld ld64.lld lld-link wasm-ld ar ranlib objcopy rc dlltool lib clang-scan-deps".split())
 WASM = {"wasm32-freestanding", "wasm64-freestanding"}
 MAC11 = ["x86_64-macos.11.0", "aarch64-macos.11.0"]
 CORPORA = {"sqlite": 1, "cxx": 9, "real": 125}

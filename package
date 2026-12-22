@@ -31,10 +31,11 @@ stage=$output/stage
 rm -rf "$stage"
 mkdir -p "$stage/$name/cmake"
 cp "$input/$executable" "$stage/$name/$executable"
-for linker in $(tr -d '\r' < "$root/cmake/linker-names.txt"); do
+scanners=$(cd "$input" && ls -d clang-scan-deps*)
+for tool in $(tr -d '\r' < "$root/cmake/linker-names.txt") $(printf '%s\n' "$scanners" | sed 's/\.exe$//'); do
     case $format in
-        tar.xz) ln -s "$executable" "$stage/$name/$linker" ;;
-        zip) cp "$input/$linker.exe" "$stage/$name/$linker.exe" ;;
+        tar.xz) ln -s "$executable" "$stage/$name/$tool" ;;
+        zip) cp "$input/$tool.exe" "$stage/$name/$tool.exe" ;;
     esac
 done
 cp -R "$input/lib" "$stage/$name/lib"

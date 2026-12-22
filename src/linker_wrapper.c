@@ -32,7 +32,7 @@ static const wchar_t *after_program(const wchar_t *line) {
 }
 
 static int fail(const char *what) {
-    fprintf(stderr, "tonic linker: %s (error %lu)\n", what, GetLastError());
+    fprintf(stderr, "tonic: %s (error %lu)\n", what, GetLastError());
     return 1;
 }
 

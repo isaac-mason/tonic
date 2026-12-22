@@ -43,9 +43,9 @@ std::vector<types::ID> inputTypes(const CommandLine &line) {
             types::ID type = forced;
             if (type == types::TY_INVALID && extension.consume_front(".")) {
                 type = types::lookupTypeForExtension(extension);
-            }
-            if (line.cxxMode && type != types::TY_INVALID) {
-                type = types::lookupCXXTypeForCType(type);
+                if (line.cxxMode && type != types::TY_INVALID) {
+                    type = types::lookupCXXTypeForCType(type);
+                }
             }
             result.push_back(type);
         }
@@ -301,10 +301,14 @@ bool stopsBeforeLinking(const CommandLine &line) {
     });
 }
 
-bool compilesCxx(const CommandLine &line) {
-    return line.cxxMode || llvm::any_of(inputTypes(line), [](types::ID type) {
+bool hasCxxInput(const CommandLine &line) {
+    return llvm::any_of(inputTypes(line), [](types::ID type) {
         return type != types::TY_INVALID && types::isCXX(type);
     });
+}
+
+bool compilesCxx(const CommandLine &line) {
+    return line.cxxMode || hasCxxInput(line);
 }
 
 void silenceHandledOptions(CommandLine &line, const Target &target, bool linking) {

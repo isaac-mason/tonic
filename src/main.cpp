@@ -19,7 +19,7 @@ extern "C" int tonic_objcopy_main(int, char **);
 namespace {
 
 int usage() {
-    fprintf(stderr, "usage: tonic <--version|cc|c++|ar|ranlib|dlltool|lib|objcopy|ld.lld|ld64.lld|lld-link|wasm-ld|rc> [arguments]\n");
+    fprintf(stderr, "usage: tonic <--version|cc|c++|ar|ranlib|dlltool|lib|objcopy|ld.lld|ld64.lld|lld-link|wasm-ld|rc|clang-scan-deps> [arguments]\n");
     return 1;
 }
 
@@ -29,6 +29,10 @@ int rcExecutableMarker() {
 
 bool isLinkerName(llvm::StringRef name) {
     return name == "ld.lld" || name == "ld64.lld" || name == "lld-link" || name == "wasm-ld";
+}
+
+bool isScannerName(llvm::StringRef name) {
+    return name.consume_front("clang-scan-deps") && (name.empty() || name.front() == '-');
 }
 
 }
@@ -41,6 +45,9 @@ int main(int argc, char **argv) {
         std::string name = invoked.str();
         argv[0] = name.data();
         return lldMain(argc, argv);
+    }
+    if (isScannerName(invoked)) {
+        return scanDepsMain(argv[0], argc - 1, argv + 1);
     }
     if (argc < 2) {
         return usage();
@@ -67,6 +74,9 @@ int main(int argc, char **argv) {
     }
     if (isLinkerName(command)) {
         return lldMain(argc - 1, argv + 1);
+    }
+    if (isScannerName(command)) {
+        return scanDepsMain(argv[0], argc - 2, argv + 2);
     }
     if (strcmp(command, "rc") == 0) {
         if (argc == 2) {

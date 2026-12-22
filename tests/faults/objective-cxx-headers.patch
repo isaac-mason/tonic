@@ -1,12 +1,13 @@
 diff --git a/src/driver.cpp b/src/driver.cpp
+index 7bcfbb6..cf62c84 100644
 --- a/src/driver.cpp
 +++ b/src/driver.cpp
-@@ -185,7 +185,7 @@
+@@ -217,7 +217,7 @@ void addSystemHeaders(Compilation &compilation, const CommandLine &line, const T
          if (original.empty() || llvm::StringRef(original.front()) != "-cc1") {
              continue;
          }
 -        bool cxx = llvm::any_of(job.getInputInfos(), [](const InputInfo &input) { return types::isCXX(input.getType()); });
 +        bool cxx = line.cxxMode;
-         std::vector<std::string> added;
-         auto addDirectory = [&](const std::string &directory) {
-             added.push_back("-internal-isystem");
+         llvm::opt::ArgStringList arguments{original.front()};
+         for (const std::string &argument : systemHeaderArguments(line, target, sysroot, cxx)) {
+             arguments.push_back(compilation.getArgs().MakeArgString(argument));

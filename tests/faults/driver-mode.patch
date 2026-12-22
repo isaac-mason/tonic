@@ -1,12 +1,12 @@
 diff --git a/src/driver.cpp b/src/driver.cpp
-index 037e081..2497a9f 100644
+index 7bcfbb6..95d29cb 100644
 --- a/src/driver.cpp
 +++ b/src/driver.cpp
-@@ -291,7 +291,6 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
+@@ -307,7 +307,6 @@ int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<st
          llvm::errs() << "tonic: " << toString(std::move(error)) << '\n';
          return 1;
      }
 -    cpp = getDriverMode(program, llvm::ArrayRef(expanded).drop_front()) == "g++";
-     if (expanded.size() > 1 && expanded[1] && llvm::StringRef(expanded[1]).starts_with("-cc1")) {
+     if (!command && expanded.size() > 1 && expanded[1] && llvm::StringRef(expanded[1]).starts_with("-cc1")) {
          expanded[0] = self.c_str();
          return runIntegratedTool(expanded, fileSystem);
