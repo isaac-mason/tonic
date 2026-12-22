@@ -126,6 +126,11 @@ for target in $targets; do
         place_runtime libclang_rt.asan_osx_dynamic.dylib
         ;;
     esac
+    "$tonic" cc -target "$target" -fsanitize=address -### asan.c 2> "$output/asan-$target.trace"
+    if ! grep -q -- '-fsanitize-system-ignorelist=[^ ]*asan_ignorelist.txt' "$output/asan-$target.trace"; then
+        echo "$target: asan's own ignore list is not used"
+        failed=1
+    fi
     if [ "$host_os" = macos ] && [ "$(target_os "$target")" = macos ]; then
         paths=$(otool -l "$output/asan-c-$target$extension" | awk '/cmd LC_RPATH/ {getline; getline; print $2}')
         test "$paths" = '@executable_path'

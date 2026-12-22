@@ -16,3 +16,4 @@ llvm:compiler-rt/lib/sanitizer_common llvm/compiler-rt/lib/sanitizer_common
 llvm:compiler-rt/lib/interception llvm/compiler-rt/lib/interception
 llvm:compiler-rt/include llvm/compiler-rt/include
 llvm:compiler-rt/lib/builtins/assembly.h llvm/compiler-rt/lib/builtins/assembly.h
+llvm:compiler-rt/lib/asan/asan_ignorelist.txt share/asan_ignorelist.txt

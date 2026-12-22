@@ -75,3 +75,4 @@ ubsan-macos * link.defaults none c++ : the UndefinedBehaviorSanitizer runtime is
 ubsan-macos * link.rpath * none : the UndefinedBehaviorSanitizer runtime is linked statically
 asan-gnu,tsan-gnu,ubsan-gnu * link.flags --export-dynamic none : the reference has no runtime installed, so it finds no list of the runtime's exports
 asan-gnu,tsan-gnu,ubsan-gnu * link.flags none --dynamic-list=<own> : the reference has no runtime installed, so it finds no list of the runtime's exports
+asan-gnu,asan-macos * cc1.flags none -fsanitize-system-ignorelist=<own> : the reference has no runtime installed, so it finds no ignore list
