@@ -1,0 +1,63 @@
+#pragma once
+
+#include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/StringRef.h"
+#include "llvm/Option/ArgList.h"
+
+#include <string>
+#include <vector>
+
+#include "sysroot.h"
+#include "target.h"
+
+struct Word {
+    std::string text;
+    bool lineEnd = false;
+    bool dropped = false;
+};
+
+struct CommandLine {
+    llvm::opt::InputArgList parsed;
+    std::vector<Word> words;
+    bool cxxMode = false;
+
+    void drop(const llvm::opt::Arg &argument);
+    void drop(llvm::ArrayRef<unsigned> ids);
+    void replace(const llvm::opt::Arg &argument, const std::string &text);
+    std::vector<std::string> remaining() const;
+};
+
+struct LinkOptions {
+    bool shared = false;
+    bool relocatable = false;
+    bool pie = false;
+    bool staticLink = false;
+    bool dynamic = false;
+    bool startFiles = true;
+    bool compilerRuntime = true;
+    bool libc = true;
+    bool cxxLibrary = true;
+    bool cxx = false;
+    bool unwinder = false;
+    bool verbose = false;
+    bool staticMacro = true;
+    std::vector<std::string> importLibraries;
+};
+
+struct SystemHeaders {
+    bool builtin = true;
+    bool libc = true;
+    bool cxx = true;
+};
+
+CommandLine parseCommandLine(llvm::ArrayRef<const char *> arguments, bool clMode, bool cxxMode);
+bool stopsBeforeLinking(const CommandLine &line);
+bool compilesCxx(const CommandLine &line);
+bool enablesSanitizer(const CommandLine &line, llvm::StringRef name);
+bool definesMacro(const CommandLine &line, llvm::StringRef define);
+std::string takeTargetName(CommandLine &line);
+bool chooseLinker(CommandLine &line, const std::string &self, bool linking, std::string &error);
+SystemHeaders systemHeaders(const CommandLine &line);
+void applyMacosMinimum(const CommandLine &line, Target &target);
+bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &sysroot, bool linking, LinkOptions &link, std::string &error);
+std::vector<std::string> linkModeArguments(const LinkOptions &link, const Target &target);

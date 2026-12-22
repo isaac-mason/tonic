@@ -1,0 +1,15 @@
+[package]
+name = "answer"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "answer_shared"
+crate-type = ["cdylib"]
+
+[[bin]]
+name = "main"
+path = "src/main.rs"
+
+[profile.release]
+panic = "unwind"

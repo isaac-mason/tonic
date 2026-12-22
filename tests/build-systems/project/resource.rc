@@ -1,0 +1,14 @@
+#include <winver.h>
+
+1 VERSIONINFO
+FILEVERSION 1,2,3,4
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "ProductName", "tonic resource"
+        END
+    END
+END

@@ -10,6 +10,15 @@ std::string pieceIdentity() {
     return "tonic " + clang::getClangFullVersion() + " " + kPieceIdentity;
 }
 
+bool openPieceCache(PieceSession &session, const Sysroot &sysroot, std::string &error) {
+    if (session.cacheOpened)
+        return true;
+    if (!session.cache.open("", error) || !session.cache.addPrefix(1, sysroot.library, error))
+        return false;
+    session.cacheOpened = true;
+    return true;
+}
+
 bool resolvePiece(PieceSession &session, const Sysroot &sysroot, const PieceRequest &request, std::string &path,
                   std::string &error) {
     const PieceFamily *provider = nullptr;
@@ -39,12 +48,9 @@ bool resolvePiece(PieceSession &session, const Sysroot &sysroot, const PieceRequ
             return true;
         }
     }
-    if (!session.cacheOpened) {
-        if (!session.cache.open("", error)) {
-            error = "tonic: " + request.target.name + ": failed to build " + request.name + ": " + error;
-            return false;
-        }
-        session.cacheOpened = true;
+    if (!openPieceCache(session, sysroot, error)) {
+        error = "tonic: " + request.target.name + ": failed to build " + request.name + ": " + error;
+        return false;
     }
     PieceContext context{session.cache, sysroot, session.self, session.jobs, session};
     CacheEntry entry;

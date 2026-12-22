@@ -1,0 +1,382 @@
+#include "command_line.h"
+
+#include "clang/Basic/Sanitizers.h"
+#include "clang/Driver/Types.h"
+#include "clang/Options/Options.h"
+#include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/StringExtras.h"
+#include "llvm/Option/Arg.h"
+#include "llvm/Option/OptTable.h"
+#include "llvm/Support/FileSystem.h"
+#include "llvm/Support/Path.h"
+
+#include "libraries.h"
+#include "mingw_implibs.h"
+
+#include <utility>
+
+using llvm::opt::Arg;
+namespace options = clang::options;
+namespace types = clang::driver::types;
+
+namespace {
+
+bool matches(const Arg &argument, llvm::ArrayRef<unsigned> ids) {
+    return llvm::any_of(ids, [&](unsigned id) { return argument.getOption().matches(id); });
+}
+
+std::vector<types::ID> inputTypes(const CommandLine &line) {
+    std::vector<types::ID> result;
+    types::ID forced = types::TY_INVALID;
+    for (const Arg *argument : line.parsed) {
+        if (matches(*argument, {options::OPT_x})) {
+            llvm::StringRef name = argument->getValue();
+            forced = name == "none" ? types::TY_INVALID : types::lookupTypeForTypeSpecifier(argument->getValue());
+        } else if (matches(*argument, {options::OPT_INPUT})) {
+            llvm::StringRef extension = llvm::sys::path::extension(argument->getValue());
+            types::ID type = forced;
+            if (type == types::TY_INVALID && extension.consume_front(".")) {
+                type = types::lookupTypeForExtension(extension);
+            }
+            if (line.cxxMode && type != types::TY_INVALID) {
+                type = types::lookupCXXTypeForCType(type);
+            }
+            result.push_back(type);
+        }
+    }
+    return result;
+}
+
+bool isLinkerFlag(llvm::StringRef token, llvm::ArrayRef<const char *> names) {
+    return llvm::any_of(names, [&](const char *name) { return token == name; });
+}
+
+struct LibraryScan {
+    const Target &target;
+    const Sysroot &sysroot;
+    LinkOptions &link;
+    std::vector<std::string> directories;
+    std::vector<bool> saved;
+    bool staticOnly = false;
+    bool findsShared = false;
+
+    bool provides(llvm::StringRef name) {
+        LibraryKind kind = findLibrary(target, name, directories, staticOnly);
+        if (kind != LibraryKind::Missing) {
+            findsShared = findsShared || kind == LibraryKind::Shared;
+            return false;
+        }
+        switch (libraryRole(target, name)) {
+        case LibraryRole::Libc:
+            link.libc = true;
+            return true;
+        case LibraryRole::CompilerRuntime:
+            link.compilerRuntime = true;
+            return true;
+        case LibraryRole::Cxx:
+            link.cxx = true;
+            return true;
+        case LibraryRole::Unwinder:
+            link.unwinder = true;
+            return true;
+        case LibraryRole::CompilerRuntimeAndUnwinder:
+            link.compilerRuntime = true;
+            link.unwinder = true;
+            return true;
+        case LibraryRole::None:
+            break;
+        }
+        if (target.libc != Libc::Mingw || !mingwImportLibraryAvailable(target, sysroot, name.str())) {
+            return false;
+        }
+        if (!llvm::is_contained(link.importLibraries, name)) {
+            link.importLibraries.push_back(name.str());
+        }
+        return true;
+    }
+
+    void readFlag(llvm::StringRef token) {
+        if (isLinkerFlag(token, {"-Bstatic", "-static", "-dn", "-non_shared"})) staticOnly = true;
+        if (isLinkerFlag(token, {"-Bdynamic", "-dy", "-call_shared"})) staticOnly = false;
+        if (token == "--push-state") saved.push_back(staticOnly);
+        if (token == "--pop-state" && !saved.empty()) {
+            staticOnly = saved.back();
+            saved.pop_back();
+        }
+        if (isLinkerFlag(token, {"-shared", "--shared", "-dll", "--dll", "-dylib", "-bundle"})) link.shared = true;
+        if (isLinkerFlag(token, {"-r", "--relocatable"})) link.relocatable = true;
+        if (isLinkerFlag(token, {"-pie", "--pie"})) link.pie = true;
+    }
+
+    std::vector<std::string> keep(llvm::ArrayRef<const char *> tokens) {
+        std::vector<std::string> kept;
+        for (size_t i = 0; i < tokens.size(); i++) {
+            llvm::StringRef token = tokens[i];
+            llvm::StringRef name = token;
+            bool separate = false;
+            if (!name.consume_front("--library=") && !name.consume_front("-l")) {
+                separate = token == "--library" && i + 1 < tokens.size();
+                name = separate ? tokens[i + 1] : "";
+            } else if (name.empty() && i + 1 < tokens.size()) {
+                separate = true;
+                name = tokens[i + 1];
+            }
+            if (!name.empty() && provides(name)) {
+                i += separate;
+                continue;
+            }
+            readFlag(token);
+            kept.push_back(token.str());
+            if (separate) {
+                kept.push_back(tokens[++i]);
+            }
+        }
+        return kept;
+    }
+};
+
+std::vector<std::string> librarySearchDirectories(const CommandLine &line, const Target &target) {
+    std::string sysroot = line.parsed.getLastArgValue(options::OPT__sysroot_EQ).str();
+    std::vector<std::string> directories;
+    auto add = [&](llvm::StringRef directory) {
+        if (!sysroot.empty() && (directory.consume_front("=") || directory.consume_front("$SYSROOT"))) {
+            directories.push_back(sysroot + directory.str());
+        } else {
+            directories.push_back(directory.str());
+        }
+    };
+    for (const Arg *argument : line.parsed) {
+        if (matches(*argument, {options::OPT_L})) {
+            add(argument->getValue());
+        } else if (matches(*argument, {options::OPT_Wl_COMMA, options::OPT_Xlinker})) {
+            llvm::ArrayRef<const char *> values = argument->getValues();
+            for (size_t i = 0; i < values.size(); i++) {
+                llvm::StringRef value = values[i];
+                if (value == "-L" && i + 1 < values.size()) {
+                    add(values[++i]);
+                } else if (value.consume_front("--library-path=") || (value.consume_front("-L") && !value.empty())) {
+                    add(value);
+                }
+            }
+        }
+    }
+    if (!sysroot.empty() && target.os == Os::Linux) {
+        std::string triple = std::string(archName(target.arch)) + (target.libc == Libc::Musl ? "-linux-musl" : "-linux-gnu");
+        for (const std::string &directory : {"/lib/" + triple, "/usr/lib/" + triple, std::string("/lib"), std::string("/usr/lib")}) {
+            directories.push_back(sysroot + directory);
+        }
+    }
+    return directories;
+}
+
+bool namesSharedLibrary(llvm::StringRef path) {
+    llvm::StringRef name = llvm::sys::path::filename(path);
+    return name.ends_with(".so") || name.contains(".so.");
+}
+
+}
+
+void CommandLine::drop(const Arg &argument) {
+    size_t end = words.size();
+    for (const Arg *other : parsed) {
+        if (other->getIndex() > argument.getIndex()) {
+            end = other->getIndex();
+            break;
+        }
+    }
+    for (size_t i = argument.getIndex(); i < end; i++) {
+        words[i].dropped = !words[i].lineEnd;
+    }
+}
+
+void CommandLine::drop(llvm::ArrayRef<unsigned> ids) {
+    for (const Arg *argument : parsed) {
+        if (matches(*argument, ids)) {
+            drop(*argument);
+        }
+    }
+}
+
+void CommandLine::replace(const Arg &argument, const std::string &text) {
+    drop(argument);
+    words[argument.getIndex()].text = text;
+    words[argument.getIndex()].dropped = false;
+}
+
+std::vector<std::string> CommandLine::remaining() const {
+    std::vector<std::string> texts;
+    for (const Word &word : words) {
+        if (!word.dropped && !word.lineEnd) {
+            texts.push_back(word.text);
+        }
+    }
+    return texts;
+}
+
+CommandLine parseCommandLine(llvm::ArrayRef<const char *> arguments, bool clMode, bool cxxMode) {
+    unsigned missingIndex = 0;
+    unsigned missingCount = 0;
+    llvm::opt::Visibility visibility(clMode ? options::CLOption : options::ClangOption);
+    CommandLine line{clang::getDriverOptTable().ParseArgs(arguments, missingIndex, missingCount, visibility), {}, cxxMode};
+    for (const char *argument : arguments) {
+        line.words.push_back({argument ? argument : "", argument == nullptr, false});
+    }
+    return line;
+}
+
+bool stopsBeforeLinking(const CommandLine &line) {
+    if (line.parsed.hasArg(options::OPT_c, options::OPT_S, options::OPT_E, options::OPT_M, options::OPT_MM) ||
+        line.parsed.hasArg(options::OPT__SLASH_EP, options::OPT__SLASH_P) ||
+        line.parsed.hasArg(options::OPT__precompile, options::OPT__precompile_reduced_bmi, options::OPT_extract_api, options::OPT_fmodule_header, options::OPT_fmodule_header_EQ) ||
+        line.parsed.hasArg(options::OPT_fsyntax_only, options::OPT_print_supported_cpus, options::OPT_print_enabled_extensions, options::OPT_module_file_info, options::OPT_verify_pch) ||
+        line.parsed.hasArg(options::OPT_rewrite_objc, options::OPT_rewrite_legacy_objc, options::OPT__analyze, options::OPT_emit_cir, options::OPT_emit_ast)) {
+        return true;
+    }
+    std::vector<types::ID> inputs = inputTypes(line);
+    return !inputs.empty() && llvm::all_of(inputs, [](types::ID type) {
+        return type != types::TY_INVALID && types::onlyPrecompileType(type);
+    });
+}
+
+bool compilesCxx(const CommandLine &line) {
+    return line.cxxMode || llvm::any_of(inputTypes(line), [](types::ID type) {
+        return type != types::TY_INVALID && types::isCXX(type);
+    });
+}
+
+bool enablesSanitizer(const CommandLine &line, llvm::StringRef name) {
+    bool enabled = false;
+    for (const Arg *argument : line.parsed) {
+        bool enables = matches(*argument, {options::OPT_fsanitize_EQ});
+        if (enables || matches(*argument, {options::OPT_fno_sanitize_EQ})) {
+            if (llvm::any_of(argument->getValues(), [&](llvm::StringRef value) { return value == name; })) {
+                enabled = enables;
+            }
+        }
+    }
+    return enabled;
+}
+
+bool definesMacro(const CommandLine &line, llvm::StringRef define) {
+    define.consume_front("-D");
+    llvm::StringRef name = define.split('=').first;
+    return llvm::any_of(line.parsed, [&](const Arg *argument) {
+        return matches(*argument, {options::OPT_D, options::OPT_U}) &&
+               llvm::StringRef(argument->getValue()).take_until([](char c) { return c == '=' || c == '('; }) == name;
+    });
+}
+
+std::string takeTargetName(CommandLine &line) {
+    std::string name = line.parsed.getLastArgValue(options::OPT_target, "").str();
+    if (const Arg *argument = line.parsed.getLastArg(options::OPT_target, options::OPT_target_legacy_spelling)) {
+        name = argument->getValue();
+    }
+    line.drop({options::OPT_target, options::OPT_target_legacy_spelling});
+    return name;
+}
+
+bool chooseLinker(CommandLine &line, const std::string &self, bool linking, std::string &error) {
+    if (!linking) {
+        line.drop({options::OPT_ld_path_EQ, options::OPT_fuse_ld_EQ});
+        return true;
+    }
+    if (const Arg *argument = line.parsed.getLastArg(options::OPT_ld_path_EQ)) {
+        llvm::StringRef path = argument->getValue();
+        if (!path.empty() && !llvm::sys::fs::equivalent(path, self)) {
+            error = "invalid linker name in argument '" + argument->getAsString(line.parsed) + "'";
+            return false;
+        }
+    } else if (const Arg *argument = line.parsed.getLastArg(options::OPT_fuse_ld_EQ)) {
+        llvm::StringRef name = argument->getValue();
+        if (!name.empty() && name != "ld" && name != "lld") {
+            error = "invalid linker name in argument '" + argument->getAsString(line.parsed) + "'";
+            return false;
+        }
+    }
+    line.drop({options::OPT_ld_path_EQ, options::OPT_fuse_ld_EQ});
+    return true;
+}
+
+SystemHeaders systemHeaders(const CommandLine &line) {
+    SystemHeaders headers;
+    bool none = line.parsed.hasArg(options::OPT_nostdinc);
+    headers.builtin = !none && !line.parsed.hasArg(options::OPT_nobuiltininc);
+    headers.libc = !none && !line.parsed.hasArg(options::OPT_nostdlibinc);
+    headers.cxx = headers.libc && !line.parsed.hasArg(options::OPT_nostdincxx, options::OPT_stdlibxx_isystem);
+    return headers;
+}
+
+void applyMacosMinimum(const CommandLine &line, Target &target) {
+    if (target.isDarwin && !target.hasOsVersion && line.parsed.hasArg(options::OPT_mmacos_version_min_EQ, options::OPT_mtargetos_EQ)) {
+        target.clangTriple = std::string(archName(target.arch)) + "-apple-macos";
+    }
+}
+
+bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &sysroot, bool linking, LinkOptions &link, std::string &error) {
+    const llvm::opt::InputArgList &parsed = line.parsed;
+    if (!linking) {
+        line.drop({options::OPT_dynamic});
+        return true;
+    }
+    link.shared = parsed.hasArg(options::OPT_shared, options::OPT_dynamiclib, options::OPT_bundle, options::OPT_mdll);
+    link.relocatable = parsed.hasArg(options::OPT_r);
+    link.pie = parsed.hasArg(options::OPT_static_pie) || parsed.hasFlag(options::OPT_pie, options::OPT_no_pie, false);
+    link.verbose = parsed.hasArg(options::OPT_v);
+
+    bool noLibraries = parsed.hasArg(options::OPT_nostdlib, options::OPT_nodefaultlibs);
+    link.startFiles = !parsed.hasArg(options::OPT_nostdlib, options::OPT_nostartfiles);
+    link.compilerRuntime = !noLibraries;
+    link.libc = !noLibraries && !parsed.hasArg(options::OPT_nolibc);
+    link.cxxLibrary = !noLibraries && !parsed.hasArg(options::OPT_nostdlibxx);
+    link.cxx = link.cxxLibrary && compilesCxx(line);
+
+    const Arg *mode = parsed.getLastArg(options::OPT_static, options::OPT_static_pie, options::OPT_dynamic);
+    bool wantsDynamic = mode && mode->getOption().matches(options::OPT_dynamic);
+    bool wantsStatic = mode && !wantsDynamic;
+
+    LibraryScan scan{target, sysroot, link, librarySearchDirectories(line, target), {}, wantsStatic};
+    for (const Arg *argument : parsed) {
+        if (matches(*argument, {options::OPT_INPUT})) {
+            llvm::StringRef path = argument->getValue();
+            scan.findsShared = scan.findsShared || (namesSharedLibrary(path) && isSharedLibrary(target, path.str(), scan.directories));
+        } else if (matches(*argument, {options::OPT_l})) {
+            if (scan.provides(argument->getValue())) {
+                line.drop(*argument);
+            }
+        } else if (matches(*argument, {options::OPT_Wl_COMMA, options::OPT_Xlinker})) {
+            std::vector<std::string> kept = scan.keep(argument->getValues());
+            if (kept.empty()) {
+                line.drop(*argument);
+            } else if (kept.size() != argument->getNumValues()) {
+                line.replace(*argument, "-Wl," + llvm::join(kept, ","));
+            }
+        }
+    }
+
+    bool interposesLibc = enablesSanitizer(line, "address") || enablesSanitizer(line, "thread");
+    bool shareable = target.libc == Libc::Glibc || interposesLibc || scan.findsShared;
+    link.dynamic = link.shared || wantsDynamic || (!wantsStatic && shareable);
+    line.drop({options::OPT_dynamic});
+    if (target.flavor != LinkerFlavor::Elf || link.shared) {
+        return true;
+    }
+    link.staticLink = !link.dynamic;
+    link.staticMacro = parsed.hasArg(options::OPT_static);
+    if (wantsStatic && link.libc && (target.libc == Libc::Glibc || (target.libc == Libc::Musl && interposesLibc))) {
+        error = std::string(target.libc == Libc::Glibc ? "glibc" : "a sanitizer") + " requires dynamic linking; " + mode->getAsString(parsed) + " is not supported for " + target.name;
+        return false;
+    }
+    line.drop({options::OPT_static, options::OPT_static_pie, options::OPT_pie, options::OPT_no_pie, options::OPT_nopie});
+    return true;
+}
+
+std::vector<std::string> linkModeArguments(const LinkOptions &link, const Target &target) {
+    if (target.flavor != LinkerFlavor::Elf || link.shared) {
+        return {};
+    }
+    if (link.staticLink) {
+        return link.pie ? std::vector<std::string>{"-static-pie"} : std::vector<std::string>{"-static", "-no-pie"};
+    }
+    return {link.pie ? "-pie" : "-no-pie"};
+}

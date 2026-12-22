@@ -1,0 +1,75 @@
+#!/bin/sh
+set -eu
+
+tonic=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cd "$work"
+
+failures=0
+fail() {
+    echo "driver-options: $*" >&2
+    failures=$((failures + 1))
+}
+runs() {
+    label=$1
+    shift
+    "$tonic" "$@" > out 2> log || fail "$label: $(head -n 3 log)"
+}
+echo 'int main(void) { return 0; }' > main.c
+runs 'host target' cc main.c -o host
+runs 'host target help' cc --help
+grep -q 'USAGE' out || fail 'cc --help prints no help'
+runs 'running for the host' cc main.c -o host.exe
+if [ -f host.exe ]; then
+    ./host.exe || fail 'the host program does not run'
+fi
+
+mkdir include
+echo '#define PROJECT_HEADER 1' > include/elf.h
+echo '#define PROJECT_HEADER 1' > include/stdio.h
+echo '#include <elf.h>
+#include <stdio.h>
+#if !PROJECT_HEADER
+#error system header
+#endif' > order.c
+echo '#include <string>
+std::string text("x");' > object.mm
+cp object.mm object.txt
+echo '#include <stdlib.h>
+#include <stdint.h>
+#ifdef __cplusplus
+#error C compiled as C++
+#endif
+int main(void) { return EXIT_SUCCESS; }' > plain.c
+echo 'int other() { return 0; }' > other.cpp
+echo '#define FROM_HEADER 1
+static inline int header_value(void) { return 0; }' > pre.h
+echo '#if !FROM_HEADER
+#error no precompiled header
+#endif
+int main(void) { return header_value(); }' > use_pre.c
+for target in x86_64-linux-musl aarch64-linux-gnu aarch64-macos x86_64-windows-gnu; do
+    runs "$target -isystem" cc -target "$target" -isystem include -c order.c -o order.o
+    runs "$target .mm" cc -target "$target" -c object.mm -o object.o
+    runs "$target -x objective-c++" cc -target "$target" -x objective-c++ -c object.txt -o object.o
+    runs "$target mixed C and C++" cc -target "$target" plain.c other.cpp -o mixed.exe
+    for first in '' -c; do
+        # shellcheck disable=SC2086
+        runs "$target header $first" cc -target "$target" $first -x c-header pre.h -o pre.pch
+        runs "$target header $first used with -c" cc -target "$target" -include-pch pre.pch -c use_pre.c -o use_pre.o
+        runs "$target header $first used in one step" cc -target "$target" -include-pch pre.pch use_pre.c -o use_pre.exe
+    done
+done
+echo '#include <windows.h>
+#if _WIN32_WINNT != 0x0601
+#error wrong version
+#endif' > version.c
+runs '_WIN32_WINNT' cc -target x86_64-windows-gnu -Werror -D_WIN32_WINNT=0x0601 -c version.c -o version.o
+runs '_WIN32_WINNT, separate' cc -target x86_64-windows-gnu -Werror -D _WIN32_WINNT=0x0601 -c version.c -o version.o
+
+if [ "$failures" -ne 0 ]; then
+    echo "driver options: $failures failed" >&2
+    exit 1
+fi
+echo 'driver options passed'
