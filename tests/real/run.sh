@@ -11,7 +11,7 @@ mkdir -p "$output"
 output=$(cd "$output" && pwd)
 host_projects=
 case $host_os in
-linux) host_projects="jq yaml-cpp" ;;
+linux) host_projects="jq yaml-cpp curl" ;;
 macos) host_projects="jq yaml-cpp" ;;
 windows) host_projects="yaml-cpp" ;;
 esac
@@ -184,9 +184,11 @@ shared_library() {
     printf '%s\n' "$found"
 }
 
+. "$root/tests/real/curl.sh"
 . "$root/tests/real/jq.sh"
 . "$root/tests/real/yaml-cpp.sh"
 
+python=$(command -v python3 || command -v python)
 failed=0
 for project in $projects; do
     case $project in
@@ -202,6 +204,9 @@ for project in $projects; do
     box2d)
         fetch_source box2d "box2d-$box2d_version.tar.gz" "$box2d_sha256" "$(archive_url box2d "$box2d_version")"
         ;;
+    curl)
+        fetch_source curl "curl-$curl_version.tar.gz" "$curl_sha256" "$(archive_url curl "$curl_version")"
+        ;;
     jq)
         fetch_source jq "jq-$jq_version.tar.gz" "$jq_sha256" "$(archive_url jq "$jq_version")"
         ;;
@@ -212,7 +217,7 @@ for project in $projects; do
     if [ "${TONIC_REAL_FETCH_ONLY:-0}" = 1 ]; then continue; fi
     for target in $targets; do
         case $project in
-        jq | yaml-cpp)
+        jq | yaml-cpp | curl)
             if [ -z "${TONIC_REAL_TARGETS:-}" ] && [ "$(target_os "$target")" != "$host_os" ]; then continue; fi
             ;;
         esac
