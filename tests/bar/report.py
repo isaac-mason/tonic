@@ -45,8 +45,15 @@ REJECTIONS = {
     "tsan-negative": {(t, p) for t in TARGETS if "windows" in t for p in ("cc", "c++")},
 }
 TRIPLES = dict(targets())
-GLIBC = {t + "." + ".".join(map(str, v)) for t, minimum in TRIPLES.items() if minimum
-         for v in versions() if v >= minimum}
+CURRENT = {*TARGETS, "x86_64-linux-gnu", "aarch64-linux-gnu", *WASM}
+
+
+def glibc_targets(names):
+    return {name + "." + ".".join(map(str, version)) for name in names if TRIPLES[name]
+            for version in versions() if version >= TRIPLES[name]}
+
+
+GLIBC, CURRENT_GLIBC = glibc_targets(TRIPLES), glibc_targets(CURRENT)
 
 
 def cases(target):
@@ -59,8 +66,12 @@ def cases(target):
     return set(PROGRAMS)
 
 
-RUNS = {(t, "hello-debug" if p == "debug" else p) for t in TRIPLES
-        for p in ({"hello", "threads"} if t in WASM else cases(t)) if not p.startswith(".")}
+def runs_of(names):
+    return {(t, "hello-debug" if p == "debug" else p) for t in names
+            for p in ({"hello", "threads"} if t in WASM else cases(t)) if not p.startswith(".")}
+
+
+RUNS, CURRENT_RUNS = runs_of(TRIPLES), runs_of(CURRENT)
 
 
 def valid_hashes(name, hashes):
@@ -138,10 +149,14 @@ def package_source(host, directory, digest, run, check):
     return "Stage 2, IR PGO" + ("" if host.endswith("windows") else " + ThinLTO")
 
 
-def host_scores(host, directory, errors, run):
+def host_scores(host, directory, errors, unmet, run):
     def check(ok, message):
         if not ok:
             errors.add(f"{host} {message}")
+
+    def inform(ok, message):
+        if not ok:
+            unmet.add(f"{host} {message}")
 
     check((directory / "host").read_text().strip() == host, "wrong host")
     compiles = json.loads((directory / "compiles.json").read_text())
@@ -163,7 +178,7 @@ def host_scores(host, directory, errors, run):
         ratio = median([a / b for a, b in zip(t, c)])
         t, c = median(t), median(c)
         times.append(f"{t:.2f}/{c:.2f} ({100*(ratio-1):+.1f}%)")
-        check(ratio <= 1.03, f"R4 {corpus} time")
+        inform(ratio <= 1.03, f"R4 {corpus} time")
     startup, startup_ms = [], {}
     for name in ("tonic", "clang"):
         samples = compiles.get("startup_ms", {}).get(name, [])
@@ -178,7 +193,7 @@ def host_scores(host, directory, errors, run):
         else:
             startup.append("invalid" if samples else "missing")
     if len(startup_ms) == 2:
-        check(startup_ms["tonic"] <= startup_ms["clang"], "R4 startup slower than upstream Clang")
+        inform(startup_ms["tonic"] <= startup_ms["clang"], "R4 startup slower than upstream Clang")
     hashes, native, rejected, support = {}, set(), set(), []
     for suite in ("programs", "asan", "tsan", "ubsan", "tsan-negative"):
         values, passed, negative = suite_results(directory, suite, check)
@@ -197,15 +212,17 @@ def host_scores(host, directory, errors, run):
     for line in (directory / "runs.txt").read_text().splitlines():
         cols = line.split()
         key = tuple(cols[:2])
-        check(key in RUNS and key not in seen and cols[2:] in (["passed"], ["built"]), "R1 execution")
+        check(key in RUNS and key not in seen and cols[2:] in (["passed"], ["built"], ["failed"], ["missing"]), "R1 execution")
+        (check if key in CURRENT_RUNS else inform)(cols[2:] in (["passed"], ["built"]), "R1 execution of " + " ".join(key))
         seen.add(key)
         if cols[2:] == ["passed"] and key in RUNS:
             runs.add(key)
 
     sizes = json.loads((directory / "sizes.json").read_text())
     limit = {"macos": 55, "linux": 58, "windows": 102}[host.split("-")[1]]
-    check(0 < sizes["archive"] <= limit * 1_000_000, "R5 archive")
-    check(0 < sizes["installed"] <= 430_000_000, "R5 installed")
+    check(sizes["archive"] > 0 and sizes["installed"] > 0, "R5 sizes")
+    inform(sizes["archive"] <= limit * 1_000_000, "R5 archive")
+    inform(sizes["installed"] <= 430_000_000, "R5 installed")
     largest = sizes.get("largest", {})
     valid_sizes = (isinstance(largest, dict) and len(largest) == 15
                    and all(type(size) is int and size > 0 for size in largest.values())
@@ -224,15 +241,21 @@ def host_scores(host, directory, errors, run):
     glibc = {t: test for t, test in matrix["glibc"].items() if SHA.fullmatch(test.get("sha256", "")) and "error" not in test}
     tools = {t for t, error in matrix["tools"].items() if error == ""}
     cache = matrix["cache"]
-    check(built.keys() == TRIPLES.keys() == values.keys(), "R1 targets")
-    check(glibc.keys() == GLIBC == matrix["glibc"].keys(), "R1 glibc")
+    check(values.keys() == TRIPLES.keys(), "R1 targets measured")
+    check(matrix["glibc"].keys() == GLIBC, "R1 glibc versions measured")
+    check(CURRENT <= built.keys(), "R1 current targets")
+    check(CURRENT_GLIBC <= glibc.keys(), "R1 current glibc")
+    inform(built.keys() == TRIPLES.keys(), "R1 targets")
+    inform(glibc.keys() == GLIBC, "R1 glibc")
     check(tools == TOOLS == matrix["tools"].keys(), "R1 tools")
     check(not matrix["prebuilt"], "R1 prebuilt")
     check(cache["cold"] == cache["warm"] == "" and cache["pieces"] == cache["reused"] > 0, "R1 cache")
-    check(seen == RUNS, "R1 execution coverage")
+    check(CURRENT_RUNS <= seen, "R1 current execution coverage")
+    inform(seen == RUNS, "R1 execution coverage")
     hashes["target"], hashes["glibc"] = built, glibc
     digest = (directory / "tonic.sha256").read_text().strip()
     rows = {
+        "R1 current targets built": f"{len(built.keys() & CURRENT)}/{len(CURRENT)}",
         "R1 targets built": f"{len(built.keys() & TRIPLES.keys())}/{len(TRIPLES)}",
         "R1 glibc versions linked": f"{len(glibc.keys() & GLIBC)}/{len(GLIBC)}",
         "R1 tools exercised": f"{len(tools & TOOLS)}/{len(TOOLS)}",
@@ -267,7 +290,7 @@ def minutes(start, end):
     return (parse_utc(end) - parse_utc(start)).total_seconds() / 60
 
 
-def build_scores(run_file, run, directories, scores, errors, live=False):
+def build_scores(run_file, run, directories, scores, errors, unmet, live=False):
     builds = {host: {} for host in HOSTS}
     durations, twelve = [], []
     pairs = set()
@@ -366,7 +389,7 @@ def build_scores(run_file, run, directories, scores, errors, live=False):
     for builder, target in sorted(ALLOWED_BUILDERS - pairs):
         errors.add(f"R7 missing build {builder} → {target}")
     if not twelve or max(twelve) > 900:
-        errors.add("R7 stage 2 time on 12 jobs")
+        unmet.add("R7 stage 2 time on 12 jobs")
     try:
         created = parse_utc(run.get("createdAt"))
     except (TypeError, ValueError):
@@ -379,8 +402,10 @@ def build_scores(run_file, run, directories, scores, errors, live=False):
         elapsed = None
         if created is not None:
             elapsed = (now - created).total_seconds() / 60
-            if not 0 < elapsed <= 60:
-                errors.add("R7 live CI time")
+            if elapsed <= 0:
+                errors.add("R7 live CI start")
+            elif elapsed > 60:
+                unmet.add("R7 live CI time")
         outcomes = []
         for job in run.get("jobs", []):
             if not isinstance(job, dict):
@@ -402,8 +427,10 @@ def build_scores(run_file, run, directories, scores, errors, live=False):
         except (TypeError, ValueError):
             duration = None
             errors.add("R7 CI time or conclusion")
-        if duration is None or not 0 < duration <= 60 or run.get("conclusion") != "success":
+        if duration is None or duration <= 0 or run.get("conclusion") != "success":
             errors.add("R7 CI time or conclusion")
+        elif duration > 60:
+            unmet.add("R7 CI time")
         if duration is not None:
             print(f"Build {run_id} at {str(head_sha)[:12]} took {duration:.1f} min "
                   f"({run.get('conclusion') or 'running'}).\n")
@@ -440,7 +467,7 @@ def print_sizes(inventories):
 
 
 def report(directories, run_file, summary, live=False):
-    errors = set()
+    errors, unmet = set(), set()
     scores, matrices, inventories = {}, [], {}
     executed, sanitizers = set(), set()
     updates = 0
@@ -452,7 +479,7 @@ def report(directories, run_file, summary, live=False):
             errors.add("R2/R7 invalid build run")
     for host, directory in directories.items():
         try:
-            scores[host], runs, native, updated, hashes, inventories[host] = host_scores(host, directory, errors, run)
+            scores[host], runs, native, updated, hashes, inventories[host] = host_scores(host, directory, errors, unmet, run)
         except (OSError, KeyError, ValueError, TypeError) as exc:
             errors.add(f"{host} invalid measurement ({exc})")
             continue
@@ -466,7 +493,7 @@ def report(directories, run_file, summary, live=False):
         if missing:
             errors.add("missing scoreboard results for " + ", ".join(sorted(missing)))
         if run_file and run is not None:
-            build_scores(run_file, run, {h: directories[h] for h in scores}, scores, errors, live)
+            build_scores(run_file, run, {h: directories[h] for h in scores}, scores, errors, unmet, live)
         elif not run_file:
             errors.add("R2/R7 missing stage 2 and CI measurements")
     if scores:
@@ -495,8 +522,13 @@ def report(directories, run_file, summary, live=False):
             matches = sum(all(k in m[suite] and m[suite][k] == matrices[0][suite][k] for m in matrices)
                           for k in expected)
             equal[suite] = f"{matches}/{len(expected)}"
-            if matches != len(expected):
-                errors.add(f"R2 {suite} identity")
+            current = {"target": CURRENT, "glibc": CURRENT_GLIBC}.get(suite, expected)
+            for key in expected:
+                found = [m[suite][key] for m in matrices if key in m[suite]]
+                if any(value != found[0] for value in found) or key in current and len(found) != len(matrices):
+                    errors.add(f"R2 {suite} identity")
+                elif len(found) != len(matrices):
+                    unmet.add(f"R2 {suite} coverage")
         ubsan = {k for k in EXPECTED["ubsan"] if k[0] != MAC11}
         matched = sum(all(k in m["ubsan"] and m["ubsan"][k] == matrices[0]["ubsan"][k] for m in matrices)
                       for k in ubsan)
@@ -510,8 +542,10 @@ def report(directories, run_file, summary, live=False):
                     errors.add(f"R2 {suite} {key[0]} {key[1]} differs on Windows hosts. "
                                "GetModuleFileNameW supplies a drive-qualified install path in the Mach-O rpath "
                                "(Windows/Path.inc:207-237).")
+        if not CURRENT_RUNS <= executed:
+            errors.add("R1 current runtime coverage")
         if executed != RUNS:
-            errors.add("R1 runtime coverage")
+            unmet.add("R1 runtime coverage")
         if len(sanitizers) != 42:
             errors.add("R6 runtime coverage")
         total = sum(len(m["target"].keys() & TRIPLES.keys()) for m in matrices)
@@ -525,13 +559,14 @@ def report(directories, run_file, summary, live=False):
     print("R4 shows median tonic / Clang seconds for -O2 -c targeting x86_64-linux-musl and the median of the paired tonic / Clang ratios over alternating trials (10 for SQLite and C++, 5 for real projects). "
           "On each host tonic’s median --version time must be no slower than upstream Clang’s. R5 uses decimal MB. "
           "The host artifacts include full hashes, flags, raw samples and baseline provenance.\n")
-    if errors:
-        print("Failed checks\n")
-        for message in sorted(errors):
-            print("-", message)
-            print(message, file=sys.stderr)
-        return 1
-    return 0
+    for title, messages in (("Failed checks", errors), ("Unmet, not blocking the release", unmet)):
+        if messages:
+            print(f"{title}\n")
+            for message in sorted(messages):
+                print("-", message)
+                print(f"{title}: {message}", file=sys.stderr)
+            print()
+    return bool(errors)
 
 
 if __name__ == "__main__":

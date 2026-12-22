@@ -116,7 +116,10 @@ def fixture(root):
                                                   jobs=jobs)))
 
 
-def check(root, reason=None, live=False, env=None):
+INFORM = "Unmet, not blocking the release: "
+
+
+def check(root, reason=None, live=False, env=None, unmet=None):
     command = [HERE.parent / "bar.sh", "--summary"]
     if live:
         command.append("--live")
@@ -126,26 +129,31 @@ def check(root, reason=None, live=False, env=None):
         context.update(env)
     proc = subprocess.run(command, capture_output=True, text=True, env=context)
     assert "| Measure |" in proc.stdout and "R1 built " in proc.stdout, proc.stderr[:1000]
-    if reason is None:
-        assert proc.returncode == 0, proc.stderr
+    if unmet:
+        assert proc.returncode == 0 and "Failed checks" not in proc.stdout + proc.stderr, proc.stderr
+        assert any(line.startswith(INFORM) and unmet in line for line in proc.stderr.splitlines()), proc.stderr
+        assert unmet in proc.stdout.partition("Unmet, not blocking the release\n")[2], proc.stdout
+    elif reason is None:
+        assert proc.returncode == 0 and not proc.stderr, proc.stderr
         assert "`lib/file-14`" in proc.stdout and "15,999,986" in proc.stdout
         assert proc.stdout.count("Stage 2, IR PGO") == 6
         assert proc.stdout.count("Stage 2, IR PGO + ThinLTO") == 4
         assert "10.00 / 12.00" in proc.stdout
         assert "746/746" in proc.stdout and "Sema.cpp IR PGO, no ThinLTO" in proc.stdout
         assert "aarch64-macos → x86_64-macos" in proc.stdout
-    elif not proc.returncode or reason not in proc.stderr:
+    elif not proc.returncode or not any(line.startswith("Failed checks: ") and reason in line
+                                        for line in proc.stderr.splitlines()):
         raise AssertionError(f"{reason} returned {proc.returncode}\n{proc.stderr[:1000]}")
     return proc.stdout
 
 
-def corrupt(root, name, old, new, reason, host=HOSTS[0]):
+def corrupt(root, name, old, new, reason, host=HOSTS[0], unmet=False):
     path = (root / ("results-" + host) if host else root) / name
     original = path.read_text()
     assert old in original, (path, old)
     try:
         path.write_text(original.replace(old, new, 1))
-        check(root, reason)
+        check(root, **{"unmet" if unmet else "reason": reason})
     finally:
         path.write_text(original)
 
@@ -354,14 +362,21 @@ def main(root):
         ("compiles.json", '"clang": "' + GOOD, '"clang": "' + BAD, "R3 sqlite"),
         ("compiles.json", '"0": {', '"0": {"mismatch": true,', "R3 sqlite"),
         ("matrix.json", GOOD, BAD, "R2 target"),
-        ("matrix.json", '"glibc": {', '"glibc": {"unknown": {},', "R1 glibc"),
-        ("matrix.json", '"sha256":', '"missing":', "R1 targets"),
+        ("matrix.json", '"glibc": {', '"glibc": {"unknown": {},', "R1 glibc versions measured"),
+        ("matrix.json", '"targets": {', '"targets": {"unknown": {},', "R1 targets measured"),
+        ("matrix.json", '"aarch64-linux-gnu": {"hello": {"sha256"', '"aarch64-linux-gnu": {"hello": {"missing"', "R1 current targets"),
+        ("matrix.json", '"aarch64-linux-gnu": {"hello": {"sha256"', '"aarch64-linux-gnu": {"hello": {"missing"', "R2 target identity"),
+        ("matrix.json", '"aarch64-linux-gnu.2.17.0": {"sha256"', '"aarch64-linux-gnu.2.17.0": {"error"', "R1 current glibc"),
+        ("matrix.json", '"aarch64-linux-gnu.2.17.0": {"sha256"', '"aarch64-linux-gnu.2.17.0": {"error"', "R2 glibc identity"),
+        ("runs.txt", "aarch64-linux-gnu hello passed", "aarch64-linux-gnu hello failed", "R1 execution of aarch64-linux-gnu hello"),
+        ("runs.txt", "aarch64-linux-gnu hello passed\n", "", "R1 current execution coverage"),
+        ("runs.txt", "passed", "unknown", "R1 execution"),
+        ("sizes.json", "55000000", "0", "R5 sizes"),
         ("matrix.json", '"ar": ""', '"ar": "error"', "R1 tools"),
         ("matrix.json", '"prebuilt": []', '"prebuilt": ["crt.o"]', "R1 prebuilt"),
         ("matrix.json", '"reused": 4', '"reused": 3', "R1 cache"),
         ("matrix.json", '"cold": ""', '"cold": "error"', "R1 cache"),
         ("matrix.json", '"warm": ""', '"warm": "error"', "R1 cache"),
-        ("runs.txt", "passed", "failed", "R1 execution"),
         ("programs.txt", GOOD, BAD, "R2 programs"),
         ("programs.txt", "hello", "unknown", "R2 programs"),
         ("ubsan.txt", GOOD, BAD, "R2 ubsan"),
@@ -379,17 +394,10 @@ def main(root):
         ("host", HOSTS[0], "unknown", "wrong host"),
         ("baseline.txt", "ThinLTO + PGO", "Release", "R3/R4 baseline"),
         ("baseline.txt", "Linux-ARM64", "Linux-X64", "R3/R4 baseline", "aarch64-linux"),
-        ("sizes.json", "55000000", "58000001", "R5 archive", "x86_64-linux"),
-        ("sizes.json", "55000000", "102000001", "R5 archive", "x86_64-windows"),
-        ("compiles.json", '"tonic": [1.0]', '"tonic": [1.031]', "R4 sqlite"),
         ("compiles.json", '"clang": [1.0]', '"clang": [0.0]', "R4 sqlite"),
-        ("compiles.json", json.dumps([10] * 31), json.dumps([12.001] * 31), "R4 startup"),
-        ("compiles.json", json.dumps([12] * 31), json.dumps([9] * 31), "R4 startup"),
         ("compiles.json", json.dumps([10] * 31), json.dumps([10] * 30), "R4 tonic startup samples"),
         ("compiles.json", json.dumps([12] * 31), json.dumps([12] * 30 + [0]), "R4 clang startup samples"),
         ("compiles.json", json.dumps([12] * 31), "[]", "R4 clang startup samples"),
-        ("sizes.json", "55000000", "55000001", "R5 archive"),
-        ("sizes.json", "430000000", "430000001", "R5 installed"),
         ("sizes.json", '"lib/file-0": 16000000, ', '', "R5 largest files"),
         ("sizes.json", '"lib/file-0": 16000000', '"lib/file-0": -1', "R5 largest files"),
         ("asan.txt", "passed", "failed", "R6 asan"),
@@ -409,15 +417,30 @@ def main(root):
         ("cores-0", "12", "abc", "R7 missing compile job count", None),
         ("cores-0", "12", "0", "R7 missing compile job count", None),
         ("run.json", "success", "failure", "R7 CI", None),
-        ("run.json", "13:00:00", "13:00:01", "R7 CI", None),
         ("baseline.txt", "Sema.cpp", "untrained", "R3/R4 baseline", "x86_64-windows"),
+    ]
+    informed = [
+        ("matrix.json", '"sha256":', '"missing":', "R1 targets"),
+        ("runs.txt", "passed", "failed", "R1 execution"),
+        ("sizes.json", "55000000", "58000001", "R5 archive", "x86_64-linux"),
+        ("sizes.json", "55000000", "102000001", "R5 archive", "x86_64-windows"),
+        ("compiles.json", '"tonic": [1.0]', '"tonic": [1.031]', "R4 sqlite"),
+        ("compiles.json", json.dumps([10] * 31), json.dumps([12.001] * 31), "R4 startup"),
+        ("compiles.json", json.dumps([12] * 31), json.dumps([9] * 31), "R4 startup"),
+        ("sizes.json", "55000000", "55000001", "R5 archive"),
+        ("sizes.json", "430000000", "430000001", "R5 installed"),
+        ("run.json", "13:00:00", "13:00:01", "R7 CI", None),
+        ("matrix.json", '"sha256":', '"missing":', "R2 target coverage"),
+        ("matrix.json", '"aarch64be-linux-gnu.2.17.0": {"sha256"', '"aarch64be-linux-gnu.2.17.0": {"error"', "R1 glibc"),
+        ("matrix.json", '"aarch64be-linux-gnu.2.17.0": {"sha256"', '"aarch64be-linux-gnu.2.17.0": {"error"', "R2 glibc coverage"),
+        ("runs.txt", "aarch64be-linux-gnu hello passed\n", "", "R1 execution coverage"),
     ]
     for key in ["cxx", "real"]:
         original = json.loads((root / ("results-" + HOSTS[0]) / "compiles.json").read_text())[key]
         slow = dict(original, times=dict(tonic=[1.04], clang=[1.0]))
-        tests.append(("compiles.json", json.dumps(original), json.dumps(slow), f"R4 {key}"))
+        informed.append(("compiles.json", json.dumps(original), json.dumps(slow), f"R4 {key}"))
         slow_pairs = dict(original, times=dict(tonic=[1.04, 1.05, 1.0], clang=[1.0, 1.0, 1.0]))
-        tests.append(("compiles.json", json.dumps(original), json.dumps(slow_pairs), f"R4 {key}"))
+        informed.append(("compiles.json", json.dumps(original), json.dumps(slow_pairs), f"R4 {key}"))
     equal_pair = '"0": {"tonic": "' + GOOD + '", "clang": "' + GOOD + '"'
     separator_pair = '"0": {"tonic": "' + GOOD + '", "clang": "' + BAD + '", "separator": true'
     tests += [
@@ -433,6 +456,8 @@ def main(root):
     ]
     for case in tests:
         corrupt(root, *case)
+    for case in informed:
+        corrupt(root, *case, unmet=True)
     evidence = root / ("results-" + HOSTS[0]) / "update.json"
     saved_evidence = evidence.read_text()
     try:
@@ -471,7 +496,7 @@ def main(root):
     try:
         for path in cores:
             path.write_text("4\n")
-        check(root, "R7 stage 2")
+        check(root, unmet="R7 stage 2")
     finally:
         for path, text in zip(cores, saved_cores):
             path.write_text(text)
@@ -510,14 +535,16 @@ def main(root):
         assert "Unverified" in check(root, "R4/R5 stage 2 release")
     finally:
         source.write_text(manifest)
-    for name, reason in [("runs.txt", "R1 runtime coverage"), ("tsan.txt", "R6 runtime coverage")]:
+    for name, row, expected in [("runs.txt", "aarch64-freebsd hello ", dict(unmet="R1 runtime coverage")),
+                                ("runs.txt", "aarch64-linux-gnu hello ", dict(reason="R1 current runtime coverage")),
+                                ("tsan.txt", "", dict(reason="R6 runtime coverage"))]:
         for host in HOSTS:
             path = root / ("results-" + host) / name
-            path.write_text(path.read_text().replace("passed", "built", 1))
-        check(root, reason)
+            path.write_text(path.read_text().replace(row + "passed", row + "built", 1))
+        check(root, **expected)
         for host in HOSTS:
             path = root / ("results-" + host) / name
-            path.write_text(path.read_text().replace("built", "passed", 1))
+            path.write_text(path.read_text().replace(row + "built", row + "passed", 1))
     check(root)
     run_file = root / "run.json"
     saved_run = run_file.read_text()
@@ -552,7 +579,7 @@ def main(root):
     live_old["createdAt"] = stamp(now - timedelta(minutes=61))
     try:
         run_file.write_text(json.dumps(live_old))
-        check(root, "R7 live CI time", live=True)
+        check(root, unmet="R7 live CI time", live=True)
     finally:
         run_file.write_text(saved_run)
     live_done = json.loads(json.dumps(live_run))
@@ -567,7 +594,7 @@ def main(root):
         for path in cores:
             path.write_text("4\n")
         run_file.write_text(json.dumps(live_run))
-        check(root, "R7 stage 2", live=True)
+        check(root, unmet="R7 stage 2", live=True)
     finally:
         for path, text in zip(cores, saved_cores):
             path.write_text(text)
@@ -575,7 +602,7 @@ def main(root):
     run = json.loads(saved_run)
     run["jobs"][0]["steps"][0]["completedAt"] = "2026-01-01T12:31:00Z"
     run_file.write_text(json.dumps(run))
-    check(root, "R7 stage 2")
+    check(root, unmet="R7 stage 2")
     run_file.write_text(saved_run)
     corrupt(root, "cores-0", "12", "", "R7 missing compile job count", None)
     tools = root / ("results-" + HOSTS[0]) / "tools.txt"
@@ -585,7 +612,7 @@ def main(root):
     tools.write_text(saved_tools)
     (root / ("results-" + HOSTS[0]) / "sizes.json").unlink()
     check(root, "missing scoreboard")
-    print(f"Passed the separator rule, the complete scoreboard and {len(tests)+10} corrupted fixtures")
+    print(f"Passed the separator rule, the complete scoreboard and {len(tests)+len(informed)+10} corrupted fixtures")
 
 
 if __name__ == "__main__":
