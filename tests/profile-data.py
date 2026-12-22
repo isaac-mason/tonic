@@ -13,8 +13,16 @@ def raw(data):
     version = fields[1] & 0xFFFFFFFF
     if version != RAW_VERSION:
         sys.exit(f"profile-data: raw profile version {version} is not {RAW_VERSION}")
-    start = RAW_HEADER + fields[2] + fields[3] * RAW_FUNCTION + fields[4]
-    return "raw", fields[3], struct.unpack_from(f"<{fields[5]}Q", data, start)
+    functions = RAW_HEADER + fields[2]
+    start = functions + fields[3] * RAW_FUNCTION + fields[4]
+    counts = []
+    for index in range(fields[3]):
+        record = functions + index * RAW_FUNCTION
+        pointer = struct.unpack_from("<Q", data, record + 16)[0]
+        number = struct.unpack_from("<I", data, record + 56)[0]
+        offset = (pointer - fields[13] + index * RAW_FUNCTION) % (1 << 64)
+        counts += struct.unpack_from(f"<{number}Q", data, start + offset)
+    return "raw", fields[3], counts
 
 
 def gcda(data):
