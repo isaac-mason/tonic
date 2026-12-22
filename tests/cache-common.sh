@@ -18,14 +18,12 @@ trap 'rm -rf "$scratch"' EXIT HUP INT TERM
 
 install=$scratch/install
 mkdir -p "$install"
-cp "$tonic_source" "$install/tonic"
+tonic=$install/$(basename "$tonic_source")
+cp "$tonic_source" "$tonic"
 cp -R "$install_source" "$install/lib"
-tonic=$install/tonic
 llvm_source=${TONIC_LLVM_SOURCE:-$repo/llvm-project}
 if [ -d "$llvm_source" ]; then
     sh "$repo/tools/stage-pieces.sh" "$repo" "$install/lib" "$llvm_source"
-else
-    sh "$repo/tools/stage-pieces.sh" "$repo" "$install/lib"
 fi
 hello_source=$repo/tests/programs/hello.c
 programs=$here/programs
@@ -48,6 +46,7 @@ count_action_of() {
     _cao_trace=$2
     shift 2
     _cao_total=0
+    tr -d '\r' < "$_cao_trace" > "$scratch/trace-lines"
     while IFS=' ' read -r _cao_digest _cao_action_got _cao_dir _cao_rest || [ -n "${_cao_digest:-}" ]; do
         [ "$_cao_action_got" = "$_cao_action" ] || continue
         for _cao_name in "$@"; do
@@ -56,7 +55,7 @@ count_action_of() {
                 break
             fi
         done
-    done <"$_cao_trace"
+    done < "$scratch/trace-lines"
     printf '%s\n' "$_cao_total"
 }
 
