@@ -1,0 +1,344 @@
+#!/bin/sh
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$here/../.." && pwd)
+tonic=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
+. "$root/tests/host.sh"
+output=${2:-$(mktemp -d)}
+mkdir -p "$output"
+output=$(cd "$output" && pwd -P)
+native_path() { printf '%s\n' "$1"; }
+if [ "$host_os" = windows ]; then
+    native_path() { cygpath -am "$1"; }
+    tonic=$(native_path "$tonic")
+    output=$(native_path "$output")
+    here=$(native_path "$here")
+    root=$(native_path "$root")
+fi
+systems=${TONIC_BUILD_SYSTEMS:-"cmake meson autotools make cargo cgo"}
+required=${TONIC_BUILD_SYSTEMS_REQUIRED:-}
+targets=${TONIC_BUILD_SYSTEMS_TARGETS:-"x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linux-gnu x86_64-macos aarch64-macos x86_64-windows-gnu aarch64-windows-gnu"}
+jobs=${TONIC_BUILD_SYSTEMS_JOBS:-4}
+go=${TONIC_GO:-go}
+project=$here/project
+case $host_os in
+linux) native=$host_arch-linux-musl ;;
+windows) native=$host_arch-windows-gnu ;;
+*) native=$host_arch-$host_os ;;
+esac
+failed=0
+passed=
+wanted=
+
+missing() {
+    printf '%s not run: %s\n' "$1" "$2"
+    case " $required " in
+    *" $system "*) failed=1 ;;
+    esac
+}
+
+need() {
+    for tool in "$@"; do
+        command -v "$tool" > /dev/null 2>&1 || { missing "$system" "$tool is not installed"; return 1; }
+    done
+    for tool in "$@"; do
+        option=--version
+        if [ "$tool" = "$go" ]; then option=version; fi
+        printf '%s uses %s: %s\n' "$system" "$tool" "$("$tool" "$option" 2>&1 | sed -n 1p)"
+    done
+}
+
+write_wrapper() {
+    wrapper=$1
+    shift
+    if [ "$host_os" = windows ]; then
+        wrapper=$wrapper.cmd
+        printf '@echo off\r\n"%s" %s %%*\r\n' "$tonic" "$*" > "$wrapper"
+    else
+        printf '#!/bin/sh\nexec "%s" %s "$@"\n' "$tonic" "$*" > "$wrapper"
+        chmod +x "$wrapper"
+    fi
+}
+
+target_libraries() {
+    case $(target_os "$1") in
+    linux) echo "lib/lib$2.so" ;;
+    macos) echo "lib/lib$2.dylib" ;;
+    windows) echo "bin/*$2*.dll" ;;
+    esac
+}
+
+run_program() {
+    run_target "$target" "$1" "./$2" > "$work/run.log" 2>&1 || return $?
+    tr -d '\r' < "$work/run.log" | grep -qx 'caught 42'
+}
+
+check_install() {
+    if [ "$mode" = shared ]; then
+        for library in answer failure; do
+            # shellcheck disable=SC2086
+            set -- "$work/install"/$(target_libraries "$target" $library)
+            [ -e "$1" ] || { echo "no shared lib$library in $work/install" > "$work/run.log"; return 1; }
+        done
+    fi
+    run_program "$work/install/bin" "main$extension"
+}
+
+case_of() {
+    name=$1
+    shift
+    work=$output/$system/$target/$mode
+    rm -rf "$work"
+    mkdir -p "$work"
+    set +e
+    ( set -e; "$@" )
+    status=$?
+    set -e
+    case $status in
+    0)
+        result=passed
+        passed="$passed $target/$system-$mode"
+        ;;
+    77) result=built ;;
+    *)
+        result="failed($status)"
+        failed=1
+        for log in "$work"/*.log; do
+            [ -f "$log" ] || continue
+            echo "$log" >&2
+            tail -n "${TONIC_BUILD_SYSTEMS_LOG_LINES:-25}" "$log" >&2
+        done
+        ;;
+    esac
+    printf '%s %s %s %s\n' "$name" "$target" "$mode" "$result"
+}
+
+checked() {
+    log=$1
+    shift
+    "$@" > "$work/$log.log" 2>&1 || return 1
+}
+
+build_cmake() {
+    set -- -G Ninja -S "$project" -B "$work/build" -DCMAKE_TOOLCHAIN_FILE="$root/cmake/tonic.cmake" \
+        -DTONIC_EXECUTABLE="$tonic" -DTONIC_TARGET="$target" -DCMAKE_BUILD_TYPE=Release
+    case $target in
+    *-freestanding* | *-linux-none*) ;;
+    *)
+        set -- "$@" -DTONIC_LIBRARIES="$(printf %s "$mode" | tr '[:lower:]' '[:upper:]')"
+        if [ "$target" = "$native" ]; then set -- "$@" -DTONIC_NATIVE=ON; fi
+        ;;
+    esac
+    checked configure cmake "$@" || return 1
+    checked build cmake --build "$work/build" -j "$jobs" || return 1
+    case $target in
+    *-freestanding* | *-linux-none*) return 77 ;;
+    esac
+    checked install cmake --install "$work/build" --prefix "$work/install" || return 1
+    check_install
+}
+
+meson_system() {
+    case $1 in
+    macos) echo darwin ;;
+    *) echo "$1" ;;
+    esac
+}
+
+build_meson() {
+    arch=${target%%-*}
+    cat > "$work/cross.ini" <<EOF
+[binaries]
+c = ['$tonic', 'cc', '-target', '$target']
+cpp = ['$tonic', 'c++', '-target', '$target']
+ar = ['$tonic', 'ar']
+ranlib = ['$tonic', 'ranlib']
+
+[host_machine]
+system = '$(meson_system "$(target_os "$target")")'
+cpu_family = '$arch'
+cpu = '$arch'
+endian = 'little'
+EOF
+    checked configure meson setup "$work/build" "$project" --cross-file "$work/cross.ini" --prefix "$work/install" \
+        --libdir lib --buildtype release --default-library "$mode" || return 1
+    checked build meson compile -C "$work/build" -j "$jobs" || return 1
+    checked install meson install -C "$work/build" || return 1
+    check_install
+}
+
+prepare_autotools() {
+    libtoolize=libtoolize
+    if command -v glibtoolize > /dev/null 2>&1; then libtoolize=glibtoolize; fi
+    autotools=$output/autotools/source
+    rm -rf "$autotools"
+    mkdir -p "$autotools/m4" "$autotools/build-aux"
+    cp "$project"/*.c "$project"/*.cpp "$project"/*.h "$project/configure.ac" "$project/Makefile.am" "$autotools/"
+    (cd "$autotools" && LIBTOOLIZE=$libtoolize autoreconf -fi) > "$output/autotools/autoreconf.log" 2>&1
+}
+
+build_autotools() {
+    arch=${target%%-*}
+    case $(target_os "$target") in
+    macos) triple=$arch-apple-darwin ;;
+    windows) triple=$arch-w64-mingw32 ;;
+    *) triple=$arch-unknown-linux-${target##*-} ;;
+    esac
+    case $mode in
+    static) set -- --disable-shared ;;
+    shared) set -- --disable-static ;;
+    esac
+    mkdir "$work/build"
+    cd "$work/build"
+    checked configure "$autotools/configure" --host="$triple" --prefix="$work/install" "$@" \
+        CC="$tonic cc -target $target" CXX="$tonic c++ -target $target" AR="$tonic ar" RANLIB="$tonic ranlib" \
+        STRIP=: OBJCOPY="$tonic objcopy" DLLTOOL="$tonic dlltool" || return 1
+    checked build make -j "$jobs" || return 1
+    checked install make install || return 1
+    check_install
+}
+
+build_make() {
+    checked build make -C "$work" -j "$jobs" -f "$project/make.mk" SOURCE="$project" SYSTEM="$(target_os "$target")" \
+        CC="$tonic cc -target $target" CXX="$tonic c++ -target $target" AR="$tonic ar" RC="$tonic rc" CFLAGS=-O2 CXXFLAGS=-O2 || return 1
+    status=0
+    run_program "$work" "main-static$extension" || status=$?
+    [ $status -eq 0 ] || return $status
+    run_program "$work" "main-shared$extension"
+}
+
+rust_target() {
+    arch=${1%%-*}
+    case $1 in
+    *-macos) echo "$arch-apple-darwin" ;;
+    aarch64-windows-gnu) echo aarch64-pc-windows-gnullvm ;;
+    x86_64-windows-gnu) echo x86_64-pc-windows-gnu ;;
+    *) echo "$arch-unknown-linux-${1##*-}" ;;
+    esac
+}
+
+build_cargo() {
+    write_wrapper "$work/cc" cc -target "$target"
+    variable=CARGO_TARGET_$(printf %s "$triple" | tr 'a-z-' 'A-Z_')_LINKER
+    cp -R "$here/cargo" "$work/source"
+    checked build env "$variable=$wrapper" ANSWER_PROJECT="$project" TONIC="$tonic" TONIC_TARGET="$target" CARGO_TARGET_DIR="$work/target" \
+        cargo build --offline --locked --release -j "$jobs" --target "$triple" --manifest-path "$work/source/Cargo.toml" || return 1
+    run_program "$work/target/$triple/release" "main$extension"
+}
+
+build_cgo() {
+    case ${target%%-*} in
+    x86_64) architecture=amd64 ;;
+    aarch64) architecture=arm64 ;;
+    esac
+    case $(target_os "$target") in
+    macos) system_name=darwin ;;
+    *) system_name=$(target_os "$target") ;;
+    esac
+    cp -R "$here/cgo" "$work/source"
+    cd "$work/source"
+    checked build env CGO_ENABLED=1 GOOS=$system_name GOARCH=$architecture GOTOOLCHAIN=local GOFLAGS=-trimpath \
+        GOCACHE="$output/cgo/cache" GOPATH="$output/cgo/path" CC="$tonic cc -target $target" CXX="$tonic c++ -target $target" \
+        "$go" build -p "$jobs" -buildmode="$mode" -o "$work/main$extension" . || return 1
+    if [ "$mode" = c-shared ]; then return 77; fi
+    run_program "$work" "main$extension"
+}
+
+each_target() {
+    modes=$1
+    shift
+    for target in $targets; do
+        extension=
+        case $target in
+        *windows*) extension=.exe ;;
+        *macos*)
+            if [ "$system" = cmake ] && [ "$host_os" != macos ]; then
+                echo "cmake $target not run: CMake needs install_name_tool"
+                continue
+            fi
+            ;;
+        esac
+        for mode in $modes; do case_of "$system" "$@"; done
+    done
+}
+
+for system in $required; do
+    case $system in
+    cmake | meson | autotools) wanted="$wanted $system-static $system-shared" ;;
+    make) wanted="$wanted make-both" ;;
+    cargo) wanted="$wanted cargo-release" ;;
+    cgo) [ "$host_os" = macos ] || wanted="$wanted cgo-exe cgo-pie" ;;
+    esac
+done
+for system in $systems; do
+    case $system in
+    cmake)
+        need cmake ninja || continue
+        each_target "static shared" build_cmake
+        if [ -z "${TONIC_BUILD_SYSTEMS_TARGETS:-}" ]; then
+            mode=static extension=
+            for target in wasm32-freestanding wasm64-freestanding x86_64-linux-none aarch64-linux-none; do
+                case_of cmake build_cmake
+            done
+        fi
+        ;;
+    meson)
+        need meson ninja || continue
+        each_target "static shared" build_meson
+        ;;
+    autotools)
+        need autoreconf automake make || continue
+        if ! prepare_autotools; then
+            cat "$output/autotools/autoreconf.log" >&2
+            echo 'autotools failed: autoreconf'
+            failed=1
+            continue
+        fi
+        each_target "static shared" build_autotools
+        ;;
+    make)
+        need make || continue
+        each_target both build_make
+        ;;
+    cargo)
+        need cargo rustc || continue
+        for target in $targets; do
+            extension= mode=release
+            case $target in *windows*) extension=.exe ;; esac
+            triple=$(rust_target "$target")
+            if ! libraries=$(rustc --print target-libdir --target "$triple"); then
+                missing "cargo $target" "rustc does not know $triple"
+                continue
+            fi
+            if [ ! -d "$libraries" ]; then
+                missing "cargo $target" "the $triple standard library is not installed"
+                continue
+            fi
+            case_of cargo build_cargo
+        done
+        ;;
+    cgo)
+        need "$go" || continue
+        for target in $targets; do
+            extension=
+            case $target in
+            *windows*) extension=.exe ;;
+            *macos*)
+                echo "cgo $target not run: Go links CoreFoundation, which tonic does not supply"
+                continue
+                ;;
+            esac
+            for mode in exe pie c-shared; do case_of cgo build_cgo; done
+        done
+        ;;
+    *)
+        echo "build-systems: unknown build system $system" >&2
+        exit 2
+        ;;
+    esac
+done
+if [ -n "$wanted" ] && [ -z "${TONIC_BUILD_SYSTEMS_TARGETS:-}" ]; then
+    require_native "$passed" $wanted || failed=1
+fi
+exit $failed

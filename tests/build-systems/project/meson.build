@@ -1,0 +1,22 @@
+project('answer', 'c', 'cpp', version: '1.2.3', default_options: ['cpp_std=c++17'])
+
+c = meson.get_compiler('c')
+system = host_machine.system()
+assert(c.has_function('puts'))
+assert(not c.has_function('tonic_missing_function'))
+assert(c.has_function('memfd_create') == (system == 'linux'))
+assert(c.has_function('kqueue') == (system == 'darwin'))
+assert(c.has_function('_beginthreadex') == (system == 'windows'))
+assert(not c.find_library('tonic_missing_library', required: false).found())
+assert(c.has_header('stdio.h'))
+assert(not c.has_header('tonic_missing.h'))
+assert(not c.links('int tonic_missing_function(void); int main(void) { return tonic_missing_function(); }'))
+assert(c.sizeof('void *') == 8)
+assert(c.compute_int('40 + 2') == 42)
+
+math = c.find_library('m', required: false)
+threads = dependency('threads')
+answer = library('answer', 'answer.c', dependencies: math, version: '1.2.3', install: true)
+failure = library('failure', 'failure.cpp', version: '1.2.3', install: true)
+executable('main', 'main.cpp', link_with: [answer, failure], dependencies: threads, install: true,
+  install_rpath: system == 'darwin' ? '@loader_path/../lib' : '$ORIGIN/../lib')
