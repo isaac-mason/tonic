@@ -40,7 +40,7 @@ struct RuntimeLink {
 using ResolveRuntime = llvm::function_ref<bool(const std::string &name, std::string &path)>;
 
 bool interposesLibc(const std::vector<std::string> &arguments);
-bool planRuntimes(const clang::driver::Compilation &compilation, const Target &target, bool defaultRuntimes,
+bool planRuntimes(const clang::driver::Compilation &compilation, const Target &target, bool startFiles, bool defaultRuntimes,
                   RuntimePlan &plan, std::string &error);
 void removeRuntimes(const RuntimePlan &plan, std::vector<std::string> &arguments);
 bool linkRuntimes(const RuntimePlan &plan, const Target &target, std::vector<std::string> &arguments,

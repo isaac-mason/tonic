@@ -107,7 +107,7 @@ void planMacos(const Compilation &compilation, const SanitizerArgs &sanitizers, 
         }
         if (sanitizers.needsTsanRt()) addDynamic("tsan");
         if (sanitizers.needsTysanRt()) addDynamic("tysan");
-        if (sanitizers.needsFuzzer() && !arguments.hasArg(options::OPT_dynamiclib)) {
+        if (sanitizers.needsFuzzer() && !arguments.hasArg(options::OPT_dynamiclib, options::OPT_shared)) {
             add("fuzzer.a", RuntimePlacement::PLAIN);
             plan.cxxLibrary = true;
         }
@@ -138,7 +138,7 @@ void planOthers(const SanitizerArgs &sanitizers, const XRayArgs &xray, RuntimePl
     const std::pair<bool, const char *> needed[] = {
         {sanitizers.needsUbsanRt() && sanitizers.requiresMinimalRuntime(), "ubsan_minimal"},
         {sanitizers.needsUbsanRt() && !sanitizers.requiresMinimalRuntime(), "ubsan_standalone"},
-        {sanitizers.needsUbsanCXXRt() && !sanitizers.requiresMinimalRuntime(), "ubsan_standalone_cxx"},
+        {sanitizers.needsUbsanCXXRt() && !sanitizers.requiresMinimalRuntime() && sanitizers.linkCXXRuntimes(), "ubsan_standalone_cxx"},
         {sanitizers.needsUbsanLoopDetectRt(), "ubsan_loop_detect"},
         {sanitizers.needsCfiCrossDsoRt() || sanitizers.needsCfiCrossDsoDiagRt(), "cfi"},
         {sanitizers.needsStatsRt(), "stats"},
@@ -189,8 +189,8 @@ bool interposesLibc(const std::vector<std::string> &arguments) {
     return memoryProfile || static_cast<bool>(kinds & interposing);
 }
 
-bool planRuntimes(const Compilation &compilation, const Target &target, bool defaultRuntimes, RuntimePlan &plan,
-                  std::string &error) {
+bool planRuntimes(const Compilation &compilation, const Target &target, bool startFiles, bool defaultRuntimes,
+                  RuntimePlan &plan, std::string &error) {
     const ToolChain &toolChain = compilation.getDefaultToolChain();
     const llvm::opt::DerivedArgList &arguments = compilation.getArgs();
     plan.resourceDirectory = compilation.getDriver().ResourceDir;
@@ -201,10 +201,16 @@ bool planRuntimes(const Compilation &compilation, const Target &target, bool def
         if (job.getSource().getKind() == Action::LinkJobClass) linker = &job;
     }
     if (linker == nullptr || arguments.hasArg(options::OPT_r)) return true;
-    if ((target.libc == Libc::Glibc || target.libc == Libc::Musl) && arguments.hasArg(options::OPT_pg) &&
-        !arguments.hasArg(options::OPT_shared, options::OPT_nostdlib, options::OPT_nostartfiles)) {
-        error = "tonic: Profiling with -pg is not supported for " + target.name;
-        return false;
+    if (startFiles && arguments.hasArg(options::OPT_pg)) {
+        bool executable = !arguments.hasArg(options::OPT_shared, options::OPT_dynamiclib, options::OPT_bundle);
+        if (target.libc == Libc::Darwin && target.arch == Arch::X86_64 && executable) {
+            error = "tonic: the clang compiler does not support -pg option on versions of OS X 10.9 and later";
+            return false;
+        }
+        if (target.libc == Libc::Mingw || ((target.libc == Libc::Glibc || target.libc == Libc::Musl) && executable)) {
+            error = "tonic: Profiling with -pg is not supported for " + target.name;
+            return false;
+        }
     }
 
     SanitizerArgs sanitizers = toolChain.getSanitizerArgs(arguments);
@@ -212,6 +218,17 @@ bool planRuntimes(const Compilation &compilation, const Target &target, bool def
     bool profile = ToolChain::needsProfileRT(arguments) || ToolChain::needsGCovInstrumentation(arguments);
     if (target.flavor == LinkerFlavor::Elf) {
         plan.cxxLibrary = sanitizers.needsFuzzer() && sanitizers.linkRuntimes() && !arguments.hasArg(options::OPT_shared);
+    }
+    if (target.libc == Libc::Darwin && defaultRuntimes && !sanitizers.needsSharedRt()) {
+        const char *name = sanitizers.needsUbsanRt()   ? "UndefinedBehaviorSanitizer"
+                           : sanitizers.needsRtsanRt() ? "RealtimeSanitizer"
+                           : sanitizers.needsAsanRt()  ? "AddressSanitizer"
+                           : sanitizers.needsTsanRt()  ? "ThreadSanitizer"
+                                                       : nullptr;
+        if (name != nullptr) {
+            error = "tonic: static " + std::string(name) + " runtime is not supported on darwin";
+            return false;
+        }
     }
     if (target.flavor != LinkerFlavor::Elf && defaultRuntimes) {
         if (target.libc == Libc::Darwin) planMacos(compilation, sanitizers, xray, plan);

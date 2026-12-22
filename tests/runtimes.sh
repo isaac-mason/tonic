@@ -11,6 +11,8 @@ targets=${TONIC_RUNTIMES_TARGETS:-"x86_64-linux-musl aarch64-linux-musl x86_64-l
 only=${TONIC_RUNTIMES:-}
 programs=$here/programs/runtimes
 failed=0
+passed=
+python=$(command -v python3 || command -v python)
 
 begin() {
     name=$1
@@ -64,8 +66,14 @@ runs() {
             fail "no-$written"
             return 0
         fi
+        "$python" -B "$here/profile-data.py" "$found" > "$log" 2>&1 || true
+        if [ "$(tr -d '\r' < "$log")" != "$contents" ]; then
+            fail contents
+            return 0
+        fi
     fi
     printf '%s %s passed\n' "$target" "$name"
+    passed="$passed $target/$name"
 }
 
 refused() {
@@ -107,8 +115,11 @@ for target in $targets; do
     esac
 
     written=profile.profraw
+    contents='raw functions=2 counts=0,1,1'
     runs profile 'profiled 0' zero LLVM_PROFILE_FILE=profile.profraw cc profile.c -fprofile-instr-generate -fcoverage-mapping
+    runs profile-ir 'profiled 0' zero LLVM_PROFILE_FILE=profile.profraw cc profile.c -fprofile-generate
     written='*profile.gcda'
+    contents='gcda functions=2 counts=0,1,1'
     runs coverage 'profiled 0' zero TONIC=1 cc profile.c --coverage
     written=
 
@@ -119,14 +130,17 @@ for target in $targets; do
             rejected "$sanitizer" "-fsanitize=$sanitizer"
         done
         rejected xray -fxray-instrument
+        unsupported gprof 'Profiling with -pg' -pg
         continue
         ;;
     esac
 
     runs leak 'LeakSanitizer: detected memory leaks' nonzero LSAN_OPTIONS=symbolize=0 cc leak.c -fsanitize=leak
     runs leak-cxx 'LeakSanitizer: detected memory leaks' nonzero LSAN_OPTIONS=symbolize=0 c++ leak.cpp -fsanitize=leak
+    runs freed ran zero LSAN_OPTIONS=symbolize=0 cc freed.c -fsanitize=leak
     case $target in
     *-linux-*)
+        runs leak-asan 'LeakSanitizer: detected memory leaks' nonzero ASAN_OPTIONS=symbolize=0 cc leak.c -fsanitize=address
         unsupported memory MemorySanitizer -fsanitize=memory
         unsupported hwaddress HWAddressSanitizer -fsanitize=hwaddress
         unsupported dataflow DataFlowSanitizer -fsanitize=dataflow
@@ -144,6 +158,9 @@ for target in $targets; do
         esac
         ;;
     *-macos)
+        for sanitizer in address undefined realtime thread; do
+            refused "static-$sanitizer" 'runtime is not supported on darwin' "-fsanitize=$sanitizer" -static-libsan
+        done
         runs realtime 'RealtimeSanitizer: unsafe-library-call' nonzero RTSAN_OPTIONS=symbolize=0 cc realtime.c -fsanitize=realtime
         runs type 'TypeSanitizer: type-aliasing-violation' any TYSAN_OPTIONS=symbolize=0 cc type.c -fsanitize=type
         runs minimal 'ubsan: add-overflow' any TONIC=1 cc minimal.c -fsanitize=signed-integer-overflow -fsanitize-minimal-runtime
@@ -155,7 +172,10 @@ for target in $targets; do
             rejected "$sanitizer" "-fsanitize=$sanitizer"
         done
         case $target in
-        x86_64-*) unsupported numerical NumericalStabilitySanitizer -fsanitize=numerical ;;
+        x86_64-*)
+            unsupported numerical NumericalStabilitySanitizer -fsanitize=numerical
+            refused gprof 'does not support -pg option on versions of OS X 10.9 and later' -pg
+            ;;
         *) rejected numerical -fsanitize=numerical ;;
         esac
         ;;
@@ -163,4 +183,12 @@ for target in $targets; do
     unsupported xray XRay -fxray-instrument
     unsupported memprof 'Memory profiling' -fmemory-profile
 done
+if [ -z "$only" ]; then
+    wanted="profile profile-ir coverage"
+    case $host_os in
+    linux) wanted="$wanted leak leak-cxx freed leak-asan" ;;
+    macos) wanted="$wanted leak leak-cxx freed realtime type minimal fuzzer fuzzer-cxx" ;;
+    esac
+    require_native "$passed" $wanted || failed=1
+fi
 exit $failed

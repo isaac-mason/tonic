@@ -422,7 +422,7 @@ int ccMain(const char *argv0, int argc, char **argv, bool cpp) {
     }
 
     RuntimePlan runtimePlan;
-    if (!planRuntimes(*compilation, target, linkOptions.compilerRuntime, runtimePlan, error) && !dryRun) {
+    if (!planRuntimes(*compilation, target, linkOptions.startFiles, linkOptions.compilerRuntime, runtimePlan, error) && !dryRun) {
         llvm::errs() << error << '\n';
         compilation->CleanupFileList(compilation->getTempFiles(), true);
         return 1;
