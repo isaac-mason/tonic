@@ -9,7 +9,7 @@ index 7a5a7d4..7bcfbb6 100644
 -#include <algorithm>
  #include <cstring>
  #include <memory>
- #include <string>
+ #include <optional>
 @@ -292,72 +291,6 @@ int driverCommand(const char *argv0, int argc, char **argv, bool cpp, std::vecto
  
  namespace {

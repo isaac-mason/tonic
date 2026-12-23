@@ -19,6 +19,7 @@ struct LinkRequest {
     const RuntimePlan &runtimePlan;
     bool omitDebugMap = false;
     bool dryRun = false;
+    std::vector<std::string> *command = nullptr;
 };
 
 const char *linkerName(LinkerFlavor flavor);

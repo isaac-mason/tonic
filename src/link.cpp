@@ -84,6 +84,10 @@ int runLinker(LinkerFlavor flavor, const std::vector<std::string> &linkerArgumen
 }
 
 static int runLink(const LinkRequest &request, const std::vector<std::string> &arguments, const std::vector<std::string> &printed) {
+    if (request.command) {
+        *request.command = arguments;
+        return 0;
+    }
     if (request.dryRun || request.options.verbose) {
         printLink(request.self, request.target.flavor, printed, request.dryRun);
     }

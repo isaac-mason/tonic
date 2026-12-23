@@ -5,6 +5,7 @@
 #include "clang/Basic/IdentifierTable.h"
 #include "clang/Basic/SourceManager.h"
 #include "clang/Basic/Stack.h"
+#include "clang/Config/config.h"
 #include "clang/Driver/Compilation.h"
 #include "clang/Driver/Driver.h"
 #include "clang/Driver/DriverDiagnostic.h"
@@ -21,10 +22,12 @@
 #include "lld/Common/Driver.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/StringSwitch.h"
 #include "llvm/Support/BuryPointer.h"
 #include "llvm/Support/CrashRecoveryContext.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Path.h"
+#include "llvm/Support/PrettyStackTrace.h"
 #include "llvm/Support/Process.h"
 #include "llvm/Support/Signals.h"
 #include "llvm/Support/StringSaver.h"
@@ -55,6 +58,7 @@
 #include <algorithm>
 #include <cstring>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -280,6 +284,29 @@ bool runsLinker(const Command &job) {
     return job.getCreator().isLinkJob() && llvm::sys::path::stem(job.getExecutable()) != "wasm-opt";
 }
 
+std::optional<Driver::ReproLevel> reproducerLevel(const llvm::opt::ArgList &arguments) {
+    return llvm::StringSwitch<std::optional<Driver::ReproLevel>>(arguments.getLastArgValue(options::OPT_gen_reproducer_eq, "crash"))
+        .Case("off", Driver::ReproLevel::Off)
+        .Case("crash", Driver::ReproLevel::OnCrash)
+        .Case("error", Driver::ReproLevel::OnError)
+        .Case("always", Driver::ReproLevel::Always)
+        .Default(std::nullopt);
+}
+
+bool reproducesLinks(const llvm::opt::ArgList &arguments) {
+    return !arguments.hasArg(options::OPT_fno_crash_diagnostics) && arguments.getLastArgValue(options::OPT_fcrash_diagnostics_EQ) == "all";
+}
+
+void addReproducerHeaders(Compilation &compilation, const CommandLine &line, const Target &target, const Sysroot &sysroot, bool keepStaticMacro) {
+    std::vector<std::string> arguments = systemHeaderArguments(line, target, sysroot, hasCxxInput(line));
+    if (!keepStaticMacro && !definesMacro(line, "__STATIC__")) {
+        arguments.push_back("-U__STATIC__");
+    }
+    for (const std::string &argument : arguments) {
+        compilation.getArgs().AddSeparateArg(nullptr, getDriverOptTable().getOption(options::OPT_Xclang), argument);
+    }
+}
+
 int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<std::string> *command);
 
 }
@@ -372,6 +399,7 @@ void addDebugFolders(std::vector<std::string> &arguments, const CommandLine &lin
 int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<std::string> *command) {
     noteBottomOfStack();
     clearHostEnvironment();
+    llvm::setBugReportMsg("PLEASE submit a bug report to " BUG_REPORT_URL " and include the crash backtrace and dumped files.\n");
     llvm::InitializeAllTargets();
 
     std::string self = executablePath(argv0);
@@ -574,7 +602,18 @@ int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<st
 
     std::unique_ptr<Compilation> compilation(driver.BuildCompilation(pointers));
     clearVariable("MACOSX_DEPLOYMENT_TARGET");
-    if (!compilation || compilation->containsError()) {
+    if (!compilation) {
+        return 1;
+    }
+    std::optional<Driver::ReproLevel> reproducer = reproducerLevel(compilation->getArgs());
+    if (!reproducer) {
+        llvm::errs() << "Unknown value for -gen-reproducer=: '" << compilation->getArgs().getLastArgValue(options::OPT_gen_reproducer_eq) << "'\n";
+        return 1;
+    }
+    if (getenv("FORCE_CLANG_DIAGNOSTICS_CRASH")) {
+        reproducer = Driver::ReproLevel::Always;
+    }
+    if (compilation->containsError()) {
         return 1;
     }
 
@@ -609,8 +648,8 @@ int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<st
         }
     }
 
-    auto runLink = [&](const Command &job, const Target &linked, bool omitDebugMap) {
-        return link({linked, locateSysroot(self), self, namedSdk(line, linked, SdkUse::Linking), linkOptions, runtimePlan, omitDebugMap, dryRun || driverOnly}, job.getArguments());
+    auto runLink = [&](const Command &job, const Target &linked, bool omitDebugMap, std::vector<std::string> *built = nullptr) {
+        return link({linked, locateSysroot(self), self, namedSdk(line, linked, SdkUse::Linking), linkOptions, runtimePlan, omitDebugMap, dryRun || driverOnly, built}, job.getArguments());
     };
     auto linkJob = [&](const Command &job) { return runLink(job, target.isDarwin ? linkTarget(target, job) : target, false); };
     if (dryRun) {
@@ -651,20 +690,51 @@ int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<st
     llvm::SmallVector<std::pair<int, const Command *>, 4> failures;
     status = driver.ExecuteCompilation(*compilation, failures);
     int crash = 0;
+    const Command *failing = compilation->getJobs().empty() ? nullptr : &*compilation->getJobs().begin();
+    Driver::CommandStatus outcome = Driver::CommandStatus::Ok;
     for (const auto &[result, job] : failures) {
         status = status ? status : result;
+        failing = job;
+        outcome = Driver::CommandStatus::Error;
         if (isCrash(result)) {
             crash = result;
+            outcome = Driver::CommandStatus::Crash;
             break;
         }
     }
-    if (target.isDarwin) {
-        if (status == 0 && !driverOnly) {
-            status = finishMacosImages(*compilation, target, macosImages, runLink);
-        }
-        removeMacosTemporaries(*compilation);
+    if (target.isDarwin && status == 0 && !driverOnly) {
+        status = finishMacosImages(*compilation, target, macosImages, runLink);
     }
-    compilation->CleanupFileList(compilation->getTempFiles(), true);
+
+    llvm::opt::ArgStringList temporaries = compilation->getTempFiles();
+    if (failing && static_cast<int>(outcome) <= static_cast<int>(*reproducer)) {
+        status = 1;
+        if (getenv("FORCE_CLANG_DIAGNOSTICS_CRASH")) {
+            llvm::errs() << llvm::getBugReportMsg();
+        }
+        std::unique_ptr<Command> relink;
+        if (runsLinker(*failing) && reproducesLinks(compilation->getArgs())) {
+            std::vector<std::string> built;
+            if (runLink(*failing, target.isDarwin ? linkTarget(target, *failing) : target, false, &built) == 0) {
+                llvm::opt::ArgStringList arguments{linkerName(target.flavor)};
+                for (const std::string &argument : built) {
+                    arguments.push_back(compilation->getArgs().MakeArgString(argument));
+                }
+                relink = std::make_unique<Command>(failing->getSource(), failing->getCreator(), ResponseFileSupport::None(), self.c_str(), arguments, llvm::ArrayRef<InputInfo>());
+                failing = relink.get();
+            } else {
+                failing = nullptr;
+            }
+        }
+        if (failing) {
+            addReproducerHeaders(*compilation, line, target, sysroot, linkOptions.staticMacro);
+            driver.maybeGenerateCompilationDiagnostics(outcome, *reproducer, *compilation, *failing);
+        }
+    }
+    if (target.isDarwin) {
+        removeMacosTemporaries(*compilation, temporaries);
+    }
+    compilation->CleanupFileList(temporaries, true);
     if (crash) {
         llvm::BuryPointer(llvm::TimerGroup::acquireTimerGlobals());
         raiseCrash(crash);

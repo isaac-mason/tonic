@@ -1,0 +1,12 @@
+diff --git a/src/driver.cpp b/src/driver.cpp
+--- a/src/driver.cpp
++++ b/src/driver.cpp
+@@ -654,7 +654,7 @@
+     }
+ 
+     llvm::opt::ArgStringList temporaries = compilation->getTempFiles();
+-    if (failing && static_cast<int>(outcome) <= static_cast<int>(*reproducer)) {
++    if (false) {
+         status = 1;
+         if (getenv("FORCE_CLANG_DIAGNOSTICS_CRASH")) {
+             llvm::errs() << llvm::getBugReportMsg();
