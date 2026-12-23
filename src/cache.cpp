@@ -400,10 +400,6 @@ bool resolvePrefixedPath(const Cache &cache, uint8_t prefix, const std::string &
     return true;
 }
 
-uint64_t recordBytes(const FileRecord &record) {
-    return 41 + record.path.size() + 1;
-}
-
 uint64_t recordStride(const FileRecord &record) {
     uint64_t end = 41 + record.path.size();
     uint64_t padding = 8 - (end % 8);
@@ -2038,7 +2034,6 @@ bool Cache::getOrBuild(const std::vector<CacheInput> &inputs, const CacheBuilder
         if (!manifest.check(!requireExclusive, error))
             return false;
 
-        bool buildFromHit = false;
         Digest digest;
         if (manifest.lastResult() == Manifest::CheckResult::Hit) {
             if (!manifest.hitDigest(digest, error))
@@ -2071,9 +2066,7 @@ bool Cache::getOrBuild(const std::vector<CacheInput> &inputs, const CacheBuilder
             }
             if (!manifest.convertHitToMiss(digest, error))
                 return false;
-            buildFromHit = true;
         }
-        (void)buildFromHit;
 
         std::string workDirectorySmall;
         {
