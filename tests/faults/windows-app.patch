@@ -1,0 +1,12 @@
+diff --git a/src/link.cpp b/src/link.cpp
+--- a/src/link.cpp
++++ b/src/link.cpp
+@@ -328,7 +328,7 @@
+         std::vector<std::string> names;
+         for (unsigned i = 0; options.libc && i < mingwAlwaysLinkedLibraryCount; i++) {
+             llvm::StringRef name = mingwAlwaysLinkedLibraries[i];
+-            if (!options.windowsApp || name.starts_with("api-ms-win-crt-")) {
++            if (!name.empty()) {
+                 names.push_back(name.str());
+             }
+         }

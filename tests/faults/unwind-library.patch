@@ -7,6 +7,6 @@ diff --git a/src/command_line.cpp b/src/command_line.cpp
      bool omitsUnwinder = parsed.getLastArgValue(options::OPT_unwindlib_EQ) == "none";
 -    link.unwinder = !noLibraries && !link.relocatable && !omitsUnwinder;
 +    link.unwinder = !noLibraries && !link.relocatable && parsed.getLastArgValue(options::OPT_unwindlib_EQ) == "libunwind";
-     if (target.libc == Libc::Mingw && link.libc && parsed.hasArg(options::OPT_mwindows) &&
-         !llvm::is_contained(parsed.getAllArgValues(options::OPT_l), "windowsapp")) {
+     link.windowsApp = llvm::is_contained(parsed.getAllArgValues(options::OPT_l), "windowsapp");
+     if (target.libc == Libc::Mingw && link.libc && parsed.hasArg(options::OPT_mwindows) && !link.windowsApp) {
          link.importLibraries = {"gdi32", "comdlg32"};

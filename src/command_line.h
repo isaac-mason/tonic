@@ -49,6 +49,7 @@ struct LinkOptions {
     bool unicodeEntry = false;
     bool verbose = false;
     bool staticMacro = true;
+    bool windowsApp = false;
     std::vector<std::string> importLibraries;
 };
 

@@ -106,7 +106,6 @@ static const char *const skipped_mri_scripts[] = {
     "ucrt.mri",
     "ucrtapp.mri",
     "onecore.mri",
-    "windowsapp.mri",
 };
 
 struct Copy {
@@ -428,7 +427,6 @@ static void visit_definitions(const fs::path &root, const fs::path &directory, c
         for (const char *item : blacklisted_definitions)
             if (basename == item) blacklisted = true;
         if (blacklisted) continue;
-        if (ends_with(basename, "_windowsapp.def")) continue;
         if (ends_with(basename, "_onecore.def")) continue;
 
         add_copy(copies, entry.path(), destination / relative);

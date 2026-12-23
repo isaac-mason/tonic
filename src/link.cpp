@@ -308,7 +308,10 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
     if (target.libc == Libc::Mingw) {
         std::vector<std::string> names;
         for (unsigned i = 0; options.libc && i < mingwAlwaysLinkedLibraryCount; i++) {
-            names.push_back(mingwAlwaysLinkedLibraries[i]);
+            llvm::StringRef name = mingwAlwaysLinkedLibraries[i];
+            if (!options.windowsApp || name.starts_with("api-ms-win-crt-")) {
+                names.push_back(name.str());
+            }
         }
         if (!request.runtimePlan.inputs.empty()) {
             for (const char *name : {"psapi", "advapi32", "synchronization"}) {

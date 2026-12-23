@@ -385,6 +385,12 @@ windows_and_macos() {
     refuses "$arch-windows-gnu wWinMain without -municode" WinMain cc -target "$arch-windows-gnu" wide.c -o wide.exe
     links "$arch-windows-gnu -municode wmain" cc -target "$arch-windows-gnu" -municode wide_main.c -o wide_main.exe
     links "$arch-windows-gnu -mwindows" cc -target "$arch-windows-gnu" -mwindows gui.c -o gui.exe
+    links "$arch-windows-gnu -lwindowsapp" cc -target "$arch-windows-gnu" uses.c -lwindowsapp -o app.exe
+    links "$arch-windows-gnu C++ -lwindowsapp" c++ -target "$arch-windows-gnu" string.cpp -lwindowsapp -o string.exe
+    links "$arch-windows-gnu -mwindows -lwindowsapp" cc -target "$arch-windows-gnu" -mwindows main.c -lwindowsapp -o app.exe -###
+    for library in advapi32 comdlg32 gdi32 kernel32 ntdll shell32 user32; do
+        if grep -Fq "\"$library.lib\"" log; then fail "$arch-windows-gnu -lwindowsapp also links $library"; fi
+    done
     links "$arch-windows-gnu C library by name" cc -target "$arch-windows-gnu" -nodefaultlibs uses.c -l:libpthread.a -lmsvcrt -lgcc -o named.exe
     refuses "$arch-windows-gnu without -mwindows" 'undefined symbol' cc -target "$arch-windows-gnu" gui.c -o no-gui.exe
     if [ "$arch-$host_os" = "$host_arch-windows" ]; then
