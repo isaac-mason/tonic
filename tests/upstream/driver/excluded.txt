@@ -270,20 +270,9 @@ differs darwin-header-search-system.cpp =CHECK-SYSTEM : the compiler's own heade
 differs darwin-framework-search-paths.c %S/Inputs/MacOSX15.1.sdk -c : the search folders come before -resource-dir on the line, which changes nothing
 
 differs darwin-header-search-system.cpp =CHECK-NOBUILTININC-BUILTINC : the compiler's own headers are tonic's, not those of -resource-dir
-fault crash-diagnostics-dir-3.c,crash-report-crashfile.m env : no crash reproducer is written
-fault crash-diagnostics-dir.c,crash-ir-repro.cpp not : no crash reproducer is written
-fault crash-diagnostics-modules.c,crash-report-header.h,crash-report-modules.m,crash-report-spaces.c FileCheck : no crash reproducer is written
+fault crash-ir-repro.cpp not : no crash reproducer is written
+fault crash-report-modules.m =CHECKSH : no crash reproducer is written
 fault crash-report-multi-arch.c,crash-report.cpp cat : no crash reproducer is written
-fault crash-report-null.test * : no crash reproducer is written
-fault emit-reproducer.c -DFATAL @%t.rsp 2>&1 : no crash reproducer is written
-fault emit-reproducer.c -DFATAL*-gen-reproducer 2>&1 : no crash reproducer is written
-fault emit-reproducer.c -DFATAL*-gen-reproducer=crash : no crash reproducer is written
-fault emit-reproducer.c -gen-reproducer=always : no crash reproducer is written
-fault emit-reproducer.c =BAD-VALUE : no crash reproducer is written
-fault emit-reproducer.c not %clang -DERROR @%t.rsp -gen-reproducer 2>&1 | FileCheck %s : no crash reproducer is written
-fault emit-reproducer.c not %clang @%t.rsp -gen-reproducer 2>&1 | FileCheck %s : no crash reproducer is written
-fault emit-reproducer.c not*-gen-reproducer=error : no crash reproducer is written
-fault lld-repro.c -fcrash-diagnostics=all : no crash reproducer is written
 fault darwin-invalid-version-range.c =SYSROOT : an SDK named with -isysroot does not choose the operating system or its version
 fault darwin-sdk-with-prefix.c -isysroot*arm64-apple-darwin : an SDK named with -isysroot does not choose the operating system or its version
 fault darwin-version.c =CHECK-VERSION-TDARWIN-FALL4 : an SDK named with -isysroot does not choose the operating system or its version
