@@ -2,21 +2,29 @@ name: stage1
 
 on:
   workflow_dispatch:
-    inputs:
-      llvm:
-        description: Build LLVM from source, or take it from the newest stage 1 run that did, on main or this branch
-        type: choice
-        options:
-          - build
-          - prebuilt
-        default: build
 
 permissions:
   contents: read
   actions: read
 
+env:
+  GH_TOKEN: ${{ github.token }}
+
 jobs:
-  build:
-    uses: ./.github/workflows/build.yml
-    with:
-      llvm: ${{ inputs.llvm }}
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch tonic
+        run: |
+          mkdir -p dist pkg
+          gh run download 51127370940 -R isaac-mason/tonic -n practice-tonic-x86_64-windows -D dist
+          (cd pkg && cmake -E tar xf ../dist/*.zip)
+      - name: Paths
+        env:
+          PYTHONUTF8: "1"
+        run: python review-repro/windows2.py pkg/tonic-*
