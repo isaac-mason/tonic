@@ -637,6 +637,12 @@ named_files() {
     [ "$named" = libpthread.so ] || fail "$arch-linux-gnu.2.34 -print-file-name=libpthread.so names $named"
 }
 
+temporary_folder() {
+    links "$1 object" cc -target "$1" -c main.c -o main.o
+    links "$1" cc -target "$1" main.o -o main
+    export TMPDIR="$work/missing" TMP="$work/missing" TEMP="$work/missing"
+    links "$1 without a temporary folder" cc -target "$1" main.o -o main
+}
 other_names() {
     names_file 'the host -print-file-name=libc++.modules.json' -print-file-name=libc++.modules.json
     for target in wasm32-freestanding x86_64-linux-none; do
@@ -706,6 +712,7 @@ for arch in x86_64 aarch64; do
     for target in "$arch-linux-musl" "$arch-linux-gnu" "$arch-macos" "$arch-windows-gnu"; do check file_names "$target"; done
     check named_files "$arch"
 done
+for target in x86_64-linux-musl x86_64-linux-gnu aarch64-macos x86_64-windows-gnu; do check temporary_folder "$target"; done
 check other_names
 check import_library_alone
 run_rows
