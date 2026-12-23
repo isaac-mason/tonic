@@ -421,6 +421,8 @@ windows_and_macos() {
     refuses "$arch-windows-gnu wWinMain without -municode" WinMain cc -target "$arch-windows-gnu" wide.c -o wide.exe
     links "$arch-windows-gnu -municode wmain" cc -target "$arch-windows-gnu" -municode wide_main.c -o wide_main.exe
     links "$arch-windows-gnu -mwindows" cc -target "$arch-windows-gnu" -mwindows gui.c -o gui.exe
+    links "$arch-windows-gnu -lonecore" cc -target "$arch-windows-gnu" uses.c -lonecore -o onecore.exe
+    links "$arch-windows-gnu -mwindows -lonecore" cc -target "$arch-windows-gnu" gui.c -mwindows -lonecore -o gui.exe
     links "$arch-windows-gnu -lwindowsapp" cc -target "$arch-windows-gnu" uses.c -lwindowsapp -o app.exe
     links "$arch-windows-gnu C++ -lwindowsapp" c++ -target "$arch-windows-gnu" string.cpp -lwindowsapp -o string.exe
     links "$arch-windows-gnu -mwindows -lwindowsapp" cc -target "$arch-windows-gnu" -mwindows main.c -lwindowsapp -o app.exe -###

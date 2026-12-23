@@ -466,7 +466,9 @@ c++ -std=c++17 tools/update_mingw.cpp -o windows/update_mingw
     done > "$crt/Makefile.am"
     echo EXPORTS > "$crt/lib-common/first.def"
     printf 'CREATE libmerged.a\nADDLIB libfirst.a\nSAVE\nEND\n' > "$crt/lib-common/merged.mri"
+    echo EXPORTS > "$crt/lib-common/first_onecore.def"
     echo EXPORTS > "$crt/lib-common/first_windowsapp.def"
+    printf 'CREATE libonecore.a\nADDLIB libfirst_onecore.a\nSAVE\nEND\n' > "$crt/lib-common/onecore.mri"
     printf 'CREATE libwindowsapp.a\nADDLIB libfirst_windowsapp.a\nSAVE\nEND\n' > "$crt/lib-common/windowsapp.mri"
     printf 'include_HEADERS = include/pthread.h\nlibwinpthread_la_SOURCES = src/thread.c\n' > "$threads/Makefile.am"
     echo threads > "$threads/include/pthread.h"
@@ -497,6 +499,7 @@ c++ -std=c++17 tools/update_mingw.cpp -o windows/update_mingw
     if [ -e repository/lib/libc/mingw/crt/old.c ] || [ -e repository/lib/libc/include/any-windows-any/old.h ] ||
         ! cmp tree/mingw-w64-crt/crt/main.c repository/lib/libc/mingw/crt/main.c ||
         ! grep -Fxq 'merged first' repository/lib/libc/mingw/merged-import-libs.txt ||
+        ! grep -Fxq 'onecore first_onecore' repository/lib/libc/mingw/merged-import-libs.txt ||
         ! grep -Fxq 'windowsapp first_windowsapp' repository/lib/libc/mingw/merged-import-libs.txt; then
         echo "mingw: a complete source tree was not installed" >&2
         status=1

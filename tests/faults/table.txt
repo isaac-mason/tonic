@@ -78,6 +78,7 @@ verbose-libraries | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_6
 unwind-library | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-gnu C with cleanups: ld.lld: error: undefined symbol: _Unwind_ForcedUnwind
 openmp-library | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-gnu OpenMP without its library: ld.lld: error: undefined symbol: __kmpc_fork_call
 gui-libraries | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-windows-gnu -mwindows:
+windows-onecore | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-windows-gnu -lonecore:
 windows-app | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-windows-gnu -lwindowsapp also links advapi32
 linker-relocatable | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-musl -Wl,-r  differs from -r
 glibc-nostdlib-pie | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-gnu -nostdlib -pie made elf DYN interpreter=none
