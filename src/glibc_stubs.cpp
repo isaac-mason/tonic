@@ -3,6 +3,7 @@
 #include "glibc_symbols.h"
 #include "pieces.h"
 #include "pieces/common.h"
+#include "target_names.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/MemoryBuffer.h"
 
@@ -26,8 +27,8 @@ bool readGlibcData(const std::string &libc, const char *name, std::string &conte
     return true;
 }
 
-bool findGlibcTarget(const GlibcAbilists &abilists, Arch arch, size_t &target, std::string &error) {
-    std::string name = std::string(archName(arch)) + "-linux-gnu";
+bool findGlibcTarget(const GlibcAbilists &abilists, const Target &wanted, size_t &target, std::string &error) {
+    std::string name = abilistName(wanted);
     auto found = std::find(abilists.targets.begin(), abilists.targets.end(), name);
     if (found == abilists.targets.end()) {
         error = "glibc is not available for " + name;
@@ -37,7 +38,31 @@ bool findGlibcTarget(const GlibcAbilists &abilists, Arch arch, size_t &target, s
     return true;
 }
 
-void emitSymbol(std::string &assembly, const GlibcSymbol &symbol, const std::vector<Version> &versions) {
+bool oldestListedGlibc(const GlibcAbilists &abilists, size_t target, Version &oldest, std::string &error) {
+    for (unsigned index = 0; index < abilists.versions.size(); index++) {
+        std::vector<GlibcSymbol> symbols;
+        if (!listGlibcSymbols(abilists, target, index, symbols, error)) {
+            return false;
+        }
+        if (!symbols.empty()) {
+            oldest = abilists.versions[index];
+            return true;
+        }
+    }
+    error = "glibc abilists lists no symbol for " + abilists.targets[target];
+    return false;
+}
+
+struct StubWords {
+    std::string align;
+    std::string directive;
+};
+
+StubWords stubWords(const Target &target) {
+    return {".balign " + std::to_string(pointerBits(target) / 8) + "\n", pointerBits(target) == 64 ? ".quad" : ".long"};
+}
+
+void emitSymbol(std::string &assembly, const GlibcSymbol &symbol, const std::vector<Version> &versions, const StubWords &words) {
     for (const auto &entry : symbol.sizes) {
         const Version &version = versions[entry.first];
         std::string local = symbol.name + "_" + versionText(version, '_');
@@ -45,26 +70,27 @@ void emitSymbol(std::string &assembly, const GlibcSymbol &symbol, const std::vec
         std::string symver = ".symver " + local + ", " + symbol.name + at + "GLIBC_" + versionText(version, '.') + ", remove\n";
         if (symbol.isObject) {
             std::string size = std::to_string(entry.second);
-            assembly += ".balign 8\n.globl " + local + "\n.type " + local + ", %object\n.size " + local + ", " + size + "\n" + symver +
+            assembly += words.align + ".globl " + local + "\n.type " + local + ", %object\n.size " + local + ", " + size + "\n" + symver +
                         local + ": .fill " + size + ", 1, 0\n";
         } else {
-            assembly += ".balign 8\n.globl " + local + "\n.type " + local + ", %function\n" + symver + local + ": .quad 0\n";
+            assembly += words.align + ".globl " + local + "\n.type " + local + ", %function\n" + symver + local + ": " + words.directive + " 0\n";
         }
     }
 }
 
-std::string generateAssembly(const GlibcAbilists &abilists, const std::vector<GlibcSymbol> &symbols, unsigned libraryIndex) {
+std::string generateAssembly(const GlibcAbilists &abilists, const std::vector<GlibcSymbol> &symbols, unsigned libraryIndex,
+                             const StubWords &words) {
     std::string assembly = ".text\n";
     for (const GlibcSymbol &symbol : symbols) {
-        if (symbol.library == libraryIndex && !symbol.isObject) emitSymbol(assembly, symbol, abilists.versions);
+        if (symbol.library == libraryIndex && !symbol.isObject) emitSymbol(assembly, symbol, abilists.versions, words);
     }
     assembly += ".rodata\n";
     if (abilists.libraries[libraryIndex] == "c") {
-        assembly += ".balign 8\n.weak _IO_stdin_used\n.quad _IO_stdin_used\n";
+        assembly += words.align + ".weak _IO_stdin_used\n" + words.directive + " _IO_stdin_used\n";
     }
     assembly += ".data\n";
     for (const GlibcSymbol &symbol : symbols) {
-        if (symbol.library == libraryIndex && symbol.isObject) emitSymbol(assembly, symbol, abilists.versions);
+        if (symbol.library == libraryIndex && symbol.isObject) emitSymbol(assembly, symbol, abilists.versions, words);
     }
     return assembly;
 }
@@ -72,7 +98,9 @@ std::string generateAssembly(const GlibcAbilists &abilists, const std::vector<Gl
 }
 
 bool chooseGlibcVersion(const std::string &libc, Target &target, bool usesHost, std::string &error) {
-    if (compareVersions(target.glibc, defaultGlibcVersion) == 0) {
+    const LibcTarget *row = findLibcTarget(target.arch, Os::Linux, target.abi);
+    Version oldest = row ? row->oldestGlibc : Version{};
+    if (compareVersions(target.glibc, defaultGlibcVersion) == 0 && compareVersions(oldest, defaultGlibcVersion) <= 0) {
         return true;
     }
     std::string contents;
@@ -84,7 +112,14 @@ bool chooseGlibcVersion(const std::string &libc, Target &target, bool usesHost, 
         (!readGlibcData(libc, "abilists", contents, error) || !readGlibcAbilists(std::move(contents), abilists, error))) {
         return false;
     }
-    const Version oldest = target.arch == Arch::Aarch64 ? Version{2, 17, 0} : Version{2, 2, 5};
+    if (oldest.major == 0) {
+        size_t index;
+        if ((abilists.contents.size() <= abilistsHeaderSize &&
+             (!readGlibcData(libc, "abilists", contents, error) || !readGlibcAbilists(std::move(contents), abilists, error))) ||
+            !findGlibcTarget(abilists, target, index, error) || !oldestListedGlibc(abilists, index, oldest, error)) {
+            return false;
+        }
+    }
     const Version newest = abilists.versions.back();
     if (usesHost && compareVersions(target.glibc, newest) > 0) {
         target.glibc = newest;
@@ -107,7 +142,7 @@ bool generateGlibcStubs(PieceSession &session, const Target &target, const Sysro
     Target checked = target;
     if (!chooseGlibcVersion(sysroot.libc, checked, false, error) || !readGlibcData(sysroot.libc, "abilists", contents, error) ||
         !readGlibcData(sysroot.libc, "symbol-changes", changeContents, error) || !readGlibcAbilists(contents, abilists, error) ||
-        !readGlibcChanges(changeContents, abilists, changes, error) || !findGlibcTarget(abilists, target.arch, targetIndex, error)) {
+        !readGlibcChanges(changeContents, abilists, changes, error) || !findGlibcTarget(abilists, target, targetIndex, error)) {
         return false;
     }
     std::vector<std::string> names;
@@ -159,14 +194,18 @@ bool generateGlibcStubs(PieceSession &session, const Target &target, const Sysro
         if (!listGlibcSymbols(abilists, targetIndex, targetVersionIndex, symbols, buildError)) {
             return false;
         }
-        applyGlibcChanges(abilists, changes, targetIndex, targetVersionIndex, symbols);
+        // symbol-changes is measured from the libraries of these two only.
+        const std::string &listed = abilists.targets[targetIndex];
+        if (listed == "x86_64-linux-gnu" || listed == "aarch64-linux-gnu") {
+            applyGlibcChanges(abilists, changes, targetIndex, targetVersionIndex, symbols);
+        }
 
         for (unsigned index = 0; index < glibcLibraries.size(); index++) {
             const GlibcLibrary &library = glibcLibraries[index];
             if (isGlibcLibraryMerged(library, target.glibc)) {
                 continue;
             }
-            std::string assembly = generateAssembly(abilists, symbols, index);
+            std::string assembly = generateAssembly(abilists, symbols, index, stubWords(target));
             std::string assemblyPath = workDirectory + "/" + library.name + ".s";
             std::string objectPath = workDirectory + "/" + library.name + ".o";
             if (!writeFile(assemblyPath, assembly, buildError)) {

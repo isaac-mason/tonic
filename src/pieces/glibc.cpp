@@ -3,7 +3,9 @@
 #include "pieces/registry.h"
 #include "sysroot.h"
 #include "target.h"
+#include "target_names.h"
 
+#include <algorithm>
 #include <set>
 #include <string>
 #include <vector>
@@ -20,10 +22,6 @@ const GlibcVariant kGlibcVariants[] = {
     {"glibc-2.33", 33},
     {"glibc-2.34", 34},
 };
-
-bool isGlibcTarget(const std::string &name) {
-    return name == "x86_64-linux-gnu" || name == "aarch64-linux-gnu";
-}
 
 const GlibcVariant *findVariant(const std::string &name, std::string &piece) {
     for (const GlibcVariant &variant : kGlibcVariants) {
@@ -43,36 +41,113 @@ void addIncludeFlag(std::vector<std::string> &flags, const std::string &path) {
     flags.push_back(path);
 }
 
-void addArchDirectories(std::vector<std::string> &flags, Arch arch, const std::string &directory, const char *nptl) {
+void addArchDirectories(std::vector<std::string> &flags, const Target &target, const std::string &directory,
+                        const char *nptl) {
     std::string suffix = nptl ? std::string("/") + nptl : std::string();
-    if (arch == Arch::X86_64) {
-        addIncludeFlag(flags, directory + "/x86_64" + suffix);
+    bool wide = pointerBits(target) == 64;
+    switch (archFamily(target.arch)) {
+    case ArchFamily::X86:
+        if (target.arch == Arch::X86_64) {
+            if (!nptl && target.abi == Abi::Gnux32)
+                addIncludeFlag(flags, directory + "/x86_64/x32");
+            addIncludeFlag(flags, directory + "/x86_64" + suffix);
+        } else {
+            addIncludeFlag(flags, directory + "/i386" + suffix);
+        }
         addIncludeFlag(flags, directory + "/x86" + suffix);
-    } else {
+        break;
+    case ArchFamily::Arm:
+        addIncludeFlag(flags, directory + "/arm" + suffix);
+        break;
+    case ArchFamily::Mips:
+        if (nptl) {
+            addIncludeFlag(flags, directory + "/mips" + suffix);
+        } else {
+            addIncludeFlag(flags, directory + (wide ? "/mips/mips64" : "/mips/mips32"));
+            addIncludeFlag(flags, directory + "/mips");
+        }
+        break;
+    case ArchFamily::Sparc:
+        if (nptl) {
+            addIncludeFlag(flags, directory + "/sparc" + suffix);
+        } else {
+            addIncludeFlag(flags, directory + (wide ? "/sparc/sparc64" : "/sparc/sparc32"));
+            addIncludeFlag(flags, directory + "/sparc");
+        }
+        break;
+    case ArchFamily::Aarch64:
         addIncludeFlag(flags, directory + "/aarch64" + suffix);
+        break;
+    case ArchFamily::Powerpc:
+        if (nptl) {
+            addIncludeFlag(flags, directory + "/powerpc" + suffix);
+        } else {
+            addIncludeFlag(flags, directory + (wide ? "/powerpc/powerpc64" : "/powerpc/powerpc32"));
+            addIncludeFlag(flags, directory + "/powerpc");
+        }
+        break;
+    case ArchFamily::Riscv:
+        addIncludeFlag(flags, directory + "/riscv" + suffix);
+        break;
+    case ArchFamily::S390x:
+        addIncludeFlag(flags, directory + "/s390" + suffix);
+        break;
+    case ArchFamily::Loongarch:
+        addIncludeFlag(flags, directory + "/loongarch");
+        break;
+    case ArchFamily::Wasm:
+    case ArchFamily::Hexagon:
+        break;
     }
+}
+
+std::string startDirectory(const Target &target) {
+    bool wide = pointerBits(target) == 64;
+    switch (archFamily(target.arch)) {
+    case ArchFamily::Sparc:
+        return wide ? "sparc/sparc64" : "sparc/sparc32";
+    case ArchFamily::Arm:
+        return "arm";
+    case ArchFamily::Mips:
+        return "mips";
+    case ArchFamily::X86:
+        return target.arch == Arch::X86_64 ? "x86_64" : "i386";
+    case ArchFamily::Aarch64:
+        return "aarch64";
+    case ArchFamily::Riscv:
+        return "riscv";
+    case ArchFamily::Powerpc:
+        return wide ? "powerpc/powerpc64" : "powerpc/powerpc32";
+    case ArchFamily::S390x:
+        return "s390";
+    case ArchFamily::Loongarch:
+        return "loongarch";
+    case ArchFamily::Wasm:
+    case ArchFamily::Hexagon:
+        break;
+    }
+    return "";
 }
 
 void glibcIncludes(const Target &target, int minor, std::vector<std::string> &flags) {
     const std::string glibc = "@root@/libc/glibc";
     addIncludeFlag(flags, glibc + "/include");
-    addArchDirectories(flags, target.arch, glibc + "/sysdeps/unix/sysv/linux", nullptr);
-    addArchDirectories(flags, target.arch, glibc + "/sysdeps", "nptl");
+    addArchDirectories(flags, target, glibc + "/sysdeps/unix/sysv/linux", nullptr);
+    addArchDirectories(flags, target, glibc + "/sysdeps", "nptl");
     addIncludeFlag(flags, glibc + "/sysdeps/unix/sysv/linux/generic");
     addIncludeFlag(flags, glibc + "/sysdeps/unix/sysv/linux/include");
     addIncludeFlag(flags, glibc + "/sysdeps/unix/sysv/linux");
     addIncludeFlag(flags, glibc + "/sysdeps/nptl");
     addIncludeFlag(flags, glibc + "/sysdeps/pthread");
     addIncludeFlag(flags, glibc + "/sysdeps/unix/sysv");
-    addArchDirectories(flags, target.arch, glibc + "/sysdeps/unix", nullptr);
+    addArchDirectories(flags, target, glibc + "/sysdeps/unix", nullptr);
     addIncludeFlag(flags, glibc + "/sysdeps/unix");
-    addArchDirectories(flags, target.arch, glibc + "/sysdeps", nullptr);
+    addArchDirectories(flags, target, glibc + "/sysdeps", nullptr);
     addIncludeFlag(flags, glibc + "/sysdeps/generic");
     addIncludeFlag(flags, glibc);
-    std::string headerArch = target.arch == Arch::X86_64 ? "x86" : archName(target.arch);
-    addIncludeFlag(flags, "@root@/libc/include/" + headerArch + "-linux-gnu");
+    addIncludeFlag(flags, "@root@/libc/include/" + libcHeadersName(target));
     addIncludeFlag(flags, "@root@/libc/include/generic-glibc");
-    addIncludeFlag(flags, "@root@/libc/include/" + headerArch + "-linux-any");
+    addIncludeFlag(flags, "@root@/libc/include/" + linuxHeadersName(target));
     addIncludeFlag(flags, "@root@/libc/include/any-linux-any");
     if (minor <= 32) {
         flags.push_back("-Dweak_hidden_alias(name,aliasname)=extern __typeof (name) aliasname __attribute__ ((weak, alias (#name), __visibility__(\"hidden\"))) __attribute_copy__ (name);");
@@ -86,7 +161,7 @@ void appendFlags(std::vector<std::string> &flags, const std::vector<std::string>
 } // namespace
 
 bool providesGlibc(const PieceRequest &request) {
-    if (!isGlibcTarget(request.target.name))
+    if (request.target.libc != Libc::Glibc)
         return false;
     std::string piece;
     return findVariant(request.name, piece) != nullptr;
@@ -101,21 +176,22 @@ bool buildGlibc(const PieceContext &context, const PieceRequest &request, CacheE
     }
     const Target &target = request.target;
     const std::string glibc = "@root@/libc/glibc";
-    std::string arch = archName(target.arch);
+    int minor = variant->minor;
+    if (const LibcTarget *row = findLibcTarget(target.arch, Os::Linux, target.abi))
+        minor = std::max(minor, static_cast<int>(row->oldestGlibc.minor));
 
     PieceRecipe recipe;
     recipe.kind = std::string("glibc-") + variant->directory + "-" + piece;
-    recipe.target = arch + "-linux-gnu.2." + std::to_string(variant->minor);
+    recipe.target = target.name + ".2." + std::to_string(minor);
     recipe.sourceRoot = context.sysroot.library;
     recipe.identity = pieceIdentity();
 
     std::vector<std::string> includes;
-    glibcIncludes(target, variant->minor, includes);
+    glibcIncludes(target, minor, includes);
     std::string output = std::string(variant->directory) + "/" + piece;
 
     if (piece == "crt1.o" || piece == "Scrt1.o") {
-        bool oldInitFini = variant->minor <= 33;
-        std::string startDirectory = target.arch == Arch::X86_64 ? "x86_64" : "aarch64";
+        bool oldInitFini = minor <= 33;
 
         std::vector<std::string> startFlags = commonFlags(target, true);
         appendFlags(startFlags, includes);
@@ -137,7 +213,7 @@ bool buildGlibc(const PieceContext &context, const PieceRequest &request, CacheE
         std::vector<std::string> initFlags = commonFlags(target, true);
         initFlags.push_back("-w");
 
-        recipe.compiles.push_back({glibc + "/sysdeps/" + startDirectory + "/" + (oldInitFini ? "start-2.33.S" : "start.S"),
+        recipe.compiles.push_back({glibc + "/sysdeps/" + startDirectory(target) + "/" + (oldInitFini ? "start-2.33.S" : "start.S"),
                                    "start.o", std::move(startFlags)});
         recipe.compiles.push_back({glibc + "/csu/abi-note.S", "abi-note.o", std::move(noteFlags)});
         recipe.compiles.push_back({glibc + "/csu/init.c", "init.o", std::move(initFlags)});
@@ -150,13 +226,13 @@ bool buildGlibc(const PieceContext &context, const PieceRequest &request, CacheE
     } else {
         std::vector<std::string> shared = {"stdlib/atexit.c", "stdlib/at_quick_exit.c",
                                            "sysdeps/pthread/pthread_atfork.c", "debug/stack_chk_fail_local.c"};
-        if (variant->minor <= 32) {
+        if (minor <= 32) {
             for (const char *name : {"stat", "fstat", "lstat", "stat64", "fstat64", "lstat64", "fstatat", "fstatat64",
                                      "mknodat", "mknod"}) {
                 shared.push_back(std::string("io/") + name + "-2.32.c");
             }
         }
-        if (variant->minor <= 33)
+        if (minor <= 33)
             shared.push_back("csu/elf-init-2.33.c");
 
         std::set<std::string> used;
@@ -167,6 +243,8 @@ bool buildGlibc(const PieceContext &context, const PieceRequest &request, CacheE
                 flags.push_back(flag);
             appendFlags(flags, includes);
             flags.push_back("-DNO_INITFINI");
+            if (target.arch == Arch::X86)
+                flags.push_back("-DCAN_USE_REGISTER_ASM_EBP");
             flags.push_back("-D_LIBC_REENTRANT");
             flags.push_back("-include");
             flags.push_back(glibc + "/include/libc-modules.h");
