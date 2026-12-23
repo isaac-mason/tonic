@@ -540,6 +540,18 @@ full/write_file full/written
 rejects_full_disk write_output full/write_file /dev/null output
 rejects_full_disk extract_pkg full/extract_pkg full/fixture.pkg full/cut sdk
 
+mkdir -p installed/aarch64/usr/local/musl/include
+echo 'int kept;' > installed/aarch64/usr/local/musl/include/kept.h
+c++ -std=c++17 "$source_root/tools/process_headers.cpp" -o full/process_headers
+full/process_headers --abi musl --search-path installed --out headers 2> log
+[ "$(cat headers/aarch64-linux-musl/kept.h)" = 'int kept;' ]
+ln -s missing.h installed/aarch64/usr/local/musl/include/lost.h
+if full/process_headers --abi musl --search-path installed --out headers 2> log || ! grep -q "unable to read" log; then
+    echo "process_headers: a header that cannot be read was skipped" >&2
+    cat log >&2
+    failed=1
+fi
+
 # A source that exists but cannot be copied must not preserve a stale header.
 c++ -std=c++17 tools/update_glibc.cpp -o build/tools/update_glibc
 mkdir -p source/header.h lib/libc/glibc/include

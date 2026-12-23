@@ -140,7 +140,7 @@ int main(int argc, char **argv) {
                 if (!entry.is_regular_file() && !entry.is_symlink()) continue;
                 std::string relative = fs::relative(entry.path(), include_dir).generic_string();
                 std::string raw;
-                if (!read_file(entry.path(), raw)) continue;
+                if (!entry.is_regular_file() || !read_file(entry.path(), raw)) fatal("unable to read '" + entry.path().string() + "'");
                 std::string trimmed = trim_whitespace(raw);
                 total_bytes += raw.size();
                 std::string key = relative;
