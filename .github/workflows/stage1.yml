@@ -1,22 +1,35 @@
 name: stage1
-
-on:
-  workflow_dispatch:
-    inputs:
-      llvm:
-        description: Build LLVM from source, or take it from the newest stage 1 run that did, on main or this branch
-        type: choice
-        options:
-          - build
-          - prebuilt
-        default: build
-
+on: workflow_dispatch
 permissions:
   contents: read
   actions: read
-
+env:
+  TONIC_LLVM: prebuilt
+  TONIC_KEEP_BUILD: 1
+  ARCH: aarch64
+  TARGET: x86_64-macos
+  GIT_CONFIG_COUNT: 2
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: "false"
+  GIT_CONFIG_KEY_1: core.longpaths
+  GIT_CONFIG_VALUE_1: "true"
+defaults:
+  run:
+    shell: bash
 jobs:
   build:
-    uses: ./.github/workflows/build.yml
-    with:
-      llvm: ${{ inputs.llvm }}
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Build and test faults
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          command -v ninja || brew install ninja
+          export TONIC_JOBS=$(sysctl -n hw.ncpu)
+          GITHUB_REF_NAME=next .github/scripts/prebuilt.sh llvm-aarch64-macos build/stage1/llvm
+          ./bootstrap
+          bash ci/faults.sh build/stage1/out build/stage1/llvm llvm-project

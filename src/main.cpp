@@ -19,7 +19,7 @@ extern "C" int tonic_objcopy_main(int, char **);
 namespace {
 
 int usage() {
-    fprintf(stderr, "usage: tonic <--version|cc|c++|ar|ranlib|dlltool|lib|objcopy|ld.lld|ld64.lld|lld-link|wasm-ld|rc|clang-scan-deps> [arguments]\n");
+    fprintf(stderr, "usage: tonic <--version|cc|c++|ar|ranlib|dlltool|lib|objcopy|strip|install_name_tool|ld.lld|ld64.lld|lld-link|wasm-ld|rc|clang-scan-deps> [arguments]\n");
     return 1;
 }
 
@@ -68,7 +68,8 @@ int main(int argc, char **argv) {
         argv[1] = const_cast<char *>(command);
         return tonic_ar_main(argc - 1, argv + 1);
     }
-    if (strcmp(command, "objcopy") == 0) {
+    if (strcmp(command, "objcopy") == 0 || strcmp(command, "strip") == 0 ||
+        strcmp(command, "install_name_tool") == 0) {
         argv[1] = const_cast<char *>(command);
         return tonic_objcopy_main(argc - 1, argv + 1);
     }
