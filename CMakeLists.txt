@@ -104,6 +104,10 @@ add_executable(tonic
     ${CMAKE_CURRENT_BINARY_DIR}/piece_families.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/piece_identity.cpp
     src/target.cpp
+    src/target_table.cpp
+    src/target_names.cpp
+    src/target_flags.cpp
+    src/bsd_stubs.cpp
     src/host_target.cpp
     src/command_line.cpp
     src/compile_database.cpp
