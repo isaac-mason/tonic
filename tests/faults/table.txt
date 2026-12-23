@@ -148,3 +148,4 @@ thread-exit | linux | tests/thread-exit.sh "$tonic" "$work/thread-exit" | thread
 sanitizer-unwind | linux | tests/thread-exit.sh "$tonic" "$work/thread-exit" | thread-exit: sanitizer linked a private unwinder
 registered-frame | linux | tests/thread-exit.sh "$tonic" "$work/thread-exit" | thread-exit: a registered frame does not link
 runtime-flag-unwinder | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-gnu -rtlib=compiler-rt:
+unwinder-needed | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-gnu cc main.c -lgcc_s needs elf

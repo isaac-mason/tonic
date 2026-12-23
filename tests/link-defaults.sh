@@ -246,6 +246,38 @@ without_libraries() {
     grep -Eq ' ld\.lld .* -o main ' log || fail "$target -v does not print the link"
 }
 
+needs() {
+    label="$target $1 $2 $3"
+    expected=$4
+    # shellcheck disable=SC2086
+    links "$label" "$1" -target "$target" "$2" $3 -o needed
+    case $("$python" -B "$here/image.py" needed) in
+    *" needed=$expected "*) ;;
+    *) fail "$label needs $("$python" -B "$here/image.py" needed), not $expected" ;;
+    esac
+}
+
+unwinder_needed() {
+    target=$1
+    unwinder=libgcc_s.so.1,libc.so.6
+    echo 'int main() { try { throw 1; } catch (int) { return 0; } }' > throw.cpp
+    echo 'int main() { return 0; }' > main.cpp
+    for options in '' -lgcc; do
+        needs cc main.c "$options" libc.so.6
+        needs c++ main.cpp "$options" "$unwinder"
+    done
+    for options in -lgcc_s '-lgcc_s -lgcc' -shared-libgcc; do
+        needs cc main.c "$options" "$unwinder"
+        needs c++ main.cpp "$options" "$unwinder"
+    done
+    needs cc main.c '-Wl,--as-needed -lgcc_s' libc.so.6
+    needs c++ main.cpp '-Wl,--as-needed -lgcc_s' libc.so.6
+    for options in '' -lgcc -lgcc_s '-lgcc_s -lgcc' -shared-libgcc '-Wl,--as-needed -lgcc_s'; do
+        needs cc unwind.c "$options" "$unwinder"
+        needs c++ throw.cpp "$options" "$unwinder"
+    done
+}
+
 relocatable() {
     target=$1
     arch=$2
@@ -783,6 +815,7 @@ if [ "$host_os" != windows ]; then
     for target in x86_64-linux-musl aarch64-linux-gnu; do check libraries_of_machine "$target"; done
 fi
 for target in x86_64-linux-musl x86_64-linux-gnu aarch64-macos x86_64-windows-gnu; do check temporary_folder "$target"; done
+for target in x86_64-linux-gnu aarch64-linux-gnu; do check unwinder_needed "$target"; done
 check other_names
 check import_library_alone
 run_rows
