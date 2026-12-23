@@ -85,6 +85,14 @@ EOF
         grep -q "$oldest to $newest" log || fail "$arch-linux-gnu.$version: $(cat log)"
     done
 done
+cat > library.cpp <<'EOF'
+#include <filesystem>
+int main(int, char **argv) { return !std::filesystem::copy_file(argv[0], "copy"); }
+EOF
+for arch in x86_64 aarch64; do
+    "$tonic" c++ -target "$arch-linux-gnu.2.17" library.cpp -o program 2> log ||
+        fail "$arch-linux-gnu.2.17 does not link C++: $(cat log)"
+done
 while read -r header last first; do
     printf '#include <%s>\n' "$header" > header.c
     for arch in x86_64 aarch64; do

@@ -167,10 +167,7 @@ built() {
 
 for target in $link_targets; do
     built "hello-$target" 0 0 libc++.a libc++abi.a
-    case $target in
-    *-gnu.*) built "cxx-$target" 0 2 libc++.a libc++abi.a ;;
-    *) built "cxx-$target" 2 0 libc++.a libc++abi.a ;;
-    esac
+    built "cxx-$target" 2 0 libc++.a libc++abi.a
     case $target in
     *-macos) built "hello-$target" 0 0 libunwind.a ;;
     *-gnu.*)

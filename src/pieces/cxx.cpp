@@ -1,3 +1,4 @@
+#include "glibc_symbols.h"
 #include "pieces.h"
 #include "pieces/common.h"
 #include "pieces/registry.h"
@@ -62,7 +63,11 @@ std::vector<std::string> cxxFlags(const Target &target) {
 }
 
 std::string recipeTarget(const Target &target) {
-    return target.os == Os::Macos ? target.name + ".11.0" : target.name;
+    if (target.os == Os::Macos)
+        return target.name + ".11.0";
+    if (target.libc == Libc::Glibc && compareVersions(target.glibc, defaultGlibcVersion) != 0)
+        return target.name + "." + versionText(target.glibc, '.');
+    return target.name;
 }
 
 bool buildLibrary(const PieceContext &context, const PieceRequest &request, CacheEntry &entry,
