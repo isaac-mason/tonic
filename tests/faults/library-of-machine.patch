@@ -1,0 +1,13 @@
+diff --git a/src/driver.cpp b/src/driver.cpp
+index b9ebe1a..f80b90a 100644
+--- a/src/driver.cpp
++++ b/src/driver.cpp
+@@ -242,7 +242,7 @@ void dropToolchainLibraryDirectories(Compilation &compilation, const CommandLine
+         }
+         llvm::opt::ArgStringList arguments = job.getArguments();
+         for (llvm::StringRef directory : job.getCreator().getToolChain().getFilePaths()) {
+-            if (directory.empty() || (!userSysroot.empty() && directory.starts_with(userSysroot))) {
++            if (true || directory.empty() || (!userSysroot.empty() && directory.starts_with(userSysroot))) {
+                 continue;
+             }
+             for (size_t i = arguments.size(); i-- > 0;) {

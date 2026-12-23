@@ -65,3 +65,10 @@ if [ -d "$libc_source/mingw/libarm64" ]; then mingw="$mingw libarm64"; fi
 for entry in $mingw; do
     cp -R "$libc_source/mingw/$entry" "$libc_output/mingw/$entry"
 done
+for library in c m rt pthread util resolv dl crypt xnet; do
+    for libc in musl glibc; do
+        case $libc-$library in glibc-crypt | glibc-xnet) continue ;; esac
+        mkdir -p "$libc_output/$libc/empty"
+        printf '!<arch>\n' > "$libc_output/$libc/empty/lib$library.a"
+    done
+done

@@ -98,6 +98,8 @@ scan-headers | any | python3 -B tests/scan-deps.py "$tonic" | fatal error: 'vect
 scan-compiler-word | any | python3 -B tests/scan-deps.py "$tonic" | scan-deps: x86_64-linux-gnu C++
 scan-explicit-c | any | python3 -B tests/scan-deps.py "$tonic" | scan-deps: c++ -x c: files only the scanner reads
 link-temporary | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-gnu without a temporary folder: tonic: unable to create a temporary directory
+library-in-source | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-musl pragma c: ld.lld: error:
+library-of-machine | x86_64-linux | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-musl pragma m in a folder of the machine: linked
 module-manifest | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-musl -print-file-name=libc++.modules.json names libc++.modules.json
 module-manifest-path | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-musl -print-library-module-manifest-path names <NOT PRESENT>
 windows-arguments | windows | "$python" -B tests/unicode.py "$tonic" | unicode: x86_64-linux-musl compile: exit

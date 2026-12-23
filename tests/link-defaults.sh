@@ -407,16 +407,17 @@ distributed() {
     [ "$(cat distributed 2>&1 | tr -d '\r')" = 2 ] || fail "$target distributed ThinLTO compiled $(cat distributed 2>&1) files of 2"
 }
 
+searched() {
+    grep -o '"-L[^"]*"' log | grep -Ev '[/\\]lib[/\\]+libc[/\\]+(musl|glibc)[/\\]+empty"$' | tr '\n' ' '
+}
 searches() {
     target=$1
     for option in -O0 --sysroot=; do
         links "$target $option -###" cc -target "$target" "$option" -### main.c -o main
-        if grep -q '"-L' log; then
-            fail "$target $option searches $(grep -o '"-L[^"]*"' log | tr '\n' ' ')"
-        fi
+        [ -z "$(searched)" ] || fail "$target $option searches $(searched)"
     done
     links "$target -L/usr/lib -###" cc -target "$target" -L/usr/lib -### main.c -o main
-    [ "$(grep -o '"-L[^"]*"' log)" = '"-L/usr/lib"' ] || fail "$target -L/usr/lib searches $(grep -o '"-L[^"]*"' log | tr '\n' ' ')"
+    [ "$(searched)" = '"-L/usr/lib" ' ] || fail "$target -L/usr/lib searches $(searched)"
 }
 
 arguments() {
@@ -637,6 +638,52 @@ named_files() {
     [ "$named" = libpthread.so ] || fail "$arch-linux-gnu.2.34 -print-file-name=libpthread.so names $named"
 }
 
+named_in_source() {
+    printf '#pragma comment(lib, "%s")\nint main(void) { return 0; }\n' "$1" > named.c
+}
+libraries_in_source() {
+    target=$1
+    shift
+    for library in "$@"; do
+        named_in_source "$library"
+        links "$target pragma $library" cc -target "$target" named.c -o named
+        links "$target -l$library" cc -target "$target" main.c "-l$library" -o named
+    done
+    echo 'double cos(double); volatile double angle; void _start(void) { angle = cos(angle); for (;;) {} }
+#pragma comment(lib, "m")' > cosine.c
+    links "$target pragma m and cos" cc -target "$target" -nostartfiles cosine.c -o cosine
+    named_in_source m
+    refuses "$target pragma m -nostdlib" 'dependent library specifier: m' cc -target "$target" -nostdlib named.c -o named
+    for library in stdc++ missing; do
+        named_in_source "$library"
+        refuses "$target pragma $library" "dependent library specifier: $library" cc -target "$target" named.c -o named
+    done
+    mkdir own
+    "$tonic" cc -target "$target" -c helper.c -o helper.o
+    "$tonic" ar rcs own/libm.a helper.o
+    { echo '#pragma comment(lib, "m")'; cat use_helper.c; } > named.c
+    links "$target pragma m and a library of the user" cc -target "$target" named.c -Lown -o named
+}
+libraries_of_machine() {
+    target=$1
+    "$tonic" cc -target "$target" -c helper.c -o helper.o
+    mkdir -p own moved/lib
+    for library in m planted; do "$tonic" ar rcs "own/lib$library.a" helper.o; done
+    ln "$tonic" moved/ 2> /dev/null || cp "$tonic" moved/
+    ln -s "$(dirname "$tonic")/lib/"* moved/lib/
+    for directory in lib lib64 usr/lib usr/lib64 "usr/lib/${target%%-*}-linux-gnu"; do
+        mkdir -p "moved/lib/$directory"
+        cp own/* "moved/lib/$directory/"
+    done
+    installed=$tonic
+    tonic=$PWD/moved/$(basename "$tonic")
+    for library in m planted; do
+        { echo "#pragma comment(lib, \"$library\")"; cat use_helper.c; } > named.c
+        links "$target pragma $library in a folder of the user" cc -target "$target" named.c -Lmoved/lib/usr/lib -o named
+        refuses "$target pragma $library in a folder of the machine" "helper\|specifier: $library" cc -target "$target" named.c -o named
+    done
+    tonic=$installed
+}
 temporary_folder() {
     links "$1 object" cc -target "$1" -c main.c -o main.o
     links "$1" cc -target "$1" main.o -o main
@@ -712,6 +759,11 @@ for arch in x86_64 aarch64; do
     for target in "$arch-linux-musl" "$arch-linux-gnu" "$arch-macos" "$arch-windows-gnu"; do check file_names "$target"; done
     check named_files "$arch"
 done
+for target in x86_64-linux-musl aarch64-linux-musl; do check libraries_in_source "$target" c m rt pthread util resolv dl crypt xnet; done
+for target in x86_64-linux-gnu x86_64-linux-gnu.2.28 aarch64-linux-gnu; do check libraries_in_source "$target" c m rt pthread util resolv dl; done
+if [ "$host_os" != windows ]; then
+    for target in x86_64-linux-musl aarch64-linux-gnu; do check libraries_of_machine "$target"; done
+fi
 for target in x86_64-linux-musl x86_64-linux-gnu aarch64-macos x86_64-windows-gnu; do check temporary_folder "$target"; done
 check other_names
 check import_library_alone
