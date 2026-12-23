@@ -9,13 +9,13 @@ These regenerate the data under `lib/libc`. They are built with `cmake -DTONIC_B
 | `update_mingw <tonic> <mingw-w64 source> <headers build>` | a mingw-w64 source tree and its configured `mingw-w64-headers` | `lib/libc/mingw`, `lib/libc/include/any-windows-any` and `tools/pieces/mingw-*-sources.txt` |
 | `update_linux_headers --search-path <dir> --out <dir>` | `make headers_install` output per architecture, as `<dir>/<arch>/include` | `any-linux-any` and one `<arch>-linux-any` per architecture |
 | `extract_pkg <package> <directory> <path> [--only <path>]...` | a macOS installer package and a path in its payload | the files below `<path>` |
-| `fetch_macos_headers --include <SDK>/usr/include --frameworks <SDK>/System/Library/Frameworks --out <directory> <depfile>...` | dependency files from preprocessing `tools/macos-headers.c` per architecture | the SDK headers they list, united, as `any-darwin-any` |
+| `fetch_macos_headers --include <SDK>/usr/include --frameworks <SDK>/System/Library/Frameworks --out <directory> <depfile>...` | dependency files from preprocessing `tools/macos-headers.c` per architecture | the SDK headers they list, united |
 | `gen_macos_headers_source <SDK>/usr/include` | an SDK header directory | a list of every header, on standard output |
 | `process_headers --abi <glibc\|musl> --search-path <dir> --out <dir>` | one install per target as `<dir>/<triple>/usr/include` (glibc) or `<dir>/<arch>/usr/local/musl/include` (musl) | `generic-<abi>` and one `<arch>-linux-<abi>` per target |
 | `source_lists.cmake` (`-DLLVM_SOURCE=<llvm-project> -DOUTPUT=<dir>`) | the `CMakeLists.txt` files of the LLVM runtimes | `*-sources.txt` for `tools/pieces` |
 | `gen_stubs <dir>` | `<dir>/<arch>/lib/libc.so` from a musl build per architecture | `libc.S` on standard output |
 
-The generated data lives in `lib/libc`: `glibc`, `musl` and `mingw` hold upstream source trees, `darwin` holds `libSystem.tbd` (the SDK's `usr/lib/libSystem.B.tbd`) and `SDKSettings.json`, and `include` holds the header sets `any-darwin-any`, `any-linux-any`, `any-windows-any`, `generic-glibc`, `generic-musl`, and per-architecture `<arch>-linux-any`, `<arch>-linux-gnu` and `<arch>-linux-musl` trees. `bootstrap` installs the headers, `libcxx/include` and `libcxxabi/include` under `<install>/lib`.
+The generated data lives in `lib/libc`: `glibc`, `musl` and `mingw` hold upstream source trees, `darwin` holds the SDK's headers in `usr/include`, `libSystem.tbd` (its `usr/lib/libSystem.B.tbd`) and `SDKSettings.json`, and `include` holds the header sets `any-linux-any`, `any-windows-any`, `generic-glibc`, `generic-musl`, and per-architecture `<arch>-linux-any`, `<arch>-linux-gnu` and `<arch>-linux-musl` trees. `bootstrap` installs the headers, `libcxx/include` and `libcxxabi/include` under `<install>/lib`.
 
 ## Updating
 
@@ -56,6 +56,6 @@ After a change of version, compare the new licence with `NOTICES` and correct it
 
 ### macOS SDK
 
-1. Find the Command Line Tools SDK package address for the version in Apple's software update catalog, and run `./update macos <version> <url>`. It updates `macos_sdk`, `macos_sdk_url` and `macos_sdk_sha256` in `pins`, extracts `usr/include`, `usr/lib/libSystem.B.tbd`, `SDKSettings.json` and `CoreFoundation`, and rewrites `lib/libc/include/any-darwin-any` and `lib/libc/darwin`. It needs a built `tonic` at `build/stage1/out/tonic` or `TONIC_EXECUTABLE`.
+1. Find the Command Line Tools SDK package address for the version in Apple's software update catalog, and run `./update macos <version> <url>`. It updates `macos_sdk`, `macos_sdk_url` and `macos_sdk_sha256` in `pins`, extracts `usr/include`, `usr/lib/libSystem.B.tbd`, `SDKSettings.json` and `CoreFoundation`, and rewrites `lib/libc/darwin`. It needs a built `tonic` at `build/stage1/out/tonic` or `TONIC_EXECUTABLE`.
 2. A header that preprocessing `tools/macos-headers.c` does not reach but a program may include directly goes into `tools/macos-headers.c`; `gen_macos_headers_source <SDK>/usr/include` lists a new SDK's headers as a starting point.
 3. `./update --check macos`.

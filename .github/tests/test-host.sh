@@ -196,7 +196,7 @@ EOF
 
 piece_scripts="tests/test_move.py tests/cache-builtins.sh tests/cache-musl.sh tests/cache-glibc.sh tests/cache-glibc-stubs.sh tests/cache-mingw.sh tests/cache-mingw-imports.sh tests/cache-unwind.sh tests/cache-cxx.sh tests/cache-ubsan.sh tests/cache-asan.sh tests/cache-tsan.sh"
 for script in .github/scripts/build-systems.sh tests/link-defaults.sh tests/macos-unwind.sh tests/driver-options.sh tests/linker-wrapper.py tests/unicode.py tests/compile-database.py tests/scan-deps.py tests/driver-jobs.sh tests/mingw-libc.sh \
-    tests/libcxx-config.sh tests/glibc-symbols.sh tests/macos-images.py tests/cmake-checks.sh tests/piece-stale.sh tests/piece-rebuild.sh \
+    tests/libcxx-config.sh tests/glibc-symbols.sh tests/macos-images.py tests/cmake-checks.sh tests/cmake-macos.py tests/piece-stale.sh tests/piece-rebuild.sh \
     tests/cache-use.sh \
     tests/cache-faults.sh \
     tests/small-disk.sh $piece_scripts; do

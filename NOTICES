@@ -68,7 +68,7 @@ Apple macOS SDK 27.3
     lib/libc/darwin/APPLE_LICENSE
     lib/libc/darwin/APPLE_LICENSE-1.1
     lib/libc/darwin/SWIFT-LICENSE.txt
-    Covers lib/libc/include/any-darwin-any and lib/libc/darwin/libSystem.tbd.
+    Covers lib/libc/darwin/usr/include and lib/libc/darwin/libSystem.tbd.
     libSystem.tbd names no licence. The Core Foundation headers are under the
     Apache License 2.0 with Swift's Runtime Library Exception.
 

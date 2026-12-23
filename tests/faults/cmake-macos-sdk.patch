@@ -1,0 +1,24 @@
+diff --git a/src/sysroot.cpp b/src/sysroot.cpp
+--- a/src/sysroot.cpp
++++ b/src/sysroot.cpp
+@@ -54,7 +54,7 @@
+     case Libc::None:
+         break;
+     case Libc::Darwin:
+-        directories.push_back(join(join(join(sysroot.libc, "darwin"), "usr"), "include"));
++        directories.push_back(join(include, "any-darwin-any"));
+         break;
+     case Libc::Musl:
+         directories.push_back(join(include, std::string(archName(target.arch)) + "-linux-musl"));
+diff --git a/tools/stage-install.sh b/tools/stage-install.sh
+--- a/tools/stage-install.sh
++++ b/tools/stage-install.sh
+@@ -47,7 +47,7 @@
+ for directory in $headers; do
+     cp -R "$libc_source/include/$directory" "$libc_output/include/$directory"
+ done
+-cp -R "$libc_source/darwin/usr" "$libc_output/darwin/usr"
++cp -R "$libc_source/darwin/usr/include" "$libc_output/include/any-darwin-any"
+ cp "$libc_source/darwin/libSystem.tbd" "$libc_output/darwin/libSystem.tbd"
+ cp "$libc_source/glibc/abilists" "$libc_output/glibc/abilists"
+ sh "$root/tools/stage-pieces.sh" "$root" "$output/lib" "$llvm_source"

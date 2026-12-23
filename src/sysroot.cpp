@@ -54,7 +54,7 @@ std::vector<std::string> libcIncludeDirectories(const Sysroot &sysroot, const Ta
     case Libc::None:
         break;
     case Libc::Darwin:
-        directories.push_back(join(include, "any-darwin-any"));
+        directories.push_back(join(join(join(sysroot.libc, "darwin"), "usr"), "include"));
         break;
     case Libc::Musl:
         directories.push_back(join(include, std::string(archName(target.arch)) + "-linux-musl"));

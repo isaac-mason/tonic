@@ -582,9 +582,9 @@ generate_macos() {
         (cd "$root/tools" && "$tonic" cc -target "$arch-macos.$macos_sdk" -nostdinc -isystem "$(dirname "$tonic")/lib/include" \
             -isystem "$sdk/usr/include" -iframework "$sdk/System/Library/Frameworks" -fsyntax-only macos-headers.c -MD -MV -MF "$work/$arch.d")
     done
-    rm -rf "${dest:?}/$libc/include/any-darwin-any"
-    mkdir -p "$dest/$libc/include/any-darwin-any" "$dest/$libc/darwin"
-    "$build/tools/fetch_macos_headers" --include "$sdk/usr/include" --frameworks "$sdk/System/Library/Frameworks" --out "$dest/$libc/include/any-darwin-any" "$work/aarch64.d" "$work/x86_64.d"
+    rm -rf "${dest:?}/$libc/darwin/usr/include"
+    mkdir -p "$dest/$libc/darwin/usr/include"
+    "$build/tools/fetch_macos_headers" --include "$sdk/usr/include" --frameworks "$sdk/System/Library/Frameworks" --out "$dest/$libc/darwin/usr/include" "$work/aarch64.d" "$work/x86_64.d"
     cp "$sdk/usr/lib/libSystem.B.tbd" "$dest/$libc/darwin/libSystem.tbd"
     printf '{"Version":"%s"}\n' "$macos_sdk" > "$dest/$libc/darwin/SDKSettings.json"
     rm -rf "$work"
@@ -596,7 +596,7 @@ component_macos() {
         scratch=$(mktemp -d "$TMPDIR/tonic.XXXXXX")
         generate_macos "$scratch"
         result=0
-        differences "$root" "$scratch" "include/any-darwin-any darwin/libSystem.tbd darwin/SDKSettings.json" || result=1
+        differences "$root" "$scratch" "darwin/usr/include darwin/libSystem.tbd darwin/SDKSettings.json" || result=1
         rm -rf "$scratch"
         return $result
     fi

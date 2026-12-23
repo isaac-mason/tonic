@@ -151,6 +151,7 @@ phase_frontend() {
 phase_cmake_ar() {
     check tests/cmake-ar.sh "$tonic"
     check tests/cmake-checks.sh "$tonic"
+    check "$(command -v python3 || command -v python)" -B tests/cmake-macos.py "$tonic"
 }
 
 phase_cache() {

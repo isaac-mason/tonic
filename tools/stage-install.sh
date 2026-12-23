@@ -6,7 +6,7 @@ if [ "$#" -ne 4 ] && { [ "$#" -ne 2 ] || [ "$1" != --list ]; }; then
     exit 2
 fi
 
-headers="any-darwin-any any-linux-any any-windows-any generic-glibc generic-musl x86-linux-any x86-linux-gnu x86_64-linux-musl aarch64-linux-any aarch64-linux-gnu aarch64-linux-musl"
+headers="any-linux-any any-windows-any generic-glibc generic-musl x86-linux-any x86-linux-gnu x86_64-linux-musl aarch64-linux-any aarch64-linux-gnu aarch64-linux-musl"
 mingw="def-include lib-common lib64 merged-import-libs.txt"
 
 if [ "$1" = --list ]; then
@@ -14,7 +14,7 @@ if [ "$1" = --list ]; then
     if [ -d "$root/lib/libc/mingw/libarm64" ]; then mingw="$mingw libarm64"; fi
     {
         printf '%s\n' tools/stage-install.sh tools/config_site.cmake tools/libcxx_modules.cmake tools/stage-pieces.sh tools/licence_files.sh
-        printf '%s\n' tools/pieces LICENSE NOTICES lib/libc/darwin/libSystem.tbd lib/libc/glibc/abilists
+        printf '%s\n' tools/pieces LICENSE NOTICES lib/libc/darwin/usr lib/libc/darwin/libSystem.tbd lib/libc/glibc/abilists
         printf 'lib/libc/include/%s\n' $headers
         printf 'lib/libc/mingw/%s\n' $mingw
         awk '$1 !~ /^llvm:/ { print $1 }' "$root"/tools/pieces/*.inputs
@@ -47,6 +47,7 @@ mkdir -p "$libc_output/include" "$libc_output/darwin" "$libc_output/glibc" "$lib
 for directory in $headers; do
     cp -R "$libc_source/include/$directory" "$libc_output/include/$directory"
 done
+cp -R "$libc_source/darwin/usr" "$libc_output/darwin/usr"
 cp "$libc_source/darwin/libSystem.tbd" "$libc_output/darwin/libSystem.tbd"
 cp "$libc_source/glibc/abilists" "$libc_output/glibc/abilists"
 sh "$root/tools/stage-pieces.sh" "$root" "$output/lib" "$llvm_source"
