@@ -32,6 +32,12 @@ bool isLibcName(const Target &target, llvm::StringRef name, bool ignoreCase) {
         return contains({"m", "rt", "pthread", "util", "resolv", "dl", "crypt", "xnet"}, name, ignoreCase);
     case Libc::Glibc:
         return contains({"m", "rt", "pthread", "util", "resolv", "dl"}, name, ignoreCase);
+    case Libc::Freebsd:
+        return contains({"dl", "execinfo", "m", "pthread", "rt", "stdthreads", "thr", "util", "xnet"}, name, ignoreCase);
+    case Libc::Netbsd:
+        return contains({"execinfo", "m", "pthread", "rt", "util"}, name, ignoreCase);
+    case Libc::Openbsd:
+        return contains({"execinfo", "m", "pthread", "util"}, name, ignoreCase);
     case Libc::Darwin:
         return contains({"System", "dbm", "dl", "info", "m", "poll", "proc", "pthread", "rpcsvc", "mx"}, name, ignoreCase);
     }

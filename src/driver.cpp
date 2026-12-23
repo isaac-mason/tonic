@@ -39,6 +39,7 @@
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/TargetParser/Host.h"
 #include "llvm/TargetParser/Triple.h"
+#include "bsd_stubs.h"
 #include "builtin_job.h"
 #include "command_line.h"
 #include "compile_database.h"
@@ -51,6 +52,8 @@
 #include "runtimes.h"
 #include "sysroot.h"
 #include "target.h"
+#include "target_flags.h"
+#include "target_names.h"
 #include "windows_paths.h"
 
 #include <signal.h>
@@ -152,6 +155,36 @@ void clearVariable(const char *variable) {
 #else
     unsetenv(variable);
 #endif
+}
+
+bool assemblesOnly(const CommandLine &line) {
+    llvm::StringRef language = line.parsed.getLastArgValue(options::OPT_x);
+    if (!language.empty() && language != "none") {
+        return language.starts_with("assembler");
+    }
+    bool found = false;
+    for (const llvm::opt::Arg *argument : line.parsed.filtered(options::OPT_INPUT)) {
+        llvm::StringRef extension = llvm::sys::path::extension(argument->getValue());
+        types::ID type = extension.empty() ? types::TY_INVALID : types::lookupTypeForExtension(extension.drop_front());
+        if (type == types::TY_Asm || type == types::TY_PP_Asm) {
+            found = true;
+        } else if (type != types::TY_INVALID && types::getPreprocessedType(type) != types::TY_INVALID) {
+            return false;
+        }
+    }
+    return found;
+}
+
+std::vector<std::string> targetArguments(const CommandLine &line, const Target &target) {
+    std::vector<std::string> flags = targetFlags(target, assemblesOnly(line));
+    bool choosesCpu = line.parsed.hasArg(options::OPT_mcpu_EQ);
+    ArchFamily family = archFamily(target.arch);
+    llvm::erase_if(flags, [&](const std::string &flag) {
+        llvm::StringRef text(flag);
+        return (family == ArchFamily::Riscv && choosesCpu && text.starts_with("-march=")) ||
+               (family == ArchFamily::Arm && (choosesCpu || line.parsed.hasArg(options::OPT_march_EQ)) && text.starts_with("-mfpu="));
+    });
+    return flags;
 }
 
 void clearHostEnvironment() {
@@ -465,7 +498,12 @@ int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<st
     Sysroot sysroot = locateSysroot(self);
     bool linking = !stopsBeforeLinking(line);
     LinkOptions linkOptions;
+    if (linking && !linksWithLld(target)) {
+        llvm::errs() << "tonic: error: linking for " << target.name << " is not supported, because LLD has no 32-bit SPARC\n";
+        return 1;
+    }
     if ((target.libc == Libc::Glibc && !chooseGlibcVersion(sysroot.libc, target, usesHost, error)) ||
+        (isBsd(target) && !checkBsdVersion(sysroot.libc, target, error)) ||
         !chooseLinker(line, self, linking, error) ||
         !resolveLinkOptions(line, target, sysroot, linking, linkOptions, error)) {
         llvm::errs() << "tonic: error: " << error << '\n';
@@ -505,6 +543,9 @@ int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<st
         arguments.push_back("--gcc-toolchain=" + sysroot.library);
         arguments.push_back("--sysroot=" + sysroot.library);
     }
+    if (isBsd(target)) {
+        arguments.push_back("--sysroot=" + sysroot.library);
+    }
     arguments.push_back("-no-canonical-prefixes");
     addDebugFolders(arguments, line, sysroot.library);
     if (target.isWindows) {
@@ -537,6 +578,10 @@ int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<st
     }
     if (enablesSanitizer(line, "undefined")) {
         arguments.push_back("-fno-sanitize-recover=all");
+    }
+
+    for (const std::string &argument : targetArguments(line, target)) {
+        arguments.push_back(argument);
     }
 
     if (command) {

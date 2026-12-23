@@ -8,11 +8,13 @@
 #include "llvm/Support/Threading.h"
 #include "llvm/Support/raw_ostream.h"
 
+#include "bsd_stubs.h"
 #include "driver.h"
 #include "glibc_stubs.h"
 #include "libraries.h"
 #include "mingw_implibs.h"
 #include "pieces/registry.h"
+#include "target_names.h"
 
 namespace {
 
@@ -168,6 +170,21 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
         pieceLibraries.push_back(path);
     };
 
+    std::vector<std::string> ending;
+    if (isBsd(target)) {
+        for (size_t i = 0; i + 1 < arguments.size(); i++) {
+            if (arguments[i] == "-m") {
+                arguments[i + 1] = linkerEmulation(target);
+            }
+        }
+        if (target.os == Os::Netbsd) {
+            leading.insert(leading.end(), {"--no-rosegment", "-z", "norelro"});
+        }
+        if (target.os == Os::Openbsd && !options.shared && (options.startFiles || options.libc)) {
+            leading.insert(leading.end(), {"-e", "__start"});
+        }
+    }
+
     std::string compilerRuntime;
     if (options.compilerRuntime && !resolve("libcompiler_rt.a", compilerRuntime)) {
         return 1;
@@ -295,6 +312,58 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
         }
         break;
     }
+    case Libc::Freebsd:
+    case Libc::Netbsd:
+    case Libc::Openbsd: {
+        if (options.startFiles) {
+            bool freebsd = target.libc == Libc::Freebsd;
+            bool openbsd = target.libc == Libc::Openbsd;
+            bool position = options.shared || (!openbsd && options.pie);
+            std::vector<std::string> first;
+            if (!options.shared) {
+                first.push_back(!freebsd ? "crt0.o" : options.pie ? "Scrt1.o" : "crt1.o");
+            }
+            if (!openbsd) {
+                first.push_back("crti.o");
+            }
+            first.push_back(position ? "crtbeginS.o" : "crtbegin.o");
+            std::vector<std::string> last;
+            last.push_back(position && target.libc != Libc::Netbsd ? "crtendS.o" : "crtend.o");
+            if (!openbsd) {
+                last.push_back("crtn.o");
+            }
+            for (const std::string &name : first) {
+                std::string crt;
+                if (!resolve(name, crt)) {
+                    return 1;
+                }
+                leading.push_back(crt);
+            }
+            for (const std::string &name : last) {
+                std::string crt;
+                if (!resolve(name, crt)) {
+                    return 1;
+                }
+                ending.push_back(crt);
+            }
+        }
+        if (!options.libc) {
+            break;
+        }
+        std::vector<std::string> stubs;
+        std::string error;
+        if (!generateBsdStubs(session, target, sysroot, self, stubs, error)) {
+            llvm::errs() << "tonic: " << error << "\n";
+            return 1;
+        }
+        trailing.push_back("-Bdynamic");
+        trailing.push_back("--as-needed");
+        for (const std::string &stub : stubs) {
+            addLibrary(stub);
+        }
+        trailing.push_back("--no-as-needed");
+        break;
+    }
     case Libc::Darwin:
         leading.push_back("-adhoc_codesign");
         if (request.sdk.empty()) {
@@ -349,6 +418,8 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
             }
         }
     }
+
+    trailing.insert(trailing.end(), ending.begin(), ending.end());
 
     arguments.insert(arguments.begin(), leading.begin(), leading.end());
     arguments.insert(arguments.end(), trailing.begin(), trailing.end());

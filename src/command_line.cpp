@@ -175,11 +175,46 @@ bool usesFlatNamespace(const llvm::opt::InputArgList &parsed) {
     });
 }
 
+std::string multiarchName(const Target &target) {
+    std::string arch = archName(target.arch);
+    std::string abi = target.libc == Libc::Musl ? "musl" : "gnu";
+    switch (archFamily(target.arch)) {
+    case ArchFamily::Arm:
+        arch = "arm";
+        abi = target.abi == Abi::Gnu ? "gnueabihf" : target.abi == Abi::Gnusf ? "gnueabi" : target.abi == Abi::Musl ? "musleabihf" : abiName(target.abi);
+        break;
+    case ArchFamily::Mips:
+        if (target.arch == Arch::Mipsf32 || target.arch == Arch::Mipsf64) arch = "mips";
+        if (target.arch == Arch::Mipsf32el || target.arch == Arch::Mipsf64el) arch = "mipsel";
+        if (target.arch == Arch::Mipsr6) arch = "mipsisa32r6";
+        if (target.arch == Arch::Mipsr6el) arch = "mipsisa32r6el";
+        if (target.arch == Arch::Mips64r6) arch = "mipsisa64r6";
+        if (target.arch == Arch::Mips64r6el) arch = "mipsisa64r6el";
+        if (pointerBits(target) == 64 && target.abi == Abi::Gnu) abi = "gnuabi64";
+        if (target.abi == Abi::Gnun32) abi = "gnuabin32";
+        break;
+    case ArchFamily::X86:
+        if (target.arch == Arch::X86) arch = "i386";
+        if (target.abi == Abi::Gnux32) abi = "gnux32";
+        break;
+    case ArchFamily::Aarch64:
+    case ArchFamily::Wasm:
+    case ArchFamily::Hexagon:
+    case ArchFamily::Loongarch:
+    case ArchFamily::Powerpc:
+    case ArchFamily::Riscv:
+    case ArchFamily::S390x:
+    case ArchFamily::Sparc:
+        break;
+    }
+    return arch + "-linux-" + abi;
+}
+
 std::vector<std::string> sysrootLibraryDirectories(const std::string &sysroot, const Target &target) {
     if (sysroot.empty() || target.os != Os::Linux) {
         return {};
     }
-    std::string triple = std::string(archName(target.arch)) + (target.libc == Libc::Musl ? "-linux-musl" : "-linux-gnu");
+    std::string triple = multiarchName(target);
     return {sysroot + "/lib/" + triple, sysroot + "/usr/lib/" + triple, sysroot + "/lib", sysroot + "/usr/lib"};
 }
 
@@ -381,24 +416,67 @@ std::string takeTargetName(CommandLine &line) {
     return name;
 }
 
+static const char *otherWidthArch(Arch arch, bool wide) {
+    switch (arch) {
+    case Arch::X86_64: return wide ? nullptr : "i386";
+    case Arch::X86: return wide ? "x86_64" : nullptr;
+    case Arch::Aarch64: return wide ? nullptr : "arm";
+    case Arch::Aarch64be: return wide ? nullptr : "armeb";
+    case Arch::Arm:
+    case Arch::Thumb: return wide ? "aarch64" : nullptr;
+    case Arch::Armeb:
+    case Arch::Thumbeb: return wide ? "aarch64be" : nullptr;
+    case Arch::Loongarch32: return wide ? "loongarch64" : nullptr;
+    case Arch::Loongarch64: return wide ? nullptr : "loongarch32";
+    case Arch::Mips:
+    case Arch::Mipsf32:
+    case Arch::Mipsf64:
+    case Arch::Mipsf64n8:
+    case Arch::Mipsn8: return wide ? "mips64" : nullptr;
+    case Arch::Mipsel:
+    case Arch::Mipsf32el:
+    case Arch::Mipsf64el:
+    case Arch::Mipsf64n8el:
+    case Arch::Mipsn8el: return wide ? "mips64el" : nullptr;
+    case Arch::Mipsr6: return wide ? "mips64r6" : nullptr;
+    case Arch::Mipsr6el: return wide ? "mips64r6el" : nullptr;
+    case Arch::Mips64:
+    case Arch::Mips64n8: return wide ? nullptr : "mips";
+    case Arch::Mips64el:
+    case Arch::Mips64n8el: return wide ? nullptr : "mipsel";
+    case Arch::Mips64r6: return wide ? nullptr : "mipsr6";
+    case Arch::Mips64r6el: return wide ? nullptr : "mipsr6el";
+    case Arch::Powerpc: return wide ? "powerpc64" : nullptr;
+    case Arch::Powerpc64: return wide ? nullptr : "powerpc";
+    case Arch::Powerpc64le: return wide ? nullptr : "powerpcle";
+    case Arch::Riscv32: return wide ? "riscv64" : nullptr;
+    case Arch::Riscv64: return wide ? nullptr : "riscv32";
+    case Arch::Sparc: return wide ? "sparc64" : nullptr;
+    case Arch::Sparc64: return wide ? nullptr : "sparc";
+    case Arch::Wasm32: return wide ? "wasm64" : nullptr;
+    case Arch::Wasm64: return wide ? nullptr : "wasm32";
+    case Arch::Hexagon:
+    case Arch::S390x: return nullptr;
+    }
+    return nullptr;
+}
+
 static std::string targetChosenByWidth(const Arg &argument, const Target &target) {
     llvm::StringRef system = llvm::StringRef(target.name).split('-').second;
-    if (matches(argument, {options::OPT_m32}) && (target.arch == Arch::X86_64 || target.arch == Arch::Aarch64)) {
-        return (target.arch == Arch::X86_64 ? "i386-" : "arm-") + system.str();
-    }
     if (matches(argument, {options::OPT_m16}) && target.arch == Arch::X86_64 && target.isDarwin) {
         return "i386-" + system.str();
     }
-    if (matches(argument, {options::OPT_mx32}) && target.arch == Arch::X86_64) {
+    if (matches(argument, {options::OPT_mx32}) && target.arch == Arch::X86_64 && target.abi != Abi::Gnux32 && target.abi != Abi::Muslx32) {
         return "x86_64-" + system.split('-').first.str() + (target.libc == Libc::Musl ? "-muslx32" : "-gnux32");
     }
-    if (matches(argument, {options::OPT_m64}) && target.arch == Arch::Wasm32) {
-        return "wasm64-" + system.str();
+    if (matches(argument, {options::OPT_m64}) && (target.abi == Abi::Gnux32 || target.abi == Abi::Muslx32)) {
+        return std::string("x86_64-linux-") + (target.libc == Libc::Musl ? "musl" : "gnu");
     }
-    if (matches(argument, {options::OPT_m32}) && target.arch == Arch::Wasm64) {
-        return "wasm32-" + system.str();
+    if (!matches(argument, {options::OPT_m32}) && !matches(argument, {options::OPT_m64})) {
+        return "";
     }
-    return "";
+    const char *other = otherWidthArch(target.arch, matches(argument, {options::OPT_m64}));
+    return other ? std::string(other) + "-" + system.str() : "";
 }
 
 static std::string targetChosenByVersion(const Arg &argument, const Target &target) {
@@ -530,7 +608,7 @@ static bool chooseOpenMp(const llvm::opt::InputArgList &parsed, const Target &ta
     if (target.isWindows && library == "iomp5") {
         library = "iomp5md";
     }
-    scan.link.staticOpenMp = target.os == Os::Linux && parsed.hasArg(options::OPT_static_openmp);
+    scan.link.staticOpenMp = (target.os == Os::Linux || isBsd(target)) && parsed.hasArg(options::OPT_static_openmp);
     scan.staticOnly = scan.staticOnly || scan.link.staticOpenMp;
     if (!scan.provides(library)) {
         scan.link.openMp = library;
@@ -577,7 +655,7 @@ static bool usesCxxLibrary(const CommandLine &line, const Target &target, bool l
         return true;
     }
     return linking && line.cxxMode && !line.parsed.hasArg(options::OPT_nostdlib, options::OPT_nodefaultlibs, options::OPT_nostdlibxx) &&
-           !(target.os == Os::Linux && line.parsed.hasArg(options::OPT_r));
+           !((target.os == Os::Linux || isBsd(target)) && line.parsed.hasArg(options::OPT_r));
 }
 
 static bool checkCxxLibraryName(const CommandLine &line, const Target &target, bool linking, std::string &error) {
@@ -691,8 +769,12 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
         link.pie = link.pie || usesThreadSanitizer(line.remaining());
     }
 
+    if (target.os == Os::Openbsd && !link.shared && !link.relocatable && !wantsStatic && !choosesPie) {
+        link.pie = true;
+    }
+
     bool interposes = interposesLibc(line.remaining());
-    bool shareable = (target.libc == Libc::Glibc && (link.libc || link.pie)) || interposes || scan.findsShared;
+    bool shareable = ((target.libc == Libc::Glibc || isBsd(target)) && (link.libc || link.pie)) || interposes || scan.findsShared;
     line.drop({options::OPT_dynamic});
     if (link.relocatable) {
         if (link.libc && target.libc == Libc::Glibc) {
@@ -714,8 +796,9 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
         link.unwindLink = UnwindLink::Archive;
     }
     link.staticMacro = parsed.hasArg(options::OPT_static);
-    if (wantsStatic && link.libc && (target.libc == Libc::Glibc || (target.libc == Libc::Musl && interposes))) {
-        error = std::string(target.libc == Libc::Glibc ? "glibc" : "a sanitizer") + " requires dynamic linking; " + mode->getAsString(parsed) + " is not supported for " + target.name;
+    if (wantsStatic && link.libc && (target.libc == Libc::Glibc || isBsd(target) || (target.libc == Libc::Musl && interposes))) {
+        const char *requirer = target.libc == Libc::Glibc ? "glibc" : target.libc == Libc::Freebsd ? "FreeBSD" : target.libc == Libc::Netbsd ? "NetBSD" : target.libc == Libc::Openbsd ? "OpenBSD" : "a sanitizer";
+        error = std::string(requirer) + " requires dynamic linking; " + mode->getAsString(parsed) + " is not supported for " + target.name;
         return false;
     }
     if (link.shared) {

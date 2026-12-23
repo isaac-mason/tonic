@@ -167,7 +167,8 @@ void planOthers(const SanitizerArgs &sanitizers, const XRayArgs &xray, RuntimePl
 
 bool refuse(const std::string &name, const Target &target, std::string &error) {
     bool shared = target.flavor == LinkerFlavor::Elf && llvm::StringRef(name).ends_with(".so");
-    if (!shared && isProvided(name, target)) return false;
+    bool otherTarget = (target.arch != Arch::X86_64 && target.arch != Arch::Aarch64) || target.abi == Abi::Gnux32 || target.abi == Abi::Muslx32;
+    if (!shared && !otherTarget && isProvided(name, target)) return false;
     error = "tonic: " + std::string(shared ? "the shared " : "") + displayName(name) + (shared ? " runtime" : "") +
             " is not supported for " + target.name;
     return true;
@@ -220,7 +221,7 @@ bool planRuntimes(const Compilation &compilation, const Target &target, bool sta
             error = "tonic: the clang compiler does not support -pg option on versions of OS X 10.9 and later";
             return false;
         }
-        bool profiles = target.libc == Libc::Glibc || target.libc == Libc::Musl;
+        bool profiles = target.libc == Libc::Glibc || target.libc == Libc::Musl || isBsd(target);
         if (target.libc == Libc::Mingw || (profiles && executable && !arguments.hasArg(options::OPT_r))) {
             error = "tonic: Profiling with -pg is not supported for " + target.name;
             return false;
