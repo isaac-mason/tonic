@@ -2,9 +2,13 @@
 set -euo pipefail
 
 seed=
+same_pins=
 if [ "$1" = --seed ]; then
     seed=$2
     shift 2
+elif [ "$1" = --same-pins ]; then
+    same_pins=pins
+    shift
 fi
 name=$1
 directory=$2
@@ -12,10 +16,10 @@ shift 2
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 
-python3 -B - "$name" "$seed" > "$scratch/found" <<'PY'
-import json, os, subprocess, sys
+python3 -B - "$name" "$seed" "$same_pins" > "$scratch/found" <<'PY'
+import base64, json, os, subprocess, sys
 
-name, seed = sys.argv[1:]
+name, seed, same_pins = sys.argv[1:]
 repository = os.environ["GITHUB_REPOSITORY"]
 
 
@@ -43,6 +47,10 @@ for artifact in sorted(artifacts, key=lambda entry: entry["created_at"], reverse
         continue
     if api(f"actions/runs/{producer['id']}")["path"] != ".github/workflows/stage1.yml":
         continue
+    if same_pins:
+        with open(same_pins, "rb") as pins:
+            if base64.b64decode(api(f"contents/pins?ref={producer['head_sha']}")["content"]) != pins.read():
+                continue
     print(artifact["id"], artifact["digest"].removeprefix("sha256:"), producer["id"], producer["head_sha"])
     break
 else:

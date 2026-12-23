@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import base64
 import hashlib
 import json
 import os
@@ -32,7 +33,7 @@ GH = """#!/usr/bin/env python3
 import os, sys
 path = sys.argv[-1]
 name = path.split("/runs/")[-1].partition("?")[0].replace("/", "-") if "GREEN" in os.environ else "zip" if path.endswith("/zip") else "found" if "/artifacts?name=" in path else \\
-    "artifacts" if "/artifacts?" in path else "run"
+    "contents" if "/contents/pins?" in path else "artifacts" if "/artifacts?" in path else "run"
 if name == "zip" and os.path.exists(os.path.join(os.environ["FAKE"], "zip-" + path.split("/")[-2])):
     name = "zip-" + path.split("/")[-2]
 sys.stdout.buffer.write(open(os.path.join(os.environ["FAKE"], name), "rb").read())
@@ -797,7 +798,7 @@ class Prebuilt(Fixture):
 class Tools(Fixture):
     TOOLS = ("llvm-tblgen", "clang-tblgen", "llvm-ar", "llvm-ranlib", "llvm-rc")
 
-    def take(self, builder="x86_64-linux", recorded=True, corrupt=False, held=True, expired=False, missing=None, mode=(), **env):
+    def take(self, builder="x86_64-linux", recorded=True, corrupt=False, held=True, expired=False, missing=None, mode=(), newest=None, **env):
         cross = builder.endswith("-windows") or builder == "x86_64-macos"
         name = f"llvm-{'cross-' if cross else ''}{builder}"
         suffix = ".exe" if builder.endswith("-windows") else ""
@@ -815,7 +816,13 @@ class Tools(Fixture):
         if corrupt:
             (self.fake / "zip").write_bytes(b"other")
         entry = {"id": 5, "name": name, "expired": expired, "digest": digest if held else B}
-        (self.fake / "found").write_text(json.dumps({"artifacts": [entry]}))
+        if newest:
+            entry.update(created_at="2026-01-02", workflow_run={"id": 78, "head_branch": "main", "head_sha": self.sha,
+                                                                "repository_id": 1, "head_repository_id": 1})
+        (self.fake / "found").write_text(json.dumps({"artifacts": [entry] if recorded or newest else []}))
+        (self.fake / "run").write_text(json.dumps({"path": STAGE1}))
+        (self.fake / "contents").write_text(json.dumps({"content": base64.encodebytes((newest or "").encode()).decode()}))
+        self.write("pins", "llvm_commit=first\n")
         (self.work / "seed.json").write_text(json.dumps(
             {"run_id": 77, "head_sha": self.sha, "artifacts": {name: digest} if recorded else {}}))
         (self.repo / "tools").mkdir(exist_ok=True)
@@ -860,6 +867,20 @@ class Tools(Fixture):
                 proc = self.take(**changes)
                 self.reject(proc, message)
                 self.assertNotIn("built --tools", proc.stdout)
+
+    def test_practice_takes_the_tools_of_another_run_with_the_same_pins(self):
+        proc = self.take(recorded=False, newest="llvm_commit=first\n", mode=("--profile-tools",), PRACTICE="--practice")
+        self.accept(proc)
+        self.assertNotIn("built", proc.stdout.replace("built here", ""))
+        self.assertIn("from stage 1 run 78", proc.stdout)
+        self.assertEqual(self.taken(), {*self.TOOLS, "llvm-profdata"})
+        for changes in (dict(newest="llvm_commit=second\n"), dict(newest="llvm_commit=first\n", missing="llvm-rc"),
+                        dict(newest="llvm_commit=first\n", corrupt=True)):
+            proc = self.take(recorded=False, PRACTICE="--practice", **changes)
+            self.accept(proc)
+            self.assertIn("built --tools", proc.stdout)
+        proc = self.take(recorded=False, newest="llvm_commit=first\n")
+        self.reject(proc, "the seed has no llvm-x86_64-linux")
 
     def test_builds_the_tools_that_stage_1_does_not_have(self):
         for proc in (self.take("x86_64-windows", missing="llvm-rc", PRACTICE="--practice"),
