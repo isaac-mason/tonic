@@ -60,7 +60,8 @@ inline bool readDirectory(const std::string &path, std::vector<std::string> &nam
             error = "read directory '" + path + "': " + ec.message();
             return false;
         }
-        names.push_back(iterator->path());
+        if (!llvm::sys::path::filename(iterator->path()).starts_with("."))
+            names.push_back(iterator->path());
     }
     return true;
 }

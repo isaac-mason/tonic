@@ -5,6 +5,7 @@ set -eu
 
 names="crt1.o rcrt1.o Scrt1.o libc.a libc_pic.a libc.so"
 set -- cc -O2 "$hello_source"
+printf 'Mac OS X\n' > "$install/lib/libc/musl/src/string/._strlen.c"
 
 cold_links static 2 "$names" "$@" -target x86_64-linux-musl
 

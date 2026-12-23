@@ -1,0 +1,13 @@
+diff --git a/src/pieces/common.h b/src/pieces/common.h
+--- a/src/pieces/common.h
++++ b/src/pieces/common.h
+@@ -60,8 +60,7 @@
+             error = "read directory '" + path + "': " + ec.message();
+             return false;
+         }
+-        if (!llvm::sys::path::filename(iterator->path()).starts_with("."))
+-            names.push_back(iterator->path());
++        names.push_back(iterator->path());
+     }
+     return true;
+ }
