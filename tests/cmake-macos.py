@@ -60,6 +60,32 @@ def direct(target):
     return "" if found == "minimum 15.0 sdk 15.0" else f"the program is stamped {found}"
 
 
+def example(target):
+    build = work / f"example-{target}"
+    source = root / "tests" / "build-systems" / "example"
+    options = [] if target == "host" else [f"-DTONIC_TARGET={target}"]
+    run("cmake", "-G", "Ninja", "-S", source, "-B", build, f"-DCMAKE_TOOLCHAIN_FILE={root.as_posix()}/cmake/tonic.cmake",
+        f"-DTONIC_EXECUTABLE={tonic}", *options)
+    run("cmake", "--build", build)
+    run("cmake", "--install", build, "--prefix", build / "out")
+    if target == "host":
+        run("ctest", "--test-dir", build, "--output-on-failure", "--no-tests=error")
+        return ""
+    library = build / "out/lib/libtally_SHARED.dylib"
+    data = library.read_bytes()
+    if os.fsencode(build) in data:
+        return "installed library contains the build directory"
+    offset = 32
+    for _ in range(struct.unpack_from("<I", data, 16)[0]):
+        command, size = struct.unpack_from("<2I", data, offset)
+        if command == 0xd:
+            start = offset + struct.unpack_from("<I", data, offset + 8)[0]
+            name = data[start:offset + size].split(b"\0", 1)[0]
+            return "" if name == b"@rpath/libtally_SHARED.dylib" else f"installed library names itself {name!r}"
+        offset += size
+    return "installed library has no LC_ID_DYLIB"
+
+
 def darwin(target, expected, *options):
     build = work / f"{target}-{expected}"
     run("cmake", "-G", "Ninja", "-S", work, "-B", build, f"-DCMAKE_TOOLCHAIN_FILE={root.as_posix()}/cmake/tonic.cmake",
@@ -104,6 +130,8 @@ try:
         check(f"{target} headers", lambda: finds_own_sdk(target))
         check(f"{target} program", lambda: direct(target))
     if sys.platform.startswith("linux"):
+        check("host example", lambda: example("host"))
+        check("aarch64-macos example", lambda: example("aarch64-macos"))
         check("aarch64-macos.13 toolchain", lambda: darwin("aarch64-macos.13", "22"))
         check("aarch64-macos toolchain", lambda: darwin("aarch64-macos", "24"))
         check("x86_64-apple-macosx10.15 toolchain", lambda: darwin("x86_64-apple-macosx10.15", "19"))
