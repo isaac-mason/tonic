@@ -1,0 +1,79 @@
+diff --git a/cmake/tonic.cmake b/cmake/tonic.cmake
+index 9ec82bf..a4279c9 100644
+--- a/cmake/tonic.cmake
++++ b/cmake/tonic.cmake
+@@ -67,6 +67,17 @@ endif()
+ set(CMAKE_C_COMPILER "${TONIC_EXECUTABLE};cc;-target;${TONIC_TARGET}")
+ set(CMAKE_CXX_COMPILER "${TONIC_EXECUTABLE};c++;-target;${TONIC_TARGET}")
+ set(CMAKE_ASM_COMPILER "${TONIC_EXECUTABLE};cc;-target;${TONIC_TARGET}")
++if(NOT CMAKE_HOST_WIN32)
++    string(REPLACE "'" "'\\''" quoted "${TONIC_EXECUTABLE}")
++    foreach(lang C CXX ASM)
++        list(GET CMAKE_${lang}_COMPILER 1 command)
++        set(wrapper "${CMAKE_BINARY_DIR}/CMakeFiles/tonic-${command}")
++        file(WRITE "${wrapper}" "#!/bin/sh\nexec '${quoted}' ${command} -target ${TONIC_TARGET} \"$@\"\n")
++        file(CHMOD "${wrapper}" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE
++             GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
++        set(CMAKE_${lang}_COMPILER "${wrapper}")
++    endforeach()
++endif()
+ # Custom commands also invoke CMAKE_AR and CMAKE_RANLIB directly.
+ set(tonic_tools ar ranlib objcopy dlltool)
+ if(tonic_system STREQUAL "Windows")
+diff --git a/tests/cmake-checks.sh b/tests/cmake-checks.sh
+index b268b8e..ad6f4c5 100755
+--- a/tests/cmake-checks.sh
++++ b/tests/cmake-checks.sh
+@@ -44,6 +44,13 @@ foreach(tool AR RANLIB OBJCOPY DLLTOOL)
+         message(SEND_ERROR "${TONIC_TARGET}: CMAKE_${tool} is ${CMAKE_${tool}}")
+     endif()
+ endforeach()
++if(NOT CMAKE_HOST_WIN32)
++    execute_process(COMMAND "${CMAKE_C_COMPILER}" -E -dM "${CMAKE_SOURCE_DIR}/main.c"
++        OUTPUT_VARIABLE macros ERROR_VARIABLE errors RESULT_VARIABLE status)
++    if(status OR (WIN32 AND NOT macros MATCHES "define _WIN32 ") OR (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT macros MATCHES "define __linux__ "))
++        message(SEND_ERROR "${TONIC_TARGET}: CMAKE_C_COMPILER alone is no compiler for the target: ${errors}")
++    endif()
++endif()
+ if(WIN32)
+     enable_language(RC)
+     add_executable(resource main.c resource.rc)
+diff --git a/tests/faults/cmake-compiler-alone.patch b/tests/faults/cmake-compiler-alone.patch
+new file mode 100644
+index 0000000..1b63c6a
+--- /dev/null
++++ b/tests/faults/cmake-compiler-alone.patch
+@@ -0,0 +1,21 @@
++diff --git a/cmake/tonic.cmake b/cmake/tonic.cmake
++--- a/cmake/tonic.cmake
+++++ b/cmake/tonic.cmake
++@@ -67,17 +67,6 @@
++ set(CMAKE_C_COMPILER "${TONIC_EXECUTABLE};cc;-target;${TONIC_TARGET}")
++ set(CMAKE_CXX_COMPILER "${TONIC_EXECUTABLE};c++;-target;${TONIC_TARGET}")
++ set(CMAKE_ASM_COMPILER "${TONIC_EXECUTABLE};cc;-target;${TONIC_TARGET}")
++-if(NOT CMAKE_HOST_WIN32)
++-    string(REPLACE "'" "'\\''" quoted "${TONIC_EXECUTABLE}")
++-    foreach(lang C CXX ASM)
++-        list(GET CMAKE_${lang}_COMPILER 1 command)
++-        set(wrapper "${CMAKE_BINARY_DIR}/CMakeFiles/tonic-${command}")
++-        file(WRITE "${wrapper}" "#!/bin/sh\nexec '${quoted}' ${command} -target ${TONIC_TARGET} \"$@\"\n")
++-        file(CHMOD "${wrapper}" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE
++-             GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
++-        set(CMAKE_${lang}_COMPILER "${wrapper}")
++-    endforeach()
++-endif()
++ # Custom commands also invoke CMAKE_AR and CMAKE_RANLIB directly.
++ set(tonic_tools ar ranlib objcopy dlltool)
++ if(tonic_system STREQUAL "Windows")
+diff --git a/tests/faults/table.txt b/tests/faults/table.txt
+index d13c109..a3faed5 100644
+--- a/tests/faults/table.txt
++++ b/tests/faults/table.txt
+@@ -18,6 +18,7 @@ cmake-user-tools | any | tests/cmake-checks.sh "$tonic" | the user's tools are n
+ cmake-windows-processor | any | tests/cmake-checks.sh "$tonic" | x86_64-windows-gnu: CMAKE_SYSTEM_PROCESSOR is x86_64
+ cmake-processor-spelling | any | tests/cmake-checks.sh "$tonic" | arm64-linux-musl: CMAKE_SYSTEM_PROCESSOR is arm64
+ cmake-static-checks | any | tests/cmake-checks.sh "$tonic" | x86_64-linux-musl: LINKS_UNDEFINED is '1', expected FALSE
++cmake-compiler-alone | x86_64-linux | tests/cmake-checks.sh "$tonic" | x86_64-linux-musl: CMAKE_C_COMPILER alone is no compiler
+ cmake-tool-wrappers | any | tests/cmake-checks.sh "$tonic" | x86_64-linux-musl: CMAKE_OBJCOPY is
+ compile-database | any | python3 -B tests/compile-database.py "$tonic" | compile-database: host: recorded ['-xc'
+ hardening-mode | x86_64-linux | TONIC_CXX_TARGETS=x86_64-linux-musl tests/cxx.sh "$tonic" "$work/cxx" | x86_64-linux-musl hardening-FAST failed(
