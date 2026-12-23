@@ -27,6 +27,9 @@ jobs:
         with:
           pattern: results-*
           path: results
+      - name: Join the two parts of each host's results
+        if: ${{ !cancelled() }}
+        run: python3 -B .github/scripts/join_results.py results
 
       - name: Compare digests across hosts
         if: ${{ !cancelled() }}

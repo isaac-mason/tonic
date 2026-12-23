@@ -36,6 +36,8 @@ BUILDERS = {
     "aarch64-windows": ("aarch64-windows", "aarch64-windows-gnu"),
     "x86_64-windows": ("x86_64-windows", "x86_64-windows-gnu"),
 }
+PARTS = ("test", "features")
+TEST_HOST = ".github/workflows/test-host.yml"
 
 
 def require(condition, message):
@@ -306,6 +308,19 @@ def check_manifest(args):
         warn_of_another_commit(seed)
 
 
+def parts_in(workflow):
+    if "matrix.part" not in workflow:
+        return ["test"]
+    parts = re.findall(r"^ +- \{ part: ([a-z]+),", workflow, re.MULTILINE)
+    require("test" in parts and len(set(parts)) == len(re.findall(r"\bpart: (?!\$)", workflow)), f"the workflow has test parts {parts}")
+    return parts
+
+
+def parts_of(commit):
+    fetch(commit)
+    return parts_in(git("show", f"{commit}:{TEST_HOST}"))
+
+
 def require_green(run_id, producer, names=None):
     repository = os.environ["GITHUB_REPOSITORY"]
     run = api(f"repos/{repository}/actions/runs/{run_id}")
@@ -317,7 +332,8 @@ def require_green(run_id, producer, names=None):
     for job in jobs:
         optional = producer == STAGE1 and job["name"].endswith(" / windows-pieces") and job["conclusion"] == "skipped"
         require(job["conclusion"] == "success" or optional, f"{job['name']} of run {run_id} is {job['conclusion']!r}, not successful")
-    for name in names or [f"{host} / test" for host in sorted(BUILDERS)] + ["compare"]:
+    parts = PARTS if producer == STAGE2 else parts_of(run["head_sha"]) if producer == STAGE1 else ()
+    for name in names or [f"{host} / {part}" for host in sorted(BUILDERS) for part in parts] + ["compare"]:
         found = [job for job in jobs if job["name"] == name or job["name"].endswith(f" / {name}")]
         require(len(found) == 1, f"run {run_id} has {len(found)} jobs named {name}")
     return run
@@ -332,9 +348,12 @@ def attempts_of(run):
 def verify_tested(host, data, history, results):
     tested = read_object(results / f"results-{host}" / "build.json")
     require(tested == data, f"the tests of {host} ran on another package")
-    attempt = read_object(results / f"results-{host}" / "update.json").get("attempt")
-    found = attempts.faults(host, history, data.get("attempt"), int(attempt) if str(attempt).isdigit() else attempt)
-    require(not found, f"{host}: {'; '.join(found)}")
+    features = read_object(results / f"results-{host}-features" / "features.json")
+    require(features.get("compiler") == data.get("compiler"), f"the features of {host} ran on another package")
+    for part, evidence in (("test", read_object(results / f"results-{host}" / "update.json")), ("features", features)):
+        attempt = evidence.get("attempt")
+        found = attempts.faults(host, history, data.get("attempt"), int(attempt) if str(attempt).isdigit() else attempt, part)
+        require(not found, f"{host}: {'; '.join(found)}")
 
 
 def require_main(run):

@@ -17,6 +17,7 @@ TARGETS = ["aarch64-macos", "x86_64-macos", "aarch64-linux-musl", "x86_64-linux-
 A, B = "sha256:" + "a" * 64, "sha256:" + "b" * 64
 STAGE2 = ".github/workflows/stage2.yml"
 SPEED = ".github/workflows/speed.yml"
+TEST_HOST = ".github/workflows/test-host.yml"
 STAGE1, CLANG = ".github/workflows/stage1.yml", ".github/workflows/clang.yml"
 PRACTICE = ("--practice",)
 BUILT_LLVM = {
@@ -298,14 +299,15 @@ class Release(Fixture):
         self.write("pins", "llvm_commit=first\n")
         for target in TARGETS:
             self.write(f"profiles/{target}.txt", f"target {target}\nllvm first\nsource {trained}\n")
+        self.write(TEST_HOST, (REPO / TEST_HOST).read_text())
         self.sha = self.commit()
         self.runs = {"9001": {"id": 9001, "path": STAGE2, "head_sha": self.sha, "status": "completed", "conclusion": "success",
                               "head_branch": "main", "run_attempt": 1},
                      "77": {"id": 77, "path": STAGE1, "head_sha": self.sha, "status": "completed", "conclusion": "success",
                             "head_branch": "main"},
                      "88": {"id": 88, "path": SPEED, "head_sha": self.sha, "status": "completed", "conclusion": "success"}}
-        self.jobs = {"9001": {f"{host} / {job}": "success" for host in HOSTS for job in ("build", "package", "test")},
-                     "77": {f"build / machine / {host} / test": "success" for host in HOSTS},
+        self.jobs = {"9001": {f"{host} / {job}": "success" for host in HOSTS for job in ("build", "package", "test", "features")},
+                     "77": {f"build / machine / {host} / {part}": "success" for host in HOSTS for part in ("test", "features")},
                      "88": {f"speed ({host})": "success" for host in HOSTS}}
         self.jobs["9001"]["compare"] = self.jobs["77"]["build / compare / compare"] = "success"
         self.jobs["77"]["build / machine / windows-pieces"] = "skipped"
@@ -317,7 +319,7 @@ class Release(Fixture):
             builder = "aarch64-macos" if host == "x86_64-macos" else host
             self.manifests[host] = {
                 "id": 9001, "path": STAGE2, "head_sha": self.sha, "attempt": 1, "builder": builder, "host": host,
-                "seed": {"run_id": 77, "head_sha": self.sha, "inputs": "c" * 64,
+                "compiler": "d" * 64, "seed": {"run_id": 77, "head_sha": self.sha, "inputs": "c" * 64,
                          "artifacts": {f"tonic-{builder}": A, BUILT_LLVM[builder]: B}}}
             self.archives[host] = f"tonic-{host}-0.0.1{'.zip' if host.endswith('windows') else '.tar.xz'}"
             self.manifests[host]["archive"] = hashlib.sha256(host.encode()).hexdigest()
@@ -326,7 +328,7 @@ class Release(Fixture):
                 "old": {"id": 55, "head_sha": "d" * 40, "archive": "e" * 64},
                 "times": {name: {"new": [1.0] * count, "old": [1.0] * count}
                           for name, count in (("startup", 400), ("sqlite", 40), ("cxx", 20), ("real", 10))}}
-        self.starts, self.tested, self.results = [{}], {}, {}
+        self.starts, self.tested, self.results, self.features = [{}], {}, {}, {}
 
     speed_run = "88"
 
@@ -364,6 +366,9 @@ class Release(Fixture):
             path.mkdir(parents=True)
             (path / "build.json").write_text(json.dumps(self.results.get(host, data)))
             (path / "update.json").write_text(json.dumps({"attempt": self.tested.get(host, "1")}))
+            path = results / f"results-{host}-features"
+            path.mkdir()
+            (path / "features.json").write_text(json.dumps({"attempt": "1", "compiler": "d" * 64} | self.features.get(host, {})))
         return self.python("release.py", "plan", "9001", self.speed_run, version, packages, results, speeds, self.work / "plan.json", GREEN="1")
 
     def change(self, data, key, value, message):
@@ -404,7 +409,7 @@ class Release(Fixture):
 
     def test_refuses_a_run_that_lost_a_test_or_the_comparison(self):
         for run, jobs in self.jobs.items():
-            for name in [name for name in jobs if re.search(r"(test|compare|speed \(.*\))$", name)]:
+            for name in [name for name in jobs if re.search(r"(test|features|compare|speed \(.*\))$", name)]:
                 self.change(jobs, name, None, f"run {run} has 0 jobs named")
 
     def test_refuses_an_unfinished_or_red_run(self):
@@ -427,8 +432,9 @@ class Release(Fixture):
         proc = self.release()
         self.accept(proc)
         self.assertIn("x86_64-linux / test: failure in attempt 1, success in attempt 2", proc.stdout)
-        self.starts = [{}, {f"x86_64-linux / {step}": ("2", "success") for step in ("build", "package", "test")}]
+        self.starts = [{}, {f"x86_64-linux / {step}": ("2", "success") for step in ("build", "package", "test", "features")}]
         self.manifests["x86_64-linux"]["attempt"] = 2
+        self.features["x86_64-linux"] = {"attempt": "2"}
         self.accept(self.release())
 
     def test_refuses_a_package_or_tests_that_are_not_the_newest(self):
@@ -535,6 +541,38 @@ class Release(Fixture):
         self.reject(self.python(*check), "is not the file that was checked")
         archive.unlink()
         self.reject(self.python(*check), "expected")
+
+    def test_asks_a_seed_for_the_parts_that_its_commit_defines(self):
+        def seed_at(workflow):
+            self.write(TEST_HOST, workflow)
+            head = self.runs["77"]["head_sha"] = self.commit()
+            self.answers[f"repos-owner-tonic-compare-{head}...main"] = {"status": "ahead"}
+
+        jobs = self.jobs["77"]
+        for name in [name for name in jobs if name.endswith(" / features")]:
+            del jobs[name]
+        self.reject(self.release(), "run 77 has 0 jobs named aarch64-linux / features")
+        seed_at("jobs:\n  test:\n    runs-on: x\n")
+        self.accept(self.release())
+        self.change(jobs, "build / machine / x86_64-linux / test", None, "run 77 has 0 jobs named x86_64-linux / test")
+        self.change(self.jobs["9001"], "x86_64-linux / features", None, "run 9001 has 0 jobs named x86_64-linux / features")
+        rows = (REPO / TEST_HOST).read_text()
+        for workflow in (re.sub(r"- \{ part: test,.*", "", rows), rows.replace("{ part: features,", "{ results: x, part: features,"),
+                         rows.replace("{ part: features,", "{ part: test,")):
+            seed_at(workflow)
+            self.reject(self.release(), "the workflow has test parts [")
+
+    def test_refuses_features_that_are_not_of_the_newest_package(self):
+        host = "x86_64-linux"
+        self.features[host] = {"compiler": "e" * 64}
+        self.reject(self.release(), f"the features of {host} ran on another package")
+        for attempt in ("2", None):
+            self.features[host] = {"attempt": attempt}
+            self.reject(self.release(), f"{host}: the results are of attempt")
+        self.features.clear()
+        self.starts = [{}, {f"{host} / {step}": ("2", "success") for step in ("build", "package", "test")}]
+        self.manifests[host]["attempt"], self.tested[host] = 2, "2"
+        self.reject(self.release(), f"{host}: the features of attempt 1 are older than the package of attempt 2")
 
 
 class Inputs(Fixture):

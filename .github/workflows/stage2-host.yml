@@ -130,6 +130,13 @@ jobs:
 
   test:
     needs: package
+    name: ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: test, results: "results-${{ inputs.host }}" }
+          - { part: features, results: "results-${{ inputs.host }}-features" }
     runs-on: ${{ inputs.test-runner }}
     timeout-minutes: 180
     env:
@@ -180,6 +187,7 @@ jobs:
           control: control/control-${{ inputs.host }}.tar
           bar-strict-update: "true"
           keep-going: "true"
+          part: ${{ matrix.part }}
       - name: Record the failure stage
         if: failure()
         run: |
@@ -202,6 +210,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: results-${{ inputs.host }}
+          name: ${{ matrix.results }}
           path: results
           if-no-files-found: error

@@ -10,7 +10,7 @@ from pathlib import Path
 GITHUB = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(GITHUB / "scripts"))
 sys.dont_write_bytecode = True
-from provenance import BUILDERS
+from provenance import BUILDERS, parts_in
 
 LOCAL = "./.github/workflows/"
 ENTRIES = (("stage1.yml", {}), ("stage2.yml", {"practice": False}), ("stage2.yml", {"practice": True}), ("check.yml", {}))
@@ -23,10 +23,13 @@ ORDER = {
     "test": ("verify-reference.sh", "tonic-HOST", ("headers-HOST", None), "verify-release.sh", "steps.verify.outputs.tonic",
              ("$RUNNER_TEMP/headers", None), "./.github/actions/test-host"),
 }
+ORDER["features"] = ORDER["test"]
+PARTS = {"test": "results-HOST", "features": "results-HOST-features"}
 COMPARED = {
-    "stage2.yml": ("update-failures.sh", "test_scoreboard.py", "results-*", "ci.sh collect", "bar.sh --summary --live",
+    "stage2.yml": ("update-failures.sh", "test_scoreboard.py", "results-*", "join_results.py", "ci.sh collect", "bar.sh --summary --live",
                    "cores-*", "compare-digests.sh", "coverage.py results --strict", "require-chains.sh"),
-    "compare.yml": ("update-failures.sh", "test_scoreboard.py", "results-*", "compare-digests.sh", "coverage.py results --strict"),
+    "compare.yml": ("update-failures.sh", "test_scoreboard.py", "results-*", "join_results.py", "compare-digests.sh",
+                    "coverage.py results --strict"),
 }
 TESTED = {
     "host": "HOST",
@@ -94,7 +97,7 @@ def expand(documents, name, inputs, prefix="", outer=frozenset()):
         given = {f"inputs.{key}": value for key, value in inputs.items()}
         for row in resolve(job.get("strategy", {}).get("matrix", {}).get("include", [{}]), given):
             scope = {f"matrix.{key}": value for key, value in row.items()} | given
-            key = prefix + job_id + (f"[{row['host']}]" if "host" in row else "")
+            key = prefix + row.get("part", job_id) + (f"[{row['host']}]" if "host" in row else "")
             uses = job.get("uses", "")
             if uses.startswith(LOCAL):
                 called = expand(documents, uses[len(LOCAL):], resolve(job.get("with", {}), scope), key + "/", before)
@@ -217,13 +220,22 @@ def release_faults(documents):
     return found
 
 
+def part_faults(name, key, job, host, part):
+    options = next(step["with"] for step in job["steps"] if step.get("uses") == "./.github/actions/test-host")
+    uploads = [upload["name"] for upload in artifacts(job, "upload")]
+    if job["job"].get("name") != part or options.get("part") != part or uploads != [PARTS.get(part, "").replace("HOST", host)]:
+        return [f"{name}: {key} runs {options.get('part')!r} as {job['job'].get('name')!r} and uploads {uploads}"]
+    return []
+
+
 def machine_faults(name, jobs, runners):
     found, tested = [], {}
     producers = {upload["name"]: key for key, job in jobs.items() for upload in artifacts(job, "upload")}
     for key, job in jobs.items():
         if any(step.get("uses") == "./.github/actions/test-host" for step in job["steps"]):
-            host = job["scope"]["inputs.host"]
-            tested[host] = key
+            host, part = job["scope"]["inputs.host"], job["scope"].get("matrix.part")
+            tested[host, part] = key
+            found += part_faults(name, key, job, host, part)
             builder = producers.get(f"tonic-{host}")
             if job["before"] != {builder}:
                 found.append(f"{name}: {key} waits for {sorted(job['before'])}, not only for {builder}")
@@ -231,8 +243,8 @@ def machine_faults(name, jobs, runners):
                 found.append(f"{name}: {key} is not tested on {runners.get(host)}")
             if job["scope"].get("inputs.run-id") != "${{ github.run_id }}":
                 found.append(f"{name}: {key} does not test this run")
-    if set(tested) != set(BUILDERS):
-        found.append(f"{name}: tests {sorted(tested)}")
+    if set(tested) != {(host, part) for host in BUILDERS for part in PARTS}:
+        found.append(f"{name}: tests {sorted(tested, key=str)}")
     if any(not set(tested.values()) <= job["before"] for job in jobs.values()
            if any("compare-digests.sh" in text(step) for step in job["steps"])):
         found.append(f"{name}: compare does not wait for every host")
@@ -266,7 +278,7 @@ def chain_faults(jobs, runners):
     if sorted(hosts) != sorted(BUILDERS):
         found.append(f"stage2.yml: builds {sorted(hosts)}")
     if any(not re.search("(mac|host)", key) for key in jobs["compare"]["before"]) or \
-            sum(key.endswith("/test") for key in jobs["compare"]["before"]) != len(BUILDERS):
+            any(sum(key.endswith(f"/{part}") for key in jobs["compare"]["before"]) != len(BUILDERS) for part in PARTS):
         found.append("stage2.yml: compare does not wait for every host")
     return found
 
@@ -302,7 +314,7 @@ def wiring_faults(documents):
         if not host or kind not in ORDER:
             continue
         mac = host.endswith("-macos")
-        if kind == "test" and job["job"].get("timeout-minutes", 360) > 180:
+        if kind in PARTS and job["job"].get("timeout-minutes", 360) > 180:
             found.append(f"stage2.yml: {key} may run longer than 180 minutes")
         position = -1
         for wanted in ORDER[kind]:
@@ -319,14 +331,15 @@ def wiring_faults(documents):
             condition = str(job["steps"][position].get("if", ""))
             if condition and not re.fullmatch(r"(\$\{\{ )?!?endsWith\(inputs\.host, '-macos'\)( \}\})?", condition):
                 found.append(f"stage2.yml: {key} may skip {wanted}")
-        if kind == "test":
+        if kind in PARTS:
+            found += part_faults("stage2.yml", key, job, host, kind)
             options = next((step["with"] for step in job["steps"] if step.get("uses") == "./.github/actions/test-host"), {})
             for name, value in TESTED.items():
                 if options.get(name) != value.replace("HOST", host):
                     found.append(f"stage2.yml: {key} passes {options.get(name)!r} as {name}")
             if not re.fullmatch(r"\$\{\{ endsWith.*/headers.*\}\}", str(options.get("headers", ""))):
                 found.append(f"stage2.yml: {key} does not pass the Clang headers")
-            if not any(step.get("if") == "always()" and step.get("with", {}).get("name") == f"results-{host}"
+            if not any(step.get("if") == "always()" and step.get("with", {}).get("name") == PARTS[kind].replace("HOST", host)
                        for step in job["steps"]):
                 found.append(f"stage2.yml: {key} may lose its results")
     return found
@@ -398,6 +411,17 @@ class Workflows(unittest.TestCase):
                 if step.get("uses") == "./.github/actions/seed":
                     step["with"]["host"] = "${{ inputs.host }}"
         self.reject("is built by", seed)
+
+    def test_parts(self):
+        self.assertEqual(parts_in((GITHUB / "workflows/test-host.yml").read_text()), list(PARTS))
+        for name in ("stage2-host.yml", "test-host.yml"):
+            def rows(jobs):
+                return jobs[name]["test"]["strategy"]["matrix"]["include"]
+            self.reject(": tests [" if name == "test-host.yml" else "compare does not wait", lambda _, jobs: rows(jobs).pop())
+            self.reject("both upload", lambda _, jobs: rows(jobs)[1].update(results=rows(jobs)[0]["results"]))
+            self.reject("as 'features' and uploads", lambda _, jobs: rows(jobs)[1].update(results="results-features-${{ inputs.host }}"))
+            self.reject("runs 'all' as", lambda _, jobs: next(
+                step for step in jobs[name]["test"]["steps"] if step.get("uses") == "./.github/actions/test-host")["with"].update(part="all"))
 
     def test_partial_runs(self):
         self.reject("machine.yml: test may leave out a host",
@@ -473,7 +497,7 @@ class Workflows(unittest.TestCase):
         self.reject("as bar-strict-update", option("bar-strict-update", "false"))
         self.reject("as windows-clang-run-id", option("windows-clang-run-id", ""))
         self.reject("Clang headers", option("headers", ""))
-        self.reject("lose its results", edit("test", "results-${{", lambda steps, index: steps[index].pop("if")))
+        self.reject("lose its results", edit("test", "${{ matrix.results }}", lambda steps, index: steps[index].pop("if")))
         for name, commands in COMPARED.items():
             for wanted in commands:
                 def drop(_, jobs):

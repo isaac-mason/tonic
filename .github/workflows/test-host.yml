@@ -16,6 +16,13 @@ permissions:
 jobs:
   test:
     if: inputs.wanted
+    name: ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: test, results: "results-${{ inputs.host }}" }
+          - { part: features, results: "results-${{ inputs.host }}-features" }
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 180
     defaults:
@@ -62,6 +69,7 @@ jobs:
           .github/scripts/install.sh "$tonic"
 
       - name: Fetch the LLVM sources
+        if: matrix.part == 'test'
         run: |
           . ./pins
           . tools/llvm_source.sh
@@ -72,6 +80,7 @@ jobs:
           host: ${{ inputs.host }}
           tonic: ${{ steps.fetch.outputs.tonic }}
           stage: stage1
+          part: ${{ matrix.part }}
           keep-going: "true"
 
       - name: Report
@@ -87,6 +96,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always() && steps.fetch.outcome == 'success'
         with:
-          name: results-${{ inputs.host }}
+          name: ${{ matrix.results }}
           path: results
           if-no-files-found: ignore

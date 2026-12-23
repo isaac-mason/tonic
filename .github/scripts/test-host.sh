@@ -48,6 +48,18 @@ stage1 | stage2) ;;
     ;;
 esac
 keep_going=${TONIC_KEEP_GOING:-0}
+part=${TONIC_PART:-all}
+case $part in
+all | test | features) ;;
+*)
+    echo "test-host: unsupported part: $part" >&2
+    exit 2
+    ;;
+esac
+case $stage in
+stage1) test_phases="cmake-ar cache programs run-programs cxx rc pieces upstream-driver ubsan" ;;
+stage2) test_phases="plugin update programs run-programs ubsan asan tsan bar" ;;
+esac
 failed_phases=
 
 mkdir -p "$results" "$work"
@@ -86,8 +98,19 @@ check() {
     }
 }
 
+in_part() {
+    case "$part install version reference " in
+    all\ * | *" $1 "*) return 0 ;;
+    esac
+    case " $test_phases " in
+    *" $1 "*) [ "$part" = test ] ;;
+    *) [ "$part" = features ] ;;
+    esac
+}
+
 run_phase() {
     local phase=$1 start end status
+    in_part "$phase" || return 0
     shift
     start=$(date +%s)
     set +e
@@ -292,6 +315,10 @@ if [ "$mode" = pre ]; then
 fi
 
 if [ -n "$clang_run_id" ]; then
+    if [ "$part" = features ]; then
+        compiler=$(. "$root/tests/host.sh" && digest "$tonic")
+        printf '{"attempt": "%s", "compiler": "%s"}\n' "${GITHUB_RUN_ATTEMPT:-}" "$compiler" > "$results/features.json"
+    fi
     run_phase update phase_update
 fi
 run_phase frontend phase_frontend
