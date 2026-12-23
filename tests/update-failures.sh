@@ -86,6 +86,27 @@ EOF
     test ! -s kernel/generated
 )
 
+pin_files() {
+    if failure=none ./update --check "$1" > log 2>&1; then return; fi
+    actual=$(sed -n "s/^update: $1's files are \([0-9a-f]*\), pinned .*/\1/p" log)
+    test -n "$actual"
+    printf '%s_files_sha256=%s\n' "$1" "$actual" >> pins
+}
+reject_files() {
+    component=$1
+    shift
+    for file; do
+        cp "lib/libc/$file" file.before
+        echo planted >> "lib/libc/$file"
+        if failure=none ./update --check "$component" > log 2>&1 || grep -q '^ok:' log; then
+            echo "$component: a changed $file was accepted" >&2
+            cat log >&2
+            exit 1
+        fi
+        mv file.before "lib/libc/$file"
+    done
+}
+
 # A source mirror is eligible only after a failed transfer with a known pin.
 (
     . ./tools/fetch.sh
@@ -115,7 +136,9 @@ EOF
     if fetch_archive unpinned '' down good; then exit 1; fi
     test "$(cat requests)" = down
 )
-mkdir -p lib/libc/glibc lib/libc/include/generic-glibc lib/libc/mingw
+mkdir -p lib/libc/glibc lib/libc/include/generic-glibc lib/libc/include/x86-linux-gnu/bits lib/libc/mingw
+echo arch > lib/libc/include/x86-linux-gnu/bits/fcntl.h
+echo shared > lib/libc/include/generic-glibc/stdio.h
 touch "build/upstream/glibc-$glibc_commit.done" "build/upstream/mingw-w64-$mingw_commit.done"
 cat > bin/cmake <<'EOF'
 #!/bin/sh
@@ -148,6 +171,7 @@ cmp upstream/include/header.h "$1/include/header.h"
 test ! -e "$1/benchtests/strcoll-inputs/filelist#C"
 EOF
     chmod +x build/tools/update_glibc
+    pin_files glibc
     failure=none ./update --check glibc
     printf 'glibc_commit=%s\n' "$glibc_commit" >> pins
 )
@@ -184,8 +208,13 @@ EOF
     mkdir -p lib/libc/include/generic-musl/bits
     printf '#define __ARCH\ntypedef int fixture_t;' > lib/libc/include/generic-musl/bits/alltypes.h
     printf '__NR_fixture 1\nSYS_fixture 1' > lib/libc/include/generic-musl/bits/syscall.h
+    mkdir -p lib/libc/include/x86_64-linux-musl/bits
+    echo arch > lib/libc/include/x86_64-linux-musl/bits/signal.h
+    echo shared > lib/libc/include/generic-musl/stdio.h
+    pin_files musl
     ./update --check musl > log
     grep -Fx "ok: musl" log
+    reject_files musl include/x86_64-linux-musl/bits/signal.h include/generic-musl/stdio.h musl/libc.S
     for file in alltypes.h syscall.h; do
         cp "lib/libc/include/generic-musl/bits/$file" bits.before
         echo changed >> "lib/libc/include/generic-musl/bits/$file"
@@ -227,6 +256,10 @@ if [ "${0##*/}" = update_mingw ]; then
 fi
 EOF
     chmod +x "build/tools/update_$component"
+    if [ "$component" = glibc ]; then
+        pin_files glibc
+        reject_files glibc include/x86-linux-gnu/bits/fcntl.h include/generic-glibc/stdio.h glibc/header.h
+    fi
     failure=none ./update --check "$component" > log
     grep -Fx "ok: $component" log
     for failure in generator build; do

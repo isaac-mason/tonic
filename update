@@ -380,25 +380,41 @@ generate_linux() (
     cp -R "$out"/. "$dest/$libc/include/"
 )
 
-# Bind the kernel tag and commit to each relative filename and its exact bytes.
-linux_headers_digest() (
+# Bind the version and commit to each relative filename and its exact bytes.
+files_digest() (
     set -e
-    cd "$root/$libc/include"
+    cd "$root/$libc/$1"
+    names=$2
+    shift 2
     work=$(mktemp -d "$TMPDIR/tonic.XXXXXX")
     trap 'rm -rf "$work"' EXIT
-    printf '%s\n' "$1" "$2" > "$work/manifest"
+    printf '%s\n' "$@" > "$work/manifest"
     if command -v sha256sum > /dev/null; then
         set -- sha256sum -b
     else
         set -- shasum -a 256 -b
     fi
-    find ./*-linux-any ! -type d ! -type f -print > "$work/invalid"
-    [ ! -s "$work/invalid" ] || fail "unexpected file type in Linux headers: $(cat "$work/invalid")"
-    find ./*-linux-any -type f -exec "$@" {} + > "$work/files"
-    [ -s "$work/files" ] || fail "no Linux headers found"
-    sort "$work/files" >> "$work/manifest"
+    # shellcheck disable=SC2086
+    find $names ! -type d ! -type f -print > "$work/invalid"
+    [ ! -s "$work/invalid" ] || fail "unexpected file type: $(cat "$work/invalid")"
+    # shellcheck disable=SC2086
+    find $names -type f -exec "$@" {} + > "$work/files"
+    [ -s "$work/files" ] || fail "no files in $names"
+    LC_ALL=C sort "$work/files" >> "$work/manifest"
     archive_sha256 "$work/manifest"
 )
+
+linux_headers_digest() {
+    files_digest include './*-linux-any' "$1" "$2"
+}
+
+glibc_files_digest() {
+    files_digest . './glibc ./include/generic-glibc ./include/*-linux-gnu' "$1" "$2"
+}
+
+musl_files_digest() {
+    files_digest . './musl ./include/generic-musl ./include/*-linux-musl*' "$1"
+}
 
 differences() {
     status=0
@@ -422,6 +438,8 @@ component_glibc() {
         result=0
         differences "$root" "$scratch" "glibc include/generic-glibc" || result=1
         rm -rf "$scratch"
+        actual=$(glibc_files_digest "$glibc_version" "$glibc_commit")
+        [ "$actual" = "$glibc_files_sha256" ] || fail "glibc's files are $actual, pinned $glibc_files_sha256"
         return $result
     fi
     commit=$glibc_commit
@@ -429,8 +447,10 @@ component_glibc() {
         commit=$(resolve_tag https://sourceware.org/git/glibc.git "glibc-$version")
     fi
     generate_glibc "$root" "$version" "$commit"
+    digest=$(glibc_files_digest "$version" "$commit")
     set_pin glibc_version "$version"
     set_pin glibc_commit "$commit"
+    set_pin glibc_files_sha256 "$digest"
 }
 
 check_musl_bits() {
@@ -500,10 +520,14 @@ component_musl() {
         differences "$root" "$scratch" musl || result=1
         check_musl_bits "$root" "$scratch" "$source_dir" || result=1
         rm -rf "$scratch"
+        actual=$(musl_files_digest "$musl_commit")
+        [ "$actual" = "$musl_files_sha256" ] || fail "musl's files are $actual, pinned $musl_files_sha256"
         return $result
     fi
     generate_musl "$root" "$commit" 1
+    digest=$(musl_files_digest "$commit")
     set_pin musl_commit "$commit"
+    set_pin musl_files_sha256 "$digest"
 }
 
 component_mingw() {
