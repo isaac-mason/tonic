@@ -65,8 +65,14 @@ class Fixture(unittest.TestCase):
         self.sha = self.commit()
         self.fake = self.work / "fake"
         self.fake.mkdir()
-        (self.fake / "gh").write_text(GH)
+        (self.fake / "gh").write_bytes(GH.encode())
         (self.fake / "gh").chmod(0o755)
+        if os.name == "nt":
+            subprocess.run(["gcc", "-x", "c", "-", "-o", self.fake / "gh.exe"], check=True, text=True, input="""
+#include <process.h>
+int main(int argc, char **argv) {
+    return _spawnlp(_P_WAIT, "python", "python", "../fake/gh", argv[argc - 1], (char *)0);
+}""")
         self.output = self.work / "output"
         self.env = dict(os.environ, PATH=f"{self.fake}{os.pathsep}{os.environ['PATH']}", FAKE=str(self.fake),
                         GITHUB_REPOSITORY="owner/tonic", GITHUB_REF_NAME="next", GITHUB_SHA=self.sha, GITHUB_RUN_ID="9001",
@@ -77,7 +83,7 @@ class Fixture(unittest.TestCase):
     def write(self, name, text):
         path = self.repo / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text)
+        path.write_bytes(text.encode())
 
     def git(self, *arguments):
         return subprocess.run(["git", *arguments], cwd=self.repo, check=True, stdout=subprocess.PIPE,
@@ -89,6 +95,8 @@ class Fixture(unittest.TestCase):
         return self.git("rev-parse", "HEAD")
 
     def run_script(self, *command, **env):
+        if command[0] == "bash" and os.name == "nt":
+            command = (shutil.which("bash"), *command[1:])
         return subprocess.run([str(item) for item in command], cwd=self.repo, env=dict(self.env, **env),
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 
@@ -849,7 +857,7 @@ class Prebuilt(Fixture):
     def fetch(self, run=STAGE1, corrupt=False, branch="main", **changes):
         (self.work / "llvm").mkdir(exist_ok=True)
         (self.work / "llvm" / ".configuration").write_text("configuration")
-        subprocess.run(["tar", "-cf", self.work / "llvm-host.tar", "-C", self.work / "llvm", "."], check=True)
+        subprocess.run(["tar", "-cf", "llvm-host.tar", "-C", "llvm", "."], cwd=self.work, check=True)
         subprocess.run(["cmake", "-E", "tar", "cf", self.fake / "zip", "--format=zip", "llvm-host.tar"],
                        cwd=self.work, check=True)
         digest = "sha256:" + hashlib.sha256((self.fake / "zip").read_bytes()).hexdigest()
@@ -885,7 +893,7 @@ class Tools(Fixture):
                 (tree / "bin").mkdir(parents=True, exist_ok=True)
                 (tree / "bin" / (tool + suffix)).write_text(tool)
                 (tree / "bin" / (tool + suffix)).chmod(0o755)
-        subprocess.run(["tar", "-cf", self.work / f"{name}.tar", "-C", tree, "."], check=True)
+        subprocess.run(["tar", "-cf", f"{name}.tar", "-C", tree.name, "."], cwd=self.work, check=True)
         (self.fake / "zip").unlink(missing_ok=True)
         subprocess.run(["cmake", "-E", "tar", "cf", self.fake / "zip", "--format=zip", f"{name}.tar"], cwd=self.work, check=True)
         digest = "sha256:" + hashlib.sha256((self.fake / "zip").read_bytes()).hexdigest()
