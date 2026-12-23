@@ -90,6 +90,7 @@ runtime-line-tables | any | TONIC_RUNTIMES=leak TONIC_RUNTIMES_TARGETS=x86_64-li
 runtime-line-paths | aarch64-macos | TONIC_UBSAN_TARGETS="aarch64-macos x86_64-windows-gnu" tests/ubsan.sh "$tonic" "$work/ubsan" | names llvm-project/compiler-rt/lib/interception\interception_win.cpp in its debug information
 runtime-exports | aarch64-macos | TONIC_UBSAN_TARGETS="aarch64-macos x86_64-linux-gnu" tests/ubsan.sh "$tonic" "$work/ubsan" | x86_64-linux-gnu undefined: the program exports its own functions
 debug-folders | any | tests/driver-options.sh "$tonic" | driver-options: a folder beside the working directory:
+assembly-folders | any | tests/driver-options.sh "$tonic" | driver-options: data.s in a folder beside the working directory loses its folder
 assembler-options | any | tests/driver-options.sh "$tonic" | driver-options: stamp.s with -mincremental-linker-compatible has no time stamp
 runtime-line-paths | macos | TONIC_UBSAN_TARGETS="$native x86_64-windows-gnu" tests/ubsan.sh "$tonic" "$work/ubsan" | names llvm-project/compiler-rt/lib/interception\interception_win.cpp in its debug information
 runtime-exports | macos | TONIC_UBSAN_TARGETS="$native x86_64-linux-gnu" tests/ubsan.sh "$tonic" "$work/ubsan" | x86_64-linux-gnu undefined: the program exports its own functions

@@ -383,7 +383,7 @@ for option in -miphoneos-version-min=15 -mios-version-min=15 -mios-simulator-ver
 done
 mkdir project project_tools project=2
 for folder in project project_tools project=2; do echo 'int tool;' > "$folder/tool.c"; done
-echo '.long 0' > project/data.s
+for file in project/data.s project_tools/data.s project_tools/data.S; do echo '.long 0' > "$file"; done
 here=$PWD
 case $(uname -s) in MINGW* | MSYS*) here=$(cygpath -alm "$here") ;; esac
 names() {
@@ -407,6 +407,12 @@ for map in '' "-fdebug-prefix-map=$here/project=/source"; do
     if grep -a -F -q "$here/project" project/data.o; then fail 'an assembly file names the working directory'; fi
 done
 grep -a -F -q /source project/data.o || fail 'an assembly file ignores the prefix map of the user'
+for file in data.s data.S; do
+    (cd project && "$tonic" cc -target x86_64-linux-musl -g -c "$here/project_tools/$file" -o data.o) > log 2>&1 || fail "debug information of $file: $(head -n 3 log)"
+    tr -d '\r' < project/data.o | tr '\\\0' '/\n' > names
+    grep -a -F -q "$here/project_tools" names || fail "$file in a folder beside the working directory loses its folder"
+    if grep -a -q '^[./]*_tools' names; then fail "$file in a folder beside the working directory is recorded under _tools"; fi
+done
 stamp() {
     od -An -tx1 -j4 -N4 "$1" | tr -d ' \r\n'
 }

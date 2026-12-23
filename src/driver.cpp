@@ -52,6 +52,7 @@
 
 #include <signal.h>
 #include <stdlib.h>
+#include <algorithm>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -291,6 +292,32 @@ int driverCommand(const char *argv0, int argc, char **argv, bool cpp, std::vecto
 
 namespace {
 
+std::vector<std::string> siblingFolders(llvm::StringRef folder, const std::vector<std::string> &inputs) {
+    auto comparable = [](llvm::StringRef path) {
+        std::string text = path.str();
+        if (llvm::sys::path::is_style_windows(llvm::sys::path::Style::native)) {
+            text = path.lower();
+            std::replace(text.begin(), text.end(), '/', '\\');
+        }
+        return text;
+    };
+    std::vector<std::string> siblings;
+    std::string wanted = comparable(folder);
+    for (llvm::StringRef input : inputs) {
+        std::string text = comparable(input);
+        for (size_t start = text.find(wanted); start != std::string::npos; start = text.find(wanted, start + wanted.size())) {
+            llvm::StringRef rest = input.drop_front(start + wanted.size()).take_until([](char character) {
+                return character == '=' || llvm::sys::path::is_separator(character);
+            });
+            std::string sibling = folder.str() + rest.str();
+            if (!rest.empty() && !llvm::is_contained(siblings, sibling)) {
+                siblings.push_back(sibling);
+            }
+        }
+    }
+    return siblings;
+}
+
 void addDebugFolders(std::vector<std::string> &arguments, const CommandLine &line, const std::string &library) {
     if (!llvm::StringRef(library).contains('=')) {
         arguments.push_back("-fdebug-prefix-map=" + library + "/=lib/");
@@ -305,8 +332,17 @@ void addDebugFolders(std::vector<std::string> &arguments, const CommandLine &lin
         if (llvm::StringRef(folder).contains('=')) continue;
         arguments.push_back("-fdebug-prefix-map=" + folder + "/=./");
         assemblerMaps.push_back(folder + "=.");
+        for (const std::string &sibling : siblingFolders(folder, line.remaining())) {
+            assemblerMaps.push_back(sibling + "=" + sibling);
+        }
     }
     bool named = line.parsed.hasArg(options::OPT_ffile_compilation_dir_EQ, options::OPT_fdebug_compilation_dir_EQ);
+    for (const llvm::opt::Arg *argument : line.parsed.filtered(options::OPT_Wa_COMMA, options::OPT_Xassembler)) {
+        named = named || llvm::any_of(argument->getValues(), [](llvm::StringRef value) { return value.starts_with("-fdebug-compilation-dir"); });
+    }
+    if (!named) {
+        arguments.insert(arguments.end(), {"-Xclangas", ("-fdebug-compilation-dir=" + workingDirectory + llvm::sys::path::get_separator()).str()});
+    }
     for (const llvm::opt::Arg *argument : line.parsed.filtered(options::OPT_ffile_prefix_map_EQ, options::OPT_fdebug_prefix_map_EQ)) {
         llvm::StringRef map = argument->getValue();
         if (!map.contains('=')) continue;
