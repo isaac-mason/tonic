@@ -97,6 +97,49 @@ def example(target):
     return "installed library has no LC_ID_DYLIB"
 
 
+def stripped(target):
+    build = work / f"strip-{target}"
+    prefix = work / f"install-{target}"
+    source = root / "tests" / "build-systems" / "example"
+    options = [] if target == "host" else [f"-DTONIC_TARGET={target}"]
+    macos = target.endswith("-macos") or sys.platform == "darwin"
+    if macos:
+        options.append("-DCMAKE_INSTALL_RPATH=@loader_path/../lib")
+    elif sys.platform.startswith("linux"):
+        options.append("-DCMAKE_INSTALL_RPATH=$ORIGIN/../lib")
+    run("cmake", "-G", "Ninja", "-S", source, "-B", build, f"-DCMAKE_TOOLCHAIN_FILE={root.as_posix()}/cmake/tonic.cmake",
+        f"-DTONIC_EXECUTABLE={tonic}", *options)
+    run("cmake", "--build", build)
+    output = run("cmake", "--install", build, "--strip", "--prefix", prefix)
+    if "error:" in output:
+        return output
+    suffix = ".exe" if target == "host" and sys.platform == "win32" else ""
+    client = prefix / f"bin/count_SHARED{suffix}"
+    if macos:
+        data = client.read_bytes()
+        paths = []
+        offset = 32
+        for _ in range(struct.unpack_from("<I", data, 16)[0]):
+            command, size = struct.unpack_from("<2I", data, offset)
+            if command == 0x8000001c:
+                start = offset + struct.unpack_from("<I", data, offset + 8)[0]
+                paths.append(data[start:offset + size].split(b"\0", 1)[0])
+            offset += size
+        if paths != [b"@loader_path/../lib"] or build.as_posix().encode() in data or os.fsencode(build) in data:
+            return f"the installed program did not replace its build run path: {paths}"
+    if not suffix:
+        marker = b"tally_is_digit"
+        library = "libtally_SHARED.dylib" if macos else "libtally_SHARED.so"
+        if marker not in (build / library).read_bytes() or marker in (prefix / "lib" / library).read_bytes():
+            return "the installed shared library was not stripped"
+    shutil.rmtree(build)
+    if target == "host":
+        for kind in ("STATIC", "SHARED"):
+            if run(prefix / f"bin/count_{kind}{suffix}").strip() != "too many digits: 3":
+                return f"the installed {kind} program gave the wrong count"
+    return ""
+
+
 def darwin(target, expected, *options):
     build = work / f"{target}-{expected}"
     run("cmake", "-G", "Ninja", "-S", work, "-B", build, f"-DCMAKE_TOOLCHAIN_FILE={root.as_posix()}/cmake/tonic.cmake",
@@ -159,6 +202,8 @@ try:
     check(f"{cross} user version", lambda: darwin(cross, "21.2", "-DCMAKE_SYSTEM_VERSION=21.2"))
     check(f"{cross} project version", lambda: darwin(cross, "20.4", "-DPROJECT_VERSION_OVERRIDE=20.4"))
     check(f"{cross} example", lambda: example(cross))
+    check(f"{cross} install --strip", lambda: stripped(cross))
+    check("host install --strip", lambda: stripped("host"))
     if sys.platform.startswith("linux"):
         check("host example", lambda: example("host"))
         check("x86_64-apple-macosx10.15 toolchain", lambda: darwin("x86_64-apple-macosx10.15", "19"))

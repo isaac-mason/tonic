@@ -1,0 +1,9 @@
+diff --git a/src/main.cpp b/src/main.cpp
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -71,4 +71,3 @@
+-    if (strcmp(command, "objcopy") == 0 || strcmp(command, "strip") == 0 ||
+-        strcmp(command, "install_name_tool") == 0) {
++    if (strcmp(command, "objcopy") == 0 || strcmp(command, "strip") == 0) {
+         argv[1] = const_cast<char *>(command);
+         return tonic_objcopy_main(argc - 1, argv + 1);

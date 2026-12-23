@@ -184,6 +184,7 @@ c = ['$tonic', 'cc', '-target', '$target']
 cpp = ['$tonic', 'c++', '-target', '$target']
 ar = ['$tonic', 'ar']
 ranlib = ['$tonic', 'ranlib']
+strip = ['$tonic', 'strip']
 
 [host_machine]
 system = '$(meson_system "$(target_os "$target")")'
@@ -235,7 +236,7 @@ build_autotools() {
     cd "$work/build"
     checked configure "$autotools/configure" --host="$triple" --prefix="$work/install" "$@" \
         CC="$tonic cc -target $target" CXX="$tonic c++ -target $target" AR="$tonic ar" RANLIB="$tonic ranlib" \
-        STRIP=: OBJCOPY="$tonic objcopy" DLLTOOL="$tonic dlltool" || return 1
+        STRIP="$tonic strip" OBJCOPY="$tonic objcopy" DLLTOOL="$tonic dlltool" || return 1
     checked build make -j "$jobs" || return 1
     checked install make install || return 1
     check_install
@@ -319,12 +320,6 @@ each_target() {
         autotools-*)
             if [ "$host_os" = windows ]; then
                 echo "autotools $target not run: configure is slow in MSYS2, so only Windows targets are built there"
-                continue
-            fi
-            ;;
-        cmake-macos)
-            if [ "$host_os" != macos ]; then
-                echo "cmake $target not run: CMake needs install_name_tool"
                 continue
             fi
             ;;

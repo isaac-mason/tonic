@@ -17,6 +17,8 @@ cache-pruning | any | tests/cache-use.sh "$tonic" | cache-use: no pruning time w
 cmake-find-packages | any | tests/cmake-checks.sh "$tonic" | x86_64-windows-gnu: tonic_prefix_FOUND is '1', expected FALSE
 cmake-macos-sdk | any | python3 -B tests/cmake-macos.py "$tonic" | aarch64-macos headers: CMake does not see that the compiler has an SDK
 cmake-darwin-rpath | any | python3 -B tests/cmake-macos.py "$tonic" | macos.13 cross toolchain: expected Darwin 22 with rpath
+strip | any | tests/tools.sh "$tonic" "$work/tools" | strip did not run
+install-name-tool | any | tests/tools.sh "$tonic" "$work/tools" | install_name_tool did not run
 cmake-machine-packages | any | tests/cmake-checks.sh "$tonic" | packages: the wrong packages are found
 cmake-pkg-config | any | tests/cmake-checks.sh "$tonic" | pkg-config packages: the wrong packages are found
 cmake-user-tools | any | tests/cmake-checks.sh "$tonic" | the user's tools are not kept
