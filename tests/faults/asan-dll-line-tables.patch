@@ -1,5 +1,5 @@
 diff --git a/src/pieces/asan.cpp b/src/pieces/asan.cpp
-index f4f179b..f7e131a 100644
+index eb9a01f..04f2bc1 100644
 --- a/src/pieces/asan.cpp
 +++ b/src/pieces/asan.cpp
 @@ -178,7 +178,6 @@ bool buildWindowsDynamic(const PieceContext &context, const PieceRequest &reques
@@ -9,4 +9,4 @@ index f4f179b..f7e131a 100644
 -    addLineTables(flags, target);
      flags.push_back("-DASAN_DYNAMIC=1");
      flags.push_back("-DINTERCEPTION_DYNAMIC_CRT");
-     addCompiles(listRoot, names, flags, recipe, objects, used);
+     addCompiles(names, flags, recipe, objects, used);

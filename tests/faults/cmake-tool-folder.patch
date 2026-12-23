@@ -1,0 +1,18 @@
+diff --git a/cmake/tonic.cmake b/cmake/tonic.cmake
+index 5004a30..a1463f0 100644
+--- a/cmake/tonic.cmake
++++ b/cmake/tonic.cmake
+@@ -84,11 +84,8 @@ foreach(tool IN LISTS tonic_tools)
+     endif()
+     set(wrapper "${CMAKE_BINARY_DIR}/CMakeFiles/tonic-${tool}")
+     if(CMAKE_HOST_WIN32)
+-        get_filename_component(tonic_directory "${TONIC_EXECUTABLE}" DIRECTORY)
+-        file(TO_NATIVE_PATH "${TONIC_EXECUTABLE}" tonic_path)
+-        file(WRITE "${wrapper}.command" "${tonic_path}\n${tool}\n")
+-        string(APPEND wrapper ".exe")
+-        file(COPY_FILE "${tonic_directory}/ld.lld.exe" "${wrapper}" ONLY_IF_DIFFERENT)
++        string(APPEND wrapper ".cmd")
++        file(WRITE "${wrapper}" "@echo off\r\n\"${TONIC_EXECUTABLE}\" ${tool} %*\r\n")
+     else()
+         string(REPLACE "'" "'\\''" quoted "${TONIC_EXECUTABLE}")
+         file(WRITE "${wrapper}" "#!/bin/sh\nexec '${quoted}' ${tool} \"$@\"\n")

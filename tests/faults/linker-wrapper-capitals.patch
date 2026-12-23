@@ -1,12 +1,12 @@
 diff --git a/src/linker_wrapper.c b/src/linker_wrapper.c
-index 6dae799..53601df 100644
+index 00bc7f8..bd3257a 100644
 --- a/src/linker_wrapper.c
 +++ b/src/linker_wrapper.c
-@@ -48,7 +48,6 @@ int main(void) {
+@@ -75,7 +75,6 @@ int main(void) {
          name_length -= 4;
          name[name_length] = 0;
      }
 -    _wcslwr(name);
- 
-     const wchar_t *arguments = after_program(GetCommandLineW());
-     if (wcslen(COMMAND_START) + name_length + wcslen(arguments) >= COMMAND_CAPACITY) {
+     wcscpy(command_file, path);
+     wcscat(command_file, L".command");
+     int found = read_command();

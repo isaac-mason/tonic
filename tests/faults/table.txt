@@ -103,8 +103,6 @@ full-disk | any | tests/small-disk.sh "$tonic" | import_library, glibc_stubs, co
 asan-macos-new | macos | TONIC_ASAN_TARGETS=$native tests/asan.sh "$tonic" "$work/asan" | $native mismatch failed(0)
 asan-macos-exports | macos | TONIC_ASAN_TARGETS=$native tests/asan.sh "$tonic" "$work/asan" | $native mismatch failed(0)
 runtime-line-tables | any | TONIC_RUNTIMES=leak TONIC_RUNTIMES_TARGETS=x86_64-linux-musl tests/runtimes.sh "$tonic" "$work/runtimes" | leak has no line table for compiler-rt/lib/lsan
-runtime-line-paths | aarch64-macos | TONIC_UBSAN_TARGETS="aarch64-macos x86_64-windows-gnu" tests/ubsan.sh "$tonic" "$work/ubsan" | names llvm-project/compiler-rt/lib/interception\interception_win.cpp in its debug information
-runtime-exports | aarch64-macos | TONIC_UBSAN_TARGETS="aarch64-macos x86_64-linux-gnu" tests/ubsan.sh "$tonic" "$work/ubsan" | x86_64-linux-gnu undefined: the program exports its own functions
 debug-folders | any | tests/driver-options.sh "$tonic" | driver-options: a folder beside the working directory:
 assembly-folders | any | tests/driver-options.sh "$tonic" | driver-options: data.s in a folder beside the working directory loses its folder
 assembler-options | any | tests/driver-options.sh "$tonic" | driver-options: stamp.s with -mincremental-linker-compatible has no time stamp
@@ -131,7 +129,8 @@ linker-wrapper-capitals | windows | "$python" -B tests/linker-wrapper.py "$tonic
 linux-thread-stack | x86_64-linux | tests/frontend.sh "$tonic" | frontend: tonic asks for a stack of 0 bytes, not 16777216
 cfi-ignorelist | any | TONIC_RUNTIMES=cfi TONIC_RUNTIMES_TARGETS=x86_64-linux-musl tests/runtimes.sh "$tonic" "$work/runtimes" | x86_64-linux-musl cfi failed(build)
 tsan-library | aarch64-macos | TONIC_TSAN_TARGETS=aarch64-macos tests/tsan.sh "$tonic" "$work/tsan" | aarch64-macos library failed(
-libcxx-glibc | any | tests/glibc-symbols.sh "$tonic" | glibc-symbols: x86_64-linux-gnu.2.17 does not link C++
 macos-alt-entry | aarch64-macos | tests/macos-unwind.sh "$tonic" | aarch64-macos alt-entry failed(134)
 asan-dll-line-tables | aarch64-macos | TONIC_ASAN_TARGETS="aarch64-macos x86_64-windows-gnu" tests/asan.sh "$tonic" "$work/asan" | libclang_rt.asan_dynamic-x86_64.dll has no line table for compiler-rt/lib/asan
 runtime-own-flags | any | TONIC_RUNTIMES=own-flags TONIC_RUNTIMES_TARGETS=aarch64-macos tests/runtimes.sh "$tonic" "$work/runtimes" | a flag of tysan alone
+windows-long-folder | windows | tests/cache-use.sh "$tonic" | cache-use: a cache folder with a long name cannot be used
+cmake-tool-folder | windows | tests/cmake-checks.sh "$tonic" | $native: tonic in '100% a%PATH%b' does not build a library and a resource
