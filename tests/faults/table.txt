@@ -50,6 +50,7 @@ static-libsan-without-runtime | any | tests/driver-options.sh "$tonic" | driver-
 static-libgcc | any | tests/driver-options.sh "$tonic" | driver-options: aarch64-macos -static-libgcc -dynamiclib: accepted
 library-names | any | tests/driver-options.sh "$tonic" | driver-options: x86_64-linux-gnu -rtlib=unknown: accepted
 cxx-library-name | any | tests/driver-options.sh "$tonic" | driver-options: x86_64-linux-gnu -stdlib=unknown: accepted
+mingw-unwinder-pairs | any | tests/library-pairs.sh "$tonic" | library-pairs: x86_64-windows-gnu cc -rtlib=libgcc -unwindlib=libunwind failed to link
 darwin-runtime-name | any | tests/library-pairs.sh "$tonic" | library-pairs: cc -target x86_64-macos -rtlib=unknown main.c accepted
 darwin-unwinder-pair | any | tests/library-pairs.sh "$tonic" | library-pairs: cc -target x86_64-macos -rtlib=libgcc -unwindlib=libunwind main.c accepted
 linux-platform-unwinder | any | tests/library-pairs.sh "$tonic" | library-pairs: cc -target x86_64-linux-gnu -rtlib=platform -unwindlib=libunwind main.c accepted

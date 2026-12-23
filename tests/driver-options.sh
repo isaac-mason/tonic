@@ -373,7 +373,11 @@ prints_refusal 'AddressSanitizer is not supported' -target aarch64-windows-gnu -
 for target in x86_64-linux-gnu x86_64-windows-gnu; do
     refuses "$target -rtlib=unknown" "invalid runtime library name in argument '-rtlib=unknown'" cc -target "$target" -rtlib=unknown main.c -o main
     refuses "$target -unwindlib=unknown" "invalid unwind library name in argument '-unwindlib=unknown'" cc -target "$target" -unwindlib=unknown main.c -o main
-    refuses "$target -rtlib=libgcc -unwindlib=libunwind" '--rtlib=libgcc requires --unwindlib=libgcc' cc -target "$target" -rtlib=libgcc -unwindlib=libunwind main.c -o main
+    if [ "$target" = x86_64-windows-gnu ]; then
+        runs "$target -rtlib=libgcc -unwindlib=libunwind" cc -target "$target" -rtlib=libgcc -unwindlib=libunwind main.c -o main
+    else
+        refuses "$target -rtlib=libgcc -unwindlib=libunwind" '--rtlib=libgcc requires --unwindlib=libgcc' cc -target "$target" -rtlib=libgcc -unwindlib=libunwind main.c -o main
+    fi
     runs "$target -rtlib=libgcc -unwindlib=libgcc" cc -target "$target" -rtlib=libgcc -unwindlib=libgcc -### main.c -o main
     for option in -nostdlib -nodefaultlibs -c; do
         runs "$target $option -rtlib=unknown" cc -target "$target" "$option" -rtlib=unknown -unwindlib=unknown -### main.c -o main

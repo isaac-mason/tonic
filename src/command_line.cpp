@@ -553,6 +553,9 @@ static bool checkLibraryNames(const llvm::opt::InputArgList &parsed, const Targe
         error = "invalid runtime library name in argument '" + runtime->getAsString(parsed) + "'";
         return false;
     }
+    if (target.libc == Libc::Mingw && (name == "libgcc" || name == "platform")) {
+        return true;
+    }
     const Arg *unwinder = parsed.getLastArg(options::OPT_unwindlib_EQ);
     if (unwinder && !llvm::is_contained({"", "none", "platform", "libunwind", "libgcc"}, llvm::StringRef(unwinder->getValue()))) {
         error = "invalid unwind library name in argument '" + unwinder->getAsString(parsed) + "'";
