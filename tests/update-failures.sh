@@ -6,7 +6,7 @@ trap 'rm -rf "$work"' EXIT
 source_root=$(cd "$(dirname "$0")/.." && pwd)
 cp update pins "$work"
 mkdir -p "$work/tools" "$work/bin" "$work/build/tools" "$work/build/upstream"
-cp tools/fetch.sh tools/llvm_source.sh tools/stage-pieces.sh tools/update_glibc.cpp tools/update_mingw.cpp tools/tool_support.h "$work/tools"
+cp tools/fetch.sh tools/llvm_source.sh tools/stage-pieces.sh tools/update_glibc.cpp tools/update_mingw.cpp tools/process_headers.cpp tools/tool_support.h "$work/tools"
 cd "$work"
 . ./pins
 # GNU tar also runs in Git Bash. On Linux a drive-qualified path can be
@@ -87,10 +87,11 @@ EOF
 )
 
 pin_files() {
-    if failure=none ./update --check "$1" > log 2>&1; then return; fi
-    actual=$(sed -n "s/^update: $1's files are \([0-9a-f]*\), pinned .*/\1/p" log)
-    test -n "$actual"
-    printf '%s_files_sha256=%s\n' "$1" "$actual" >> pins
+    for kind in files headers; do
+        if failure=none ./update --check "$1" > log 2>&1; then return; fi
+        actual=$(sed -n "s/^update: $1's $kind are \([0-9a-f]*\), pinned .*/\1/p" log)
+        [ -z "$actual" ] || printf '%s_%s_sha256=%s\n' "$1" "$kind" "$actual" >> pins
+    done
 }
 reject_files() {
     component=$1
@@ -173,11 +174,32 @@ EOF
     chmod +x build/tools/update_glibc
     pin_files glibc
     failure=none ./update --check glibc
+
+    git -C upstream tag glibc-9.98
+    git -C upstream tag glibc-9.99
+    refuse_glibc() {
+        cp pins pins.before
+        if failure=none ./update glibc "$1" > log 2>&1 || ! grep -Fq "lib/libc/include/*-linux-gnu are glibc $2's headers" log || ! cmp pins.before pins; then
+            echo "glibc: the headers of $2 were taken for those of $1" >&2
+            cat log >&2
+            exit 1
+        fi
+    }
+    cp pins pins.glibc
+    refuse_glibc 9.98 "$glibc_version"
+    echo newer > lib/libc/include/x86-linux-gnu/bits/fcntl.h
+    failure=none ./update glibc 9.98
+    grep -Fxq glibc_version=9.98 pins
+    failure=none ./update --check glibc
+    refuse_glibc 9.99 9.98
+    echo arch > lib/libc/include/x86-linux-gnu/bits/fcntl.h
+    mv pins.glibc pins
     printf 'glibc_commit=%s\n' "$glibc_commit" >> pins
 )
 
-# Musl's generated bits headers must match the pinned upstream arch templates.
+# Musl's header sets must be those of the pinned commit.
 (
+    c++ -std=c++17 tools/process_headers.cpp -o build/tools/process_headers
     targets="arm-linux-musl:arm aarch64-linux-musl:aarch64 loongarch64-linux-musl:loongarch64 m68k-linux-musl:m68k mips-linux-musl:mips mips64-linux-musl:mips64 mips64-linux-musln32:mipsn32 powerpc-linux-musl:powerpc powerpc64-linux-musl:powerpc64 riscv32-linux-musl:riscv32 riscv64-linux-musl:riscv64 s390x-linux-musl:s390x x86-linux-musl:i386 x86_64-linux-musl:x86_64 x86_64-linux-muslx32:x32"
     source=build/upstream/musl-$musl_commit
     mkdir -p "$source/arch" "$source/compat" "$source/include" "$source/src" "$source/crt" "$source/ldso" "$source/tools"
@@ -195,6 +217,10 @@ EOF
         printf '#define __ARCH\n' > "$source/arch/$arch/bits/alltypes.h.in"
         printf '__NR_fixture 1\n' > "$source/arch/$arch/bits/syscall.h.in"
     done
+    mkdir -p "$source/arch/generic/bits"
+    echo shared > "$source/arch/generic/bits/fcntl.h"
+    echo shared > "$source/include/stdio.h"
+    echo arch > "$source/arch/x86_64/bits/signal.h"
     mkdir -p lib/libc/musl lib/libc/musl/crt lib/libc/musl/ldso
     cp -R "$source/arch" "$source/compat" "$source/include" "$source/src" lib/libc/musl/
     cp "$source/COPYRIGHT" lib/libc/musl/COPYRIGHT
@@ -208,18 +234,20 @@ EOF
     mkdir -p lib/libc/include/generic-musl/bits
     printf '#define __ARCH\ntypedef int fixture_t;' > lib/libc/include/generic-musl/bits/alltypes.h
     printf '__NR_fixture 1\nSYS_fixture 1' > lib/libc/include/generic-musl/bits/syscall.h
-    mkdir -p lib/libc/include/x86_64-linux-musl/bits
-    echo arch > lib/libc/include/x86_64-linux-musl/bits/signal.h
-    echo shared > lib/libc/include/generic-musl/stdio.h
+    mkdir -p lib/libc/include/x86_64-linux-musl/bits lib/libc/include/hexagon-linux-musl
+    printf arch > lib/libc/include/x86_64-linux-musl/bits/signal.h
+    printf shared > lib/libc/include/generic-musl/stdio.h
+    printf shared > lib/libc/include/generic-musl/bits/fcntl.h
+    printf kept > lib/libc/include/hexagon-linux-musl/stdio.h
     pin_files musl
     ./update --check musl > log
     grep -Fx "ok: musl" log
-    reject_files musl include/x86_64-linux-musl/bits/signal.h include/generic-musl/stdio.h musl/libc.S
+    reject_files musl include/x86_64-linux-musl/bits/signal.h include/generic-musl/stdio.h include/hexagon-linux-musl/stdio.h musl/libc.S
     for file in alltypes.h syscall.h; do
         cp "lib/libc/include/generic-musl/bits/$file" bits.before
         echo changed >> "lib/libc/include/generic-musl/bits/$file"
         if ./update --check musl > log 2>&1 || grep -q '^ok:' log ||
-            ! grep -q "^differs: lib/libc/include/generic-musl/bits/$file" log; then
+            ! grep -q "^Files .*generic-musl/bits/$file .* differ" log; then
             echo "musl: stale bits/$file was accepted" >&2
             cat log >&2
             exit 1
@@ -228,6 +256,20 @@ EOF
     done
     ./update --check musl > log
     grep -Fx "ok: musl" log
+
+    next=$(printf '%040d' 1)
+    cp -R "$source" "build/upstream/musl-$next"
+    : > "build/upstream/musl-$next.done"
+    echo newer > "build/upstream/musl-$next/arch/x86_64/bits/signal.h"
+    echo newer > "build/upstream/musl-$next/include/stdio.h"
+    mkdir lib/libc/include/old-linux-musl
+    ./update musl "$next"
+    for file in x86_64-linux-musl/bits/signal.h=newer generic-musl/stdio.h=newer hexagon-linux-musl/stdio.h=kept; do
+        [ "$(cat "lib/libc/include/${file%=*}")" = "${file#*=}" ] || { echo "musl: ${file%=*} is not the new commit's" >&2; exit 1; }
+    done
+    [ ! -e lib/libc/include/old-linux-musl ] || { echo "musl: a header set that is gone was kept" >&2; exit 1; }
+    grep -Fxq "musl_commit=$next" pins
+    ./update --check musl
 )
 
 failed=0

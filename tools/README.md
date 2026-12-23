@@ -33,16 +33,16 @@ After a change of version, compare the new licence with `NOTICES` and correct it
 
 ### glibc
 
-1. `./update glibc <version>` updates `glibc_version` and `glibc_commit` in `pins`, `lib/libc/glibc` and `lib/libc/include/generic-glibc`.
-2. Replace `lib/libc/glibc/abilists` with Zig's for that version, add a package of that version for each architecture to `tools/glibc-packages.txt`, and run `tools/update_glibc_symbols.sh`. It needs `bsdtar`.
-3. `./update --check glibc`.
+1. Run `process_headers --abi glibc` over per-architecture installs of the new version, and replace the `*-linux-gnu` directories of `lib/libc/include` with its output.
+2. `./update glibc <version>` updates the `glibc_*` lines of `pins`, `lib/libc/glibc` and `lib/libc/include/generic-glibc`. It refuses a new version while the `*-linux-gnu` directories are the old version's.
+3. Replace `lib/libc/glibc/abilists` with Zig's for that version, add a package of that version for each architecture to `tools/glibc-packages.txt`, and run `tools/update_glibc_symbols.sh`. It needs `bsdtar`.
+4. `./update glibc` and `./update --check glibc`.
 
 ### musl
 
-1. `./update musl <commit>` updates `musl_commit` in `pins` and replaces `lib/libc/musl`.
-2. Regenerate `bits/alltypes.h` and `bits/syscall.h` per architecture, run `process_headers --abi musl` over per-architecture installs, and copy the result into `lib/libc/include`.
-3. Run `gen_stubs` over per-architecture builds and copy its output to `lib/libc/musl/libc.S`.
-4. `./update --check musl`.
+1. `./update musl <commit>` updates `musl_commit` and `musl_files_sha256` in `pins` and replaces `lib/libc/musl`, `lib/libc/include/generic-musl` and the `*-linux-musl*` directories. musl has no hexagon port: its files stay as they are.
+2. Run `gen_stubs` over per-architecture builds and copy its output to `lib/libc/musl/libc.S`.
+3. `./update musl` and `./update --check musl`.
 
 ### mingw-w64
 

@@ -354,8 +354,34 @@ generate_musl() {
             cp -R "$dest/$libc/musl/$entry" "$to/$entry"
         done
     fi
+    build_tools process_headers
+    for directory in "$from"/arch/*/; do
+        architecture=$(basename "$directory")
+        [ "$architecture" != generic ] || continue
+        headers=$work/headers/$architecture/usr/local/musl/include
+        mkdir -p "$headers/bits"
+        cp -R "$from/include/." "$headers"
+        rm "$headers/alltypes.h.in"
+        for bits in "$from/arch/generic/bits" "$from/arch/$architecture/bits"; do
+            for header in "$bits"/*.h; do
+                [ ! -f "$header" ] || cp "$header" "$headers/bits"
+            done
+        done
+        sed -f "$from/tools/mkalltypes.sed" "$from/arch/$architecture/bits/alltypes.h.in" "$from/include/alltypes.h.in" > "$headers/bits/alltypes.h"
+        cp "$from/arch/$architecture/bits/syscall.h.in" "$headers/bits/syscall.h"
+        sed -n -e s/__NR_/SYS_/p "$from/arch/$architecture/bits/syscall.h.in" >> "$headers/bits/syscall.h"
+    done
+    run_generator "$build/tools/process_headers" --abi musl --search-path "$work/headers" --out "$work/new/$libc/include"
+    rm -f "$generator_log"
+    header_sets=$(musl_header_sets "$work/new")
     replace_in "$work/new" "$dest" musl
+    for entry in $(musl_header_sets "$dest"); do rm -rf "${dest:?}/$libc/$entry"; done
+    replace_in "$work/new" "$dest" "$header_sets"
     rm -rf "$work"
+}
+
+musl_header_sets() {
+    (cd "$1/$libc" && find include -mindepth 1 -maxdepth 1 \( -name generic-musl -o -name '*-linux-musl*' \) ! -name 'hexagon-*' | LC_ALL=C sort)
 }
 
 generate_mingw() {
@@ -425,6 +451,10 @@ glibc_files_digest() {
     files_digest . './glibc ./include/generic-glibc ./include/*-linux-gnu' "$1" "$2"
 }
 
+glibc_headers_digest() {
+    files_digest include './*-linux-gnu' "$1" "$2"
+}
+
 musl_files_digest() {
     files_digest . './musl ./include/generic-musl ./include/*-linux-musl*' "$1"
 }
@@ -453,73 +483,24 @@ component_glibc() {
         rm -rf "$scratch"
         actual=$(glibc_files_digest "$glibc_version" "$glibc_commit")
         [ "$actual" = "$glibc_files_sha256" ] || fail "glibc's files are $actual, pinned $glibc_files_sha256"
+        actual=$(glibc_headers_digest "$glibc_version" "$glibc_commit")
+        [ "$actual" = "$glibc_headers_sha256" ] || fail "glibc's headers are $actual, pinned $glibc_headers_sha256"
         return $result
     fi
     commit=$glibc_commit
     if [ "$version" != "$glibc_version" ]; then
+        actual=$(glibc_headers_digest "$glibc_version" "$glibc_commit")
+        [ "$actual" != "$glibc_headers_sha256" ] ||
+            fail "$libc/include/*-linux-gnu are glibc $glibc_version's headers; replace them with glibc $version's first, see tools/README.md"
         commit=$(resolve_tag https://sourceware.org/git/glibc.git "glibc-$version")
     fi
     generate_glibc "$root" "$version" "$commit"
     digest=$(glibc_files_digest "$version" "$commit")
+    headers_digest=$(glibc_headers_digest "$version" "$commit")
     set_pin glibc_version "$version"
     set_pin glibc_commit "$commit"
     set_pin glibc_files_sha256 "$digest"
-}
-
-check_musl_bits() {
-    bits_root=$1
-    bits_scratch=$2
-    bits_source=$3
-    bits_status=0
-    for bits_entry in \
-        arm-linux-musl:arm \
-        aarch64-linux-musl:aarch64 \
-        loongarch64-linux-musl:loongarch64 \
-        m68k-linux-musl:m68k \
-        mips-linux-musl:mips \
-        mips64-linux-musl:mips64 \
-        mips64-linux-musln32:mipsn32 \
-        powerpc-linux-musl:powerpc \
-        powerpc64-linux-musl:powerpc64 \
-        riscv32-linux-musl:riscv32 \
-        riscv64-linux-musl:riscv64 \
-        s390x-linux-musl:s390x \
-        x86-linux-musl:i386 \
-        x86_64-linux-musl:x86_64 \
-        x86_64-linux-muslx32:x32
-    do
-        bits_target=${bits_entry%%:*}
-        bits_arch=${bits_entry##*:}
-        bits_dir=$bits_scratch/musl-bits/$bits_target
-        mkdir -p "$bits_dir"
-        sed -f "$bits_source/tools/mkalltypes.sed" \
-            "$bits_source/arch/$bits_arch/bits/alltypes.h.in" \
-            "$bits_source/include/alltypes.h.in" > "$bits_dir/alltypes.raw"
-        cp "$bits_source/arch/$bits_arch/bits/syscall.h.in" "$bits_dir/syscall.raw"
-        sed -n -e s/__NR_/SYS_/p < "$bits_source/arch/$bits_arch/bits/syscall.h.in" >> "$bits_dir/syscall.raw"
-        for bits_file in alltypes syscall; do
-            awk '
-                { lines[NR] = $0 }
-                END {
-                    text = ""
-                    for (i = 1; i <= NR; i++) text = text (i > 1 ? "\n" : "") lines[i]
-                    sub(/^[[:space:]]+/, "", text)
-                    sub(/[[:space:]]+$/, "", text)
-                    printf "%s", text
-                }' "$bits_dir/$bits_file.raw" > "$bits_dir/$bits_file.h"
-        done
-        for bits_file in alltypes.h syscall.h; do
-            bits_relative=$libc/include/$bits_target/bits/$bits_file
-            if [ ! -f "$bits_root/$bits_relative" ]; then
-                bits_relative=$libc/include/generic-musl/bits/$bits_file
-            fi
-            if ! cmp -s "$bits_dir/$bits_file" "$bits_root/$bits_relative"; then
-                echo "differs: $bits_relative"
-                bits_status=1
-            fi
-        done
-    done
-    return $bits_status
+    set_pin glibc_headers_sha256 "$headers_digest"
 }
 
 component_musl() {
@@ -527,11 +508,12 @@ component_musl() {
     commit=${2:-$musl_commit}
     if [ "$mode" = check ]; then
         scratch=$(mktemp -d "$TMPDIR/tonic.XXXXXX")
-        copy_into "$root" "$scratch" musl
+        pinned_sets=$(musl_header_sets "$root")
+        copy_into "$root" "$scratch" "musl $pinned_sets"
         generate_musl "$scratch" "$musl_commit" 1
         result=0
-        differences "$root" "$scratch" musl || result=1
-        check_musl_bits "$root" "$scratch" "$source_dir" || result=1
+        differences "$root" "$scratch" "musl $pinned_sets" || result=1
+        [ "$(musl_header_sets "$scratch")" = "$pinned_sets" ] || fail "musl's header sets are $(musl_header_sets "$scratch" | tr '\n' ' ')"
         rm -rf "$scratch"
         actual=$(musl_files_digest "$musl_commit")
         [ "$actual" = "$musl_files_sha256" ] || fail "musl's files are $actual, pinned $musl_files_sha256"
