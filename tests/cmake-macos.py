@@ -60,6 +60,16 @@ def direct(target):
     return "" if found == "minimum 15.0 sdk 15.0" else f"the program is stamped {found}"
 
 
+def darwin(target, expected, *options):
+    build = work / f"{target}-{expected}"
+    run("cmake", "-G", "Ninja", "-S", work, "-B", build, f"-DCMAKE_TOOLCHAIN_FILE={root.as_posix()}/cmake/tonic.cmake",
+        f"-DTONIC_EXECUTABLE={tonic}", f"-DTONIC_TARGET={target}", *options)
+    flags = (build / "darwin.txt").read_text()
+    if flags != f"{expected} -Wl,-rpath,":
+        return f"expected Darwin {expected} with rpath, got '{flags}'"
+    return ""
+
+
 def project(target, generator, way):
     build = work / f"{target}-{way}-{generator.replace(' ', '-')}"
     if way == "toolchain":
@@ -84,6 +94,7 @@ def project(target, generator, way):
 (work / "main.cpp").write_text("#include <iostream>\nint main() { std::cout << \"c++\\n\"; }\n")
 (work / "CMakeLists.txt").write_text("""cmake_minimum_required(VERSION 3.24)
 project(stamp C CXX)
+file(WRITE "${CMAKE_BINARY_DIR}/darwin.txt" "${CMAKE_SYSTEM_VERSION} ${CMAKE_SHARED_LIBRARY_RUNTIME_C_FLAG}")
 add_executable(c main.c)
 add_executable(cxx main.cpp)
 """)
@@ -92,6 +103,12 @@ try:
         target = f"{arch}-macos"
         check(f"{target} headers", lambda: finds_own_sdk(target))
         check(f"{target} program", lambda: direct(target))
+    if sys.platform.startswith("linux"):
+        check("aarch64-macos.13 toolchain", lambda: darwin("aarch64-macos.13", "22"))
+        check("aarch64-macos toolchain", lambda: darwin("aarch64-macos", "24"))
+        check("x86_64-apple-macosx10.15 toolchain", lambda: darwin("x86_64-apple-macosx10.15", "19"))
+        check("arm64-apple-darwin23 toolchain", lambda: darwin("arm64-apple-darwin23", "23"))
+        check("aarch64-macos user version", lambda: darwin("aarch64-macos", "21.2", "-DCMAKE_SYSTEM_VERSION=21.2"))
     if sys.platform == "darwin":
         target = ("aarch64" if platform.machine() == "arm64" else "x86_64") + "-macos"
         version = run("cmake", "--version").splitlines()[0]
