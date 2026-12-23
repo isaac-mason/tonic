@@ -117,6 +117,12 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
     const std::string &self = request.self;
     const LinkOptions &options = request.options;
     std::vector<std::string> arguments(linkerArguments.begin(), linkerArguments.end());
+    if (target.isDarwin) {
+        auto output = llvm::find(arguments, "-o");
+        if (output != arguments.end() && ++output != arguments.end()) {
+            *output = llvm::sys::path::convert_to_slash(*output);
+        }
+    }
     if (request.omitDebugMap) {
         arguments.push_back("-S");
     }

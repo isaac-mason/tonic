@@ -182,6 +182,16 @@ without c++ -fsanitize=thread
 without c++ -fsanitize=undefined
 EOF
 
+mkdir signed
+output=signed/program
+case $(uname -s) in
+MINGW* | MSYS* | CYGWIN*) output='signed\program' ;;
+esac
+for target in x86_64-macos aarch64-macos; do
+    runs "$target signature" cc -target "$target" main.c -o "$output"
+    if LC_ALL=C grep -aq 'signed.program' signed/program; then fail "$target: the signature names the folder of the program"; fi
+done
+
 echo 'int value;' > empty.c
 triple_of() {
     "$tonic" cc "$@" -S -emit-llvm empty.c -o triple.ll 2> log || { head -n 1 log; return; }
