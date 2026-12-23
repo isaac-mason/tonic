@@ -500,6 +500,21 @@ EOF
         finds_sdk path "$target" "" -DCMAKE_OSX_SYSROOT="$sdk" -DSDK="$sdk" -DZLIB="$sdk"
         finds_sdk name "$target" "" -DCMAKE_OSX_SYSROOT=macosx -DSDK="$named" -DZLIB="$named"
     done
+    mkdir -p "$work/agree"
+    make_sdk "$work/agree/named" "$work/agree/main.c"
+    printf 'cmake_minimum_required(VERSION 3.24)\nproject(agree C)\nadd_executable(main main.c)\ntarget_link_libraries(main "-framework Sample" extra)\n' > "$work/agree/CMakeLists.txt"
+    for target in aarch64-macos x86_64-macos; do
+        if "$tonic" cc -target "$target" -isysroot "$work/agree/named" "$work/agree/main.c" -framework Sample -lextra -o "$work/agree/$target" > "$work/log" 2>&1 &&
+            cmake -G Ninja -S "$work/agree" -B "$work/agree/build-$target" -DCMAKE_TOOLCHAIN_FILE="$root/cmake/tonic.cmake" \
+                -DTONIC_EXECUTABLE="$tonic" -DTONIC_TARGET="$target" -DCMAKE_OSX_SYSROOT="$work/agree/named" >> "$work/log" 2>&1 &&
+            cmake --build "$work/agree/build-$target" >> "$work/log" 2>&1; then
+            echo "$target SDK agree: CMake and the command line use the named SDK"
+        else
+            failed=1
+            cat "$work/log" >&2
+            echo "$target SDK agree: CMake and the command line differ"
+        fi
+    done
     finds_sdk variable "$native" "$work/environment" -DCMAKE_OSX_SYSROOT="$sdk" -DSDK="$sdk" -DCMAKE_PREFIX_PATH="$work/variable" -DZLIB="$work/variable"
     finds_sdk environment "$native" "$work/environment" -DCMAKE_OSX_SYSROOT="$sdk" -DSDK="$sdk" -DZLIB="$work/environment"
     finds_sdk root "$native" "$work/environment" -DCMAKE_OSX_SYSROOT="$sdk" -DSDK="$sdk" -DZLIB_ROOT="$work/root" -DZLIB="$work/root"

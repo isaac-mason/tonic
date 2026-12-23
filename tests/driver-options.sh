@@ -6,6 +6,7 @@ tonic=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cd "$work"
+. "$root/tests/host.sh"
 
 failures=0
 fail() {
@@ -474,20 +475,8 @@ done
 runs '-mtargetos=macos14' cc -target arm64-apple-darwin -mtargetos=macos14 -c main.c -o main.o
 
 sdk=$work/sdk
-mkdir -p "$sdk/usr/include" "$sdk/usr/local/include" "$sdk/usr/lib" "$sdk/System/Library/Frameworks/Sample.framework/Headers" other/usr/include
-echo '{"Version":"14.2","MaximumDeploymentTarget":"14.2.99"}' > "$sdk/SDKSettings.json"
-echo 'int sample_function(void);' > "$sdk/System/Library/Frameworks/Sample.framework/Headers/Sample.h"
-echo 'int extra_function(void);' > "$sdk/usr/include/extra.h"
-stub() {
-    printf -- '--- !tapi-tbd\ntbd-version: 4\ntargets: [ x86_64-macos, arm64-macos ]\ninstall-name: %s\nexports:\n  - targets: [ x86_64-macos, arm64-macos ]\n    symbols: [ %s ]\n...\n' "$1" "$2"
-}
-stub /System/Library/Frameworks/Sample.framework/Sample _sample_function > "$sdk/System/Library/Frameworks/Sample.framework/Sample.tbd"
-stub /usr/lib/libextra.dylib _extra_function > "$sdk/usr/lib/libextra.tbd"
-stub /usr/lib/libSystem.B.dylib 'dyld_stub_binder, _only_in_sdk' > "$sdk/usr/lib/libSystem.tbd"
-echo '#include <Sample/Sample.h>
-#include <extra.h>
-int only_in_sdk(void);
-int main(void) { return sample_function() + extra_function() + only_in_sdk(); }' > frameworks.c
+make_sdk "$sdk" frameworks.c
+mkdir -p other/usr/include
 echo '#include <stdio.h>' > no_header.c
 echo '#include <cstdarg>' > empty_cxx.cpp
 for arch in x86_64 aarch64; do
@@ -525,6 +514,9 @@ for arch in x86_64 aarch64; do
     env -u SDKROOT "$tonic" cc -target "$arch-macos" unnamed.c -o unnamed/program '-###' 2>&1 | sed 's/unnamed-[0-9a-f]*\.o/unnamed.o/g' > unnamed/own
     SDKROOT=$sdk "$tonic" cc -target "$arch-macos" unnamed.c -o unnamed/program '-###' 2>&1 | sed 's/unnamed-[0-9a-f]*\.o/unnamed.o/g' > unnamed/variable
     cmp -s unnamed/own unnamed/variable || fail "$arch-macos SDKROOT changes the commands"
+    env -u SDKROOT "$tonic" cc -target "$arch-macos" unnamed.c -o unnamed/program && mv unnamed/program unnamed/own
+    SDKROOT=$sdk "$tonic" cc -target "$arch-macos" unnamed.c -o unnamed/program || fail "$arch-macos with SDKROOT does not build"
+    cmp -s unnamed/own unnamed/program || fail "$arch-macos SDKROOT changes the program"
     "$tonic" cc -target "$arch-macos" -isysroot sdk frameworks.c -framework Sample -lextra -o frameworks '-###' 2>&1 |
         grep -Fq '"-platform_version" "macos" "15.0.0" "14.2"' || fail "$arch-macos -isysroot sdk is not stamped with the version of the SDK"
 done
