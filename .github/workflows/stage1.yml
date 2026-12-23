@@ -1,22 +1,71 @@
 name: stage1
-
-on:
-  workflow_dispatch:
-    inputs:
-      llvm:
-        description: Build LLVM from source, or take it from the newest stage 1 run that did, on main or this branch
-        type: choice
-        options:
-          - build
-          - prebuilt
-        default: build
-
-permissions:
-  contents: read
-  actions: read
-
+on: { workflow_dispatch: { inputs: { llvm: { default: prebuilt } } } }
+permissions: { contents: read, actions: read }
+env: { GH_TOKEN: "${{ github.token }}" }
 jobs:
-  build:
-    uses: ./.github/workflows/build.yml
-    with:
-      llvm: ${{ inputs.llvm }}
+  row:
+    strategy: { fail-fast: false, matrix: { part: [build], runner: [ubuntu-24.04, ubuntu-24.04-arm] } }
+    name: ${{ matrix.part }} (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { fetch-depth: 10 }
+      - name: tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y zstd ninja-build musl lld strace
+          { echo "HOSTN=$(uname -m)-linux"; echo "TONIC_JOBS=$(nproc)"; echo "TONIC_LLVM=prebuilt"; echo "TONIC_KEEP_BUILD=1"; } >> "$GITHUB_ENV"
+      - name: the release packages, with and without the machine's GCC
+        if: matrix.part == 'package'
+        run: |
+          gh run download 51421462524 -n "tonic-$HOSTN" -D new; gh run download 51127370940 -n "tonic-$HOSTN" -D old
+          for s in new old; do (cd $s && tar xf ./*.tar.xz && mv "$(dirname "$(ls -d */tonic)")" tree); done
+          python3 -B version-files.py "GCC there" old=old/tree/tonic new=new/tree/tonic
+          sudo mv /usr/lib/gcc /usr/lib/gcc-away
+          python3 -B version-files.py "GCC away" old=old/tree/tonic new=new/tree/tonic
+          sudo mv /usr/lib/gcc-away /usr/lib/gcc
+      - name: script suite
+        if: ${{ !cancelled() && matrix.part == 'package' }}
+        run: |
+          git show HEAD~1:.github/workflows/stage1.yml > .github/workflows/stage1.yml
+          env -u TONIC_LLVM .github/tests/run.sh
+      - name: builds
+        if: matrix.part != 'package'
+        run: |
+          GITHUB_REF_NAME=main .github/scripts/prebuilt.sh "llvm-$(uname -m)-linux" build/stage1/llvm
+          ./bootstrap > /dev/null; cp -a build/stage1/out fixed
+          if [ "${{ matrix.part }}" = build ]; then
+            git apply tests/faults/machine-files.patch; git diff --exit-code HEAD~2 -- src; ./bootstrap > /dev/null; cp -a build/stage1/out before; git apply -R tests/faults/machine-files.patch
+            if cmp fixed/tonic before/tonic; then exit 1; fi
+          fi
+      - name: red before, green after
+        if: matrix.part == 'build'
+        run: |
+          for i in 1 2 3; do sh tests/version.sh "$PWD/fixed/tonic"; done
+          if sh tests/version.sh "$PWD/before/tonic" > red.txt; then echo "GREEN on the old code"; exit 1; fi
+          grep machine-files red.txt; grep -q 'machine-files: --version opens' red.txt
+          for s in before fixed; do (cd $s && ./tonic --version) | grep -v InstalledDir > $s.txt; strace -f $s/tonic --version 2>&1 | grep -c '"/usr/lib/gcc\|release"' | sed "s/^/CALLS $s /" || true; done
+          diff before.txt fixed.txt && cat fixed.txt
+          git apply tests/faults/host-startup.patch; ./bootstrap > /dev/null; git apply -R tests/faults/host-startup.patch
+          if [ "$(uname -m)" = x86_64 ]; then if sh tests/version.sh "$PWD/build/stage1/out/tonic" > red.txt; then exit 1; fi; cat red.txt; grep -q 'startup: --version: finding the host takes' red.txt; fi
+      - name: times
+        if: ${{ !cancelled() && matrix.part == 'build' }}
+        run: python3 -B version-files.py "stage 1 builds" before=before/tonic fixed=fixed/tonic
+      - name: other systems
+        if: ${{ !cancelled() && matrix.part == 'build' }}
+        run: |
+          mkdir libs && ldd fixed/tonic before/tonic | grep -oE '/[^ :]+\.so[^ :]*' | sort -u | xargs -I{} cp -L {} libs/
+          sudo apt-get install -y patchelf > /dev/null
+          for side in before fixed; do
+            cp -a "$side" "$side-own"
+            patchelf --set-interpreter "/w/libs/$(basename "$(ls libs/ld-linux*)")" --force-rpath --set-rpath /w/libs "$side-own/tonic"
+          done
+          python3 -B startup-answers.py
+      - name: every row and the driver's tests
+        if: matrix.part == 'rows'
+        run: |
+          tests/bar/clang.sh "$HOSTN" 50973617097 "$PWD/reference"
+          sh tests/driver-options.sh "$PWD/fixed/tonic" | tail -2
+          sh tests/link-defaults.sh "$PWD/fixed/tonic" | tail -2
+          python3 -B tests/upstream/commands.py "$PWD/fixed/tonic" "$(cat reference/path)" > all.txt || { cat all.txt; exit 1; }
+          tail -1 all.txt
