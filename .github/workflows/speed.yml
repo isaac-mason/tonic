@@ -35,6 +35,8 @@ jobs:
         shell: bash
     env:
       GH_TOKEN: ${{ github.token }}
+      RUN_ID: ${{ inputs.run-id }}
+      BASELINE_RUN_ID: ${{ inputs.baseline-run-id }}
       HOST: ${{ matrix.host }}
       GIT_CONFIG_COUNT: 1
       GIT_CONFIG_KEY_0: core.autocrlf
@@ -48,19 +50,19 @@ jobs:
           python=$(command -v python3 || command -v python)
           fetch() {
               mkdir -p "$1/tree"
-              "$python" -B .github/scripts/provenance.py fetch "$2" "tonic-$HOST" "$1" ||
-                  { [ "$1" = old ] && "$python" -B .github/scripts/provenance.py fetch "$2" "practice-tonic-$HOST" "$1"; }
+              "$python" -B .github/scripts/provenance.py "${@:3}" fetch "$2" "tonic-$HOST" "$1"
               for archive in "$1"/tonic-*.tar.xz "$1"/tonic-*.zip; do
                   if [ -f "$archive" ]; then (cd "$1/tree" && cmake -E tar xf "../${archive##*/}"); fi
               done
           }
-          fetch new "${{ inputs.run-id }}"
-          fetch old "${{ inputs.baseline-run-id }}"
+          fetch new "$RUN_ID"
+          fetch old "$BASELINE_RUN_ID" --practice
           exe=
           case $HOST in *-windows) exe=.exe ;; esac
           new=$(ls new/tree/*/tonic$exe)
+          old=$(ls old/tree/*/tonic$exe)
           echo "NEW=$new" >> "$GITHUB_ENV"
-          echo "OLD=$(ls old/tree/*/tonic$exe)" >> "$GITHUB_ENV"
+          echo "OLD=$old" >> "$GITHUB_ENV"
           TONIC_REAL_FETCH_ONLY=1 TONIC_REAL_PROJECTS="zstd sqlite box2d" tests/real/run.sh "$new" "$PWD/real"
       - name: Measure
         run: |

@@ -176,7 +176,10 @@ def usable_digest(run, artifacts, name):
 def fetch_artifacts(args):
     require(args.run.isdigit(), f"input run id {args.run!r} is not numeric")
     artifacts, single = newest_artifacts(args.run), not any(letter in args.name for letter in "*?[")
-    names = [args.name] if single else sorted(fnmatch.filter(artifacts, args.name))
+    name = args.name
+    if single and args.practice and name not in artifacts and f"practice-{name}" in artifacts:
+        name = f"practice-{name}"
+    names = [name] if single else sorted(fnmatch.filter(artifacts, name))
     require(names, f"run {args.run} has no artifact {args.name}")
     for name in names:
         expected = usable_digest(args.run, artifacts, name)

@@ -34,6 +34,8 @@ import os, sys
 path = sys.argv[-1]
 name = path.split("/runs/")[-1].partition("?")[0].replace("/", "-") if "GREEN" in os.environ else "zip" if path.endswith("/zip") else "found" if "/artifacts?name=" in path else \\
     "contents" if "/contents/pins?" in path else "artifacts" if "/artifacts?" in path else "run"
+if name == "artifacts" and os.path.exists(os.path.join(os.environ["FAKE"], "artifacts-" + path.split("/")[-2])):
+    name = "artifacts-" + path.split("/")[-2]
 if name == "zip" and os.path.exists(os.path.join(os.environ["FAKE"], "zip-" + path.split("/")[-2])):
     name = "zip-" + path.split("/")[-2]
 sys.stdout.buffer.write(open(os.path.join(os.environ["FAKE"], name), "rb").read())
@@ -293,6 +295,72 @@ class ProducerRun(Fixture):
         self.reject(self.run_script("bash", ".github/scripts/verify-reference.sh", "x86_64-freebsd", "none"), "unknown host")
 
 
+class Speed(Fixture):
+    def setUp(self):
+        super().setUp()
+        self.workflow = (REPO / SPEED).read_text()
+        self.step = self.workflow.split("        run: |\n", 1)[1].split("\n      - name:", 1)[0]
+        self.write("tests/real/run.sh", '#!/bin/sh\ntest -f "$1"\n')
+        (self.repo / "tests/real/run.sh").chmod(0o755)
+
+    def package(self, host, number, practice=False, missing=False):
+        suffix = "-practice" if practice else ""
+        name = f"tonic-{host}"
+        root = f"{name}-0.0.1{suffix}"
+        windows = host.endswith("-windows")
+        exe = "tonic.exe" if windows else "tonic"
+        packed = self.work / (root + (".zip" if windows else ".tar.xz"))
+        compiler = self.work / root / ("other" if missing else exe)
+        compiler.parent.mkdir(exist_ok=True)
+        compiler.write_text(host)
+        shutil.make_archive(str(self.work / root), "zip" if windows else "xztar", self.work, root)
+        artifact = self.fake / f"zip-{number}"
+        with zipfile.ZipFile(artifact, "w") as archive:
+            archive.write(packed, packed.name)
+            archive.writestr(f"{name}{suffix}.build.json", "{}")
+        return {"name": ("practice-" if practice else "") + name, "id": number, "expired": False,
+                "digest": "sha256:" + hashlib.sha256(artifact.read_bytes()).hexdigest()}
+
+    def fetch(self, host, new, old):
+        for run, entries in ((123, new), (456, old)):
+            (self.fake / f"artifacts-{run}").write_text(json.dumps({"artifacts": entries}))
+        for side in ("new", "old"):
+            shutil.rmtree(self.repo / side, ignore_errors=True)
+        self.output.write_text("")
+        return self.run_script("bash", "-e", "-c", self.step, HOST=host, RUN_ID="123", BASELINE_RUN_ID="456",
+                               GITHUB_ENV=str(self.output))
+
+    def test_packages(self):
+        self.assertCountEqual(re.findall(r"\{ host: ([\w-]+),", self.workflow), HOSTS)
+        self.assertIn('RUN_ID: ${{ inputs.run-id }}', self.workflow)
+        self.assertIn('BASELINE_RUN_ID: ${{ inputs.baseline-run-id }}', self.workflow)
+        self.assertIn('name: speed (${{ matrix.host }})', self.workflow)
+        self.assertIn('name: speed-${{ matrix.host }}', self.workflow)
+        self.assertIn('path: results/speed-${{ matrix.host }}.json', self.workflow)
+        for host in HOSTS:
+            with self.subTest(host=host):
+                release = self.package(host, 1)
+                practice = self.package(host, 2, practice=True)
+                self.accept(self.fetch(host, [release], [practice]))
+                exe = "tonic.exe" if host.endswith("-windows") else "tonic"
+                self.assertEqual(self.output.read_text().splitlines(), [
+                    f"NEW=new/tree/tonic-{host}-0.0.1/{exe}", f"OLD=old/tree/tonic-{host}-0.0.1-practice/{exe}"])
+                self.assertTrue((self.repo / f"new/tonic-{host}.build.json").is_file())
+                self.assertTrue((self.repo / f"old/tonic-{host}-practice.build.json").is_file())
+                self.accept(self.fetch(host, [release], [release]))
+                self.assertIn(f"OLD=old/tree/tonic-{host}-0.0.1/{exe}", self.output.read_text())
+                self.reject(self.fetch(host, [practice], [release]), "has no artifact tonic-")
+
+    def test_bad_baseline_does_not_select_practice(self):
+        host = HOSTS[0]
+        release = self.package(host, 1)
+        self.reject(self.fetch(host, [release], [dict(release, digest=A), self.package(host, 2, practice=True)]), "recorded")
+
+    def test_missing_old_compiler(self):
+        host = HOSTS[0]
+        self.reject(self.fetch(host, [self.package(host, 1)], [self.package(host, 2, practice=True, missing=True)]), "old/tree")
+
+
 class Release(Fixture):
     def setUp(self):
         super().setUp()
@@ -498,6 +566,14 @@ class Release(Fixture):
         for entry in self.speeds.values():
             entry["old"]["id"] = 9001
         self.reject(self.release(), "compared with itself")
+
+    def test_reports_every_passing_host(self):
+        proc = self.release()
+        self.accept(proc)
+        for host in HOSTS:
+            table = proc.stdout.split(f"| {host} | old | new | change |", 1)[1].split("\n\n", 1)[0]
+            for workload in ("startup", "sqlite", "cxx", "real"):
+                self.assertRegex(table, rf"\| {workload} .* \+0\.0% \|")
 
     def test_reports_a_small_slowdown(self):
         self.speeds["x86_64-linux"]["times"]["cxx"]["new"] = [1.009] * 20
