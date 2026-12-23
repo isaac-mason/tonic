@@ -97,7 +97,7 @@ std::vector<std::string> libcDefines(const Target &target) {
     } else if (target.libc == Libc::Netbsd) {
         defines.push_back("-D__NetBSD_Version__=" + std::to_string(target.osVersion.major * 100000000 + target.osVersion.minor * 1000000));
     } else if (target.libc == Libc::Openbsd) {
-        defines.push_back("-D___OpenBSD=202510");
+        defines.push_back("-D___OpenBSD=202610");
         defines.push_back("-DOpenBSD" + std::to_string(target.osVersion.major) + "_" + std::to_string(target.osVersion.minor));
     }
     return defines;

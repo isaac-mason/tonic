@@ -8,6 +8,7 @@ These regenerate the data under `lib/libc`. They are built with `cmake -DTONIC_B
 | `update_glibc_symbols <dir> <tonic>` | the libraries of one glibc package per version and architecture, as `<dir>/<version>-<arch>` | `lib/libc/glibc/symbol-changes` |
 | `update_bsd start <freebsd\|netbsd\|openbsd> <source> <tonic>` | the start files' part of a BSD source tree | `lib/libc/<system>` |
 | `update_bsd headers <system> <set> <directory> [<machine>]` | a BSD's unpacked header set | the set's C library headers as plain files |
+| `update_bsd guard <system> <generic headers>` | a BSD's merged headers | the same headers with their version guards |
 | `update_bsd assym <genassym output> <tonic>` | the output of NetBSD's `sysident_assym.cf` | `lib/libc/netbsd/lib/csu/common/sysident_assym.h` |
 | `update_mingw <tonic> <mingw-w64 source> <headers build>` | a mingw-w64 source tree and its configured `mingw-w64-headers` | `lib/libc/mingw`, `lib/libc/include/any-windows-any` and `tools/pieces/mingw-*-sources.txt` |
 | `update_linux_headers --search-path <dir> --out <dir>` | `make headers_install` output per architecture, as `<dir>/<arch>/include` | `any-linux-any` and one `<arch>-linux-any` per architecture |
@@ -56,16 +57,15 @@ After a change of version, compare the new licence with `NOTICES` and correct it
 5. `abilists` come from a separate project: replace each with Zig's for that release.
 6. `./update --check <system>`.
 
-The header sets are upstream's apart from the version guards of `tools/<system>-headers.patch`, which let one set serve every version of its system. A new release needs the patch adjusted until it applies.
+The header sets are upstream's apart from the version guards, which let one set serve every version of its system. `update_bsd guard` writes them, and stops if a release has moved a line it looks for.
 
-| Patch | Edit |
+| System | Guard |
 |---|---|
-| `freebsd-headers.patch` | `sys/param.h` and `osreldate.h` leave `__FreeBSD_version` to the compiler |
-| | `ssp/*.h` (`poll`, `random`, `signal`, `socket`, `ssp`, `stdio`, `stdlib`, `string`, `strings`, `uio`, `unistd`, `wchar`) refuse FreeBSD before 15 |
-| | `poll.h`, `signal.h`, `stdio.h`, `stdlib.h`, `string.h`, `strings.h`, `unistd.h`, `wchar.h`, `sys/libkern.h`, `sys/poll.h`, `sys/random.h`, `sys/select.h`, `sys/socket.h` and `sys/uio.h` include `ssp` only from FreeBSD 15 |
-| `netbsd-headers.patch` | `sys/param.h` leaves `__NetBSD_Version__` to the compiler |
+| FreeBSD | `sys/param.h` and `osreldate.h` leave `__FreeBSD_version` to the compiler |
+| | every header of `ssp` refuses FreeBSD before 15, and every header that includes one does so only from FreeBSD 15 |
+| NetBSD | `sys/param.h` leaves `__NetBSD_Version__` to the compiler |
 | | `pthread.h` declares the aliases of NetBSD 11.0 only from 11.0 |
-| `openbsd-headers.patch` | `sys/param.h` takes `OpenBSD` from `___OpenBSD` and leaves `OpenBSD<major>_<minor>` to the compiler |
+| OpenBSD | `sys/param.h` takes `OpenBSD` from `___OpenBSD` and leaves `OpenBSD<major>_<minor>` to the compiler. `src/sysroot.cpp` holds the month, which is the release's own |
 
 ### mingw-w64
 

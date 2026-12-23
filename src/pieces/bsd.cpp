@@ -16,15 +16,6 @@ struct BsdSource {
     std::vector<std::string> flags;
 };
 
-std::string compileTarget(const Target &target) {
-    std::string name = target.name;
-    size_t system = name.find('-');
-    size_t suffix = name.find('-', system + 1);
-    std::string version = "." + std::to_string(target.osVersion.major) + "." + std::to_string(target.osVersion.minor);
-    name.insert(suffix == std::string::npos ? name.size() : suffix, version);
-    return name;
-}
-
 std::vector<std::string> baseFlags() {
     return {"-O2", "-w", "-ffile-prefix-map=@root@=."};
 }
@@ -225,7 +216,7 @@ bool buildBsd(const PieceContext &context, const PieceRequest &request, CacheEnt
 
     PieceRecipe recipe;
     recipe.kind = "bsd-start-" + request.name;
-    recipe.target = compileTarget(target);
+    recipe.target = bsdCompileTarget(target);
     recipe.sourceRoot = context.sysroot.library;
     recipe.identity = pieceIdentity();
 

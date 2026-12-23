@@ -707,8 +707,7 @@ bsd_headers() {
     done < "$work/sets"
     run_generator "$build/tools/process_headers" --abi "$system" --search-path "$work/headers" --out "$work/include"
     rm -f "$generator_log"
-    (cd "$work/include" && GIT_CEILING_DIRECTORIES=$work git -c core.autocrlf=false apply --whitespace=nowarn "$root/tools/$system-headers.patch") ||
-        fail "tools/$system-headers.patch does not apply"
+    "$build/tools/update_bsd" guard "$system" "$work/include/generic-$system"
     mkdir -p "$dest/$libc/include"
     for entry in $(bsd_header_sets "$dest" "$system"); do rm -rf "${dest:?}/$libc/${entry:?}"; done
     cp -R "$work/include"/. "$dest/$libc/include/"

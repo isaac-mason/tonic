@@ -260,10 +260,112 @@ static void collect_headers(const std::string &system, const fs::path &set_root,
     if (cpu_only) keep_cpu_headers(destination);
 }
 
+static std::vector<std::string> read_lines(const fs::path &path) {
+    std::string text;
+    if (!read_file(path, text)) fatal("unable to read '" + path.string() + "'");
+    std::vector<std::string> lines;
+    for (size_t start = 0; start < text.size();) {
+        size_t end = text.find('\n', start);
+        end = end == std::string::npos ? text.size() : end + 1;
+        lines.push_back(text.substr(start, end - start));
+        start = end;
+    }
+    return lines;
+}
+
+static void write_lines(const fs::path &path, const std::vector<std::string> &lines) {
+    std::string text;
+    for (const std::string &line : lines) text += line;
+    write_file(path, text);
+}
+
+static size_t find_line(const fs::path &path, const std::vector<std::string> &lines, const std::string &prefix, size_t from = 0) {
+    for (size_t index = from; index < lines.size(); index++) {
+        if (starts_with(lines[index], prefix)) return index;
+    }
+    fatal("'" + path.string() + "' has no line '" + prefix + "'");
+}
+
+static void leave_to_compiler(const fs::path &path, const std::vector<std::string> &prefixes, const std::string &replacement) {
+    std::vector<std::string> lines = read_lines(path);
+    size_t first = find_line(path, lines, prefixes.front());
+    for (size_t index = 0; index < prefixes.size(); index++) {
+        if (first + index >= lines.size() || !starts_with(lines[first + index], prefixes[index]))
+            fatal("'" + path.string() + "' has no line '" + prefixes[index] + "' where it was");
+    }
+    lines.erase(lines.begin() + first, lines.begin() + first + prefixes.size());
+    if (!replacement.empty()) lines.insert(lines.begin() + first, replacement + "\n");
+    write_lines(path, lines);
+}
+
+static void guard_freebsd_ssp(const fs::path &include) {
+    const std::string oldest = "1500500";
+    size_t headers = 0;
+    size_t users = 0;
+    for (const fs::path &file : list_files(include)) {
+        fs::path path = include / file;
+        std::vector<std::string> lines = read_lines(path);
+        if (starts_with(file.generic_string(), "ssp/")) {
+            std::string message = "#error \"" + file.generic_string() + " did not exist before FreeBSD 15\"\n";
+            size_t first = find_line(path, lines, "#ifndef _");
+            lines.insert(lines.begin() + first, {"#if __FreeBSD_version < " + oldest + "\n", message, "#endif\n", "\n"});
+            headers++;
+        } else {
+            size_t used = 0;
+            while (used < lines.size() && !starts_with(lines[used], "#include <ssp/")) used++;
+            if (used == lines.size()) continue;
+            size_t first = used;
+            while (first > 0 && !starts_with(lines[first], "#if")) first--;
+            size_t last = find_line(path, lines, "#endif", used);
+            if (!starts_with(lines[first], "#if")) fatal("'" + path.string() + "' includes ssp without a condition");
+            if (!ends_with(lines[last], "\n")) lines[last] += "\n";
+            lines.insert(lines.begin() + last + 1, "#endif\n");
+            lines.insert(lines.begin() + first, "#if __FreeBSD_version >= " + oldest + "\n");
+            users++;
+        }
+        write_lines(path, lines);
+    }
+    if (!headers || !users) fatal("'" + include.string() + "' has no ssp headers");
+}
+
+static void guard_netbsd_pthread(const fs::path &path) {
+    std::vector<std::string> lines = read_lines(path);
+    size_t about = find_line(path, lines, " * If _NETBSD_PTHREAD_CREATE_WEAK is defined");
+    size_t last = find_line(path, lines, "#define\tpthread_attr_destroy", about);
+    size_t first = about - 1;
+    if (!starts_with(lines[first], "/*")) fatal("'" + path.string() + "' has no comment above the aliases");
+    size_t end = last + 1;
+    int depth = 0;
+    for (size_t index = first; index <= last; index++) {
+        if (starts_with(lines[index], "#if")) depth++;
+        if (starts_with(lines[index], "#endif")) depth--;
+    }
+    if (depth != 0) fatal("'" + path.string() + "' has the aliases inside another condition");
+    lines.insert(lines.begin() + end, "#endif\n");
+    lines.insert(lines.begin() + first, "#if __NetBSD_Version__ >= 1100000000\n");
+    write_lines(path, lines);
+}
+
+static void guard_headers(const std::string &system, const fs::path &include) {
+    if (system == "freebsd") {
+        for (const char *file : {"osreldate.h", "sys/param.h"})
+            leave_to_compiler(include / file, {"#undef __FreeBSD_version", "#define __FreeBSD_version"}, "");
+        guard_freebsd_ssp(include);
+    } else if (system == "netbsd") {
+        leave_to_compiler(include / "sys/param.h", {"#define\t__NetBSD_Version__\t"}, "");
+        guard_netbsd_pthread(include / "pthread.h");
+    } else if (system == "openbsd") {
+        leave_to_compiler(include / "sys/param.h", {"#define OpenBSD\t", "#define OpenBSD"}, "#define OpenBSD ___OpenBSD");
+    } else {
+        fatal("unknown system '" + system + "'");
+    }
+}
+
 static void usage() {
     std::fprintf(stderr, "usage: update_bsd start <freebsd|netbsd|openbsd> <source> <tonic>\n");
     std::fprintf(stderr, "       update_bsd assym <genassym output> <tonic>\n");
     std::fprintf(stderr, "       update_bsd headers <freebsd|netbsd|openbsd> <set> <directory> [machine]\n");
+    std::fprintf(stderr, "       update_bsd guard <freebsd|netbsd|openbsd> <generic headers>\n");
     std::exit(1);
 }
 
@@ -275,6 +377,8 @@ int main(int argc, char **argv) {
         write_assym(arguments[1], arguments[2]);
     } else if ((arguments.size() == 4 || arguments.size() == 5) && arguments[0] == "headers") {
         collect_headers(arguments[1], arguments[2], arguments[3], arguments.size() == 5 ? arguments[4] : "");
+    } else if (arguments.size() == 3 && arguments[0] == "guard") {
+        guard_headers(arguments[1], arguments[2]);
     } else {
         usage();
     }
