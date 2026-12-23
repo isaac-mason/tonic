@@ -2,21 +2,48 @@ name: stage1
 
 on:
   workflow_dispatch:
-    inputs:
-      llvm:
-        description: Build LLVM from source, or take it from the newest stage 1 run that did, on main or this branch
-        type: choice
-        options:
-          - build
-          - prebuilt
-        default: build
 
 permissions:
   contents: read
   actions: read
 
+env:
+  GH_TOKEN: ${{ github.token }}
+  TONIC_LLVM: prebuilt
+
 jobs:
-  build:
-    uses: ./.github/workflows/build.yml
-    with:
-      llvm: ${{ inputs.llvm }}
+  cache:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Build the cache tests of main and of bb9a79f
+        run: |
+          sudo apt-get install -y -qq ninja-build musl > /dev/null
+          GITHUB_REF_NAME=next .github/scripts/prebuilt.sh llvm-x86_64-linux build/stage1/llvm
+          TONIC_JOBS=$(nproc) ./bootstrap
+          : > libraries.cmake
+          if [ -f build/stage1/tonic-build/CMakeCache.txt ]; then
+            grep -E '^(ZLIB_(INCLUDE_DIR|LIBRARY)|zstd_(INCLUDE_DIR|LIBRARY|STATIC_LIBRARY)):' build/stage1/tonic-build/CMakeCache.txt |
+              sed 's/^\([^=]*\)=\(.*\)$/set(\1 "\2" CACHE STRING "")/; s/:[A-Z]* / /' > libraries.cmake
+          fi
+          cat libraries.cmake
+          cmake -C libraries.cmake -S . -B build/tests -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$PWD/build/stage1/llvm" -DTONIC_PINNED_LLVM=ON > /dev/null
+          cmake --build build/tests --target cache-test-exe
+          mkdir /tmp/bin
+          chmod 755 /tmp/bin
+          cp build/tests/test-bin/cache-test /tmp/bin/new
+          git show bb9a79f:src/cache.cpp > src/cache.cpp
+          cmake --build build/tests --target cache-test-exe
+          cp build/tests/test-bin/cache-test /tmp/bin/old
+      - name: The new tests against the new and the old cache
+        run: |
+          python3 -B tests/cache.py /tmp/bin/new
+          if python3 -B tests/cache.py /tmp/bin/old; then echo "the old cache passes"; fi
+      - name: Try to break the prune rule
+        if: ${{ !cancelled() }}
+        run: |
+          echo "== main"; python3 -B review-repro/breaks.py /tmp/bin/new
+          echo "== bb9a79f"; python3 -B review-repro/breaks.py /tmp/bin/old
