@@ -457,7 +457,7 @@ done
 grep -a -F -q /source project/data.o || fail 'an assembly file ignores the prefix map of the user'
 for file in data.s data.S; do
     (cd project && "$tonic" cc -target x86_64-linux-musl -g -c "$here/project_tools/$file" -o data.o) > log 2>&1 || fail "debug information of $file: $(head -n 3 log)"
-    tr -d '\r' < project/data.o | tr '\\\0' '/\n' > names
+    LC_ALL=C tr -d '\r' < project/data.o | LC_ALL=C tr '\\\0' '/\n' > names
     grep -a -F -q "$here/project_tools" names || fail "$file in a folder beside the working directory loses its folder"
     if grep -a -q '^[./]*_tools' names; then fail "$file in a folder beside the working directory is recorded under _tools"; fi
 done
