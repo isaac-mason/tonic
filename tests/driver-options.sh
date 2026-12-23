@@ -108,6 +108,8 @@ refuses() {
         fail "$label: $(head -n 3 log)"
     fi
 }
+refuses 'an empty -target' "target '' is not <arch>-<os>" cc -target '' -c main.c -o refused
+refuses 'an empty --target=' "target '' is not <arch>-<os>" cc --target= -c main.c -o refused
 echo '#include <stdio.h>' > libc.cpp
 echo '#include <cpuid.h>' > builtin.cpp
 echo '#include <string>' > cxx.cpp

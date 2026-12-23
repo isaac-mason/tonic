@@ -392,8 +392,8 @@ int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<st
     }
 
     CommandLine line = parseCommandLine(llvm::ArrayRef(expanded).drop_front(), clMode, cpp);
+    bool usesHost = !line.parsed.hasArg(options::OPT_target, options::OPT_target_legacy_spelling);
     std::string targetName = takeTargetName(line);
-    bool usesHost = targetName.empty();
     if (usesHost) {
         targetName = hostTargetName();
     }

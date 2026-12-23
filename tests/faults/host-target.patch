@@ -1,9 +1,9 @@
 diff --git a/src/driver.cpp b/src/driver.cpp
 --- a/src/driver.cpp
 +++ b/src/driver.cpp
-@@ -311,7 +311,8 @@
+@@ -328,7 +328,8 @@ int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<st
+     bool usesHost = !line.parsed.hasArg(options::OPT_target, options::OPT_target_legacy_spelling);
      std::string targetName = takeTargetName(line);
-     bool usesHost = targetName.empty();
      if (usesHost) {
 -        targetName = hostTargetName();
 +        llvm::errs() << "tonic: no target; pass -target\n";
