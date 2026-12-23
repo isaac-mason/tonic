@@ -608,11 +608,10 @@ component_macos() {
         macos_sdk=$2
         macos_sdk_url=$3
         macos_sdk_sha256=$(archive_sha256 "$part")
-        set_pin macos_sdk "$macos_sdk"
-        set_pin macos_sdk_url "$macos_sdk_url"
-        set_pin macos_sdk_sha256 "$macos_sdk_sha256"
+        staged_pins="macos_sdk=$macos_sdk macos_sdk_url=$macos_sdk_url macos_sdk_sha256=$macos_sdk_sha256"
     fi
     generate_macos "$root"
+    set_staged_pins
 }
 
 component_llvm() {
@@ -679,33 +678,37 @@ component_archive() {
             [ "$published" = "$new_sha256" ] || fail "zstd $version is $new_sha256, its published checksum is $published"
             ;;
     esac
-    set_pin "${name}_version" "$version"
-    set_pin "${name}_sha256" "$new_sha256"
+    staged_pins="$staged_pins ${name}_version=$version ${name}_sha256=$new_sha256"
+}
+
+set_staged_pins() {
+    for pin in $staged_pins; do set_pin "${pin%%=*}" "${pin#*=}"; done
 }
 
 component_zlib() {
     component_archive zlib "$@"
+    set_staged_pins
 }
 
 component_zstd() {
     component_archive zstd "$@"
+    set_staged_pins
 }
 
 component_sqlite() {
     mode=$1
     if [ "$mode" != check ] && [ -n "${2:-}" ] && [ "$2" != "$sqlite_version" ]; then
         sqlite_year=${3:-$(date +%Y)}
-        set_pin sqlite_year "$sqlite_year"
+        staged_pins=sqlite_year=$sqlite_year
     fi
-    component_archive sqlite "$@" || return 1
+    component_archive sqlite "$@"
     component_archive sqlite_amalgamation "$mode" "${2:-}"
-    if [ "$mode" != check ] && [ -n "${2:-}" ]; then
-        set_pin sqlite_amalgamation_version "$2"
-    fi
+    set_staged_pins
 }
 
 component_box2d() {
     component_archive box2d "$@"
+    set_staged_pins
 }
 
 check_all() {
@@ -724,6 +727,7 @@ check_all() {
 [ $# -ge 1 ] || usage
 update_tmp=$(mktemp -d "${TMPDIR:-/tmp}/tonic-update.XXXXXX")
 undo=:
+staged_pins=
 trap finish EXIT
 trap 'exit 1' HUP INT TERM
 export TMPDIR=$update_tmp
