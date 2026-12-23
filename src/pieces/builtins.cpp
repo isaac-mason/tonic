@@ -25,6 +25,8 @@ bool isBootstrapTarget(const std::string &name) {
 }
 
 std::string builtinsCompileTarget(const Target &target) {
+    if (isBsd(target))
+        return bsdCompileTarget(target);
     if (endsWith(target.name, "-linux-none"))
         return std::string(archName(target.arch)) + "-linux-musl";
     if (endsWith(target.name, "-macos"))
@@ -87,7 +89,8 @@ bool loadBuiltinsRecipe(const PieceContext &context, const Target &target, Piece
 } // namespace
 
 bool providesBuiltins(const PieceRequest &request) {
-    return request.name == "libcompiler_rt.a" && isBootstrapTarget(request.target.name);
+    return request.name == "libcompiler_rt.a" &&
+           (request.target.libc != Libc::None || isBootstrapTarget(request.target.name));
 }
 
 bool buildBuiltins(const PieceContext &context, const PieceRequest &request, CacheEntry &entry, std::string &error) {

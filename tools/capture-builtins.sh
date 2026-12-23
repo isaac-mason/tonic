@@ -51,7 +51,16 @@ arch=$(printf '%s\n' "$target" | cut -d- -f1)
 os=$(printf '%s\n' "$target" | cut -d- -f2)
 abi=$(printf '%s\n' "$target" | cut -d- -f3 -s)
 case $arch in
-x86_64 | aarch64 | wasm32 | wasm64) ;;
+x86_64 | aarch64 | wasm32 | wasm64 | hexagon | powerpc | powerpc64 | powerpc64le | riscv32 | riscv64 | s390x | sparc) compiler_arch=$arch ;;
+x86) compiler_arch=i386 ;;
+aarch64be) compiler_arch=aarch64 ;;
+arm | armeb | thumb | thumbeb) compiler_arch=arm ;;
+loongarch32 | loongarch64) compiler_arch=loongarch64 ;;
+mips | mipsf32 | mipsf64 | mipsf64n8 | mipsn8 | mipsr6) compiler_arch=mips ;;
+mipsel | mipsf32el | mipsf64el | mipsf64n8el | mipsn8el | mipsr6el) compiler_arch=mipsel ;;
+mips64 | mips64n8 | mips64r6) compiler_arch=mips64 ;;
+mips64el | mips64n8el | mips64r6el) compiler_arch=mips64el ;;
+sparc64) compiler_arch=sparcv9 ;;
 *)
     echo "capture-builtins: unknown target $target" >&2
     exit 2
@@ -65,6 +74,18 @@ linux)
 windows)
     system_name=Windows
     triple_os=windows-gnu
+    ;;
+freebsd)
+    system_name=FreeBSD
+    triple_os=freebsd
+    ;;
+netbsd)
+    system_name=NetBSD
+    triple_os=netbsd
+    ;;
+openbsd)
+    system_name=OpenBSD
+    triple_os=openbsd
     ;;
 macos)
     system_name=Generic
@@ -87,9 +108,9 @@ if [ "$os" = linux ] && [ "$abi" = none ]; then
     compile_target=$arch-linux-musl
 fi
 if [ "$arch" = wasm32 ] || [ "$arch" = wasm64 ]; then
-    compiler_triple=$arch-unknown-unknown
+    compiler_triple=$compiler_arch-unknown-unknown
 else
-    compiler_triple=$arch-unknown-$triple_os
+    compiler_triple=$compiler_arch-unknown-$triple_os
 fi
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/tonic-capture-builtins.XXXXXX")
@@ -123,7 +144,7 @@ write_wrapper ranlib ""
 set -- cmake -S "$llvm_source/compiler-rt/lib/builtins" -B "$build" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_SYSTEM_NAME="$system_name" \
-    -DCMAKE_SYSTEM_PROCESSOR="$arch" \
+    -DCMAKE_SYSTEM_PROCESSOR="$compiler_arch" \
     -DCMAKE_C_COMPILER="$wrappers/cc.$extension" \
     -DCMAKE_ASM_COMPILER="$wrappers/cc.$extension" \
     -DCMAKE_CXX_COMPILER="$wrappers/cc.$extension" \
