@@ -195,9 +195,11 @@ for name, options, output in (("resource_file", [], disk / "resource.res"),
         command += ["/fo", str(output), "--", "resource.rc"]
     results = []
     for full in (True, False):
+        for file in filter(None, (output, disk / "stdout")):
+            file.write_bytes(b"")
         if full:
             fill(0)
-        with open(disk / "stdout", "wb") as stdout:
+        with open(disk / "stdout", "ab") as stdout:
             results.append(subprocess.run(command, stdin=subprocess.DEVNULL, stdout=stdout, stderr=subprocess.PIPE, timeout=LIMIT))
         if full:
             left = output is not None and name != "resource_text" and output.exists()
