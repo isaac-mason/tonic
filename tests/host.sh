@@ -136,3 +136,23 @@ run_target() {
     fi
     return 77
 }
+
+make_sdk() {
+    mkdir -p "$1/usr/include" "$1/usr/local/include" "$1/usr/lib" "$1/System/Library/Frameworks/Sample.framework/Headers"
+    echo '{"CanonicalName":"macosx14.2","Version":"14.2","MaximumDeploymentTarget":"14.2.99","DefaultProperties":{"PLATFORM_NAME":"macosx"}}' > "$1/SDKSettings.json"
+    echo 'int sample_function(void);' > "$1/System/Library/Frameworks/Sample.framework/Headers/Sample.h"
+    echo 'int extra_function(void);' > "$1/usr/include/extra.h"
+    while read -r file name symbols; do
+        printf -- '--- !tapi-tbd\ntbd-version: 4\ntargets: [ x86_64-macos, arm64-macos ]\ninstall-name: %s\nexports:\n  - targets: [ x86_64-macos, arm64-macos ]\n    symbols: [ %s ]\n...\n' "$name" "$symbols" > "$1/$file"
+    done <<'EOF'
+System/Library/Frameworks/Sample.framework/Sample.tbd /System/Library/Frameworks/Sample.framework/Sample _sample_function
+usr/lib/libextra.tbd /usr/lib/libextra.dylib _extra_function
+usr/lib/libSystem.tbd /usr/lib/libSystem.B.dylib dyld_stub_binder, _only_in_sdk
+EOF
+    cat > "$2" <<'EOF'
+#include <Sample/Sample.h>
+#include <extra.h>
+int only_in_sdk(void);
+int main(void) { return sample_function() + extra_function() + only_in_sdk(); }
+EOF
+}
