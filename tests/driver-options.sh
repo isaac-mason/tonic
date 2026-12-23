@@ -365,6 +365,32 @@ for option in -miphoneos-version-min=15 -mios-version-min=15 -mios-simulator-ver
     refuses "$option" "unsupported target 'aarch64-.*' chosen by '$option'" cc -target arm64-apple-darwin "$option" -c main.c -o refused
     refuses "aarch64-macos $option" "unsupported target 'aarch64-.*' chosen by '$option'" cc -target aarch64-macos "$option" -c main.c -o refused
 done
+mkdir project project_tools project=2
+for folder in project project_tools project=2; do echo 'int tool;' > "$folder/tool.c"; done
+echo '.long 0' > project/data.s
+here=$PWD
+case $(uname -s) in MINGW* | MSYS*) here=$(cygpath -alm "$here") ;; esac
+names() {
+    label=$1
+    folder=$2
+    expected=$3
+    shift 3
+    (export MSYS2_ARG_CONV_EXCL='*'; cd "$folder" && "$tonic" cc -target x86_64-linux-musl -g -S -emit-llvm -o - "$@") > out 2> log || fail "$label: $(head -n 3 log)"
+    tr -d '\r' < out | sed 's#\\\\#/#g; s#\\5C#/#g' | grep -F -q "!DIFile(filename: $expected" || fail "$label: $(grep -F '!DIFile' out)"
+}
+names 'a file in the working directory' project '"tool.c", directory: ".", ' tool.c
+names 'a full path in the working directory' project '"./tool.c", ' "$here/project/tool.c"
+names 'a folder beside the working directory' project "\"$here/project_tools/tool.c\", " "$here/project_tools/tool.c"
+names 'a working directory with an equals sign' project=2 '"tool.c", directory: ".", ' tool.c
+names 'the root folder' "${here%%/*}/" "\"$here/project/tool.c\", " "$here/project/tool.c"
+names 'a prefix map of the user' project '"tool.c", directory: "/source", ' "-fdebug-prefix-map=$here/project=/source" tool.c
+names 'a compilation folder of the user' project '"tool.c", directory: "/build", ' -ffile-compilation-dir=/build tool.c
+for map in '' "-fdebug-prefix-map=$here/project=/source"; do
+    # shellcheck disable=SC2086
+    (export MSYS2_ARG_CONV_EXCL='*'; cd project && "$tonic" cc -target x86_64-linux-musl -g -c "$here/project/data.s" -o data.o $map) > log 2>&1 || fail "debug information of an assembly file: $(head -n 3 log)"
+    if grep -a -F -q "$here/project" project/data.o; then fail 'an assembly file names the working directory'; fi
+done
+grep -a -F -q /source project/data.o || fail 'an assembly file ignores the prefix map of the user'
 runs '-mtargetos=macos14' cc -target arm64-apple-darwin -mtargetos=macos14 -c main.c -o main.o
 
 if [ "$failures" -ne 0 ]; then

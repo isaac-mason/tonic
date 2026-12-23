@@ -7,12 +7,13 @@
 #include "llvm/Support/Path.h"
 #include "llvm/Support/Windows/WindowsSupport.h"
 
-void addWorkingDirectoryAliases(std::vector<std::string> &arguments, llvm::StringRef workingDirectory, const std::vector<std::string> &inputs) {
+std::vector<std::string> workingDirectoryAliases(llvm::StringRef workingDirectory, const std::vector<std::string> &inputs) {
+    std::vector<std::string> aliases;
     llvm::SmallString<256> longDirectory;
     if (workingDirectory.contains('~') &&
         !llvm::sys::windows::makeLongFormPath(workingDirectory, longDirectory)) {
         workingDirectory = longDirectory;
-        arguments.push_back("-fdebug-prefix-map=" + workingDirectory.str() + "=.");
+        aliases.push_back(workingDirectory.str());
     }
 
     llvm::StringSet<> seen;
@@ -24,17 +25,18 @@ void addWorkingDirectoryAliases(std::vector<std::string> &arguments, llvm::Strin
             if (!llvm::sys::windows::makeLongFormPath(directory, expanded)) {
                 llvm::sys::path::make_preferred(expanded);
                 if (expanded.str().equals_insensitive(workingDirectory)) {
-                    arguments.push_back("-fdebug-prefix-map=" + directory.str() + "=.");
+                    aliases.push_back(directory.str());
                     break;
                 }
             }
             directory = llvm::sys::path::parent_path(directory);
         }
     }
+    return aliases;
 }
 
 #else
 
-void addWorkingDirectoryAliases(std::vector<std::string> &, llvm::StringRef, const std::vector<std::string> &) {}
+std::vector<std::string> workingDirectoryAliases(llvm::StringRef, const std::vector<std::string> &) { return {}; }
 
 #endif

@@ -1,0 +1,114 @@
+diff --git a/src/driver.cpp b/src/driver.cpp
+index 0eb3abf..7bcfbb6 100644
+--- a/src/driver.cpp
++++ b/src/driver.cpp
+@@ -291,37 +291,6 @@ int driverCommand(const char *argv0, int argc, char **argv, bool cpp, std::vecto
+ 
+ namespace {
+ 
+-void addDebugFolders(std::vector<std::string> &arguments, const CommandLine &line, const std::string &library) {
+-    if (!llvm::StringRef(library).contains('=')) {
+-        arguments.push_back("-fdebug-prefix-map=" + library + "/=lib/");
+-    }
+-    llvm::SmallString<256> workingDirectory;
+-    if (llvm::sys::fs::current_path(workingDirectory) || llvm::sys::path::root_path(workingDirectory) == workingDirectory) return;
+-
+-    std::vector<std::string> assemblerMaps;
+-    std::vector<std::string> folders = workingDirectoryAliases(workingDirectory, line.remaining());
+-    folders.push_back(workingDirectory.str().str());
+-    for (const std::string &folder : folders) {
+-        if (llvm::StringRef(folder).contains('=')) continue;
+-        arguments.push_back("-fdebug-prefix-map=" + folder + "/=./");
+-        assemblerMaps.push_back(folder + "=.");
+-    }
+-    bool named = line.parsed.hasArg(options::OPT_ffile_compilation_dir_EQ, options::OPT_fdebug_compilation_dir_EQ);
+-    for (const llvm::opt::Arg *argument : line.parsed.filtered(options::OPT_ffile_prefix_map_EQ, options::OPT_fdebug_prefix_map_EQ)) {
+-        llvm::StringRef map = argument->getValue();
+-        if (!map.contains('=')) continue;
+-        assemblerMaps.push_back(map.str());
+-        llvm::SmallString<256> mapped = workingDirectory;
+-        named = llvm::sys::path::replace_path_prefix(mapped, map.split('=').first, map.split('=').second) || named;
+-    }
+-    if (!named) {
+-        arguments.insert(arguments.end(), {"-Xclang", "-fdebug-compilation-dir=."});
+-    }
+-    for (const std::string &map : assemblerMaps) {
+-        arguments.insert(arguments.end(), {"-Xclangas", "-fdebug-prefix-map=" + map});
+-    }
+-}
+-
+ int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<std::string> *command) {
+     noteBottomOfStack();
+     clearHostEnvironment();
+@@ -416,6 +385,9 @@ int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<st
+         }
+     }
+ 
++    llvm::SmallString<256> workingDirectory;
++    llvm::sys::fs::current_path(workingDirectory);
++
+     std::vector<std::string> arguments;
+     arguments.push_back(program);
+     if (cpp) {
+@@ -431,7 +403,9 @@ int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<st
+         arguments.push_back("--sysroot=" + sysroot.library);
+     }
+     arguments.push_back("-no-canonical-prefixes");
+-    addDebugFolders(arguments, line, sysroot.library);
++    arguments.push_back("-fdebug-prefix-map=" + std::string(workingDirectory) + "=.");
++    addWorkingDirectoryAliases(arguments, workingDirectory, line.remaining());
++    arguments.push_back("-fdebug-prefix-map=" + sysroot.library + "=lib");
+     if (target.isWindows) {
+         // MinGW.cpp checks for an explicit sysroot before searching PATH for
+         // GCC in both testTriple and the toolchain constructor.
+diff --git a/src/windows_paths.cpp b/src/windows_paths.cpp
+index 92f437f..bdeff6e 100644
+--- a/src/windows_paths.cpp
++++ b/src/windows_paths.cpp
+@@ -7,13 +7,12 @@
+ #include "llvm/Support/Path.h"
+ #include "llvm/Support/Windows/WindowsSupport.h"
+ 
+-std::vector<std::string> workingDirectoryAliases(llvm::StringRef workingDirectory, const std::vector<std::string> &inputs) {
+-    std::vector<std::string> aliases;
++void addWorkingDirectoryAliases(std::vector<std::string> &arguments, llvm::StringRef workingDirectory, const std::vector<std::string> &inputs) {
+     llvm::SmallString<256> longDirectory;
+     if (workingDirectory.contains('~') &&
+         !llvm::sys::windows::makeLongFormPath(workingDirectory, longDirectory)) {
+         workingDirectory = longDirectory;
+-        aliases.push_back(workingDirectory.str());
++        arguments.push_back("-fdebug-prefix-map=" + workingDirectory.str() + "=.");
+     }
+ 
+     llvm::StringSet<> seen;
+@@ -25,18 +24,17 @@ std::vector<std::string> workingDirectoryAliases(llvm::StringRef workingDirector
+             if (!llvm::sys::windows::makeLongFormPath(directory, expanded)) {
+                 llvm::sys::path::make_preferred(expanded);
+                 if (expanded.str().equals_insensitive(workingDirectory)) {
+-                    aliases.push_back(directory.str());
++                    arguments.push_back("-fdebug-prefix-map=" + directory.str() + "=.");
+                     break;
+                 }
+             }
+             directory = llvm::sys::path::parent_path(directory);
+         }
+     }
+-    return aliases;
+ }
+ 
+ #else
+ 
+-std::vector<std::string> workingDirectoryAliases(llvm::StringRef, const std::vector<std::string> &) { return {}; }
++void addWorkingDirectoryAliases(std::vector<std::string> &, llvm::StringRef, const std::vector<std::string> &) {}
+ 
+ #endif
+diff --git a/src/windows_paths.h b/src/windows_paths.h
+index 0a10bcb..209412d 100644
+--- a/src/windows_paths.h
++++ b/src/windows_paths.h
+@@ -5,4 +5,4 @@
+ #include <string>
+ #include <vector>
+ 
+-std::vector<std::string> workingDirectoryAliases(llvm::StringRef workingDirectory, const std::vector<std::string> &inputs);
++void addWorkingDirectoryAliases(std::vector<std::string> &arguments, llvm::StringRef workingDirectory, const std::vector<std::string> &inputs);
