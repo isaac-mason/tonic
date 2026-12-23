@@ -107,6 +107,21 @@ def pass_through(work):
         expect("a short name", seen(run(short.value, f"{short.value} a"))[0], f"tonic {name} a")
     else:
         print("linker-wrapper: this drive has no short names")
+    build = work / "a build \u00e9 \u6f22"
+    build.mkdir()
+    compiler = build / "tonic-c++.exe"
+    shutil.copy(wrapper, compiler)
+    command = build / "tonic-c++.command"
+    for ending in ("\n", "\r\n"):
+        command.write_bytes(f"{directory / 'tonic.exe'}{ending}c++ -target {target}{ending}".encode())
+        for tail in TAILS + [' "-DTEXT=\\"a & b\\"" -DPERCENT=%PATH%']:
+            expect(f"a named command: {tail[:40]!r}", seen(run(compiler, f'"{compiler}"{tail}'))[0], f"tonic c++ -target {target}{tail}")
+    for status in STATUSES:
+        expect(f"a named command exits {status}", run(compiler, "tonic-c++", status).returncode, status)
+    for label, content in (("no command line", b"tonic.exe"), ("no such program", f"{build / 'none.exe'}\nc++\n".encode()), ("not UTF-8", b"\xff\nc++\n")):
+        command.write_bytes(content)
+        process = run(compiler, "tonic-c++")
+        expect(f"a command file with {label}", (process.returncode, b".command" in process.stderr), (1, True))
     move(directory / "tonic.exe", work / "moved.exe")
     process = run(wrapper, name)
     expect("no tonic.exe", (process.returncode, b"tonic.exe" in process.stderr), (1, True))

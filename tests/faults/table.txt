@@ -19,9 +19,9 @@ cmake-user-tools | any | tests/cmake-checks.sh "$tonic" | the user's tools are n
 cmake-windows-processor | any | tests/cmake-checks.sh "$tonic" | x86_64-windows-gnu: CMAKE_SYSTEM_PROCESSOR is x86_64
 cmake-processor-spelling | any | tests/cmake-checks.sh "$tonic" | arm64-linux-musl: CMAKE_SYSTEM_PROCESSOR is arm64
 cmake-static-checks | any | tests/cmake-checks.sh "$tonic" | x86_64-linux-musl: LINKS_UNDEFINED is '1', expected FALSE
-cmake-compiler-alone | x86_64-linux | tests/cmake-checks.sh "$tonic" | x86_64-linux-musl: CMAKE_C_COMPILER alone is no compiler
+cmake-compiler-alone | any | tests/cmake-checks.sh "$tonic" | x86_64-linux-musl: CMAKE_C_COMPILER alone is no compiler
 cmake-compiler-tools | x86_64-linux | tests/cmake-checks.sh "$tonic" | x86_64-linux-musl: CMAKE_LINKER is not the one beside tonic
-cmake-module-target | x86_64-linux | tests/cmake-checks.sh "$tonic" | modules are not scanned for the target
+cmake-module-target | any | tests/cmake-checks.sh "$tonic" | modules are not scanned for the target
 cmake-tool-wrappers | any | tests/cmake-checks.sh "$tonic" | x86_64-linux-musl: CMAKE_OBJCOPY is
 cmake-host-libc | x86_64-linux | tests/cmake-checks.sh "$tonic" | a program for the default target is not the one tonic cc makes, or does not run
 compile-database | any | python3 -B tests/compile-database.py "$tonic" | compile-database: host: recorded ['-xc'

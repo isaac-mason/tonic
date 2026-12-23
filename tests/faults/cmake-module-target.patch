@@ -1,13 +1,13 @@
 diff --git a/cmake/tonic.cmake b/cmake/tonic.cmake
 --- a/cmake/tonic.cmake
 +++ b/cmake/tonic.cmake
-@@ -153,9 +153,6 @@
-         file(CHMOD "${wrapper}" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE
+@@ -162,9 +162,6 @@
               GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
-         set(CMAKE_${lang}_COMPILER "${wrapper}")
--        if(NOT TONIC_HOST_LIBC)
--            set(CMAKE_${lang}_COMPILER_TARGET "${TONIC_TARGET}")
--        endif()
-     endforeach()
-     set(_CMAKE_TOOLCHAIN_LOCATION "${tonic_directory}")
-     foreach(lang C CXX)
+     endif()
+     set(CMAKE_${lang}_COMPILER "${wrapper}${tonic_suffix}")
+-    if(NOT TONIC_HOST_LIBC)
+-        set(CMAKE_${lang}_COMPILER_TARGET "${TONIC_TARGET}")
+-    endif()
+ endforeach()
+ set(_CMAKE_TOOLCHAIN_LOCATION "${tonic_directory}")
+ foreach(lang C CXX)
