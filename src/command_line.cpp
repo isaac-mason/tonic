@@ -318,6 +318,9 @@ void silenceHandledOptions(CommandLine &line, const Target &target, bool linking
         if (cxx) {
             line.silence({options::OPT_stdlib_EQ});
         }
+        if (target.isDarwin) {
+            line.drop({options::OPT_ibuiltininc});
+        }
     }
     if (!linking) {
         return;
@@ -471,10 +474,13 @@ bool userProvidesFile(const CommandLine &line, const Target &target, llvm::Strin
     });
 }
 
-SystemHeaders systemHeaders(const CommandLine &line) {
+SystemHeaders systemHeaders(const CommandLine &line, const Target &target) {
     SystemHeaders headers;
     bool none = line.parsed.hasArg(options::OPT_nostdinc);
     headers.builtin = !none && !line.parsed.hasArg(options::OPT_nobuiltininc);
+    if (target.isDarwin && line.parsed.hasArg(options::OPT_ibuiltininc)) {
+        headers.builtin = line.parsed.hasFlag(options::OPT_ibuiltininc, options::OPT_nobuiltininc, false);
+    }
     headers.libc = !none && !line.parsed.hasArg(options::OPT_nostdlibinc);
     headers.cxx = headers.libc && !line.parsed.hasArg(options::OPT_nostdincxx, options::OPT_stdlibxx_isystem);
     return headers;

@@ -130,6 +130,23 @@ for target in x86_64-linux-musl x86_64-linux-gnu x86_64-macos x86_64-windows-gnu
     refuses "$target -nobuiltininc cpuid.h" "'cpuid.h' file not found" cc -target "$target" -nobuiltininc -c builtin.cpp -o header.o
 done
 
+system_folders() {
+    label=$1
+    shift
+    runs "$label" cc "$@" -c libc.cpp -o header.o -###
+    tr -d '\r' < log | grep -o '"-internal-[a-z-]*isystem" "[^"]*"'
+}
+expected=$(system_folders '-O0' -target x86_64-macos)
+for options in '-nobuiltininc -ibuiltininc' '-ibuiltininc'; do
+    # shellcheck disable=SC2086
+    [ "$(system_folders "$options" -target x86_64-macos $options)" = "$expected" ] || fail "x86_64-macos $options changes the header folders"
+done
+[ "$(system_folders '-ibuiltininc -nobuiltininc' -target x86_64-macos -ibuiltininc -nobuiltininc)" = "$(system_folders '-nobuiltininc' -target x86_64-macos -nobuiltininc)" ] ||
+    fail 'x86_64-macos -ibuiltininc -nobuiltininc differs from -nobuiltininc'
+runs 'x86_64-macos -nostdinc -ibuiltininc cpuid.h' cc -target x86_64-macos -nostdinc -ibuiltininc -c builtin.cpp -o header.o
+refuses 'x86_64-macos -nostdinc -ibuiltininc stdio.h' "'stdio.h' file not found" cc -target x86_64-macos -nostdinc -ibuiltininc -c libc.cpp -o header.o
+refuses 'x86_64-linux-musl -nobuiltininc -ibuiltininc cpuid.h' "'cpuid.h' file not found" cc -target x86_64-linux-musl -nobuiltininc -ibuiltininc -c builtin.cpp -o header.o
+
 for case in x86_64-linux-gnu:ld.lld aarch64-linux-musl:ld.lld aarch64-macos:ld64.lld x86_64-windows-gnu:ld.lld wasm32-freestanding:wasm-ld; do
     runs "${case%:*} -print-prog-name=ld" cc -target "${case%:*}" -print-prog-name=ld
     linker=$(tr -d '\r' < out)

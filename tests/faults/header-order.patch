@@ -3,7 +3,7 @@ index 7bcfbb6..7c7d445 100644
 --- a/src/driver.cpp
 +++ b/src/driver.cpp
 @@ -183,7 +183,7 @@ std::vector<std::string> systemHeaderArguments(const CommandLine &line, const Ta
-     SystemHeaders headers = systemHeaders(line);
+     SystemHeaders headers = systemHeaders(line, target);
      std::vector<std::string> added;
      auto addDirectory = [&](const std::string &directory) {
 -        added.push_back("-internal-isystem");

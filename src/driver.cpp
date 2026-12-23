@@ -181,7 +181,7 @@ void clearHostEnvironment() {
 }
 
 std::vector<std::string> systemHeaderArguments(const CommandLine &line, const Target &target, const Sysroot &sysroot, bool cxx) {
-    SystemHeaders headers = systemHeaders(line);
+    SystemHeaders headers = systemHeaders(line, target);
     std::vector<std::string> added;
     auto addDirectory = [&](const std::string &directory) {
         added.push_back("-internal-isystem");
