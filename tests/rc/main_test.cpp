@@ -62,6 +62,45 @@ TEST("rcMain no-preprocess compile") {
     rmdir(dir.c_str());
 }
 
+TEST("rcMain names an unsupported code page") {
+    char dir_template[] = "tonic_rc_main_test_XXXXXX";
+    char *dir_ptr = mkdtemp(dir_template);
+    EXPECT_EQ(true, dir_ptr != nullptr);
+    if (dir_ptr == nullptr) return;
+    std::string dir(dir_ptr);
+    std::string input = dir + "/x.rc";
+    std::string output = dir + "/x.res";
+    for (const char *page : {"ibm037 (id=37)", "shift_jis (id=932)", "windows1250 (id=1250)", "utf7 (id=65000)"}) {
+        std::string number(std::strchr(page, '=') + 1);
+        number.pop_back();
+        writeFile(input, "#pragma code_page(" + number + ")\n1 RCDATA { 1 }\n");
+        std::fflush(stderr);
+        int saved = dup(STDERR_FILENO);
+        std::FILE *capture = std::tmpfile();
+        EXPECT_EQ(true, capture != nullptr);
+        if (capture == nullptr || saved < 0) return;
+        dup2(fileno(capture), STDERR_FILENO);
+        int rc = runRc({
+            "rc", "--zig-lib=" + dir, "/:auto-includes", "none",
+            "/:no-preprocess", "/fo", output, "--", input,
+        });
+        std::fflush(stderr);
+        dup2(saved, STDERR_FILENO);
+        close(saved);
+        std::rewind(capture);
+        std::string printed;
+        char buf[4096];
+        size_t n;
+        while ((n = std::fread(buf, 1, sizeof(buf), capture)) > 0) printed.append(buf, n);
+        std::fclose(capture);
+        EXPECT_EQ(1, rc);
+        EXPECT_EQ(true, printed.find("unsupported code page '" + std::string(page)) != std::string::npos);
+    }
+    std::remove(input.c_str());
+    std::remove(output.c_str());
+    rmdir(dir.c_str());
+}
+
 TEST("rcMain missing input fails") {
     std::fflush(stderr);
     int saved = dup(STDERR_FILENO);

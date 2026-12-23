@@ -79,6 +79,7 @@ piece-environment | any | python3 -B tests/pieces.py "$work/build/test-bin/piece
 windows-gprof | any | TONIC_RUNTIMES=gprof TONIC_RUNTIMES_TARGETS=x86_64-windows-gnu tests/runtimes.sh "$tonic" "$work/runtimes" | x86_64-windows-gnu gprof failed(accepted)
 loop-detect-name | any | TONIC_RUNTIMES=loop-detect TONIC_RUNTIMES_TARGETS=x86_64-linux-musl tests/runtimes.sh "$tonic" "$work/runtimes" | x86_64-linux-musl loop-detect failed(accepted)
 missing-runtime | any | TONIC_RUNTIMES=memory TONIC_RUNTIMES_TARGETS=x86_64-linux-musl tests/runtimes.sh "$tonic" "$work/runtimes" | x86_64-linux-musl memory failed(accepted)
+code-page-name | any | tests/rc.sh "$tonic" | true == printed.find("unsupported code page '" + std::string(page)) != std::string::npos
 full-disk | any | tests/small-disk.sh "$tonic" | import_library, glibc_stubs, combined_database
 asan-macos-new | aarch64-macos | TONIC_ASAN_TARGETS=aarch64-macos tests/asan.sh "$tonic" "$work/asan" | aarch64-macos mismatch failed(0)
 asan-macos-exports | aarch64-macos | TONIC_ASAN_TARGETS=aarch64-macos tests/asan.sh "$tonic" "$work/asan" | aarch64-macos mismatch failed(0)

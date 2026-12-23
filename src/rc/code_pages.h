@@ -333,6 +333,8 @@ enum class CodePage : uint16_t {
     utf7 = 65000, // utf-7    Unicode (UTF-7)
 };
 
+std::string_view codePageName(CodePage code_page);
+
 bool isSupported(CodePage code_page);
 
 enum class GetByIdentifierError { Ok, InvalidCodePage };
