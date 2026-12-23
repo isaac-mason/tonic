@@ -10,6 +10,14 @@ cat > "$work/CMakeLists.txt" <<'EOF'
 cmake_minimum_required(VERSION 3.24)
 project(archive C)
 add_library(member OBJECT member.c)
+set(members)
+foreach(index RANGE 1 600)
+    list(APPEND members "a member with a long name.txt")
+endforeach()
+file(WRITE "${CMAKE_BINARY_DIR}/a member with a long name.txt" member)
+foreach(sign % & ^)
+    execute_process(COMMAND "${CMAKE_AR}" qc "long ${sign}PATH${sign}.a" ${members} WORKING_DIRECTORY "${CMAKE_BINARY_DIR}" COMMAND_ERROR_IS_FATAL ANY)
+endforeach()
 add_library(regular STATIC $<TARGET_OBJECTS:member>)
 add_custom_target(custom ALL
     COMMAND "${CMAKE_AR}" qcs "custom library.a" $<TARGET_OBJECTS:member>
@@ -23,4 +31,8 @@ cmake -G Ninja -S "$work" -B "$work/build directory" \
 cmake --build "$work/build directory"
 for library in "custom library.a" libregular.a; do
     "$tonic" ar t "$work/build directory/$library" | grep -Fq 'member.c.o'
+done
+for sign in % '&' '^'; do
+    count=$("$tonic" ar t "$work/build directory/long ${sign}PATH$sign.a" | grep -c 'a member with a long name.txt')
+    [ "$count" = 600 ] || { echo "cmake-ar: long ${sign}PATH$sign.a holds $count members" >&2; exit 1; }
 done
