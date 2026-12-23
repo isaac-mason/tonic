@@ -462,6 +462,9 @@ find_library(MACHINE tonic_machine)
 if(tonic_machine_FOUND OR MACHINE)
     message(SEND_ERROR "found this machine's ${tonic_machine_DIR} ${MACHINE}")
 endif()
+if(CMAKE_OSX_SYSROOT AND NOT SDK)
+    message(SEND_ERROR "compiles with ${CMAKE_OSX_SYSROOT}, but no SDK was named")
+endif()
 foreach(name ZLIB_LIBRARY ZLIB_INCLUDE_DIR CORE_FOUNDATION CORE_FOUNDATION_HEADER)
     set(place "${SDK}")
     if(name MATCHES ZLIB)
@@ -493,6 +496,7 @@ EOF
     named=$(xcrun -sdk macosx --show-sdk-path)
     for target in aarch64-macos x86_64-macos; do
         finds_sdk none "$target" ""
+        SDKROOT=$sdk finds_sdk SDKROOT "$target" ""
         finds_sdk path "$target" "" -DCMAKE_OSX_SYSROOT="$sdk" -DSDK="$sdk" -DZLIB="$sdk"
         finds_sdk name "$target" "" -DCMAKE_OSX_SYSROOT=macosx -DSDK="$named" -DZLIB="$named"
     done
