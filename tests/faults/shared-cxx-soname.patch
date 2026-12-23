@@ -1,0 +1,10 @@
+diff --git a/src/pieces/cxx.cpp b/src/pieces/cxx.cpp
+--- a/src/pieces/cxx.cpp
++++ b/src/pieces/cxx.cpp
+@@ -155,5 +155,5 @@
+             flags.push_back("-Wl,-install_name,@rpath/" + output);
+         } else {
+-            flags.push_back("-Wl,-soname," + output);
++            flags.push_back("-Wl,-soname,libc++.so.1");
+             flags.push_back("-Wl,-z,defs");
+         }

@@ -1,0 +1,10 @@
+diff --git a/src/pieces/registry.cpp b/src/pieces/registry.cpp
+--- a/src/pieces/registry.cpp
++++ b/src/pieces/registry.cpp
+@@ -175,5 +175,5 @@
+             return false;
+     } else if (target.libc == Libc::Glibc) {
+-        if (!addPieces({"libgcc_s.so"}))
++        if (!addPieces({"libunwind.a"}))
+             return false;
+         std::vector<std::string> stubs;

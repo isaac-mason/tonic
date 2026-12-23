@@ -141,3 +141,8 @@ windows-cache-readers | windows | "$python" -B tests/cache.py "$work/build/test-
 windows-piece-response | windows | "$python" -B tests/pieces.py "$work/build/test-bin/piece-runner$extension" --tonic "$tonic" | FAIL test_response_file: piece runner failed (1)
 cmake-tool-folder | windows | tests/cmake-checks.sh "$tonic" | $native: tonic in '100% a%PATH%b' does not build a library and a resource
 shared-cxx | x86_64-linux | tests/shared-cxx.sh "$tonic" "$work/build/test-bin/piece-runner" "$(mktemp -d "$work/shared.XXXXXX")" x86_64-linux-gnu | missing piece libc++_shared.so
+shared-cxx-visibility | x86_64-linux | tests/shared-cxx.sh "$tonic" "$work/build/test-bin/piece-runner" "$(mktemp -d "$work/shared.XXXXXX")" x86_64-linux-gnu | hidden exception interface
+shared-cxx-soname | x86_64-linux | tests/shared-cxx.sh "$tonic" "$work/build/test-bin/piece-runner" "$(mktemp -d "$work/shared.XXXXXX")" x86_64-linux-gnu | wrong shared soname
+shared-cxx-install-name | x86_64-linux | tests/shared-cxx.sh "$tonic" "$work/build/test-bin/piece-runner" "$(mktemp -d "$work/shared.XXXXXX")" x86_64-macos | wrong shared install name
+shared-cxx-unwinder | x86_64-linux | tests/shared-cxx.sh "$tonic" "$work/build/test-bin/piece-runner" "$(mktemp -d "$work/shared.XXXXXX")" x86_64-linux-gnu | wrong glibc unwinder
+shared-cxx-private | x86_64-linux | tests/shared-cxx.sh "$tonic" "$work/build/test-bin/piece-runner" "$(mktemp -d "$work/shared.XXXXXX")" x86_64-linux-gnu | private exception runtime in libboundary.so

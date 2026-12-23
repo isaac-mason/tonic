@@ -1,0 +1,10 @@
+diff --git a/src/pieces/cxx.cpp b/src/pieces/cxx.cpp
+--- a/src/pieces/cxx.cpp
++++ b/src/pieces/cxx.cpp
+@@ -34,5 +34,5 @@
+          })
+         flags.push_back(flag);
+-    if (!shared) {
++    if (!shared || target.libc == Libc::Glibc) {
+         flags.push_back("-D_LIBCXXABI_DISABLE_VISIBILITY_ANNOTATIONS");
+         flags.push_back("-D_LIBCPP_DISABLE_VISIBILITY_ANNOTATIONS");

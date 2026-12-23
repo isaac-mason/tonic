@@ -34,4 +34,8 @@ run() {
 run cache "$here/cache.py" "$3/bin/cache-test$extension"
 run pieces "$here/pieces.py" "$3/bin/piece-runner$extension"
 run pieces-tonic "$here/pieces.py" "$3/bin/piece-runner$extension" --tonic "$1"
+"$here/shared-cxx.sh" "$1" "$3/bin/piece-runner$extension" "$3/shared-cxx" >&2 || failed=1
+if [ "$host_os" = linux ] && [ "$host_arch" = x86_64 ]; then
+    "$here/shared-cxx/mixed.sh" "$1" "$3/mixed" >&2 || failed=1
+fi
 exit $failed

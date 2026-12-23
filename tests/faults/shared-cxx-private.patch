@@ -1,0 +1,14 @@
+diff --git a/src/link.cpp b/src/link.cpp
+--- a/src/link.cpp
++++ b/src/link.cpp
+@@ -188,4 +188,10 @@
+         }
+     }
++    if (target.libc == Libc::Glibc && options.shared && options.libc) {
++        std::string abi;
++        if (!resolve("libc++abi.a", abi))
++            return 1;
++        leading.push_back(abi);
++    }
+     if (cxx && target.libc != Libc::None) {
+         for (const char *name : {"libc++abi.a", "libc++.a"}) {

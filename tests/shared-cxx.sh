@@ -44,6 +44,7 @@ check() (
     case $target in
     *linux*)
         copy_piece libc++_shared.so
+        export LC_ALL=C
         readelf -d libc++_shared.so > dynamic
         grep -F 'Library soname: [libc++_shared.so]' dynamic || { echo "wrong shared soname"; exit 1; }
         readelf --dyn-syms -W libc++_shared.so > exports
@@ -75,6 +76,9 @@ check() (
             nm -gU libc++_shared.dylib > exports
             otool -D libc++_shared.dylib > install-name
         else
+            if ! command -v llvm-nm >/dev/null; then
+                PATH=/usr/lib/llvm-18/bin:$PATH
+            fi
             llvm-nm -gU libc++_shared.dylib > exports
             llvm-objdump --macho --dylib-id libc++_shared.dylib > install-name
         fi
