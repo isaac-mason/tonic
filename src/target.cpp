@@ -5,7 +5,6 @@
 #include "llvm/Support/VersionTuple.h"
 #include "llvm/TargetParser/Triple.h"
 
-#include <stdlib.h>
 #include <vector>
 
 namespace {
@@ -28,8 +27,7 @@ bool parseNumber(const std::string &text, unsigned &value) {
     if (text.empty() || text.find_first_not_of("0123456789") != std::string::npos) {
         return false;
     }
-    value = static_cast<unsigned>(strtoul(text.c_str(), nullptr, 10));
-    return true;
+    return !llvm::StringRef(text).getAsInteger(10, value);
 }
 
 bool parseArch(const std::string &text, Arch &arch) {

@@ -216,6 +216,7 @@ actual=$(triple_of -target arm64-apple-darwin23 -mmacosx-version-min=12.0)
 actual=$(MACOSX_DEPLOYMENT_TARGET=12.0 && export MACOSX_DEPLOYMENT_TARGET && triple_of -target arm64-apple-darwin23)
 [ "$actual" = "$expected" ] || fail "arm64-apple-darwin23 with MACOSX_DEPLOYMENT_TARGET=12.0 gives $actual"
 runs 'x86_64-unknown-linux-gnu.2.28' cc -target x86_64-unknown-linux-gnu.2.28 -c empty.c -o empty.o
+refuses 'x86_64-linux-gnu.4294967298.31' "'4294967298.31' is not a glibc version" cc -target x86_64-linux-gnu.4294967298.31 -c empty.c -o empty.o
 refuses 'x86_64-unknown-linux-gnu.9.99' 'glibc 9.99' cc -target x86_64-unknown-linux-gnu.9.99 -c empty.c -o empty.o
 while read -r name expected; do
     echo _WIN32_WINNT > winnt.c

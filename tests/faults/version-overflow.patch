@@ -1,0 +1,22 @@
+diff --git a/src/target.cpp b/src/target.cpp
+index 3b33de9..66284ce 100644
+--- a/src/target.cpp
++++ b/src/target.cpp
+@@ -5,6 +5,7 @@
+ #include "llvm/Support/VersionTuple.h"
+ #include "llvm/TargetParser/Triple.h"
+ 
++#include <stdlib.h>
+ #include <vector>
+ 
+ namespace {
+@@ -27,7 +28,8 @@ bool parseNumber(const std::string &text, unsigned &value) {
+     if (text.empty() || text.find_first_not_of("0123456789") != std::string::npos) {
+         return false;
+     }
+-    return !llvm::StringRef(text).getAsInteger(10, value);
++    value = static_cast<unsigned>(strtoul(text.c_str(), nullptr, 10));
++    return true;
+ }
+ 
+ bool parseArch(const std::string &text, Arch &arch) {
