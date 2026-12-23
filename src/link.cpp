@@ -165,12 +165,7 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
     };
 
     std::string compilerRuntime;
-    std::string compilerRuntimeError;
-    PieceRequest compilerRuntimeRequest{"libcompiler_rt.a", target, pic, options.pie, options.dynamic};
-    if (options.compilerRuntime &&
-        !resolvePiece(session, sysroot, compilerRuntimeRequest, compilerRuntime, compilerRuntimeError) &&
-        compilerRuntimeError.rfind("tonic: missing ", 0) != 0) {
-        llvm::errs() << compilerRuntimeError << "\n";
+    if (options.compilerRuntime && !resolve("libcompiler_rt.a", compilerRuntime)) {
         return 1;
     }
 
@@ -301,7 +296,7 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
         trailing.push_back("-L" + sysroot.libc + (target.libc == Libc::Musl ? "/musl/empty" : "/glibc/empty"));
     }
 
-    if (!compilerRuntime.empty() && (request.dryRun || llvm::sys::fs::exists(compilerRuntime))) {
+    if (!compilerRuntime.empty()) {
         addLibrary(compilerRuntime);
     }
 

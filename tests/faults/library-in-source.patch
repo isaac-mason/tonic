@@ -10,6 +10,6 @@ index 92f3d6c..5229e3b 100644
 -        trailing.push_back("-L" + sysroot.libc + (target.libc == Libc::Musl ? "/musl/empty" : "/glibc/empty"));
 -    }
 -
-     if (!compilerRuntime.empty() && (request.dryRun || llvm::sys::fs::exists(compilerRuntime))) {
+     if (!compilerRuntime.empty()) {
          addLibrary(compilerRuntime);
      }
