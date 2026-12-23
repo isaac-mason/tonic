@@ -1,7 +1,7 @@
 diff --git a/cmake/tonic.cmake b/cmake/tonic.cmake
 --- a/cmake/tonic.cmake
 +++ b/cmake/tonic.cmake
-@@ -166,7 +166,3 @@
+@@ -169,7 +169,3 @@
          set(CMAKE_${lang}_COMPILER_TARGET "${TONIC_TARGET}")
      endif()
  endforeach()

@@ -1,7 +1,7 @@
 diff --git a/cmake/tonic.cmake b/cmake/tonic.cmake
 --- a/cmake/tonic.cmake
 +++ b/cmake/tonic.cmake
-@@ -162,9 +162,6 @@
+@@ -165,9 +165,6 @@
               GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
      endif()
      set(CMAKE_${lang}_COMPILER "${wrapper}${tonic_suffix}")

@@ -40,7 +40,7 @@ endfunction()
 
 foreach(tool AR RANLIB OBJCOPY DLLTOOL)
     string(TOLOWER "${tool}" name)
-    if(NOT CMAKE_${tool} MATCHES "/CMakeFiles/tonic-${name}(\\.cmd)?$")
+    if(NOT CMAKE_${tool} MATCHES "/CMakeFiles/tonic-${name}(\\.exe)?$")
         message(SEND_ERROR "${TONIC_TARGET}: CMAKE_${tool} is ${CMAKE_${tool}}")
     endif()
 endforeach()
@@ -418,6 +418,29 @@ EOF
     for target in "$native" "$crossed"; do
         configures packages "$target" "" -DFOUND="tonic_variable;tonic_environment;tonic_named" -DHIDDEN="$machine"
         configures folder "$target" "$config/library/lib/pkgconfig" -DFOUND=tonic_library
+    done
+fi
+if [ "$host_os" = windows ]; then
+    mkdir -p "$work/moved"
+    printf 'cmake_minimum_required(VERSION 3.24)\nproject(moved C RC)\nadd_library(answer STATIC answer.c)\nadd_executable(moved main.c resource.rc)\ntarget_link_libraries(moved answer)\n' > "$work/moved/CMakeLists.txt"
+    echo 'int answer(void) { return 0; }' > "$work/moved/answer.c"
+    echo 'int answer(void); int main(void) { return answer(); }' > "$work/moved/main.c"
+    echo '1 RCDATA { "resource" }' > "$work/moved/resource.rc"
+    count=0
+    for folder in '100% a%PATH%b' 'my tools é 空 т'; do
+        count=$((count + 1))
+        mkdir -p "$work/$folder"
+        cp "$tonic" "$(dirname "$tonic")/ld.lld.exe" "$work/$folder/"
+        cp -R "$(dirname "$tonic")/lib" "$work/$folder/lib"
+        if cmake -G Ninja -S "$work/moved" -B "$work/moved/$count" -DCMAKE_TOOLCHAIN_FILE="$root/cmake/tonic.cmake" \
+            -DTONIC_EXECUTABLE="$work/$folder/$(basename "$tonic")" -DTONIC_TARGET="$native" > "$work/log" 2>&1 &&
+            cmake --build "$work/moved/$count" >> "$work/log" 2>&1 && "$work/moved/$count/moved.exe"; then
+            echo "$native: tonic in '$folder' builds a library and a resource"
+        else
+            failed=1
+            cat "$work/log" >&2
+            echo "$native: tonic in '$folder' does not build a library and a resource"
+        fi
     done
 fi
 exit $failed

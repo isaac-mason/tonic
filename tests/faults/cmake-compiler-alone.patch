@@ -1,7 +1,7 @@
 diff --git a/cmake/tonic.cmake b/cmake/tonic.cmake
 --- a/cmake/tonic.cmake
 +++ b/cmake/tonic.cmake
-@@ -141,32 +141,3 @@
+@@ -144,32 +144,3 @@
  if(tonic_system STREQUAL "Generic" AND NOT DEFINED CMAKE_TRY_COMPILE_TARGET_TYPE)
      set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
  endif()
