@@ -37,6 +37,12 @@ inline void write_file(const fs::path &path, const std::string &data) {
     std::ofstream out(path, std::ios::binary | std::ios::trunc);
     if (!out) fatal("unable to create '" + path.string() + "'");
     out.write(data.data(), static_cast<std::streamsize>(data.size()));
+    out.close();
+    if (!out) fatal("unable to write '" + path.string() + "'");
+}
+
+inline void write_output(const std::string &data) {
+    if (std::fwrite(data.data(), 1, data.size(), stdout) != data.size() || std::fflush(stdout) != 0) fatal("unable to write the output");
 }
 
 inline bool copy_file_over(const fs::path &from, const fs::path &to) {

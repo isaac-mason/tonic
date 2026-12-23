@@ -214,12 +214,12 @@ private:
             return true;
         }
         size_t take = std::min<uint64_t>(remaining_, available());
-        if (kind_ == Kind::Regular && file_) std::fwrite(pending_.data() + position_, 1, take, file_);
+        if (file_ && std::fwrite(pending_.data() + position_, 1, take, file_) != take) fatal("unable to write '" + relative_ + "'");
         if (kind_ == Kind::Link) target_.append(pending_.data() + position_, take);
         position_ += take;
         remaining_ -= take;
         if (remaining_ > 0) return false;
-        if (file_) std::fclose(file_);
+        if (file_ && std::fclose(file_) != 0) fatal("unable to write '" + relative_ + "'");
         file_ = nullptr;
         if (kind_ == Kind::Link && selected_) {
             fs::path path = output_ / relative_;

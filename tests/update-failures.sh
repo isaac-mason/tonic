@@ -462,6 +462,46 @@ c++ -std=c++17 tools/update_mingw.cpp -o windows/update_mingw
     exit "$status"
 ) || failed=1
 
+mkdir full
+cat > full/write_file.cpp <<'EOF'
+#include "tool_support.h"
+int main(int, char **argv) {
+    tool::write_file(argv[1], std::string(1 << 16, 'x'));
+    if (argv[2]) tool::write_output(std::string(1 << 16, 'x'));
+}
+EOF
+c++ -std=c++17 -I"$source_root/tools" full/write_file.cpp -o full/write_file
+cc -c -I"$source_root/tools/vendor/xz" "$source_root/tools/vendor/puff/puff.c" -o full/puff.o
+cc -c -I"$source_root/tools/vendor/xz" "$source_root/tools/vendor/xz/standalone.c" -o full/xz.o
+c++ -std=c++17 -I"$source_root/tools/vendor/xz" "$source_root/tools/extract_pkg.cpp" full/puff.o full/xz.o -o full/extract_pkg
+python3 -B - full/fixture.pkg <<'EOF'
+import lzma, struct, sys, zlib
+def entry(name, data):
+    path = name.encode() + b"\0"
+    return b"070707" + b"0" * 12 + b"%06o" % 0o100644 + b"0" * 35 + b"%06o%011o" % (len(path), len(data)) + path + data
+chunk = lzma.compress(entry("sdk/file.h", b"x" * 65536) + entry("TRAILER!!!", b""), check=lzma.CHECK_CRC32)
+payload = b"pbzx" + struct.pack(">QQQ", 1 << 24, 0, len(chunk)) + chunk
+table = b"<xar><file><name>Payload</name><offset>0</offset><length>%d</length></file></xar>" % len(payload)
+packed = zlib.compress(table)
+with open(sys.argv[1], "wb") as package:
+    package.write(b"xar!" + struct.pack(">HHQQI", 28, 1, len(packed), len(table), 0) + packed + payload)
+EOF
+full/extract_pkg full/fixture.pkg full/out sdk
+[ "$(wc -c < full/out/file.h)" -eq 65536 ]
+rejects_full_disk() {
+    label=$1
+    shift
+    if (trap '' XFSZ; ulimit -f 8; "$@") > full/stdout 2> log || ! grep -q "unable to write" log; then
+        echo "$label: a full disk was lost" >&2
+        cat log >&2
+        failed=1
+    fi
+}
+rejects_full_disk write_file full/write_file full/written
+full/write_file full/written
+rejects_full_disk write_output full/write_file /dev/null output
+rejects_full_disk extract_pkg full/extract_pkg full/fixture.pkg full/cut sdk
+
 # A source that exists but cannot be copied must not preserve a stale header.
 c++ -std=c++17 tools/update_glibc.cpp -o build/tools/update_glibc
 mkdir -p source/header.h lib/libc/glibc/include
