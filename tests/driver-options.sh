@@ -359,6 +359,13 @@ for option in -O0 -r -dynamiclib; do
     refuses "aarch64-macos -static-libgcc $option" "unsupported option '-static-libgcc'" cc -target aarch64-macos -static-libgcc "$option" helper.c -o helper
 done
 prints_refusal "unsupported option '-static-libgcc'" -target x86_64-macos -static-libgcc
+for option in -nostdlib -nodefaultlibs -static -c; do
+    runs "aarch64-macos -static-libgcc $option" cc -target aarch64-macos -static-libgcc "$option" -### helper.c -o helper
+    grep -q "argument unused during compilation: '-static-libgcc'" log || fail "aarch64-macos -static-libgcc $option does not say it is unused"
+done
+prints_refusal 'Profiling with -pg is not supported' -target x86_64-linux-musl -pg
+prints_refusal 'MemorySanitizer is not supported' -target x86_64-linux-gnu -fsanitize=memory
+prints_refusal 'AddressSanitizer is not supported' -target aarch64-windows-gnu -fsanitize=address
 for target in x86_64-linux-gnu x86_64-windows-gnu; do
     refuses "$target -rtlib=unknown" "invalid runtime library name in argument '-rtlib=unknown'" cc -target "$target" -rtlib=unknown main.c -o main
     refuses "$target -unwindlib=unknown" "invalid unwind library name in argument '-unwindlib=unknown'" cc -target "$target" -unwindlib=unknown main.c -o main
