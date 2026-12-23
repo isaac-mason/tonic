@@ -2,6 +2,7 @@
 set -eu
 
 tonic=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
+. "$(dirname "$0")/host.sh"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cd "$work"
@@ -59,5 +60,52 @@ for arch in x86_64 aarch64; do
 done
 for target in x86_64-windows-gnu aarch64-windows-gnu wasm32-freestanding wasm64-freestanding; do
     check '' cc -target "$target" -rtlib=platform -unwindlib=libunwind main.c
+done
+cat > throw.cpp <<'CPP'
+#include <string>
+int main() {
+    try {
+        throw std::string("caught");
+    } catch (const std::string &message) {
+        return message != "caught";
+    }
+}
+CPP
+
+mingw_link() {
+    mode=$1
+    source=$2
+    shift 2
+    label="$target $mode $*"
+    if ! "$tonic" "$mode" -target "$target" "$@" "$source" -o pair.exe > out 2> log; then
+        echo "library-pairs: $label failed to link: $(head -n 1 log)" >&2
+        failed=1
+    elif [ "$target" = "$host_arch-$host_os-gnu" ]; then
+        if ./pair.exe; then
+            echo "library-pairs: $label ran"
+        else
+            echo "library-pairs: $label failed to run" >&2
+            failed=1
+        fi
+    fi
+}
+
+for target in x86_64-windows-gnu aarch64-windows-gnu; do
+    for mode in cc c++; do
+        case $mode in
+            cc) source=main.c ;;
+            c++) source=throw.cpp ;;
+        esac
+        mingw_link "$mode" "$source" -rtlib=libgcc -unwindlib=libunwind
+        mingw_link "$mode" "$source" -rtlib=libgcc -unwindlib=unknown
+        mingw_link "$mode" "$source" -rtlib=platform -unwindlib=unknown
+    done
+    for name in '' libgc; do
+        check "invalid runtime library name" cc -target "$target" -rtlib=libgcc "-rtlib=$name" -unwindlib=unknown main.c
+    done
+    for name in libc++ libstdc++ platform; do
+        check "invalid unwind library name" c++ -target "$target" -unwindlib=unknown "-stdlib=$name" main.cpp
+    done
+    check "invalid unwind library name" cc -target "$target" -rtlib=platform -rtlib=compiler-rt -unwindlib=unknown main.c
 done
 exit "$failed"
