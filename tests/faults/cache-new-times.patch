@@ -1,0 +1,12 @@
+diff --git a/src/cache.cpp b/src/cache.cpp
+--- a/src/cache.cpp
++++ b/src/cache.cpp
+@@ -1702,7 +1702,7 @@
+         if (result == CheckResult::Hit) {
+             impl->lastResult = result;
+             impl->state = Impl::State::Hit;
+-            if (impl->statsChanged && impl->lock.exclusive && !writeManifest(error))
++            if (false && impl->statsChanged && impl->lock.exclusive && !writeManifest(error))
+                 llvm::errs() << "warning: " << error << "\n";
+             if (wantSharedLock) {
+                 if (!downgradeToShared(error))

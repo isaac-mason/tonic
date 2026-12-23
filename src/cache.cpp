@@ -1217,6 +1217,7 @@ struct Manifest::Impl {
     std::vector<FileRecord> inputRecords;
     std::vector<FileRecord> files;
     std::vector<ManifestOutput> outputRecords;
+    bool statsChanged = false;
     State state = State::Input;
     CheckResult lastResult = CheckResult::InvalidManifest;
     std::string manifestPath;
@@ -1244,6 +1245,8 @@ struct Manifest::Impl {
     }
 
     void setStat(FileRecord &record, const PathStat &stat) {
+        const uint64_t inode = record.inode;
+        const int64_t mtime = record.mtime;
         record.size = stat.size;
         record.inode = stat.inode;
         record.mtime = stat.mtime;
@@ -1251,6 +1254,7 @@ struct Manifest::Impl {
             record.mtime = 0;
             record.inode = 0;
         }
+        statsChanged |= record.inode != inode || record.mtime != mtime;
     }
 
     void hashFromMetadata(FileRecord &record) {
@@ -1356,6 +1360,7 @@ struct Manifest::Impl {
     bool checkLocked(CheckResult &result, std::string &error) {
         files = inputRecords;
         outputRecords.clear();
+        statsChanged = false;
         result = CheckResult::InvalidManifest;
 
         llvm::sys::fs::file_status manifestStatus;
@@ -1697,6 +1702,8 @@ bool Manifest::check(bool wantSharedLock, std::string &error) {
         if (result == CheckResult::Hit) {
             impl->lastResult = result;
             impl->state = Impl::State::Hit;
+            if (impl->statsChanged && impl->lock.exclusive && !writeManifest(error))
+                llvm::errs() << "warning: " << error << "\n";
             if (wantSharedLock) {
                 if (!downgradeToShared(error))
                     return false;

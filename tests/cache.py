@@ -685,6 +685,31 @@ def test_runtimes_are_not_pruned():
             check(all(os.path.isfile(os.path.join(path, name)) for path in kept), "pruned %s, which a program loads" % name)
 
 
+def test_new_times_are_recorded():
+    with tempfile.TemporaryDirectory() as temp:
+        root = os.path.join(temp, "cache")
+        count = os.path.join(temp, "count")
+        source = os.path.join(temp, "source.c")
+        with open(source, "w", encoding="utf-8") as handle:
+            handle.write("source\n")
+        age(source, 2)
+        args = ["--file", source, "--write", "out=times", "--output", "out", "--count", count]
+        first, _ = run_get(root, args)
+        directory = os.path.join(root, "h")
+        manifest = os.path.join(directory, [name for name in os.listdir(directory) if name != "timestamp"][0])
+
+        def contents():
+            with open(manifest, "rb") as handle:
+                return handle.read()
+
+        built = contents()
+        age(source, 1)
+        check(run_get(root, args)[0] == first and read_count(count) == 1, "touched input rebuilt")
+        touched = contents()
+        check(touched != built, "the new time of an unchanged input was not recorded")
+        check(run_get(root, args)[0] == first and contents() == touched, "an unchanged input was recorded again")
+
+
 def test_manifest_replaced_while_waiting():
     if os.name != "posix":
         return
@@ -721,6 +746,7 @@ TESTS = [
     test_read_only_cache,
     test_pruning,
     test_runtimes_are_not_pruned,
+    test_new_times_are_recorded,
     test_manifest_replaced_while_waiting,
 ]
 
