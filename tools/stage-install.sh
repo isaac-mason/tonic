@@ -47,6 +47,13 @@ mkdir -p "$libc_output/include" "$libc_output/darwin" "$libc_output/glibc" "$lib
 for directory in $headers; do
     cp -R "$libc_source/include/$directory" "$libc_output/include/$directory"
 done
+for library in c m rt pthread util resolv dl crypt xnet; do
+    for libc in musl glibc; do
+        case $libc-$library in glibc-crypt | glibc-xnet) continue ;; esac
+        mkdir -p "$libc_output/$libc/empty"
+        printf '!<arch>\n' > "$libc_output/$libc/empty/lib$library.a"
+    done
+done
 cp -R "$libc_source/darwin/usr" "$libc_output/darwin/usr"
 cp "$libc_source/darwin/libSystem.tbd" "$libc_output/darwin/libSystem.tbd"
 cp "$libc_source/glibc/abilists" "$libc_output/glibc/abilists"

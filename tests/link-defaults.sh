@@ -637,6 +637,32 @@ named_files() {
     [ "$named" = libpthread.so ] || fail "$arch-linux-gnu.2.34 -print-file-name=libpthread.so names $named"
 }
 
+named_in_source() {
+    printf '#pragma comment(lib, "%s")\nint main(void) { return 0; }\n' "$1" > named.c
+}
+libraries_in_source() {
+    target=$1
+    shift
+    for library in "$@"; do
+        named_in_source "$library"
+        links "$target pragma $library" cc -target "$target" named.c -o named
+        links "$target -l$library" cc -target "$target" main.c "-l$library" -o named
+    done
+    echo 'double cos(double); volatile double angle; void _start(void) { angle = cos(angle); for (;;) {} }
+#pragma comment(lib, "m")' > cosine.c
+    links "$target pragma m and cos" cc -target "$target" -nostartfiles cosine.c -o cosine
+    named_in_source m
+    refuses "$target pragma m -nostdlib" 'dependent library specifier: m' cc -target "$target" -nostdlib named.c -o named
+    for library in stdc++ missing; do
+        named_in_source "$library"
+        refuses "$target pragma $library" "dependent library specifier: $library" cc -target "$target" named.c -o named
+    done
+    mkdir own
+    "$tonic" cc -target "$target" -c helper.c -o helper.o
+    "$tonic" ar rcs own/libm.a helper.o
+    { echo '#pragma comment(lib, "m")'; cat use_helper.c; } > named.c
+    links "$target pragma m and a library of the user" cc -target "$target" named.c -Lown -o named
+}
 temporary_folder() {
     links "$1 object" cc -target "$1" -c main.c -o main.o
     links "$1" cc -target "$1" main.o -o main
@@ -712,6 +738,8 @@ for arch in x86_64 aarch64; do
     for target in "$arch-linux-musl" "$arch-linux-gnu" "$arch-macos" "$arch-windows-gnu"; do check file_names "$target"; done
     check named_files "$arch"
 done
+for target in x86_64-linux-musl aarch64-linux-musl; do check libraries_in_source "$target" c m rt pthread util resolv dl crypt xnet; done
+for target in x86_64-linux-gnu x86_64-linux-gnu.2.28 aarch64-linux-gnu; do check libraries_in_source "$target" c m rt pthread util resolv dl; done
 for target in x86_64-linux-musl x86_64-linux-gnu aarch64-macos x86_64-windows-gnu; do check temporary_folder "$target"; done
 check other_names
 check import_library_alone

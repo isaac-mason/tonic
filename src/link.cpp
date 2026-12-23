@@ -291,6 +291,10 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
         break;
     }
 
+    if (options.libc && (target.libc == Libc::Musl || target.libc == Libc::Glibc)) {
+        trailing.push_back("-L" + sysroot.libc + (target.libc == Libc::Musl ? "/musl/empty" : "/glibc/empty"));
+    }
+
     if (!compilerRuntime.empty() && (request.dryRun || llvm::sys::fs::exists(compilerRuntime))) {
         addLibrary(compilerRuntime);
     }
