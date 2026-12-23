@@ -1938,6 +1938,7 @@ bool Cache::getOrBuild(const std::vector<CacheInput> &inputs, const CacheBuilder
         Manifest manifest;
         if (!manifest.init(*this, error))
             return false;
+        manifest.addUint(llvm::sys::Process::getProcessId());
         for (const CacheInput &input : inputs) {
             switch (input.kind) {
             case CacheInput::Kind::FixedBytes:

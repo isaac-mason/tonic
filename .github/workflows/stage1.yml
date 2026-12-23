@@ -1,22 +1,69 @@
 name: stage1
-
 on:
   workflow_dispatch:
-    inputs:
-      llvm:
-        description: Build LLVM from source, or take it from the newest stage 1 run that did, on main or this branch
-        type: choice
-        options:
-          - build
-          - prebuilt
-        default: build
-
 permissions:
   contents: read
   actions: read
-
 jobs:
-  build:
-    uses: ./.github/workflows/build.yml
-    with:
-      llvm: ${{ inputs.llvm }}
+  features:
+    name: ${{ matrix.host }} / features
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { host: x86_64-linux, runner: ubuntu-24.04 }
+          - { host: x86_64-windows, runner: windows-2025 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TONIC_REAL_SECONDS: 20
+      GIT_CONFIG_COUNT: 2
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: "false"
+      GIT_CONFIG_KEY_1: core.longpaths
+      GIT_CONFIG_VALUE_1: "true"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Fetch tonic and the cache-reuse compiler
+        id: fetch
+        run: |
+          mkdir -p dist/tree results fault
+          python=$(command -v python3 || command -v python)
+          "$python" -B .github/scripts/provenance.py fetch 51245392302 "tonic-${{ matrix.host }}" dist
+          "$python" -B .github/scripts/provenance.py fetch 51321760047 cache-reuse fault
+          (cd fault && cmake -E tar xf cache-reuse.tar)
+          (cd dist/tree && cmake -E tar xf ../tonic-${{ matrix.host }}.tar)
+          tonic=$(find "$PWD/dist/tree" -maxdepth 2 -type f \( -name tonic -o -name tonic.exe \) | head -n 1)
+          test -n "$tonic"
+          .github/scripts/install.sh "$tonic"
+      - uses: ./.github/actions/test-host
+        with:
+          host: ${{ matrix.host }}
+          tonic: ${{ steps.fetch.outputs.tonic }}
+          stage: stage1
+          part: features
+          keep-going: "true"
+
+      - name: Report
+        if: always() && steps.fetch.outcome == 'success'
+        run: |
+          for name in build-systems cache-programs determinism programs program-runs ubsan asan tsan runtimes real; do
+            [ -f "results/$name.txt" ] || continue
+            printf '### %s %s\n```\n' "${{ matrix.host }}" "$name" >> "$GITHUB_STEP_SUMMARY"
+            cat "results/$name.txt" >> "$GITHUB_STEP_SUMMARY"
+            printf '```\n' >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always() && steps.fetch.outcome == 'success'
+        with:
+          name: results-${{ matrix.host }}-features
+          path: results
+          if-no-files-found: ignore

@@ -4,6 +4,7 @@ set -eu
 . "$(cd "$(dirname "$0")" && pwd)/cache-common.sh"
 . "$here/rows.sh"
 
+cp "$repo/fault/$(basename "$tonic")" "$tonic"
 output=$out
 bootstrap_targets="x86_64-linux-none aarch64-linux-none x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linux-gnu x86_64-macos aarch64-macos x86_64-windows-gnu aarch64-windows-gnu wasm32-freestanding wasm64-freestanding"
 link_targets="x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu x86_64-linux-gnu.2.17 x86_64-linux-gnu.2.28 x86_64-linux-gnu.2.32 x86_64-linux-gnu.2.33 x86_64-linux-gnu.2.34 x86_64-linux-gnu.2.38 aarch64-linux-gnu aarch64-linux-gnu.2.18 aarch64-linux-gnu.2.28 aarch64-linux-gnu.2.32 aarch64-linux-gnu.2.33 aarch64-linux-gnu.2.34 aarch64-linux-gnu.2.38 x86_64-macos aarch64-macos x86_64-windows-gnu aarch64-windows-gnu"
