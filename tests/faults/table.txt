@@ -125,3 +125,4 @@ cfi-ignorelist | any | TONIC_RUNTIMES=cfi TONIC_RUNTIMES_TARGETS=x86_64-linux-mu
 tsan-library | aarch64-macos | TONIC_TSAN_TARGETS=aarch64-macos tests/tsan.sh "$tonic" "$work/tsan" | aarch64-macos library failed(
 libcxx-glibc | any | tests/glibc-symbols.sh "$tonic" | glibc-symbols: x86_64-linux-gnu.2.17 does not link C++
 macos-alt-entry | aarch64-macos | tests/macos-unwind.sh "$tonic" | aarch64-macos alt-entry failed(134)
+asan-dll-line-tables | aarch64-macos | TONIC_ASAN_TARGETS="aarch64-macos x86_64-windows-gnu" tests/asan.sh "$tonic" "$work/asan" | libclang_rt.asan_dynamic-x86_64.dll has no line table for compiler-rt/lib/asan

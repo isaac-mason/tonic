@@ -139,6 +139,7 @@ for target in $targets; do
     case $target in
     *-windows-gnu)
         names_runtime_source asan "$output/asan-c-$target$extension" || failed=1
+        names_runtime_source asan "$output/libclang_rt.asan_dynamic-x86_64.dll" || failed=1
         ;;
     *-linux-*)
         names_runtime_source asan "$output/asan-c-$target" || failed=1

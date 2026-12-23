@@ -178,6 +178,7 @@ bool buildWindowsDynamic(const PieceContext &context, const PieceRequest &reques
     std::set<std::string> used;
     std::vector<std::string> objects;
     std::vector<std::string> flags = runtimeFlags(target);
+    addLineTables(flags, target);
     flags.push_back("-DASAN_DYNAMIC=1");
     flags.push_back("-DINTERCEPTION_DYNAMIC_CRT");
     addCompiles(listRoot, names, flags, recipe, objects, used);
