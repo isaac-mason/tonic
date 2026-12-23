@@ -13,3 +13,8 @@ src=$here/programs
 "$tonic" c++ -target "$target" -O2 -pthread -shared -fPIC "$src/thread_exit.cpp" -o plugin.so
 gcc -DLOAD_PLUGIN "$src/thread_host.c" -pthread -ldl -o plugin
 "$here/thread-exit-run.sh"
+"$tonic" cc -target "$target" -fsanitize=undefined "$src/ubsan.c" -o sanitized
+if nm --defined-only sanitized | grep -q ' _Unwind_Resume$'; then
+    echo "thread-exit: sanitizer linked a private unwinder" >&2
+    exit 1
+fi

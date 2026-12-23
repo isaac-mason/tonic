@@ -362,7 +362,7 @@ bool linkRuntimes(const RuntimePlan &plan, const Target &target, std::vector<std
     }
 
     link.cxxLibrary = plan.cxxLibrary;
-    if (linked && (target.flavor == LinkerFlavor::Elf || target.libc == Libc::Darwin)) {
+    if (linked && target.libc != Libc::Glibc && (target.flavor == LinkerFlavor::Elf || target.libc == Libc::Darwin)) {
         std::string piece;
         if (!resolve(target.libc == Libc::Darwin ? "libc++abi.a" : "libunwind.a", piece)) return false;
         link.trailing.push_back(piece);

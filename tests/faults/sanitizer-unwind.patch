@@ -1,0 +1,9 @@
+diff --git a/src/runtimes.cpp b/src/runtimes.cpp
+index d1b4612..7672405 100644
+--- a/src/runtimes.cpp
++++ b/src/runtimes.cpp
+@@ -364,3 +364,3 @@ bool linkRuntimes(const RuntimePlan &plan, const Target &target, std::vector<std
+     link.cxxLibrary = plan.cxxLibrary;
+-    if (linked && target.libc != Libc::Glibc && (target.flavor == LinkerFlavor::Elf || target.libc == Libc::Darwin)) {
++    if (linked && (target.flavor == LinkerFlavor::Elf || target.libc == Libc::Darwin)) {
+         std::string piece;
