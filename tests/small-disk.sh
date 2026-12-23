@@ -77,6 +77,7 @@ void _start(void) {
     for (;;) {}
 }
 EOF
+printf '1 RCDATA { "a resource" }\n' > resource.rc
 cat > exit.c <<'EOF'
 int __stdcall ExitProcess(unsigned);
 void mainCRTStartup(void) { ExitProcess(3); }
@@ -185,6 +186,31 @@ for name, option, target in (("combined_database", "-MJ", disk / "database.json"
         print(f"small-disk: {name} with a full disk: exit {code}\n{text[:1500]}", file=sys.stderr)
     filler.unlink()
     print(f"small-disk: {name}: 1 compile", flush=True)
+for name, options, output in (("resource_file", [], disk / "resource.res"),
+                              ("resource_object", ["/:output-format", "coff"], disk / "resource.obj"),
+                              ("resource_text", ["/p"], disk / "resource.rcpp"),
+                              ("resource_help", ["/?"], None)):
+    command = [tonic, "rc", *options]
+    if name != "resource_help":
+        command += ["/fo", str(output), "--", "resource.rc"]
+    results = []
+    for full in (True, False):
+        if full:
+            fill(0)
+        with open(disk / "stdout", "wb") as stdout:
+            results.append(subprocess.run(command, stdin=subprocess.DEVNULL, stdout=stdout, stderr=subprocess.PIPE, timeout=LIMIT))
+        if full:
+            left = output is not None and name != "resource_text" and output.exists()
+            filler.unlink()
+    text = results[0].stderr.decode(errors="replace")
+    if (results[0].returncode == 0 or left
+            or f"unable to write output file '{output or '<stdout>'}': NoSpaceLeft" not in text):
+        failed.append(name)
+        print(f"small-disk: {name} with a full disk: exit {results[0].returncode}{', left its output' if left else ''}\n{text[:1500]}", file=sys.stderr)
+    if results[1].returncode != 0 or not (output or disk / "stdout").stat().st_size:
+        failed.append(name)
+        print(f"small-disk: {name} with enough space: exit {results[1].returncode}\n{results[1].stderr.decode(errors='replace')[:1500]}", file=sys.stderr)
+    print(f"small-disk: {name}: 2 runs", flush=True)
 if failed:
     sys.exit(f"small-disk: failed {', '.join(dict.fromkeys(failed))}")
 print("small-disk: PASS")
