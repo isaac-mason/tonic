@@ -178,6 +178,7 @@ int writeAllStream(std::FILE *f, std::string_view data) {
         p += written;
         remaining -= written;
     }
+    if (std::fflush(f) != 0) return errno == 0 ? EIO : errno;
     return 0;
 }
 
@@ -229,8 +230,10 @@ std::optional<std::string_view> dirnameOf(std::string_view path) {
     return path.substr(0, prev_end);
 }
 
-bool stdoutWriteAll(std::string_view data) {
-    return writeAllStream(stdout, data) == 0;
+int finishStream(std::FILE *f, std::string_view data) {
+    int err = writeAllStream(f, data);
+    if (f != stdout && std::fclose(f) != 0 && err == 0) err = errno == 0 ? EIO : errno;
+    return err;
 }
 
 void stderrWriteAll(std::string_view data) {
@@ -261,6 +264,11 @@ struct ErrorHandler {
     void emitMessage(utils::Io io, utils::ErrorMessageType msg_type, const std::string &msg) {
         (void)server;
         utils::renderErrorMessageToStderr(io, msg_type, "%s", msg.c_str());
+    }
+
+    void emitWriteFailure(utils::Io io, std::string_view name, int err) {
+        emitMessage(io, utils::ErrorMessageType::err,
+            formatString("unable to write output file '%s': %s", std::string(name).c_str(), errorNameFromErrno(err)));
     }
 };
 
@@ -535,7 +543,7 @@ int runMain(int argc, char **argv) {
     if (args.size() < 2) {
         OwnedWriter ow;
         cli::writeUsage(&ow.w, "zig rc");
-        stdoutWriteAll(ow.bytes());
+        (void)writeAllStream(stdout, ow.bytes());
         return 1;
     }
 
@@ -582,7 +590,10 @@ int runMain(int argc, char **argv) {
     if (options.print_help_and_exit) {
         OwnedWriter ow;
         cli::writeUsage(&ow.w, "zig rc");
-        stdoutWriteAll(ow.bytes());
+        if (int err = writeAllStream(stdout, ow.bytes())) {
+            error_handler.emitWriteFailure(io, "<stdout>", err);
+            return 1;
+        }
         cli_diagnostics.deinit();
         options.deinit();
         return 0;
@@ -651,13 +662,18 @@ int runMain(int argc, char **argv) {
     }
 
     if (options.preprocess == Options::Preprocess::only) {
+        int write_err = 0;
         switch (options.output_source.tag) {
         case Options::IoSource::Tag::stdio:
-            if (writeAllStream(stdout, full_input) != 0) return 1;
+            write_err = writeAllStream(stdout, full_input);
             break;
         case Options::IoSource::Tag::filename:
-            if (writeAllFile(options.output_source.filename.c_str(), full_input) != 0) return 1;
+            write_err = writeAllFile(options.output_source.filename.c_str(), full_input);
             break;
+        }
+        if (write_err != 0) {
+            error_handler.emitWriteFailure(io, sourceName(options.output_source, "<stdout>"), write_err);
+            return 1;
         }
         cli_diagnostics.deinit();
         options.deinit();
@@ -834,12 +850,13 @@ int runMain(int argc, char **argv) {
         }
 
         if (res_output_file != nullptr) {
-            if (writeAllStream(res_output_file, out_buf.bytes()) != 0) {
+            int write_err = finishStream(res_output_file, out_buf.bytes());
+            res_output_file = nullptr;
+            if (write_err != 0) {
+                error_handler.emitWriteFailure(io, res_stream_name, write_err);
                 cleanupResOutput();
                 return 1;
             }
-            if (res_output_file != stdout) std::fclose(res_output_file);
-            res_output_file = nullptr;
         }
 
         if (!zig_integration) {
@@ -980,16 +997,13 @@ int runMain(int argc, char **argv) {
         return 1;
     }
 
-    if (writeAllStream(coff_file, coff_buf.bytes()) != 0) {
-        cleanupCoff();
-        return 1;
-    }
-    if (coff_file != stdout && std::fclose(coff_file) != 0) {
-        coff_file = nullptr;
-        cleanupCoff();
-        return 1;
-    }
+    int close_err = finishStream(coff_file, coff_buf.bytes());
     coff_file = nullptr;
+    if (close_err != 0) {
+        error_handler.emitWriteFailure(io, coff_name, close_err);
+        cleanupCoff();
+        return 1;
+    }
     coff_path.clear();
     (void)res_stream_from_output;
 
