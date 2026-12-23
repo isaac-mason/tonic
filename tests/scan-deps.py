@@ -109,6 +109,49 @@ if scanner.exists():
         scan("tonic clang-scan-deps", ["-format=p1689", "--", tonic, "c++", *options], ["first"], [tonic, "clang-scan-deps"])
         scan("a compiler named clang++", ["-format=p1689", "--", "clang++", *options], ["first"])
 
+        os.makedirs("nested/include")
+        pathlib.Path("nested/include/local.h").write_text("#include <vector>\n")
+        pathlib.Path("nested/nested.cpp").write_text("#include <local.h>\nimport second;\n")
+        nested = os.path.join(work, "nested")
+        recorded = run(tonic, "cc", "-target", "aarch64-windows-gnu", "-c", "main.c", "-MJ", "recorded.json", "-o", "recorded.o")
+        expect("a compile that records itself", recorded.returncode, 0)
+        plain = [str(tonic), "c++", "-target", "x86_64-linux-musl", "-std=c++20", "-c", "main.cpp", "-o", "main.o", "-MD", "-MF", "main.d"]
+        command = f'"{tonic}" c++ -target aarch64-macos -std=c++20 -Iinclude -c nested.cpp -o nested.o -MD -MF nested.d'
+        entries = [{"directory": work, "file": "main.cpp", "output": "main.o", "arguments": plain},
+                   {"directory": nested, "file": "nested.cpp", "output": "nested.o", "command": command},
+                   *json.loads("[" + pathlib.Path("recorded.json").read_text(encoding="utf-8").rstrip().rstrip(",") + "]")]
+        pathlib.Path("commands.json").write_text(json.dumps(entries), encoding="utf-8")
+        expected = [("main.o", ["first"]), ("nested.o", ["second"]), ("recorded.o", [])]
+        temporary = pathlib.Path(work, "temporary")
+        temporary.mkdir()
+        before = {name: os.environ.get(name) for name in ("TMPDIR", "TMP", "TEMP")}
+        os.environ.update({name: str(temporary) for name in before})
+        for options in (["-compilation-database=commands.json"], ["--compilation-database", "commands.json", "-j", "1"]):
+            process = run(scanner, "-format=p1689", *options)
+            expect("a compilation database", (process.returncode, process.stderr), (0, ""))
+            rules = json.loads(process.stdout or '{"rules": []}')["rules"]
+            found = sorted((rule["primary-output"], [module["logical-name"] for module in rule.get("requires", [])]) for rule in rules)
+            expect("the rules of a compilation database", found, expected)
+        named = dependencies(pathlib.Path("main.d")) or set()
+        expect("a compilation database: the C++ headers", any(file.name == "vector" for file in named), True)
+        expect("a compilation database: files outside tonic",
+               [str(file) for file in named if file.name != "main.cpp" and library not in file.parents], [])
+        written = pathlib.Path(nested, "nested.d")
+        expect("a compilation database: a header of another folder", written.exists() and "local.h" in written.read_text(encoding="utf-8"), True)
+        entries[1]["command"] = command.replace("aarch64-macos", "unknown-target")
+        pathlib.Path("commands.json").write_text(json.dumps(entries), encoding="utf-8")
+        process = run(scanner, "-format=p1689", "-compilation-database=commands.json")
+        expect("a compilation database with an unknown target", (process.returncode, "unknown-target" in process.stderr, "main.o" in process.stdout),
+               (1, True, True))
+        process = run(scanner, "-format=p1689", "-compilation-database=absent.json")
+        expect("no compilation database", (process.returncode, "Error while opening JSON database" in process.stderr), (1, True))
+        expect("files a compilation database leaves", [path.name for path in temporary.iterdir()], [])
+        for name, value in before.items():
+            if value is None:
+                del os.environ[name]
+            else:
+                os.environ[name] = value
+
         pathlib.Path("missing.cpp").write_text("#include <missing.h>\n")
         process = run(scanner, "-format=p1689", "--", tonic, "c++", "-target", "x86_64-linux-musl", "-c", "missing.cpp", "-o", "scanned.o")
         expect("a missing header", (process.returncode != 0, "'missing.h' file not found" in process.stderr), (True, True))

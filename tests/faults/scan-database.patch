@@ -1,0 +1,12 @@
+diff --git a/src/scan_deps_main.cpp b/src/scan_deps_main.cpp
+--- a/src/scan_deps_main.cpp
++++ b/src/scan_deps_main.cpp
+@@ -169,7 +169,7 @@
+                 llvm::errs() << "tonic: " << path << ": " << code.message() << '\n';
+                 return 1;
+             }
+-            *option = prefix + std::string(path);
++
+         }
+     }
+ 

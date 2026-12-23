@@ -1,15 +1,14 @@
 diff --git a/src/scan_deps_main.cpp b/src/scan_deps_main.cpp
-index 453ea51..3ca6ffe 100644
 --- a/src/scan_deps_main.cpp
 +++ b/src/scan_deps_main.cpp
-@@ -46,8 +46,8 @@ int scanDepsMain(const char *argv0, int argc, char **argv) {
-     if (!compiler.empty()) {
-         llvm::StringRef mode = compiler.size() > 1 ? compiler[1] : "";
-         std::vector<std::string> arguments;
--        if (mode != "cc" && mode != "c++") {
--            mode = "";
-+        mode = "";
-+        {
-             if (const char *driverMode = clang::driver::ToolChain::getTargetAndModeFromProgramName(compiler[0]).DriverMode) {
-                 arguments.push_back(driverMode);
-             }
+@@ -32,8 +32,8 @@
+ int addDriverCommand(const char *argv0, llvm::ArrayRef<std::string> compiler, std::vector<std::string> &command) {
+     llvm::StringRef mode = compiler.size() > 1 ? llvm::StringRef(compiler[1]) : "";
+     std::vector<std::string> arguments;
+-    if (mode != "cc" && mode != "c++") {
+-        mode = "";
++    mode = "";
++    {
+         if (const char *driverMode = clang::driver::ToolChain::getTargetAndModeFromProgramName(compiler[0]).DriverMode) {
+             arguments.push_back(driverMode);
+         }
