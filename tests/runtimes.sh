@@ -151,6 +151,10 @@ for target in $targets; do
     written=
     runtime=
     compiles headers headers.c
+    runs cfi-right returned zero TONIC=1 cc cfi.cpp -O1 -fno-rtti -flto -fvisibility=hidden -fsanitize=cfi
+    arguments=wrong
+    runs cfi called nonzero TONIC=1 cc cfi.cpp -O1 -fno-rtti -flto -fvisibility=hidden -fsanitize=cfi
+    arguments=
     unsupported loop-detect 'The UndefinedBehaviorSanitizer loop detection runtime' -fsanitize-trap-loop
 
     case $target in
@@ -232,7 +236,7 @@ for target in $targets; do
     unsupported memprof 'Memory profiling' -fmemory-profile
 done
 if [ -z "$only" ]; then
-    wanted="profile profile-ir coverage"
+    wanted="profile profile-ir coverage cfi cfi-right"
     case $host_os in
     linux) wanted="$wanted leak leak-cxx freed leak-asan fuzzer-no-link" ;;
     macos) wanted="$wanted leak leak-cxx freed realtime type minimal fuzzer fuzzer-cxx" ;;

@@ -256,3 +256,4 @@ pieces/ubsan-sources.txt
 pieces/ubsan-standalone-preinit-sources.txt
 pieces/ubsan-standalone-sources.txt
 share/asan_ignorelist.txt
+share/cfi_ignorelist.txt

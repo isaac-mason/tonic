@@ -1,0 +1,21 @@
+diff --git a/tools/pieces/runtimes.inputs b/tools/pieces/runtimes.inputs
+index a2fae5d..6b9ed35 100644
+--- a/tools/pieces/runtimes.inputs
++++ b/tools/pieces/runtimes.inputs
+@@ -17,7 +17,6 @@ llvm:compiler-rt/lib/sanitizer_common llvm/compiler-rt/lib/sanitizer_common
+ llvm:compiler-rt/lib/tysan llvm/compiler-rt/lib/tysan
+ llvm:compiler-rt/lib/ubsan llvm/compiler-rt/lib/ubsan
+ llvm:compiler-rt/lib/ubsan_minimal llvm/compiler-rt/lib/ubsan_minimal
+-llvm:compiler-rt/lib/cfi/cfi_ignorelist.txt share/cfi_ignorelist.txt
+ llvm:compiler-rt/include llvm/compiler-rt/include
+ llvm:compiler-rt/lib/builtins/assembly.h llvm/compiler-rt/lib/builtins/assembly.h
+ llvm:libcxxabi/include llvm/libcxxabi/include
+diff --git a/tools/pieces/staged.txt b/tools/pieces/staged.txt
+index 2cbea0f..d8a1e0f 100644
+--- a/tools/pieces/staged.txt
++++ b/tools/pieces/staged.txt
+@@ -256,4 +256,3 @@ pieces/ubsan-sources.txt
+ pieces/ubsan-standalone-preinit-sources.txt
+ pieces/ubsan-standalone-sources.txt
+ share/asan_ignorelist.txt
+-share/cfi_ignorelist.txt

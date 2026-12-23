@@ -17,6 +17,7 @@ llvm:compiler-rt/lib/sanitizer_common llvm/compiler-rt/lib/sanitizer_common
 llvm:compiler-rt/lib/tysan llvm/compiler-rt/lib/tysan
 llvm:compiler-rt/lib/ubsan llvm/compiler-rt/lib/ubsan
 llvm:compiler-rt/lib/ubsan_minimal llvm/compiler-rt/lib/ubsan_minimal
+llvm:compiler-rt/lib/cfi/cfi_ignorelist.txt share/cfi_ignorelist.txt
 llvm:compiler-rt/include llvm/compiler-rt/include
 llvm:compiler-rt/lib/builtins/assembly.h llvm/compiler-rt/lib/builtins/assembly.h
 llvm:libcxxabi/include llvm/libcxxabi/include

@@ -22,6 +22,7 @@ ThreadSanitizer refused | runtimes.txt | * thread | | windows-gnu
 UndefinedBehaviorSanitizer, C | ubsan.txt | * c | linux-musl linux-gnu linux-gnu.old macos macos.11.0 windows-gnu |
 UndefinedBehaviorSanitizer, C++ | ubsan.txt | * cxx | linux-musl linux-gnu linux-gnu.old macos macos.11.0 windows-gnu |
 UndefinedBehaviorSanitizer, minimal | runtimes.txt | * minimal | macos | linux-musl linux-gnu linux-gnu.old windows-gnu
+Control flow integrity | runtimes.txt | * cfi | linux-musl linux-gnu linux-gnu.old macos windows-gnu |
 LeakSanitizer | runtimes.txt | * leak | linux-musl linux-gnu linux-gnu.old macos | windows-gnu
 RealtimeSanitizer | runtimes.txt | * realtime | macos | linux-musl linux-gnu linux-gnu.old windows-gnu
 TypeSanitizer | runtimes.txt | * type | macos | linux-musl linux-gnu linux-gnu.old windows-gnu
