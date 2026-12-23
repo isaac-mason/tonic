@@ -425,21 +425,25 @@ def test_damage_and_rebuild():
 
 
 def test_rebuild_keeps_a_current_output():
-    if os.name != "posix":
-        return
-    import resource
     with tempfile.TemporaryDirectory() as temp:
         count = os.path.join(temp, "count")
         root = os.path.join(temp, "cache")
-        args = ["--bytes", "full", "--count", count, "--many-outputs", "40", "--output-name-length", "200"]
+        args = ["--bytes", "full", "--count", count, "--many-outputs", "40", "--output-name-length", "100" if WINDOWS else "200"]
+        if WINDOWS:
+            digest, path = run_get(root, args)
+            manifests = [name for name in os.listdir(os.path.join(root, "h")) if name != "timestamp"]
+            check(len(manifests) == 1, "expected one manifest")
+            os.remove(os.path.join(root, "h", manifests[0]))
+        else:
+            import resource
 
-        def limit():
-            signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
-            resource.setrlimit(resource.RLIMIT_FSIZE, (4096, 4096))
+            def limit():
+                signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+                resource.setrlimit(resource.RLIMIT_FSIZE, (4096, 4096))
 
-        full = subprocess.run(get_args(root, args), capture_output=True, text=True, env=base_env(), timeout=60, preexec_fn=limit)
-        check(full.returncode == 0 and "manifest file" in full.stderr, "the manifest was written: %s" % full.stderr)
-        digest, path = parse_result(full.stdout)
+            full = subprocess.run(get_args(root, args), capture_output=True, text=True, env=base_env(), timeout=60, preexec_fn=limit)
+            check(full.returncode == 0 and "manifest file" in full.stderr, "the manifest was written: %s" % full.stderr)
+            digest, path = parse_result(full.stdout)
         before = {name: os.stat(os.path.join(path, name)).st_ino for name in os.listdir(path)}
         check(len(before) == 40, "outputs without a manifest: %d" % len(before))
         check(run_get(root, args) == (digest, path) and read_count(count) == 2, "an output without a manifest was not built again")
