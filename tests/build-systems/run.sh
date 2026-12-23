@@ -157,13 +157,12 @@ build_cmake_scanned() {
 
 build_cmake_sdk() {
     sdk=$(host_sdk "$target")
-    set -- -G Ninja -S "$here/sdk" -B "$work/build" -DCMAKE_BUILD_TYPE=Release
+    set -- -G Ninja -S "$here/sdk" -B "$work/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_SYSROOT="$sdk"
     if [ "$mode" = sdk ]; then
         set -- "$@" "-DCMAKE_C_COMPILER=$tonic;cc;-target;$target" "-DCMAKE_CXX_COMPILER=$tonic;c++;-target;$target" \
             -DCMAKE_OSX_ARCHITECTURES="$(printf %s "${target%%-*}" | sed 's/aarch64/arm64/')"
     else
-        set -- "$@" -DCMAKE_TOOLCHAIN_FILE="$root/cmake/tonic.cmake" -DTONIC_EXECUTABLE="$tonic" -DTONIC_TARGET="$target" \
-            -DCMAKE_OSX_SYSROOT="$sdk"
+        set -- "$@" -DCMAKE_TOOLCHAIN_FILE="$root/cmake/tonic.cmake" -DTONIC_EXECUTABLE="$tonic" -DTONIC_TARGET="$target"
     fi
     checked configure cmake "$@" || return 1
     checked build cmake --build "$work/build" -j "$jobs" || return 1
