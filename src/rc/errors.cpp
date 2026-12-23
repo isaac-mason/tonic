@@ -287,39 +287,6 @@ const char *menuOrClassName(ErrorDetails::MenuOrClass value) {
     return "menu";
 }
 
-/// Reproduces @tagName on code_pages.CodePage.
-const char *codePageTagName(code_pages::CodePage code_page) {
-    static constexpr const char *names[] = {
-        "windows1252", "utf8", "ibm037", "ibm437", "ibm500", "asmo708", "asmo449plus",
-        "transparent_arabic", "dos720", "ibm737", "ibm775", "ibm850", "ibm852", "ibm855",
-        "ibm857", "ibm00858", "ibm860", "ibm861", "dos862", "ibm863", "ibm864", "ibm865",
-        "cp866", "ibm869", "ibm870", "windows874", "cp875", "shift_jis", "gb2312",
-        "ks_c_5601_1987", "big5", "ibm1026", "ibm01047", "ibm01140", "ibm01141", "ibm01142",
-        "ibm01143", "ibm01144", "ibm01145", "ibm01146", "ibm01147", "ibm01148", "ibm01149",
-        "utf16", "utf16_fffe", "windows1250", "windows1251", "windows1253", "windows1254",
-        "windows1255", "windows1256", "windows1257", "windows1258", "johab", "macintosh",
-        "x_mac_japanese", "x_mac_chinesetrad", "x_mac_korean", "x_mac_arabic", "x_mac_hebrew",
-        "x_mac_greek", "x_mac_cyrillic", "x_mac_chinesesimp", "x_mac_romanian", "x_mac_ukranian",
-        "x_mac_thai", "x_mac_ce", "x_mac_icelandic", "x_mac_turkish", "x_mac_croatian",
-        "utf32", "utf32_be", "x_chinese_cns", "x_cp20001", "x_chinese_eten", "x_cp20003",
-        "x_cp20004", "x_cp20005", "x_ia5", "x_ia5_german", "x_ia5_swedish", "x_ia5_norwegian",
-        "us_ascii", "x_cp20261", "x_cp20269", "ibm273", "ibm277", "ibm278", "ibm280", "ibm284",
-        "ibm285", "ibm290", "ibm297", "ibm420", "ibm423", "ibm424", "x_ebcdic_korean_extended",
-        "ibm_thai", "koi8_r", "ibm871", "ibm880", "ibm905", "ibm00924", "euc_jp_jis", "x_cp20936",
-        "x_cp20949", "cp1025", "koi8_u", "iso8859_1", "iso8859_2", "iso8859_3", "iso8859_4",
-        "iso8859_5", "iso8859_6", "iso8859_7", "iso8859_8", "iso8859_9", "iso8859_13",
-        "iso8859_15", "x_europa", "is8859_8_i", "iso2022_jp", "cs_iso2022_jp",
-        "iso2022_jp_jis_x", "iso2022_kr", "x_cp50227", "iso2022_chinesetrad",
-        "ebcdic_jp_katakana_extended", "ebcdic_us_ca_jp", "ebcdic_kr_extended",
-        "ebcdic_chinesesimp_extended", "ebcdic_chinesesimp", "ebcdic_us_ca_chinesetrad",
-        "ebcdic_jp_latin_extended", "euc_jp", "euc_cn", "euc_kr", "euc_chinesetrad",
-        "hz_gb2312", "gb18030", "x_iscii_de", "x_iscii_be", "x_iscii_ta", "x_iscii_te",
-        "x_iscii_as", "x_iscii_or", "x_iscii_ka", "x_iscii_ma", "x_iscii_gu", "x_iscii_pa",
-        "utf7",
-    };
-    return names[static_cast<size_t>(code_page)];
-}
-
 std::string languageFormat(res::Language language) {
     char buf[256];
     utils::Writer w = utils::Writer::fixed(reinterpret_cast<uint8_t *>(buf), sizeof(buf));
@@ -417,7 +384,7 @@ std::string renderErrorDetails(
             code_pages::getByIdentifier(static_cast<uint16_t>(number), code_page);
         assert(id_err == code_pages::GetByIdentifierError::Ok);
         out += "unsupported code page '";
-        out += codePageTagName(code_page);
+        out += code_pages::codePageName(code_page);
         appendF(out, " (id=%zu)' in #pragma code_page", number);
         break;
     }
