@@ -6,7 +6,7 @@ if [ "$#" -ne 4 ] && { [ "$#" -ne 2 ] || [ "$1" != --list ]; }; then
     exit 2
 fi
 
-headers="any-linux-any any-windows-any generic-glibc generic-musl x86-linux-any x86-linux-gnu x86_64-linux-musl aarch64-linux-any aarch64-linux-gnu aarch64-linux-musl"
+headers="any-linux-any any-windows-any generic-glibc generic-musl aarch64-linux-any aarch64-linux-gnu aarch64-linux-musl arm-linux-any arm-linux-gnu arm-linux-musl hexagon-linux-any hexagon-linux-musl loongarch-linux-any loongarch-linux-gnu loongarch64-linux-musl mips-linux-any mips-linux-gnu mips-linux-musl mips64-linux-musl mips64-linux-musln32 powerpc-linux-any powerpc-linux-gnu powerpc-linux-musl powerpc64-linux-musl riscv-linux-any riscv-linux-gnu riscv32-linux-musl riscv64-linux-musl s390x-linux-any s390x-linux-gnu s390x-linux-musl sparc-linux-any sparc-linux-gnu x86-linux-any x86-linux-gnu x86-linux-musl x86_64-linux-musl x86_64-linux-muslx32"
 mingw="def-include lib-common lib64 merged-import-libs.txt"
 
 if [ "$1" = --list ]; then

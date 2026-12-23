@@ -62,6 +62,24 @@ Linux kernel user-space headers v7.3
     lib/libc/include/any-linux-any/LICENSES/preferred/MIT
     Covers the *-linux-any directories under lib/libc/include.
 
+FreeBSD 15.0
+    BSD licences and the others named in each file
+    lib/libc/freebsd/COPYRIGHT
+    Covers lib/libc/freebsd (start files) and the FreeBSD header trees under
+    lib/libc/include (generic-freebsd and the *-freebsd-none directories).
+
+NetBSD 11.1
+    BSD licences and the others named in each file, each file carrying its
+    notice and licence text
+    Covers lib/libc/netbsd (start files) and the NetBSD header trees under
+    lib/libc/include (generic-netbsd and the *-netbsd-none directories).
+
+OpenBSD 8.0
+    BSD and ISC licences and the others named in each file, each file carrying
+    its notice and licence text
+    Covers lib/libc/openbsd (start files) and the OpenBSD header trees under
+    lib/libc/include (generic-openbsd and the *-openbsd-none directories).
+
 Apple macOS SDK 27.3
     Apple Public Source License 2.0 and 1.1, and the BSD and other licences
     named in the headers
@@ -81,8 +99,9 @@ xz-embedded and puff
 Zig
     MIT
     lib/libc/ZIG-LICENSE
-    Covers the data and code taken from Zig: the glibc symbol lists
-    (lib/libc/glibc/abilists), the merged import library list
+    Covers the data and code taken from Zig: the glibc and BSD symbol lists
+    (lib/libc/glibc/abilists and the abilists of lib/libc/freebsd, netbsd and
+    openbsd), the merged import library list
     (lib/libc/mingw/merged-import-libs.txt), the processed header trees under
     lib/libc/include, lib/libc/musl/libc.S, the resource compiler in src/rc,
     and the update tools under tools.
