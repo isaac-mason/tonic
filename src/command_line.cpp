@@ -545,6 +545,10 @@ static bool checkLibraryNames(const llvm::opt::InputArgList &parsed, std::string
         error = "invalid unwind library name in argument '" + unwinder->getAsString(parsed) + "'";
         return false;
     }
+    if (runtime && unwinder && llvm::StringRef(runtime->getValue()) == "libgcc" && llvm::StringRef(unwinder->getValue()) == "libunwind") {
+        error = "--rtlib=libgcc requires --unwindlib=libgcc";
+        return false;
+    }
     return true;
 }
 
