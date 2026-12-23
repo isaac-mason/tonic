@@ -404,7 +404,7 @@ class Release(Fixture):
                 "host": host, "new": {key: self.manifests[host][key] for key in ("id", "head_sha", "archive")},
                 "old": {"id": 55, "head_sha": "d" * 40, "archive": "e" * 64},
                 "times": {name: {"new": [1.0] * count, "old": [1.0] * count}
-                          for name, count in (("startup", 400), ("sqlite", 40), ("cxx", 20), ("real", 10))}}
+                          for name, count in (("startup", 400), ("host", 400), ("sqlite", 40), ("cxx", 20), ("real", 10))}}
         self.starts, self.tested, self.results, self.features = [{}], {}, {}, {}
 
     speed_run = "88"
@@ -565,7 +565,7 @@ class Release(Fixture):
         self.change(data, "new", dict(data["new"], id=9002), "measured another package: id is 9002")
         self.change(data, "new", dict(data["new"], archive="0" * 64), "measured another package: archive")
         self.change(data, "old", dict(data["old"], id=56), "compared with different runs")
-        for name in ("startup", "sqlite", "cxx", "real"):
+        for name in ("startup", "host", "sqlite", "cxx", "real"):
             count = len(data["times"][name]["new"])
             slower = {"new": [1.04] * count, "old": [1.0] * count}
             self.change(data["times"], name, slower, f"x86_64-linux: {name} is slower: +4.0%")
@@ -580,7 +580,7 @@ class Release(Fixture):
         self.accept(proc)
         for host in HOSTS:
             table = proc.stdout.split(f"| {host} | old | new | change |", 1)[1].split("\n\n", 1)[0]
-            for workload in ("startup", "sqlite", "cxx", "real"):
+            for workload in ("startup", "host", "sqlite", "cxx", "real"):
                 self.assertRegex(table, rf"\| {workload} .* \+0\.0% \|")
 
     def test_reports_a_small_slowdown(self):

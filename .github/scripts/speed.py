@@ -8,7 +8,7 @@ from statistics import median
 ROOT = Path(__file__).resolve().parents[2]
 LIMIT = 1.03
 NOTICE = 1.01
-MEASURED = {"startup": 400, "sqlite": 40, "cxx": 20, "real": 10}
+MEASURED = {"startup": 400, "host": 400, "sqlite": 40, "cxx": 20, "real": 10}
 
 
 def positive(samples):
@@ -42,7 +42,7 @@ def table(host, times):
     lines = [f"| {host} | old | new | change |", "| --- | ---: | ---: | ---: |"]
     for name in MEASURED:
         new, old = times[name]["new"], times[name]["old"]
-        unit = "ms" if name == "startup" else "s"
+        unit = "ms" if name in ("startup", "host") else "s"
         lines.append(f"| {name} | {median(old):.2f} {unit} | {median(new):.2f} {unit} | {100 * (change(times[name]) - 1):+.1f}% |")
     return "\n".join(lines)
 
@@ -62,7 +62,12 @@ def main():
     bar.TRIALS = MEASURED
     results.mkdir(parents=True, exist_ok=True)
     (results / "host").write_text(host)
-    times = {"startup": bar.measure_startup(new, old, MEASURED["startup"])}
+    small = results / "small.c"
+    small.write_text("#include <stdio.h>\nint main(void) { return puts(\"small\") < 0; }\n")
+    times = {
+        "startup": bar.measure_startup(new, old, MEASURED["startup"]),
+        "host": bar.measure_startup(new, old, MEASURED["host"], ("cc", "-c", small, "-o", results / "small.o")),
+    }
     corpora = bar.compile_corpus(new, old, source, results, None)
     times.update((name, corpora[name]["times"]) for name in corpora)
     times = {name: {"new": pair["tonic"], "old": pair["clang"]} for name, pair in times.items()}
