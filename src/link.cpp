@@ -2,7 +2,6 @@
 
 #include "lld/Common/Driver.h"
 #include "llvm/ADT/STLExtras.h"
-#include "llvm/ADT/SmallString.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/Program.h"
@@ -16,25 +15,6 @@
 #include "pieces/registry.h"
 
 namespace {
-
-struct Temporary {
-    std::string directory;
-
-    bool create() {
-        llvm::SmallString<128> path;
-        if (llvm::sys::fs::createUniqueDirectory("tonic", path)) {
-            return false;
-        }
-        directory = std::string(path);
-        return true;
-    }
-
-    ~Temporary() {
-        if (!directory.empty()) {
-            llvm::sys::fs::remove_directories(directory);
-        }
-    }
-};
 
 void printLink(const std::string &self, LinkerFlavor flavor, const std::vector<std::string> &arguments, bool quote) {
     llvm::errs() << ' ';
@@ -152,7 +132,6 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
     std::vector<std::string> libraries = options.importLibraries;
     std::vector<std::string> leading;
     std::vector<std::string> trailing;
-    Temporary temporary;
     PieceSession session;
     session.self = self;
     session.dryRun = request.dryRun;
@@ -266,13 +245,9 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
         if (!options.libc) {
             break;
         }
-        if (!request.dryRun && !temporary.create()) {
-            llvm::errs() << "tonic: unable to create a temporary directory\n";
-            return 1;
-        }
         std::vector<std::string> stubs;
         std::string error;
-        if (!generateGlibcStubs(session, target, sysroot, self, temporary.directory, stubs, error)) {
+        if (!generateGlibcStubs(session, target, sysroot, self, "", stubs, error)) {
             llvm::errs() << "tonic: " << error << "\n";
             return 1;
         }
@@ -321,10 +296,6 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
     }
 
     if (target.libc == Libc::Mingw) {
-        if (!request.dryRun && temporary.directory.empty() && !temporary.create()) {
-            llvm::errs() << "tonic: unable to create a temporary directory\n";
-            return 1;
-        }
         std::vector<std::string> names;
         for (unsigned i = 0; options.libc && i < mingwAlwaysLinkedLibraryCount; i++) {
             names.push_back(mingwAlwaysLinkedLibraries[i]);
@@ -342,7 +313,7 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
         for (const std::string &name : names) {
             std::vector<std::string> paths;
             std::string error;
-            if (!generateMingwImportLibrary(session, target, sysroot, self, temporary.directory, name, paths, error)) {
+            if (!generateMingwImportLibrary(session, target, sysroot, self, "", name, paths, error)) {
                 llvm::errs() << "tonic: " << error << "\n";
                 return 1;
             }
@@ -353,9 +324,6 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
                     trailing.push_back(searchDirectory);
                 }
             }
-        }
-        if (!request.dryRun) {
-            trailing.push_back("-L" + temporary.directory);
         }
     }
 
