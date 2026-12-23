@@ -1,22 +1,29 @@
 name: stage1
-
-on:
-  workflow_dispatch:
-    inputs:
-      llvm:
-        description: Build LLVM from source, or take it from the newest stage 1 run that did, on main or this branch
-        type: choice
-        options:
-          - build
-          - prebuilt
-        default: build
-
-permissions:
-  contents: read
-  actions: read
-
+on: { workflow_dispatch: { inputs: { llvm: { default: prebuilt } } } }
+permissions: { contents: read, actions: read }
+env: { GH_TOKEN: "${{ github.token }}", TONIC_LLVM: prebuilt, TONIC_KEEP_BUILD: 1 }
 jobs:
-  build:
-    uses: ./.github/workflows/build.yml
-    with:
-      llvm: ${{ inputs.llvm }}
+  limit:
+    strategy: { fail-fast: false, matrix: { runner: [ubuntu-24.04, ubuntu-22.04, ubuntu-24.04-arm], copy: [1, 2, 3, 4] } }
+    name: ${{ matrix.runner }} ${{ matrix.copy }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { fetch-depth: 10 }
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y zstd ninja-build musl > /dev/null
+          export TONIC_JOBS=$(nproc)
+          lscpu | grep 'Model name'
+          GITHUB_REF_NAME=main .github/scripts/prebuilt.sh "llvm-$(uname -m)-linux" build/stage1/llvm
+          ./bootstrap > /dev/null; cp -a build/stage1/out fixed
+          git apply tests/faults/host-startup.patch; ./bootstrap > /dev/null; cp -a build/stage1/out fault; git apply -R tests/faults/host-startup.patch
+          t=$(uname -m)-linux-gnu
+          for i in 1 2 3 4 5 6 7 8; do
+            for s in fixed fault; do
+              python3 -B tests/startup.py "$PWD/$s/tonic" "$t" > out.txt && r=green || r=red
+              echo "LIMIT $s $r $(awk '/ms finding/ {printf "%s %.1f%%  ", $2, 100*($3/$8-1)}' out.txt)"
+            done
+          done | tee all.txt
+          if grep -q 'LIMIT fixed red' all.txt; then exit 1; fi
+          if [ "$(uname -m)" = x86_64 ] && grep -q 'LIMIT fault green' all.txt; then exit 1; fi
