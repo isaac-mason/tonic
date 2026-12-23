@@ -136,6 +136,6 @@ TEST("rcMain no arguments prints usage") {
     while ((n = std::fread(buf, 1, sizeof(buf), capture)) > 0) out.append(buf, n);
     std::fclose(capture);
     EXPECT_EQ(1, rc);
-    EXPECT_EQ(true, out.find("Usage: zig rc") != std::string::npos);
+    EXPECT_EQ(true, out.find("Usage: tonic rc") != std::string::npos);
     EXPECT_EQ(true, out.find("/:no-preprocess") != std::string::npos);
 }
