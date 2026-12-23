@@ -338,11 +338,11 @@ int finishMacosImages(const Compilation &compilation, const Target &target, cons
     return copyIdentities(paths.image, paths.resource("DWARF"));
 }
 
-void removeMacosTemporaries(const Compilation &compilation) {
-    compilation.CleanupFileList(compilation.getTempFiles(), true);
+void removeMacosTemporaries(const Compilation &compilation, const llvm::opt::ArgStringList &temporaries) {
+    compilation.CleanupFileList(temporaries, true);
     llvm::SmallString<128> shared;
     llvm::sys::path::system_temp_directory(true, shared);
-    for (llvm::StringRef path : compilation.getTempFiles()) {
+    for (llvm::StringRef path : temporaries) {
         llvm::StringRef parent = llvm::sys::path::parent_path(path);
         if (llvm::sys::fs::is_directory(path)) {
             llvm::sys::fs::remove_directories(path);
