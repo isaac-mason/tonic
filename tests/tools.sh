@@ -43,6 +43,14 @@ echo 'int entry(void) { return 0; }' > "$work/unit.c"
 "$tonic" cc -target x86_64-linux-musl -c "$work/unit.c" -o "$work/unit.o"
 "$tonic" objcopy -S "$work/unit.o" "$out/objcopy.o" 2> "$work/objcopy.err"
 check_usage "$work/objcopy.err" objcopy
+"$tonic" strip "$out/objcopy.o" -o "$work/stripped.o" || { echo "strip did not run" >&2; exit 1; }
+if LC_ALL=C grep -aq entry "$work/stripped.o"; then
+    echo "strip kept the entry symbol" >&2
+    exit 1
+fi
+"$tonic" cc -target aarch64-macos -dynamiclib "$work/unit.c" -o "$work/unit.dylib"
+"$tonic" install_name_tool -id @rpath/unit.dylib "$work/unit.dylib" || { echo "install_name_tool did not run" >&2; exit 1; }
+LC_ALL=C grep -aq '@rpath/unit.dylib' "$work/unit.dylib"
 
 {
     printf 'tonic.lib %s\n' "$(digest "$out/tonic.lib")"

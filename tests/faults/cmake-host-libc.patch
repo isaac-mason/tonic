@@ -35,5 +35,5 @@ diff --git a/cmake/tonic.cmake b/cmake/tonic.cmake
 +set(CMAKE_CXX_COMPILER "${TONIC_EXECUTABLE};c++;-target;${TONIC_TARGET}")
 +set(CMAKE_ASM_COMPILER "${TONIC_EXECUTABLE};cc;-target;${TONIC_TARGET}")
  # Custom commands also invoke CMAKE_AR and CMAKE_RANLIB directly.
- set(tonic_tools ar ranlib objcopy dlltool)
+ set(tonic_tools ar ranlib objcopy dlltool strip install_name_tool)
  if(tonic_system STREQUAL "Windows")

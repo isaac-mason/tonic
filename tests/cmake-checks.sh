@@ -38,7 +38,7 @@ function(expect name expected)
     endif()
 endfunction()
 
-foreach(tool AR RANLIB OBJCOPY DLLTOOL)
+foreach(tool AR RANLIB OBJCOPY DLLTOOL STRIP INSTALL_NAME_TOOL)
     string(TOLOWER "${tool}" name)
     if(NOT CMAKE_${tool} MATCHES "/CMakeFiles/tonic-${name}(\\.exe)?$")
         message(SEND_ERROR "${TONIC_TARGET}: CMAKE_${tool} is ${CMAKE_${tool}}")
@@ -248,14 +248,14 @@ mkdir "$work/tools"
 cat > "$work/tools/CMakeLists.txt" <<'EOF'
 cmake_minimum_required(VERSION 3.24)
 project(tools NONE)
-foreach(tool AR RANLIB OBJCOPY DLLTOOL RC_COMPILER)
+foreach(tool AR RANLIB OBJCOPY DLLTOOL STRIP INSTALL_NAME_TOOL RC_COMPILER)
     if(NOT CMAKE_${tool} STREQUAL "${USER_DIRECTORY}/${tool}")
         message(SEND_ERROR "the user's CMAKE_${tool} became ${CMAKE_${tool}}")
     endif()
 endforeach()
 EOF
 set --
-for tool in AR RANLIB OBJCOPY DLLTOOL RC_COMPILER; do set -- "$@" -DCMAKE_$tool="$work/tools/$tool"; done
+for tool in AR RANLIB OBJCOPY DLLTOOL STRIP INSTALL_NAME_TOOL RC_COMPILER; do set -- "$@" -DCMAKE_$tool="$work/tools/$tool"; done
 if cmake -G Ninja -S "$work/tools" -B "$work/tools/build" -DCMAKE_TOOLCHAIN_FILE="$root/cmake/tonic.cmake" \
     -DTONIC_EXECUTABLE="$tonic" -DTONIC_TARGET=x86_64-windows-gnu -DUSER_DIRECTORY="$work/tools" "$@" > "$work/log" 2>&1; then
     echo "the user's tools are kept"
