@@ -1,0 +1,4 @@
+lib/libc/freebsd libc/freebsd
+lib/libc/netbsd libc/netbsd
+lib/libc/openbsd libc/openbsd
+tools/pieces/freebsd-note.S pieces/freebsd-note.S
