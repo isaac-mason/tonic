@@ -7,7 +7,7 @@ on:
       - main
   workflow_dispatch:
     inputs:
-      faults:
+      put-back:
         description: Also put back every fault of tests/faults/table.txt, on all six hosts
         type: boolean
         default: false
@@ -51,7 +51,7 @@ jobs:
       pieces: true
 
   faults:
-    if: ${{ inputs.faults }}
+    if: ${{ inputs.put-back }}
     uses: ./.github/workflows/faults.yml
 
   pieces:
