@@ -60,7 +60,7 @@ static-macro | any | tests/driver-options.sh "$tonic" | driver-options: x86_64-l
 wasm-width | any | tests/driver-options.sh "$tonic" | driver-options: wasm32-freestanding -m64: accepted
 macos-width | any | tests/driver-options.sh "$tonic" | driver-options: x86_64-macos -m16: accepted
 invoked-linker | any | tests/driver-options.sh "$tonic" | driver-options: ld.lld --version prints clang version
-sanitizer-cxx-runtime | any | tests/driver-options.sh "$tonic" | driver-options: x86_64-linux-musl -nostdlib++ -fsanitize=address leaves out libclang_rt.asan_cxx.a
+sanitizer-cxx-runtime | any | tests/driver-options.sh "$tonic" | driver-options: x86_64-linux-musl cc main.cpp -nostdlib++ -fsanitize=address leaves out libclang_rt.asan_cxx.a
 cxx-c-source | any | tests/driver-options.sh "$tonic" | driver-options: c++ compiles named_class.c as c
 glibc-hidden-symbols | any | tests/glibc-symbols.sh "$tonic" | glibc-symbols: x86_64-linux-gnu.2.27 links pow10, which that glibc does not
 glibc-version | any | tests/glibc-symbols.sh "$tonic" | glibc-symbols: aarch64-linux-gnu.2.16 was accepted with -c

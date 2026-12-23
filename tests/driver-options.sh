@@ -173,8 +173,11 @@ for target in x86_64-linux-musl aarch64-linux-gnu; do
             if grep -Fq "${runtime}_cxx.a\"" log; then named=c++; fi
             [ "$named" = "$compiler" ] || fail "$target $compiler -fsanitize=$sanitizer: wrong use of ${runtime}_cxx.a"
         done
-        runs "$target -nostdlib++ -fsanitize=$sanitizer" c++ -target "$target" -nostdlib++ "-fsanitize=$sanitizer" -### main.cpp -o main
-        grep -Fq "${runtime}_cxx.a\"" log || fail "$target -nostdlib++ -fsanitize=$sanitizer leaves out ${runtime}_cxx.a"
+        for compiler in cc c++; do
+            label="$target $compiler main.cpp -nostdlib++ -fsanitize=$sanitizer"
+            runs "$label" "$compiler" -target "$target" -nostdlib++ "-fsanitize=$sanitizer" -### main.cpp -o main
+            grep -Fq "${runtime}_cxx.a\"" log || fail "$label leaves out ${runtime}_cxx.a"
+        done
     done
 done
 
