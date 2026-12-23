@@ -269,9 +269,10 @@ differs darwin-header-search-system.cpp =CHECK-SYSTEM : the compiler's own heade
 differs darwin-framework-search-paths.c %S/Inputs/MacOSX15.1.sdk -c : the search folders come before -resource-dir on the line, which changes nothing
 
 differs darwin-header-search-system.cpp =CHECK-NOBUILTININC-BUILTINC : the compiler's own headers are tonic's, not those of -resource-dir
-fault crash-ir-repro.cpp not : no crash reproducer is written
-fault crash-report-modules.m =CHECKSH : no crash reproducer is written
-fault crash-report-multi-arch.c,crash-report.cpp cat : no crash reproducer is written
+differs crash-ir-repro.cpp not : the notes naming the source and script start with tonic, not clang
+differs crash-report-modules.m =CHECKSH : the script lists tonic's driver arguments before -fsyntax-only
+differs crash-report-multi-arch.c cat : the preceding commands request arm64e, which the suite skips as an unsupported architecture
+differs crash-report.cpp cat : the suite skips the preceding commands because they set CC_PRINT_HEADERS and CC_LOG_DIAGNOSTICS
 fault darwin-invalid-version-range.c =SYSROOT : an SDK named with -isysroot does not choose the operating system or its version
 fault darwin-sdk-with-prefix.c -isysroot*arm64-apple-darwin : an SDK named with -isysroot does not choose the operating system or its version
 fault darwin-version.c =CHECK-VERSION-TDARWIN-FALL4 : an SDK named with -isysroot does not choose the operating system or its version
