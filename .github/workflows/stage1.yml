@@ -2,21 +2,49 @@ name: stage1
 
 on:
   workflow_dispatch:
-    inputs:
-      llvm:
-        description: Build LLVM from source, or take it from the newest stage 1 run that did, on main or this branch
-        type: choice
-        options:
-          - build
-          - prebuilt
-        default: build
 
 permissions:
   contents: read
   actions: read
 
+env:
+  GH_TOKEN: ${{ github.token }}
+  TONIC_LLVM: prebuilt
+
 jobs:
-  build:
-    uses: ./.github/workflows/build.yml
-    with:
-      llvm: ${{ inputs.llvm }}
+  tests:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: unwind control
+            runner: macos-15
+            host: aarch64-macos
+            run: |
+              t unwind bash unwind.sh $T
+              t system tests/system.sh $T
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build tonic
+        run: |
+          command -v ninja > /dev/null || { if [ "$RUNNER_OS" = macOS ]; then brew install ninja; else sudo apt-get install -y ninja-build; fi; }
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get install -y musl zstd; fi
+          export TONIC_JOBS=$(nproc 2> /dev/null || sysctl -n hw.ncpu)
+          echo "TONIC_JOBS=$TONIC_JOBS" >> "$GITHUB_ENV"
+          GITHUB_REF_NAME=next .github/scripts/prebuilt.sh "llvm-${{ matrix.host }}" build/stage1/llvm
+          TONIC_KEEP_BUILD=1 ./bootstrap
+      - name: Tests
+        run: |
+          set +e
+          T=build/stage1/out/tonic L=build/stage1/out/lib bad=
+          t() { name=$1; shift; echo "== $name"; "$@" || { echo "FAILED $name"; bad="$bad $name"; }; }
+          ${{ matrix.run }}
+          for log in "$RUNNER_TEMP"/faults/logs/* "$RUNNER_TEMP"/faults/clean/*; do
+            [ -n "$bad" ] && [ -s "$log" ] || continue
+            echo "::group::${log##*/}"; tail -n 40 "$log"; echo "::endgroup::"
+          done
+          [ -z "$bad" ] || { echo "RESULT failed:$bad"; exit 1; }
+          echo "RESULT all passed"
