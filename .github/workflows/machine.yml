@@ -26,7 +26,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       TONIC_LLVM: ${{ inputs.llvm }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.sha }}
 
@@ -69,7 +69,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: .github/scripts/measure-bootstrap.sh "${{ inputs.host }}" >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: bootstrap-log-${{ inputs.host }}
@@ -83,7 +83,7 @@ jobs:
           test -s build/stage1/llvm/.configuration
           tar -cf "llvm-${{ inputs.host }}.tar" -C build/stage1/llvm .
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !cancelled() && inputs.llvm == 'build' }}
         with:
           name: llvm-${{ inputs.host }}
@@ -107,7 +107,7 @@ jobs:
           rm -f "llvm-${{ inputs.host }}.tar"
           tar -cf "tonic-${{ inputs.host }}.tar" -C build/stage1/out .
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
         with:
           name: tonic-${{ inputs.host }}
@@ -123,7 +123,7 @@ jobs:
           TONIC_KEEP_TOOLS=${{ inputs.llvm == 'build' && '1' || '0' }} ./cross "${{ inputs.target }}"
           tar -cf "tonic-${{ inputs.cross }}.tar" -C "build/cross/${{ inputs.target }}/out" .
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !cancelled() && steps.cross.outcome == 'success' }}
         with:
           name: tonic-${{ inputs.cross }}
@@ -137,7 +137,7 @@ jobs:
           test -s "build/cross/${{ inputs.target }}/prefix/.llvm"
           tar -cf "llvm-cross-${{ inputs.cross }}.tar" -C "build/cross/${{ inputs.target }}/prefix" .
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !cancelled() && inputs.llvm == 'build' }}
         with:
           name: llvm-cross-${{ inputs.cross }}
@@ -171,7 +171,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.sha }}
       - name: Tools
@@ -207,7 +207,7 @@ jobs:
       GIT_CONFIG_KEY_0: core.longpaths
       GIT_CONFIG_VALUE_0: "true"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.sha }}
       - name: Fetch tonic

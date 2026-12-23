@@ -15,7 +15,7 @@ jobs:
   bootstrap:
     runs-on: windows-2025
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - &pin
         id: pin
         shell: bash
@@ -24,7 +24,7 @@ jobs:
           echo "commit=$llvm_commit" >> "$GITHUB_OUTPUT"
           echo "version=${llvm_tag#llvmorg-}" >> "$GITHUB_OUTPUT"
       - &upstream
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: llvm/llvm-project
           ref: ${{ steps.pin.outputs.commit }}
@@ -39,7 +39,7 @@ jobs:
           call build-clang.cmd || exit /b 1
           cd /d %GITHUB_WORKSPACE%
           tar -cf bootstrap.tar build_amd64_stage0/bin build_amd64_stage0/lib/clang
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: bootstrap
           path: bootstrap.tar
@@ -50,11 +50,11 @@ jobs:
     needs: bootstrap
     runs-on: windows-2025
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - *pin
       - *upstream
       - *environment
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: bootstrap
       - name: Train on Sema.cpp and build the x64 release compiler
@@ -77,7 +77,7 @@ jobs:
           echo "$llvm_commit" > reference/commit
           reference/clang.exe --version
           tar -cf clang.tar -C reference .
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: clang-x86_64-windows
           path: clang.tar

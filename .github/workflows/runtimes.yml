@@ -73,7 +73,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       TONIC_LLVM: prebuilt
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.sha }}
       - name: Build tonic
@@ -87,7 +87,7 @@ jobs:
           mkdir tools-bin
           cp -L "$RUNNER_TEMP"/tools/bin/{FileCheck,not,count,split-file} build/stage1/llvm/bin/{llvm-symbolizer,llvm-objdump,sancov} tools-bin/
           tar -cf tonic.tar -C build/stage1 out -C "$PWD" tools-bin
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: runtimes-tonic-${{ inputs.host }}
           path: tonic.tar
@@ -105,7 +105,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       HOST: ${{ inputs.host }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.sha }}
       - name: Build musl libraries with upstream clang
@@ -127,7 +127,7 @@ jobs:
           version=$(basename "$("$clang" -print-resource-dir)")
           tar -cf musl.tar -C "$(dirname "$(dirname "$clang")")" bin/clang-musl bin/clang-musl.cfg "$target" \
               include "lib/$target" "lib/clang/$version/lib/$target" share/libc++
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: runtimes-musl-${{ inputs.host }}
           path: musl.tar
@@ -155,10 +155,10 @@ jobs:
       FILTER: ${{ inputs.filter }}
       REFERENCE: ${{ inputs.reference }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.sha }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: runtimes-tonic-${{ inputs.host }}
       - name: Prepare
@@ -183,7 +183,7 @@ jobs:
           tail -n 40 results/tonic.log
           cp "$RUNNER_TEMP/tonic/$SUITE-$TARGET.json" results/tonic.json
           echo "lit exited with $status"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         if: inputs.reference != 'none' && endsWith(matrix.target, '-musl')
         with:
           name: runtimes-musl-${{ inputs.host }}
@@ -221,7 +221,7 @@ jobs:
           { echo "### $SUITE $TARGET ${{ matrix.part }}/${{ matrix.parts }}"; echo '```'; cat results/report.txt; echo '```'; } |
               tee -a "$GITHUB_STEP_SUMMARY"
           exit "$status"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: runtimes-${{ matrix.suite }}-${{ matrix.target }}-${{ matrix.part }}

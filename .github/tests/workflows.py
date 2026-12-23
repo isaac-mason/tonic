@@ -119,6 +119,18 @@ def artifacts(job, action):
     return [step["with"] for step in job["steps"] if step.get("uses", "").startswith(f"actions/{action}-artifact@")]
 
 
+def unpinned(name, value):
+    if isinstance(value, list):
+        return [fault for item in value for fault in unpinned(name, item)]
+    if not isinstance(value, dict):
+        return []
+    found = [fault for item in value.values() for fault in unpinned(name, item)]
+    uses = value.get("uses")
+    if isinstance(uses, str) and not uses.startswith("./") and not re.fullmatch(r"[^@]+@[0-9a-f]{40}", uses):
+        found.append(f"{name}: {uses} is not pinned to a commit")
+    return found
+
+
 def faults(documents):
     found = []
     for name, document in documents.items():
@@ -135,8 +147,7 @@ def faults(documents):
                     if used not in earlier:
                         found.append(f"{name}: a condition reads {used}, which is no earlier step")
                 earlier.add(step.get("id"))
-                if uses.startswith("actions/") and not uses.endswith("@v4"):
-                    found.append(f"{name}: {uses} is not at v4")
+        found += unpinned(name, document)
     runners = {row["host"]: row["runner"] for row in documents["test.yml"]["jobs"]["test"]["strategy"]["matrix"]["include"]}
     if set(runners) != set(BUILDERS):
         found.append("test.yml: not every host is tested")
@@ -362,6 +373,11 @@ class Workflows(unittest.TestCase):
     def test_current(self):
         self.assertEqual(faults(self.documents), [])
 
+    def test_current_actions(self):
+        paths = sorted((GITHUB / "actions").glob("*/action.yml"))
+        self.assertTrue(paths)
+        self.assertEqual([fault for path in paths for fault in unpinned(path.parent.name, load(path))], [])
+
     def test_order(self):
         self.reject("form a cycle", lambda _, jobs: jobs["stage2-host.yml"]["build"].update(needs="test"))
         self.reject("which no earlier job uploads", lambda _, jobs: jobs["stage2-host.yml"]["test"].update(needs="build"))
@@ -532,7 +548,11 @@ class Workflows(unittest.TestCase):
     def test_pins(self):
         def step(**changes):
             return lambda _, jobs: jobs["stage2-host.yml"]["test"]["steps"][0].update(changes)
-        self.reject("is not at v4", step(uses="actions/checkout@v3"))
+        commit = "11d5960a326750d5838078e36cf38b85af677262"
+        for uses in ("actions/checkout", "actions/checkout@v4", "actions/checkout@main", f"actions/checkout@{commit[:12]}", "docker://alpine:3.20"):
+            self.reject(f"{uses} is not pinned to a commit", step(uses=uses))
+        self.reject("is not pinned to a commit", lambda _, jobs: jobs["build.yml"]["scripts"].update(uses="a/b/.github/workflows/c.yml@v1"))
+        self.assertEqual(unpinned("", {"steps": [{"uses": f"actions/checkout@{commit}"}, {"uses": "./.github/actions/seed"}]}), [])
         self.reject("does not check out the dispatched commit", step(**{"with": {}}))
 
 
