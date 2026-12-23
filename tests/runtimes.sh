@@ -129,6 +129,27 @@ rejected() {
     refused "$1" "unsupported option '$2'" $2
 }
 
+separates_flags() {
+    begin "$1" || return 0
+    copy=$directory/$(basename "$tonic")
+    sources=$directory/lib/llvm/compiler-rt/lib
+    cp "$tonic" "$copy"
+    cp -R "$(dirname "$tonic")/lib" "$directory/lib"
+    chmod u+w "$sources/sanitizer_common/sanitizer_errno.cpp" "$sources/tysan/tysan.cpp"
+    printf '%s\n' '#if !__STDC_HOSTED__ || defined(TYSAN_DYNAMIC)' '#error a flag of tysan alone' '#endif' \
+        >> "$sources/sanitizer_common/sanitizer_errno.cpp"
+    printf '%s\n' '#if __STDC_HOSTED__ || !defined(TYSAN_DYNAMIC)' '#error a flag of tysan is missing' '#endif' \
+        >> "$sources/tysan/tysan.cpp"
+    status=0
+    "$copy" cc -target "$target" "$programs/type.c" -fsanitize=type -o "$directory/$name" > "$log" 2>&1 || status=$?
+    rm -rf "${directory:?}/lib" "$copy"
+    if [ $status -ne 0 ]; then
+        fail build
+        return 0
+    fi
+    printf '%s %s built\n' "$target" "$name"
+}
+
 for target in $targets; do
     extension=
     arguments=
@@ -223,6 +244,9 @@ for target in $targets; do
         for sanitizer in memory hwaddress dataflow scudo safe-stack; do
             rejected "$sanitizer" "-fsanitize=$sanitizer"
         done
+        case $target in
+        aarch64-*) separates_flags own-flags ;;
+        esac
         case $target in
         x86_64-*)
             unsupported numerical NumericalStabilitySanitizer -fsanitize=numerical
