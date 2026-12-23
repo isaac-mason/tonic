@@ -1,22 +1,36 @@
 name: stage1
-
 on:
   workflow_dispatch:
-    inputs:
-      llvm:
-        description: Build LLVM from source, or take it from the newest stage 1 run that did, on main or this branch
-        type: choice
-        options:
-          - build
-          - prebuilt
-        default: build
-
 permissions:
   contents: read
   actions: read
-
+env:
+  GH_TOKEN: ${{ github.token }}
+  TONIC_LLVM: prebuilt
 jobs:
-  build:
-    uses: ./.github/workflows/build.yml
-    with:
-      llvm: ${{ inputs.llvm }}
+  measure:
+    name: ${{ matrix.part }} (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [core, libraries, programs, scripts, options-0, options-1, others, defaults-0, defaults-1, defaults-2, defaults-3]
+        runner: [ubuntu-24.04]
+        include:
+          - { part: core, runner: ubuntu-24.04-arm }
+          - { part: libraries, runner: ubuntu-24.04-arm }
+          - { part: own-rows, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 10
+      - name: Build both drivers
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ninja-build zstd musl rpm2cpio cpio
+          export TONIC_JOBS=$(nproc)
+          GITHUB_REF_NAME=next .github/scripts/prebuilt.sh "llvm-$(uname -m)-linux" build/stage1/llvm
+          echo "TONIC_JOBS=$TONIC_JOBS" >> "$GITHUB_ENV"
+          TONIC_KEEP_BUILD=1 ./bootstrap
+      - run: bash thread-land-proof.sh ${{ matrix.part }}
