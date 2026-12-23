@@ -164,12 +164,18 @@ for target in $targets; do
         build import-std c++ -target "$target" -std=c++23 "$@" "$programs/import_std.cpp" "std-$target.pcm" "std.compat-$target.pcm" -o "import-std-$target$extension"; then
         expect_output import-std "import-std-$target$extension" "[1, 2, 3] 4"
     fi
+    if build modules-driver c++ -target "$target" -std=c++23 -Werror -fmodules-driver "-fmodules-cache-path=modules-$target" "$programs/import_std.cpp" -o "modules-driver-$target$extension"; then
+        expect_output modules-driver "modules-driver-$target$extension" "[1, 2, 3] 4"
+    fi
+    if build modules-driver-headers c++ -target "$target" -O2 -Werror -fmodules-driver "-fmodules-cache-path=modules-$target" -D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST "$programs/hardening.cpp" -o "modules-driver-headers-$target$extension"; then
+        expect_trap modules-driver-headers "modules-driver-headers-$target$extension"
+    fi
 
     if build atomics cc -target "$target" -O2 -Wno-atomic-alignment "$programs/atomics.c" -latomic -o "atomics-$target$extension"; then
         expect_output atomics "atomics-$target$extension" "$atomics_out"
     fi
 done
-wanted="shared unhardened hardening-FAST hardening-EXTENSIVE hardening-warnings hardening-DEBUG import-std atomics"
+wanted="shared unhardened hardening-FAST hardening-EXTENSIVE hardening-warnings hardening-DEBUG import-std modules-driver modules-driver-headers atomics"
 if [ "$host_os" = linux ]; then wanted="$wanted pie"; fi
 require_native "$passed" $wanted || failed=1
 exit $failed

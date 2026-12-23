@@ -31,3 +31,4 @@ endforeach()
 
 set(LIBCXX_MODULE_RELATIVE_PATH modules)
 configure_file("${modules}/modules.json.in" "${OUTPUT}/libc++.modules.json" @ONLY NEWLINE_STYLE LF)
+file(TOUCH "${OUTPUT}/libc++.a")

@@ -62,7 +62,6 @@ differs darwin-ld.c =LINK_NEWER_NODEMANGLE : libSystem is named as a file tonic 
 differs darwin-ld.c =LINK_OLDER_NODEMANGLE : libSystem is named as a file tonic ships, not as files of a resource directory
 differs fuzzer.c %clang -target : libc++ is linked as an archive, so -lc++ is not on the line
 differs modules-driver-import-std.cpp,modules-driver-manifest-not-found.cpp :g' : the remark starts with tonic, not clang
-differs modules-driver-dep-graph-stdlib-modules.cpp,modules-driver-malformed-manifest.cpp,modules-driver-manifest-input-args.cpp :g' : tonic links libc++ itself and passes clang -nostdlib, so clang's own module build looks for no manifest
 differs modules-print-library-module-manifest-path.cpp -stdlib=libc++*FileCheck libcxx-no-module-json.cpp : tonic names its own manifest when the folder the user names has none
 differs modules-print-library-module-manifest-path.cpp --target=x86_64-linux-gnu 2>&1 | FileCheck libcxx.cpp : tonic passes clang -nostdlib, so clang does not look for a manifest in the folder the user names
 differs modules-print-library-module-manifest-path.cpp libcxx-no-shared-lib.cpp : tonic passes clang -nostdlib, so clang does not look for a manifest in the folder the user names

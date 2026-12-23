@@ -84,8 +84,8 @@ index 7a5a7d4..7bcfbb6 100644
      noteBottomOfStack();
      clearHostEnvironment();
 @@ -452,6 +385,9 @@ int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<st
-         }
-     }
+ 
+     bool modulesDriver = line.parsed.hasFlag(options::OPT_fmodules_driver, options::OPT_fno_modules_driver, false);
  
 +    llvm::SmallString<256> workingDirectory;
 +    llvm::sys::fs::current_path(workingDirectory);

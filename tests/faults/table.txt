@@ -30,6 +30,7 @@ cmake-host-libc | x86_64-linux | tests/cmake-checks.sh "$tonic" | a program for 
 cmake-named-sdk | macos | tests/cmake-checks.sh "$tonic" | aarch64-macos SDK path: the wrong libraries are found
 compile-database | any | python3 -B tests/compile-database.py "$tonic" | compile-database: host: recorded ['-xc'
 compile-database-windows | any | python3 -B tests/compile-database.py "$tonic" | compile-database: x86_64-windows.win7-gnu: the recorded command does not build the same object
+modules-driver | x86_64-linux | TONIC_CXX_TARGETS=x86_64-linux-musl tests/cxx.sh "$tonic" "$work/cxx" | x86_64-linux-musl modules-driver failed(link)
 hardening-mode | x86_64-linux | TONIC_CXX_TARGETS=x86_64-linux-musl tests/cxx.sh "$tonic" "$work/cxx" | x86_64-linux-musl hardening-FAST failed(
 crash-reproducer | any | tests/driver-jobs.sh "$tonic" | driver-jobs: x86_64-linux-musl crash in C writes no script
 failed-output | any | tests/driver-jobs.sh "$tonic" | driver-jobs: x86_64-linux-musl broken compile leaves broken.o

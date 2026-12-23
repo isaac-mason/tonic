@@ -2,14 +2,12 @@ diff --git a/src/driver.cpp b/src/driver.cpp
 index 7bcfbb6..f4a0d3e 100644
 --- a/src/driver.cpp
 +++ b/src/driver.cpp
-@@ -441,10 +441,6 @@ int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<st
-     if (command) {
-         arguments.push_back("-resource-dir");
-         arguments.push_back(sysroot.library);
--        for (const std::string &argument : systemHeaderArguments(line, target, sysroot, hasCxxInput(line))) {
--            arguments.push_back("-Xclang");
--            arguments.push_back(argument);
--        }
+@@ -569,7 +569,7 @@
+         }
      }
-     arguments.push_back("--end-no-unused-arguments");
- 
+     if (command || modulesDriver) {
+-        for (const std::string &argument : sharedHeaderArguments(line, target, sysroot, linkOptions.staticMacro)) {
++        for (const std::string &argument : std::vector<std::string>{}) {
+             arguments.push_back("-Xclang");
+             arguments.push_back(argument);
+         }
