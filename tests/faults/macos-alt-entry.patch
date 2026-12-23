@@ -1,0 +1,25 @@
+diff --git a/src/macos_unwind.cpp b/src/macos_unwind.cpp
+index b43daf2..29a549f 100644
+--- a/src/macos_unwind.cpp
++++ b/src/macos_unwind.cpp
+@@ -15,7 +15,6 @@
+ #include "llvm/Support/Parallel.h"
+ #include "mach-o/compact_unwind_encoding.h"
+ 
+-#include <algorithm>
+ #include <numeric>
+ #include <tuple>
+ #include <utility>
+@@ -29,12 +28,6 @@ auto sortUnwind(std::vector<Entry> &entries, Compare) -> decltype(std::declval<E
+         return std::tie(a.functionAddress, a.functionLength, a.encoding) <
+             std::tie(b.functionAddress, b.functionLength, b.encoding);
+     });
+-    uint64_t end = 0;
+-    llvm::erase_if(entries, [&](const Entry &entry) {
+-        bool inside = entry.functionLength == 0 && entry.encoding == 0 && entry.functionAddress < end;
+-        end = std::max<uint64_t>(end, entry.functionAddress + entry.functionLength);
+-        return inside;
+-    });
+ }
+ 
+ template <typename Encoding, typename Count, typename Compare>

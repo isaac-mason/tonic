@@ -15,6 +15,7 @@
 #include "llvm/Support/Parallel.h"
 #include "mach-o/compact_unwind_encoding.h"
 
+#include <algorithm>
 #include <numeric>
 #include <tuple>
 #include <utility>
@@ -27,6 +28,12 @@ auto sortUnwind(std::vector<Entry> &entries, Compare) -> decltype(std::declval<E
     stable_sort(entries, [](const Entry &a, const Entry &b) {
         return std::tie(a.functionAddress, a.functionLength, a.encoding) <
             std::tie(b.functionAddress, b.functionLength, b.encoding);
+    });
+    uint64_t end = 0;
+    llvm::erase_if(entries, [&](const Entry &entry) {
+        bool inside = entry.functionLength == 0 && entry.encoding == 0 && entry.functionAddress < end;
+        end = std::max<uint64_t>(end, entry.functionAddress + entry.functionLength);
+        return inside;
     });
 }
 

@@ -25,10 +25,10 @@ index 5f8d1ff..c4b15c7 100644
  set_source_files_properties(${LLVM_DSYMUTIL_DIR}/DwarfLinkerForBinary.cpp PROPERTIES
      INCLUDE_DIRECTORIES "${CMAKE_CURRENT_BINARY_DIR}/dsymutil-config")
 diff --git a/src/macos_unwind.cpp b/src/macos_unwind.cpp
-index 29a549f..e69de29 100644
+index b43daf2..e69de29 100644
 --- a/src/macos_unwind.cpp
 +++ b/src/macos_unwind.cpp
-@@ -1,41 +0,0 @@
+@@ -1,48 +0,0 @@
 -#include "MachO/UnwindInfoSection.h"
 -#include "MachO/InputSection.h"
 -#include "MachO/Layout.h"
@@ -46,6 +46,7 @@ index 29a549f..e69de29 100644
 -#include "llvm/Support/Parallel.h"
 -#include "mach-o/compact_unwind_encoding.h"
 -
+-#include <algorithm>
 -#include <numeric>
 -#include <tuple>
 -#include <utility>
@@ -58,6 +59,12 @@ index 29a549f..e69de29 100644
 -    stable_sort(entries, [](const Entry &a, const Entry &b) {
 -        return std::tie(a.functionAddress, a.functionLength, a.encoding) <
 -            std::tie(b.functionAddress, b.functionLength, b.encoding);
+-    });
+-    uint64_t end = 0;
+-    llvm::erase_if(entries, [&](const Entry &entry) {
+-        bool inside = entry.functionLength == 0 && entry.encoding == 0 && entry.functionAddress < end;
+-        end = std::max<uint64_t>(end, entry.functionAddress + entry.functionLength);
+-        return inside;
 -    });
 -}
 -

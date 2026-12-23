@@ -78,6 +78,46 @@ ret
 .subsections_via_symbols
 EOF
 done
+cat > entry-aarch64.s <<'EOF'
+.text
+.globl __Z4callv
+.p2align 2
+__Z4callv:
+.cfi_startproc
+sub sp,sp,#48
+str x30,[sp,#16]
+.cfi_def_cfa_offset 48
+.cfi_offset w30,-32
+.globl _inside
+.alt_entry _inside
+_inside:
+bl __Z7throwerv
+ldr x30,[sp,#16]
+add sp,sp,#48
+ret
+.cfi_endproc
+.subsections_via_symbols
+EOF
+cat > entry-x86_64.s <<'EOF'
+.text
+.globl __Z4callv
+.p2align 4
+__Z4callv:
+.cfi_startproc
+pushq %rbp
+.cfi_def_cfa_offset 16
+.cfi_offset %rbp, -16
+movq %rsp, %rbp
+.cfi_def_cfa_register %rbp
+.globl _inside
+.alt_entry _inside
+_inside:
+callq __Z7throwerv
+popq %rbp
+retq
+.cfi_endproc
+.subsections_via_symbols
+EOF
 echo 'extern int data; int *use = &data;' > use.cpp
 
 failed=0
@@ -124,6 +164,13 @@ for target in aarch64-macos x86_64-macos; do
         for name in first middle c-object last archive aligned zero shared; do
             check "$flags $name" "$built/$name"
         done
+    done
+done
+for target in aarch64-macos x86_64-macos; do
+    for order in "call.s thrower.cpp" "thrower.cpp call.s"; do
+        cp "entry-${target%-macos}.s" call.s
+        "$tonic" c++ -target "$target" main.cpp catch.cpp $order -o "entry-$target"
+        check "alt-entry" "entry-$target"
     done
 done
 target=aarch64-macos
