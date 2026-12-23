@@ -534,9 +534,18 @@ static bool chooseOpenMp(const llvm::opt::InputArgList &parsed, const Target &ta
     return true;
 }
 
-static bool checkLibraryNames(const llvm::opt::InputArgList &parsed, std::string &error) {
+static bool checkLibraryNames(const llvm::opt::InputArgList &parsed, const Target &target, std::string &error) {
     const Arg *runtime = parsed.getLastArg(options::OPT_rtlib_EQ);
-    if (runtime && !llvm::is_contained({"compiler-rt", "libgcc", "platform"}, llvm::StringRef(runtime->getValue()))) {
+    llvm::StringRef name = runtime ? runtime->getValue() : "";
+    bool invalid = runtime && !llvm::is_contained({"compiler-rt", "libgcc", "platform"}, name);
+    if (target.isDarwin) {
+        if (invalid) {
+            error = "unsupported runtime library '" + name.str() + "' for platform 'darwin'";
+            return false;
+        }
+        return true;
+    }
+    if (invalid) {
         error = "invalid runtime library name in argument '" + runtime->getAsString(parsed) + "'";
         return false;
     }
@@ -603,7 +612,7 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
     link.cxxLibrary = !noLibraries && !parsed.hasArg(options::OPT_nostdlibxx);
     link.cxx = link.cxxLibrary && compilesCxx(line);
     link.staticLibgcc = !noLibraries && parsed.hasArg(options::OPT_static_libgcc);
-    if (!target.isDarwin && !noLibraries && !parsed.hasArg(options::OPT_r) && !checkLibraryNames(parsed, error)) {
+    if (!noLibraries && !parsed.hasArg(options::OPT_r) && !checkLibraryNames(parsed, target, error)) {
         return false;
     }
     bool omitsUnwinder = parsed.getLastArgValue(options::OPT_unwindlib_EQ) == "none";

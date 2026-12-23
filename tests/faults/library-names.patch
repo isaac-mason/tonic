@@ -5,8 +5,8 @@ diff --git a/src/command_line.cpp b/src/command_line.cpp
      link.cxxLibrary = !noLibraries && !parsed.hasArg(options::OPT_nostdlibxx);
      link.cxx = link.cxxLibrary && compilesCxx(line);
      link.staticLibgcc = !noLibraries && parsed.hasArg(options::OPT_static_libgcc);
--    if (!target.isDarwin && !noLibraries && !parsed.hasArg(options::OPT_r) && !checkLibraryNames(parsed, error)) {
-+    if (false && !checkLibraryNames(parsed, error)) {
+-    if (!noLibraries && !parsed.hasArg(options::OPT_r) && !checkLibraryNames(parsed, target, error)) {
++    if (false && !checkLibraryNames(parsed, target, error)) {
          return false;
      }
      bool omitsUnwinder = parsed.getLastArgValue(options::OPT_unwindlib_EQ) == "none";
