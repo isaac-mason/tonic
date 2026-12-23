@@ -61,7 +61,8 @@ no-stdlib,no-default-libs,no-libc x86_64-linux-gnu link.loader /lib64/ld-linux-x
 no-stdlib-libc * link.placement inputs inputs,inputs : libc's pieces follow every input, so the names libc provides are dropped
 no-stdlib-libc * link.defaults none libc : libc's pieces follow every input, so the names libc provides are dropped
 no-stdlib-libc * link.placement none defaults : libc's pieces follow every input, so the names libc provides are dropped
-gcc-libraries * link.inputs -lgcc* none : compiler-rt and libunwind stand in for GCC's libraries, as in Zig
+gcc-libraries * link.inputs -lgcc none : compiler-rt stands in for libgcc, as in Zig
+gcc-libraries * link.defaults unwinder none : the libgcc_s that the command names is linked once
 console-windows * link.inputs -lws2_32 none : import libraries are generated and follow every input
 console-windows * link.defaults none ws2_32 : import libraries are generated and follow every input
 link-wasm * link.entry crt1.o none : freestanding targets have no libc
