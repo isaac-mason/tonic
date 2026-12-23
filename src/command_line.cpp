@@ -543,7 +543,7 @@ static bool checkLibraryNames(const llvm::opt::InputArgList &parsed, const Targe
     llvm::StringRef name = runtime ? runtime->getValue() : "";
     bool invalid = runtime && !llvm::is_contained({"compiler-rt", "libgcc", "platform"}, name);
     if (target.isDarwin) {
-        if (invalid) {
+        if (invalid || (name == "libgcc" && parsed.getLastArgValue(options::OPT_unwindlib_EQ) == "libunwind")) {
             error = "unsupported runtime library '" + name.str() + "' for platform 'darwin'";
             return false;
         }
