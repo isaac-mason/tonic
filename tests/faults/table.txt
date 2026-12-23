@@ -57,6 +57,7 @@ builtin-header-order | any | tests/driver-options.sh "$tonic" | driver-options: 
 named-sdk | any | tests/driver-options.sh "$tonic" | driver-options: aarch64-macos -isysroot sdk searches: sdk/usr/include,libc++,libc++abi,clang
 windows-version | any | tests/driver-options.sh "$tonic" | driver-options: _WIN32_WINNT:
 host-target | any | tests/driver-options.sh "$tonic" | driver-options: host target:
+host-startup | x86_64-linux | tests/version.sh "$tonic" | startup: --version: finding the host takes
 empty-target | any | tests/driver-options.sh "$tonic" | driver-options: an empty -target: accepted
 objective-cxx-headers | any | tests/driver-options.sh "$tonic" | driver-options: x86_64-linux-musl .mm: object.mm:1:10: fatal error: 'string' file not found
 static-macro | any | tests/driver-options.sh "$tonic" | driver-options: x86_64-linux-musl header -c used in one step:

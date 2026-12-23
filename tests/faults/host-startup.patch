@@ -1,0 +1,24 @@
+diff --git a/src/driver.cpp b/src/driver.cpp
+--- a/src/driver.cpp
++++ b/src/driver.cpp
+@@ -396,7 +396,7 @@
+         std::string triple = llvm::sys::getDefaultTargetTriple();
+         Target host;
+         std::string error;
+-        if (llvm::Triple(triple).isOSLinux() && parseTarget(hostTargetName(false), host, error)) {
++        if (llvm::Triple(triple).isOSLinux() && parseTarget(hostTargetName(true), host, error)) {
+             triple = host.clangTriple;
+         }
+         Driver driver(self, triple, diagnostics, "tonic");
+diff --git a/src/host_target.cpp b/src/host_target.cpp
+--- a/src/host_target.cpp
++++ b/src/host_target.cpp
+@@ -107,7 +107,7 @@
+         if (!library) {
+             continue;
+         }
+-        unsigned newest = newestGlibcMinor(dynamicStrings((*library)->getBuffer()));
++        unsigned newest = 0u;
+         if (newest == 0) {
+             newest = newestGlibcMinor((*library)->getBuffer());
+         }

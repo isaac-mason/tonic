@@ -23,6 +23,7 @@ printf '%s\n' "$version" | grep -Fq "clang version ${llvm_tag#llvmorg-}"
 printf '%s\n' "$version" | grep -Eq "^Target: $arch-[^-]+-$os"
 if [ "$os" = linux ]; then
     printf '%s\n' "$version" | grep -Fqx "Target: $("$tonic" cc -dumpmachine)"
+    python3 -B "$here/startup.py" "$tonic" "$("$tonic" cc -dumpmachine | sed 's/-unknown//')"
 fi
 printf '%s\n' "$version" | grep -q '^Thread model: .'
 printf '%s\n' "$version" | grep -q '^InstalledDir: .'

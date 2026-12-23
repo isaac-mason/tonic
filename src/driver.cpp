@@ -396,7 +396,7 @@ int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<st
         std::string triple = llvm::sys::getDefaultTargetTriple();
         Target host;
         std::string error;
-        if (llvm::Triple(triple).isOSLinux() && parseTarget(hostTargetName(), host, error)) {
+        if (llvm::Triple(triple).isOSLinux() && parseTarget(hostTargetName(false), host, error)) {
             triple = host.clangTriple;
         }
         Driver driver(self, triple, diagnostics, "tonic");
@@ -412,7 +412,7 @@ int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<st
     bool usesHost = !line.parsed.hasArg(options::OPT_target, options::OPT_target_legacy_spelling);
     std::string targetName = takeTargetName(line);
     if (usesHost) {
-        targetName = hostTargetName();
+        targetName = hostTargetName(true);
     }
     Target target;
     std::string error;
@@ -433,17 +433,7 @@ int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<st
     Sysroot sysroot = locateSysroot(self);
     bool linking = !stopsBeforeLinking(line);
     LinkOptions linkOptions;
-    if (usesHost && target.libc == Libc::Glibc) {
-        std::vector<Version> versions;
-        if (!supportedGlibcVersions(sysroot.libc, target.arch, versions, error)) {
-            llvm::errs() << "tonic: error: " << error << '\n';
-            return 1;
-        }
-        if (compareVersions(target.glibc, versions.back()) > 0) {
-            target.glibc = versions.back();
-        }
-    }
-    if ((target.libc == Libc::Glibc && !checkGlibcVersion(sysroot.libc, target, error)) ||
+    if ((target.libc == Libc::Glibc && !chooseGlibcVersion(sysroot.libc, target, usesHost, error)) ||
         !chooseLinker(line, self, linking, error) ||
         !resolveLinkOptions(line, target, sysroot, linking, linkOptions, error)) {
         llvm::errs() << "tonic: error: " << error << '\n';

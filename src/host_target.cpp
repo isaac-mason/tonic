@@ -1,6 +1,7 @@
 #include "target.h"
 
 #include "llvm/ADT/SmallString.h"
+#include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Object/ELFObjectFile.h"
 #include "llvm/Support/FileSystem.h"
@@ -16,37 +17,92 @@
 
 namespace {
 
+using ElfFile = llvm::object::ELFFile<llvm::object::ELF64LE>;
+
 const unsigned maximumInterpreterDepth = 8;
+const uint64_t startOfFile = 4096;
+
+std::string interpreterIn(llvm::StringRef contents) {
+    llvm::Expected<ElfFile> file = ElfFile::create(contents);
+    if (!file) {
+        llvm::consumeError(file.takeError());
+        return "";
+    }
+    auto headers = file->program_headers();
+    if (!headers) {
+        llvm::consumeError(headers.takeError());
+        return "";
+    }
+    for (const auto &header : *headers) {
+        if (header.p_type == llvm::ELF::PT_INTERP && header.p_offset <= contents.size() && header.p_filesz <= contents.size() - header.p_offset) {
+            return contents.substr(header.p_offset, header.p_filesz).take_until([](char c) { return c == '\0'; }).str();
+        }
+    }
+    return "";
+}
 
 std::string programInterpreter(std::string path) {
     for (unsigned depth = 0; depth < maximumInterpreterDepth; depth++) {
-        llvm::ErrorOr<std::unique_ptr<llvm::MemoryBuffer>> buffer = llvm::MemoryBuffer::getFile(path, false, false);
-        if (!buffer) {
+        llvm::ErrorOr<std::unique_ptr<llvm::MemoryBuffer>> start = llvm::MemoryBuffer::getFileSlice(path, startOfFile, 0);
+        if (!start) {
             return "";
         }
-        llvm::StringRef contents = (*buffer)->getBuffer();
+        llvm::StringRef contents = (*start)->getBuffer();
         if (contents.consume_front("#!")) {
             path = contents.take_until([](char c) { return c == '\n'; }).ltrim(" \t").take_until([](char c) { return c == ' ' || c == '\t' || c == '\0'; }).str();
             continue;
         }
-        llvm::Expected<llvm::object::ELFFile<llvm::object::ELF64LE>> file = llvm::object::ELFFile<llvm::object::ELF64LE>::create(contents);
-        if (!file) {
-            llvm::consumeError(file.takeError());
-            return "";
+        std::string interpreter = interpreterIn(contents);
+        if (!interpreter.empty()) {
+            return interpreter;
         }
-        auto headers = file->program_headers();
-        if (!headers) {
-            llvm::consumeError(headers.takeError());
-            return "";
-        }
-        for (const auto &header : *headers) {
-            if (header.p_type == llvm::ELF::PT_INTERP && header.p_offset <= contents.size()) {
-                return contents.substr(header.p_offset, header.p_filesz).take_until([](char c) { return c == '\0'; }).str();
-            }
-        }
-        return "";
+        llvm::ErrorOr<std::unique_ptr<llvm::MemoryBuffer>> whole = llvm::MemoryBuffer::getFile(path, false, false);
+        return whole ? interpreterIn((*whole)->getBuffer()) : "";
     }
     return "";
+}
+
+llvm::StringRef dynamicStrings(llvm::StringRef library) {
+    llvm::Expected<ElfFile> file = ElfFile::create(library);
+    if (!file) {
+        llvm::consumeError(file.takeError());
+        return "";
+    }
+    auto sections = file->sections();
+    if (!sections) {
+        llvm::consumeError(sections.takeError());
+        return "";
+    }
+    for (const auto &section : *sections) {
+        llvm::Expected<llvm::StringRef> name = file->getSectionName(section);
+        if (!name) {
+            llvm::consumeError(name.takeError());
+            return "";
+        }
+        if (*name != ".dynstr") {
+            continue;
+        }
+        auto contents = file->getSectionContents(section);
+        if (!contents) {
+            llvm::consumeError(contents.takeError());
+            return "";
+        }
+        return llvm::toStringRef(*contents);
+    }
+    return "";
+}
+
+unsigned newestGlibcMinor(llvm::StringRef contents) {
+    const llvm::StringRef prefix("GLIBC_2.");
+    unsigned newest = 0;
+    for (size_t at = contents.find(prefix); at != llvm::StringRef::npos; at = contents.find(prefix, at + prefix.size())) {
+        unsigned minor = 0;
+        llvm::StringRef number = contents.substr(at + prefix.size()).take_while([](char c) { return c >= '0' && c <= '9'; });
+        if (!number.getAsInteger(10, minor)) {
+            newest = std::max(newest, minor);
+        }
+    }
+    return newest;
 }
 
 std::string glibcVersionSuffix(llvm::StringRef arch, llvm::StringRef interpreter) {
@@ -61,15 +117,9 @@ std::string glibcVersionSuffix(llvm::StringRef arch, llvm::StringRef interpreter
         if (!library) {
             continue;
         }
-        const llvm::StringRef prefix("GLIBC_2.");
-        unsigned newest = 0;
-        llvm::StringRef contents = (*library)->getBuffer();
-        for (size_t at = contents.find(prefix); at != llvm::StringRef::npos; at = contents.find(prefix, at + prefix.size())) {
-            unsigned minor = 0;
-            llvm::StringRef number = contents.substr(at + prefix.size()).take_while([](char c) { return c >= '0' && c <= '9'; });
-            if (!number.getAsInteger(10, minor)) {
-                newest = std::max(newest, minor);
-            }
+        unsigned newest = newestGlibcMinor(dynamicStrings((*library)->getBuffer()));
+        if (newest == 0) {
+            newest = newestGlibcMinor((*library)->getBuffer());
         }
         if (newest != 0) {
             return ".2." + std::to_string(newest);
@@ -80,7 +130,7 @@ std::string glibcVersionSuffix(llvm::StringRef arch, llvm::StringRef interpreter
 
 }
 
-std::string hostTargetName() {
+std::string hostTargetName(bool glibcVersion) {
     llvm::Triple triple(llvm::sys::getProcessTriple());
     std::string arch = triple.isAArch64() ? "aarch64" : triple.getArchName().str();
     if (triple.isOSDarwin()) {
@@ -94,5 +144,5 @@ std::string hostTargetName() {
     if (!llvm::sys::path::filename(interpreter).starts_with("ld-linux")) {
         return arch + "-linux-musl";
     }
-    return arch + "-linux-gnu" + glibcVersionSuffix(arch, interpreter);
+    return arch + "-linux-gnu" + (glibcVersion ? glibcVersionSuffix(arch, interpreter) : "");
 }

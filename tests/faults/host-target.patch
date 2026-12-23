@@ -5,7 +5,7 @@ diff --git a/src/driver.cpp b/src/driver.cpp
      bool usesHost = !line.parsed.hasArg(options::OPT_target, options::OPT_target_legacy_spelling);
      std::string targetName = takeTargetName(line);
      if (usesHost) {
--        targetName = hostTargetName();
+-        targetName = hostTargetName(true);
 +        llvm::errs() << "tonic: no target; pass -target\n";
 +        return 1;
      }

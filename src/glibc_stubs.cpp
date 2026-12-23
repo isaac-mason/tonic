@@ -8,13 +8,16 @@
 
 #include <string.h>
 #include <algorithm>
+#include <optional>
 #include <utility>
 
 namespace {
 
-bool readGlibcData(const std::string &libc, const char *name, std::string &contents, std::string &error) {
+const uint64_t abilistsHeaderSize = 4096;
+
+bool readGlibcData(const std::string &libc, const char *name, std::string &contents, std::string &error, std::optional<uint64_t> size = std::nullopt) {
     std::string path = libc + "/glibc/" + name;
-    auto buffer = llvm::MemoryBuffer::getFile(path);
+    auto buffer = size ? llvm::MemoryBuffer::getFileSlice(path, *size, 0) : llvm::MemoryBuffer::getFile(path);
     if (!buffer) {
         error = "unable to read " + path;
         return false;
@@ -68,36 +71,28 @@ std::string generateAssembly(const GlibcAbilists &abilists, const std::vector<Gl
 
 }
 
-bool supportedGlibcVersions(const std::string &libc, Arch arch, std::vector<Version> &versions, std::string &error) {
-    std::string contents;
-    GlibcAbilists abilists;
-    size_t target;
-    std::vector<GlibcSymbol> symbols;
-    if (!readGlibcData(libc, "abilists", contents, error) || !readGlibcAbilists(std::move(contents), abilists, error) ||
-        !findGlibcTarget(abilists, arch, target, error) ||
-        !listGlibcSymbols(abilists, target, static_cast<unsigned>(abilists.versions.size() - 1), symbols, error)) {
-        return false;
-    }
-    unsigned oldest = static_cast<unsigned>(abilists.versions.size() - 1);
-    for (const GlibcSymbol &symbol : symbols) {
-        oldest = std::min(oldest, symbol.sizes.begin()->first);
-    }
-    versions.assign(abilists.versions.begin() + oldest, abilists.versions.end());
-    return true;
-}
-
-bool checkGlibcVersion(const std::string &libc, const Target &target, std::string &error) {
+bool chooseGlibcVersion(const std::string &libc, Target &target, bool usesHost, std::string &error) {
     if (compareVersions(target.glibc, defaultGlibcVersion) == 0) {
         return true;
     }
-    std::vector<Version> versions;
-    if (!supportedGlibcVersions(libc, target.arch, versions, error)) {
+    std::string contents;
+    GlibcAbilists abilists;
+    if (!readGlibcData(libc, "abilists", contents, error, abilistsHeaderSize)) {
         return false;
     }
+    if (!readGlibcAbilists(std::move(contents), abilists, error) &&
+        (!readGlibcData(libc, "abilists", contents, error) || !readGlibcAbilists(std::move(contents), abilists, error))) {
+        return false;
+    }
+    const Version oldest = target.arch == Arch::Aarch64 ? Version{2, 17, 0} : Version{2, 2, 5};
+    const Version newest = abilists.versions.back();
+    if (usesHost && compareVersions(target.glibc, newest) > 0) {
+        target.glibc = newest;
+    }
     auto matches = [&](const Version &version) { return compareVersions(version, target.glibc) == 0; };
-    if (std::none_of(versions.begin(), versions.end(), matches)) {
+    if (compareVersions(target.glibc, oldest) < 0 || std::none_of(abilists.versions.begin(), abilists.versions.end(), matches)) {
         error = "glibc " + versionText(target.glibc, '.') + " is not supported for " + target.name + "; the supported versions are " +
-                versionText(versions.front(), '.') + " to " + versionText(versions.back(), '.');
+                versionText(oldest, '.') + " to " + versionText(newest, '.');
         return false;
     }
     return true;
@@ -109,7 +104,8 @@ bool generateGlibcStubs(PieceSession &session, const Target &target, const Sysro
     GlibcAbilists abilists;
     std::vector<GlibcChange> changes;
     size_t targetIndex;
-    if (!checkGlibcVersion(sysroot.libc, target, error) || !readGlibcData(sysroot.libc, "abilists", contents, error) ||
+    Target checked = target;
+    if (!chooseGlibcVersion(sysroot.libc, checked, false, error) || !readGlibcData(sysroot.libc, "abilists", contents, error) ||
         !readGlibcData(sysroot.libc, "symbol-changes", changeContents, error) || !readGlibcAbilists(contents, abilists, error) ||
         !readGlibcChanges(changeContents, abilists, changes, error) || !findGlibcTarget(abilists, target.arch, targetIndex, error)) {
         return false;

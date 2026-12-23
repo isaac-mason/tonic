@@ -9,5 +9,5 @@ diff --git a/src/driver.cpp b/src/driver.cpp
      std::string targetName = takeTargetName(line);
 +    bool usesHost = targetName.empty();
      if (usesHost) {
-         targetName = hostTargetName();
+         targetName = hostTargetName(true);
      }

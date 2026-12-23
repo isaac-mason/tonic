@@ -1,11 +1,11 @@
 diff --git a/src/driver.cpp b/src/driver.cpp
 --- a/src/driver.cpp
 +++ b/src/driver.cpp
-@@ -342,8 +342,7 @@
-             target.glibc = versions.back();
-         }
-     }
--    if ((target.libc == Libc::Glibc && !checkGlibcVersion(sysroot.libc, target, error)) ||
+@@ -433,8 +433,7 @@
+     Sysroot sysroot = locateSysroot(self);
+     bool linking = !stopsBeforeLinking(line);
+     LinkOptions linkOptions;
+-    if ((target.libc == Libc::Glibc && !chooseGlibcVersion(sysroot.libc, target, usesHost, error)) ||
 -        !chooseLinker(line, self, linking, error) ||
 +    if (!chooseLinker(line, self, linking, error) ||
          !resolveLinkOptions(line, target, sysroot, linking, linkOptions, error)) {
