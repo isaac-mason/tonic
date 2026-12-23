@@ -542,7 +542,7 @@ int runMain(int argc, char **argv) {
 
     if (args.size() < 2) {
         OwnedWriter ow;
-        cli::writeUsage(&ow.w, "zig rc");
+        cli::writeUsage(&ow.w, "tonic rc");
         (void)writeAllStream(stdout, ow.bytes());
         return 1;
     }
@@ -589,7 +589,7 @@ int runMain(int argc, char **argv) {
 
     if (options.print_help_and_exit) {
         OwnedWriter ow;
-        cli::writeUsage(&ow.w, "zig rc");
+        cli::writeUsage(&ow.w, "tonic rc");
         if (int err = writeAllStream(stdout, ow.bytes())) {
             error_handler.emitWriteFailure(io, "<stdout>", err);
             return 1;
