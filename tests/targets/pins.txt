@@ -57,3 +57,4 @@ netbsd-arm64 base 8ad3350f88ab49f3f9da568e8d42abf61d51079e5797efc267739d6c810ad9
 netbsd-macppc base 1ba809d065d0ce53a1ca198e94d053a5768a80acc83fec4b9009561bd14418db https://archive.netbsd.org/pub/NetBSD-archive/NetBSD-10.1/macppc/binary/sets/base.tgz
 netbsd-sparc64 base fe295d56de5112d337c7b03325a7708d68014ec14a4cf1f0ca8c1003875979bc https://archive.netbsd.org/pub/NetBSD-archive/NetBSD-10.1/sparc64/binary/sets/base.tar.xz
 vm-netbsd-x86_64 image 92a40431b2488785172bccf589de2005d03c618e7e2618a6a4dd0465af375bfd https://archive.netbsd.org/pub/NetBSD-archive/images/10.1/NetBSD-10.1-amd64-live.img.gz
+netbsd-riscv64 base 1bcbb505e5181640a7a590ee8d28eb38b27032d34e62215fe8844217a14a3318 https://cdn.netbsd.org/pub/NetBSD/NetBSD-11.0/riscv-riscv64/binary/sets/base.tgz
