@@ -382,7 +382,13 @@ int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<st
     if (expanded.size() == 2 && expanded[1] && llvm::StringRef(expanded[1]) == "--version") {
         DiagnosticOptions options;
         DiagnosticsEngine diagnostics(DiagnosticIDs::create(), options, new TextDiagnosticPrinter(llvm::errs(), options));
-        Driver driver(self, llvm::sys::getDefaultTargetTriple(), diagnostics, "tonic");
+        std::string triple = llvm::sys::getDefaultTargetTriple();
+        Target host;
+        std::string error;
+        if (llvm::Triple(triple).isOSLinux() && parseTarget(hostTargetName(), host, error)) {
+            triple = host.clangTriple;
+        }
+        Driver driver(self, triple, diagnostics, "tonic");
         // Even --version constructs the default toolchain.
         if (llvm::Triple(driver.getTargetTriple()).isWindowsGNUEnvironment()) {
             driver.SysRoot = libraryDirectory(self);

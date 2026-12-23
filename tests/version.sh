@@ -21,6 +21,9 @@ test "$version" = "$("$tonic" cc --version)"
 test "$version" = "$("$tonic" c++ --version)"
 printf '%s\n' "$version" | grep -Fq "clang version ${llvm_tag#llvmorg-}"
 printf '%s\n' "$version" | grep -Eq "^Target: $arch-[^-]+-$os"
+if [ "$os" = linux ]; then
+    printf '%s\n' "$version" | grep -Fqx "Target: $("$tonic" cc -dumpmachine)"
+fi
 printf '%s\n' "$version" | grep -q '^Thread model: .'
 printf '%s\n' "$version" | grep -q '^InstalledDir: .'
 "$tonic" cc -target x86_64-linux-musl --version | grep -q '^Target: x86_64-unknown-linux-musl'
