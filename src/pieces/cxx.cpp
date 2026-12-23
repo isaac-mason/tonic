@@ -31,8 +31,13 @@ std::vector<std::string> cxxFlags(const Target &target, bool shared) {
              "-D_LIBCPP_HAS_THREADS=1",
              "-D_LIBCPP_HAS_MONOTONIC_CLOCK",
              "-D_LIBCPP_HAS_TERMINAL",
-             "-D_LIBCXXABI_DISABLE_VISIBILITY_ANNOTATIONS",
-             "-D_LIBCPP_DISABLE_VISIBILITY_ANNOTATIONS",
+         })
+        flags.push_back(flag);
+    if (!shared) {
+        flags.push_back("-D_LIBCXXABI_DISABLE_VISIBILITY_ANNOTATIONS");
+        flags.push_back("-D_LIBCPP_DISABLE_VISIBILITY_ANNOTATIONS");
+    }
+    for (const char *flag : {
              "-D_LIBCPP_HAS_VENDOR_AVAILABILITY_ANNOTATIONS=0",
              "-D_LIBCPP_HAS_FILESYSTEM",
              "-D_LIBCPP_HAS_RANDOM_DEVICE",
@@ -46,17 +51,13 @@ std::vector<std::string> cxxFlags(const Target &target, bool shared) {
              "-w",
              "-DNDEBUG",
              "-D_LIBCPP_BUILDING_LIBRARY",
-             "-fvisibility=hidden",
-             "-fvisibility-inlines-hidden",
-             "-nostdinc++",
-             "-std=c++26",
-         }) {
-        if (shared && (llvm::StringRef(flag) == "-D_LIBCXXABI_DISABLE_VISIBILITY_ANNOTATIONS" ||
-                       llvm::StringRef(flag) == "-D_LIBCPP_DISABLE_VISIBILITY_ANNOTATIONS" ||
-                       (target.isWindows && llvm::StringRef(flag) == "-fvisibility=hidden")))
-            continue;
+         })
         flags.push_back(flag);
-    }
+    if (!shared || !target.isWindows)
+        flags.push_back("-fvisibility=hidden");
+    flags.push_back("-fvisibility-inlines-hidden");
+    flags.push_back("-nostdinc++");
+    flags.push_back("-std=c++26");
     flags.push_back(target.libc == Libc::Musl ? "-D_LIBCPP_HAS_MUSL_LIBC=1" : "-D_LIBCPP_HAS_MUSL_LIBC=0");
     if (target.os == Os::Linux)
         flags.push_back("-D_LIBCPP_HAS_TIME_ZONE_DATABASE");

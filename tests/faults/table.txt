@@ -140,3 +140,4 @@ windows-long-folder | windows | tests/cache-use.sh "$tonic" | cache-use: a cache
 windows-cache-readers | windows | "$python" -B tests/cache.py "$work/build/test-bin/cache-test$extension" | FAIL test_races: warm reader blocked for
 windows-piece-response | windows | "$python" -B tests/pieces.py "$work/build/test-bin/piece-runner$extension" --tonic "$tonic" | FAIL test_response_file: piece runner failed (1)
 cmake-tool-folder | windows | tests/cmake-checks.sh "$tonic" | $native: tonic in '100% a%PATH%b' does not build a library and a resource
+shared-cxx | x86_64-linux | tests/shared-cxx.sh "$tonic" "$work/build/test-bin/piece-runner" "$(mktemp -d "$work/shared.XXXXXX")" x86_64-linux-gnu | missing piece libc++_shared.so

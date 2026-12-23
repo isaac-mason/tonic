@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+test "$#" -ge 4 || exit 2
 tonic=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 runner=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
 mkdir -p "$3"
@@ -42,7 +43,7 @@ int main() {
 END
 copy_piece() {
     path=$("$runner" resolve "$tonic" "$target" "$1")
-    test -f "$path" || { echo "missing piece $1"; exit 1; }
+    test "$path" != "$1" && test -f "$path" || { echo "missing piece $1"; exit 1; }
     again=$("$runner" resolve "$tonic" "$target" "$1")
     test "$again" = "$path"
     cp "$path" .
@@ -87,19 +88,12 @@ check() (
     esac
     if test -f exports; then
         grep __cxa_throw exports
-        grep __dynamic_cast exports
+        grep -E ' _?__dynamic_cast$' exports
         grep '4coutE' exports
     fi
     echo "linked $target"
 )
-failed=0
 shift 3
 for target in "$@"; do
-    status=0
-    (set -e; check "$target") > "$target.log" 2>&1 &
-    pid=$!
-    wait "$pid" || status=$?
-    cat "$target.log"
-    if test "$status" != 0; then failed=1; fi
+    check "$target"
 done
-exit "$failed"

@@ -1,0 +1,11 @@
+diff --git a/src/pieces/cxx.cpp b/src/pieces/cxx.cpp
+index f67907d..4b476d8 100644
+--- a/src/pieces/cxx.cpp
++++ b/src/pieces/cxx.cpp
+@@ -126,5 +126,5 @@ std::string sharedName(const Target &target) {
+ bool providesCxx(const PieceRequest &request) {
+     return isCxxTarget(request.target) &&
+-           (request.name == "libc++.a" || request.name == "libc++abi.a" || request.name == sharedName(request.target) ||
++           (request.name == "libc++.a" || request.name == "libc++abi.a" ||
+             (request.target.isWindows && request.name == "libc++.dll.a"));
+ }
