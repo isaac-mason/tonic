@@ -322,6 +322,20 @@ def wiring_faults(documents):
     if sources.get("if") != "${{ !cancelled() }}" or sources.get("runs-on") != "${{ inputs.runner }}" or \
             not any("tests/windows-compile.py" in text(step) and "if" not in step for step in sources.get("steps", [])):
         found.append("machine.yml: may skip compiling the sources for Windows")
+    for name, document in documents.items():
+        for job_id, job in document["jobs"].items():
+            steps = [text(step) for step in job.get("steps", []) if "if" not in step]
+            configures = next((index for index, step in enumerate(steps) if "tests/windows-compile.py" in step), None)
+            if configures is not None and not any("llvm_checkout" in step for step in steps[:configures]):
+                found.append(f"{name}: {job_id} has no sources of LLVM")
+            called = documents.get(str(job.get("uses", "")).rpartition("/")[2])
+            if called is None:
+                continue
+            offered = (document["on"].get("workflow_dispatch") or {}).get("inputs") or {}
+            declared = (called["on"]["workflow_call"] or {}).get("inputs") or {}
+            asked = set(re.findall(r"inputs\.([\w-]+)", json.dumps(called["jobs"])))
+            for shared in sorted(asked & set(offered) - set(declared)):
+                found.append(f"{name}: its input {shared} reaches {job['uses'].rpartition('/')[2]}")
     for name, commands in COMPARED.items():
         compare = documents[name]["jobs"]["compare"]
         for index, wanted in enumerate(commands):
@@ -496,6 +510,13 @@ class Workflows(unittest.TestCase):
         self.reject(message, lambda _, jobs: jobs["machine.yml"]["sources"].pop("if"))
         self.reject(message, lambda _, jobs: jobs["machine.yml"]["sources"]["steps"].pop())
         self.reject(message, lambda _, jobs: jobs["machine.yml"]["sources"]["steps"][-1].update({"if": "success()"}))
+        self.reject("sources has no sources of LLVM", lambda _, jobs: jobs["machine.yml"]["sources"]["steps"].pop(-2))
+
+    def test_inputs_of_a_caller(self):
+        def name_it_alike(documents, _):
+            inputs = documents["check.yml"]["on"]["workflow_dispatch"]["inputs"]
+            inputs["faults"] = inputs.pop("put-back")
+        self.reject("check.yml: its input faults reaches faults.yml", name_it_alike)
 
     def test_keep_going(self):
         def edit(value):
