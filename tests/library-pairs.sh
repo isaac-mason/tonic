@@ -25,6 +25,8 @@ check() {
 for arch in x86_64 aarch64; do
     target=$arch-macos
     darwin="unsupported runtime library 'libgcc' for platform 'darwin'"
+    check "$darwin" cc -target "$target" -rtlib=libgcc -unwindlib=libunwind main.c
+    check "$darwin" c++ -target "$target" --unwindlib=libunwind --rtlib=libgcc main.cpp
     for name in unknown ''; do
         check "unsupported runtime library '$name' for platform 'darwin'" cc -target "$target" "-rtlib=$name" main.c
     done
@@ -35,7 +37,9 @@ for arch in x86_64 aarch64; do
         skipped="unsupported runtime library 'unknown' for platform 'darwin'"
     fi
     check "$standalone" cc -target "$target" --rtlib=libgcc main.c
+    check '' cc -target "$target" -rtlib=unknown -rtlib=platform -unwindlib=libunwind main.c
     check '' cc -target "$target" -rtlib=compiler-rt -unwindlib=unknown main.c
+    check "$standalone" cc -target "$target" -rtlib=libgcc -unwindlib=libunwind -unwindlib=none main.c
     for option in -nostdlib -nodefaultlibs -c; do
         check "$skipped" cc -target "$target" "$option" -rtlib=unknown main.c
     done

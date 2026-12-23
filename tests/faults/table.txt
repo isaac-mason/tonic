@@ -49,6 +49,7 @@ static-libgcc | any | tests/driver-options.sh "$tonic" | driver-options: aarch64
 library-names | any | tests/driver-options.sh "$tonic" | driver-options: x86_64-linux-gnu -rtlib=unknown: accepted
 cxx-library-name | any | tests/driver-options.sh "$tonic" | driver-options: x86_64-linux-gnu -stdlib=unknown: accepted
 darwin-runtime-name | any | tests/library-pairs.sh "$tonic" | library-pairs: cc -target x86_64-macos -rtlib=unknown main.c accepted
+darwin-unwinder-pair | any | tests/library-pairs.sh "$tonic" | library-pairs: cc -target x86_64-macos -rtlib=libgcc -unwindlib=libunwind main.c accepted
 unwinder-pair | any | tests/driver-options.sh "$tonic" | driver-options: x86_64-linux-gnu -rtlib=libgcc -unwindlib=libunwind: accepted
 silent-dry-run | any | tests/driver-options.sh "$tonic" | driver-options: -target x86_64-linux-gnu -fsanitize=memory -###: accepted
 macos-minimum | any | tests/driver-options.sh "$tonic" | driver-options: arm64-apple-darwin23 -mmacosx-version-min=12.0 gives
