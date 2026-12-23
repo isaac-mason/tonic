@@ -2,21 +2,67 @@ name: stage1
 
 on:
   workflow_dispatch:
-    inputs:
-      llvm:
-        description: Build LLVM from source, or take it from the newest stage 1 run that did, on main or this branch
-        type: choice
-        options:
-          - build
-          - prebuilt
-        default: build
 
 permissions:
   contents: read
   actions: read
 
+env:
+  GH_TOKEN: ${{ github.token }}
+  TONIC_LLVM: prebuilt
+
 jobs:
-  build:
-    uses: ./.github/workflows/build.yml
-    with:
-      llvm: ${{ inputs.llvm }}
+  tests:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: options
+            runner: ubuntu-24.04
+            host: x86_64-linux
+            limit: 59
+            run: |
+              python3 -B crash-watch.py || exit 1
+              t faults tests/faults/run.sh build/stage1/out build/stage1/llvm llvm-project $RUNNER_TEMP/faults linker-environment compile-database failed-output macos-minimum windows-version host-target empty-target verbose-libraries openmp-library compiler-runtime-path
+          - name: driver
+            runner: ubuntu-24.04
+            host: x86_64-linux
+            limit: 59
+            run: |
+              t scripts python3 -B crash-limit.py scripts 200 env -u TONIC_LLVM -u TONIC_JOBS .github/tests/run.sh
+              t scanner python3 -B crash-limit.py scanner 90 python3 -B tests/scan-deps.py "$T"
+              t upstream-tools python3 -B crash-limit.py tools 240 tests/upstream/tools/build.sh $T llvm-project $RUNNER_TEMP/tools
+              python3 -m pip install --target "$RUNNER_TEMP/lit-packages" psutil || exit 1
+              PYTHONPATH="$RUNNER_TEMP/lit-packages" t upstream-driver python3 -B crash-limit.py driver 240 tests/upstream/driver/run.sh $T llvm-project $RUNNER_TEMP/tools/bin $RUNNER_TEMP/driver --timeout=60
+              python3 -B crash-watch.py || exit 1
+              t faults tests/faults/run.sh build/stage1/out build/stage1/llvm llvm-project $RUNNER_TEMP/faults objective-cxx-headers static-macro sanitizer-cxx-runtime cxx-c-source glibc-version verbose-link library-of-machine module-manifest-path
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.limit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Read source workflow
+        run: git show HEAD^:.github/workflows/stage1.yml > .github/workflows/stage1.yml
+      - name: Build tonic
+        run: |
+          command -v ninja > /dev/null || { if [ "$RUNNER_OS" = macOS ]; then brew install ninja; else sudo apt-get install -y ninja-build; fi; }
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get install -y --no-install-recommends musl zstd gdb psmisc; fi
+          export TONIC_JOBS=$(nproc 2> /dev/null || sysctl -n hw.ncpu)
+          echo "TONIC_JOBS=$TONIC_JOBS" >> "$GITHUB_ENV"
+          GITHUB_REF_NAME=next .github/scripts/prebuilt.sh "llvm-${{ matrix.host }}" build/stage1/llvm
+          TONIC_KEEP_BUILD=1 ./bootstrap
+      - name: Tests
+        run: |
+          set +e
+          T=build/stage1/out/tonic L=build/stage1/out/lib bad=
+          t() { name=$1; shift; echo "== $name"; "$@" || { echo "FAILED $name"; bad="$bad $name"; }; }
+          ${{ matrix.run }}
+          if [ -f "$RUNNER_TEMP/timed-out" ]; then exit 124; fi
+          for log in "$RUNNER_TEMP"/faults/logs/* "$RUNNER_TEMP"/faults/clean/*; do
+            [ -n "$bad" ] && [ -s "$log" ] || continue
+            echo "::group::${log##*/}"; tail -n 40 "$log"; echo "::endgroup::"
+          done
+          [ -z "$bad" ] || { echo "RESULT failed:$bad"; exit 1; }
+          echo "RESULT all passed"
