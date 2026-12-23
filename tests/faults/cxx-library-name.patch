@@ -1,0 +1,12 @@
+diff --git a/src/command_line.cpp b/src/command_line.cpp
+--- a/src/command_line.cpp
++++ b/src/command_line.cpp
+@@ -547,7 +547,7 @@
+ 
+ static bool checkCxxLibraryName(const CommandLine &line, const Target &target, bool linking, std::string &error) {
+     const Arg *library = line.parsed.getLastArg(options::OPT_stdlib_EQ);
+-    if (!library || !usesCxxLibrary(line, target, linking)) {
++    if (!library || library->getOption().matches(options::OPT_stdlib_EQ)) {
+         return true;
+     }
+     llvm::StringRef name = library->getValue();

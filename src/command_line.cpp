@@ -548,8 +548,35 @@ static bool checkLibraryNames(const llvm::opt::InputArgList &parsed, std::string
     return true;
 }
 
+static bool usesCxxLibrary(const CommandLine &line, const Target &target, bool linking) {
+    bool preprocesses = llvm::any_of(inputTypes(line), [](types::ID type) {
+        return type != types::TY_INVALID && types::isCXX(type) && types::getPreprocessedType(type) != types::TY_INVALID;
+    });
+    if (preprocesses && systemHeaders(line, target).cxx) {
+        return true;
+    }
+    return linking && line.cxxMode && !line.parsed.hasArg(options::OPT_nostdlib, options::OPT_nodefaultlibs, options::OPT_nostdlibxx) &&
+           !(target.os == Os::Linux && line.parsed.hasArg(options::OPT_r));
+}
+
+static bool checkCxxLibraryName(const CommandLine &line, const Target &target, bool linking, std::string &error) {
+    const Arg *library = line.parsed.getLastArg(options::OPT_stdlib_EQ);
+    if (!library || !usesCxxLibrary(line, target, linking)) {
+        return true;
+    }
+    llvm::StringRef name = library->getValue();
+    if (name == "libc++" || name == "libstdc++" || (name == "platform" && target.flavor != LinkerFlavor::Wasm)) {
+        return true;
+    }
+    error = "invalid library name in argument '" + library->getAsString(line.parsed) + "'";
+    return false;
+}
+
 bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &sysroot, bool linking, LinkOptions &link, std::string &error) {
     const llvm::opt::InputArgList &parsed = line.parsed;
+    if (!checkCxxLibraryName(line, target, linking, error)) {
+        return false;
+    }
     if (!linking) {
         line.drop({options::OPT_dynamic});
         return true;
