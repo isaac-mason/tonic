@@ -66,7 +66,7 @@ case $system in
 esac
 
 write_wrapper() {
-    printf '#!/bin/sh\nexec "%s" %s -target %s -ffile-prefix-map=%s=. -ffile-prefix-map=%s=llvm-project -ffile-prefix-map=%s=build -ffile-prefix-map=%s=source "$@"\n' \
+    printf '#!/bin/sh\nexec "%s" %s -target %s "-ffile-prefix-map=%s=." "-ffile-prefix-map=%s=llvm-project" "-ffile-prefix-map=%s=build" "-ffile-prefix-map=%s=source" "$@"\n' \
         "$host_tonic" "$2" "$target" "$root" "$llvm_source" "$work" "$sources" > "$work/$1"
     chmod +x "$work/$1"
 }

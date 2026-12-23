@@ -5,18 +5,19 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 work=$(cd "$work" && pwd -P)
-tree=$work/tree
-install=$work/build/stage1/llvm
-prefix=$work/build/cross/x86_64-windows-gnu/prefix
+tree="$work/a tree"
+build="$work/a build"
+install=$build/stage1/llvm
+prefix=$build/cross/x86_64-windows-gnu/prefix
 
-mkdir -p "$tree/tools" "$work/bin" "$install/bin" "$install/lib" "$work/build/stage1/out" \
-    "$work/build/stage1/compression" "$prefix/lib" "$prefix/include"
+mkdir -p "$tree/tools" "$work/bin" "$install/bin" "$install/lib" "$build/stage1/out" \
+    "$build/stage1/compression" "$prefix/lib" "$prefix/include"
 cp "$root/tools/llvm_tools.sh" "$tree/tools/"
 cp "$root/bootstrap" "$root/cross" "$root/pins" "$tree/"
 echo 'llvm_checkout() { :; }' > "$tree/tools/llvm_source.sh"
 echo 'extract_archive() { :; }' > "$tree/tools/fetch.sh"
 . "$root/pins"
-echo "$zlib_sha256 $zstd_sha256" > "$work/build/stage1/compression/.pins"
+echo "$zlib_sha256 $zstd_sha256" > "$build/stage1/compression/.pins"
 echo "$zlib_sha256" > "$prefix/.zlib"
 echo "$zstd_sha256" > "$prefix/.zstd"
 touch "$prefix/lib/libz.a" "$prefix/lib/libzstd.a"
@@ -39,7 +40,7 @@ case $directory in *windows*) suffix=.exe ;; *) suffix= ;; esac
 for target in $targets; do touch "$directory/bin/$target$suffix"; done
 EOF
 chmod +x "$work/bin/cmake"
-export PATH="$work/bin:$PATH" TONIC_BUILD="$work/build" CMAKE_LOG="$work/log" LLVM_BIN="$install/bin"
+export PATH="$work/bin:$PATH" TONIC_BUILD="$build" CMAKE_LOG="$work/log" LLVM_BIN="$install/bin"
 
 fail() {
     echo "prebuilt-llvm: $*" >&2
@@ -73,14 +74,19 @@ for tool in llvm-tblgen clang-tblgen llvm-rc llvm-ar llvm-ranlib; do
     printf '#!/bin/sh\n' > "$install/bin/$tool"
     chmod +x "$install/bin/$tool"
 done
-printf '#!/bin/sh\n' > "$work/build/stage1/out/tonic"
-chmod +x "$work/build/stage1/out/tonic"
+printf '#!/bin/sh\nprintf "%%s\\n" "$@"\n' > "$build/stage1/out/tonic"
+chmod +x "$build/stage1/out/tonic"
 check cross x86_64-windows-gnu "$prefix/.llvm" x86_64-windows-gnu
+"$build/cross/x86_64-windows-gnu/cc" -c x.c > "$work/arguments"
+for map in "$tree=." "$tree/llvm-project=llvm-project" "$build/cross/x86_64-windows-gnu=build" "$build/upstream/sources=source"; do
+    grep -Fxq -e "-ffile-prefix-map=$map" "$work/arguments" || fail "the compiler for cross does not map $map"
+done
+echo "ok: cross maps folders with spaces"
 [ ! -d "$prefix/bin" ] || fail "cross stored tools without being asked"
 printf '#!/bin/sh\n' > "$install/bin/llvm-libtool-darwin"
 chmod +x "$install/bin/llvm-libtool-darwin"
 for target in x86_64-windows-gnu x86_64-macos; do
-    prefix=$work/build/cross/$target/prefix
+    prefix=$build/cross/$target/prefix
     mkdir -p "$prefix/lib"
     echo "$zlib_sha256" > "$prefix/.zlib"
     echo "$zstd_sha256" > "$prefix/.zstd"
@@ -100,7 +106,7 @@ done
 
 echo profile > "$work/clang.profdata"
 for target in x86_64-linux-musl aarch64-linux-gnu; do
-    prefix=$work/build/cross/$target/prefix
+    prefix=$build/cross/$target/prefix
     mkdir -p "$prefix/lib"
     echo "$zlib_sha256" > "$prefix/.zlib"
     echo "$zstd_sha256" > "$prefix/.zstd"
