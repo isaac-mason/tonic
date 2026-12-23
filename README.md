@@ -12,6 +12,16 @@ Unpack a release and put its folder on `PATH`. It needs macOS 15, Windows 10 or 
     tonic clang-scan-deps -format=p1689 -- tonic c++ -target aarch64-macos -std=c++20 -c app.cpp -o app.o
     tonic ar | ranlib | dlltool | lib | objcopy | strip | install_name_tool | rc
 
+C++ programs for glibc Linux, which is what `-target x86_64-linux-gnu` and a build on an ordinary Linux machine make, need
+the system's `libgcc_s.so.1`, as with GCC and Clang. Desktop and server systems have it. A minimal container may not, and the
+program then stops at once with
+
+    error while loading shared libraries: libgcc_s.so.1: cannot open shared object file: No such file or directory
+
+Install the system's `libgcc` package (`libgcc-s1` on Debian and Ubuntu), or build for `x86_64-linux-musl`, which needs nothing
+from the system. `-static-libgcc` also removes the need, but such a program can crash when a thread ends through
+`pthread_exit` or `pthread_cancel`.
+
 Targets are `<arch>-<os>[-<abi>]`: `x86_64-linux-musl`, `aarch64-linux-gnu`, `x86_64-macos`, `aarch64-windows-gnu`,
 `wasm32-freestanding`, `wasm64-freestanding` and the other x86_64 and aarch64 combinations. An unsupported target is refused.
 Without `-target`, tonic builds for the host. A version, as in `x86_64-linux-gnu.2.17` or `aarch64-macos.13.0`, is the oldest
