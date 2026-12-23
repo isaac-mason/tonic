@@ -65,11 +65,6 @@ void appendLe64(std::string &out, uint64_t value) {
         out.push_back(static_cast<char>((value >> (i * 8)) & 0xff));
 }
 
-void appendLe32(std::string &out, uint32_t value) {
-    for (unsigned i = 0; i < 4; ++i)
-        out.push_back(static_cast<char>((value >> (i * 8)) & 0xff));
-}
-
 uint64_t readLe64(const char *data) {
     uint64_t value = 0;
     for (unsigned i = 0; i < 8; ++i)
