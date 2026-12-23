@@ -2,6 +2,7 @@
 
 #include <siphash/SipHash.h>
 
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Path.h"
@@ -1053,6 +1054,10 @@ std::vector<std::string> directoryEntries(const std::string &directory) {
     return paths;
 }
 
+bool isLoadedByPrograms(const std::string &output) {
+    return llvm::any_of(directoryEntries(output), [](llvm::StringRef file) { return file.ends_with(".dylib") || file.ends_with(".dll"); });
+}
+
 bool lockUnusedManifest(const std::string &path, CacheLock &lock) {
     std::mutex &processMutex = processMutexFor(path);
     if (!processMutex.try_lock())
@@ -1079,7 +1084,7 @@ bool pruneManifest(const Cache &cache, const Digest &inputDigest, std::set<std::
     Manifest::CheckResult failure;
     const bool complete = parseManifest(content, records, failure);
     const std::string output = complete ? joinPath(cache.outputs, outputDigest(inputDigest, records).hex()) : "";
-    if (!isUnused(path)) {
+    if (!isUnused(path) || (complete && isLoadedByPrograms(output))) {
         named.insert(output);
         return true;
     }
@@ -1114,7 +1119,7 @@ void pruneCache(const Cache &cache) {
     }
     for (const std::string &path : directoryEntries(cache.outputs)) {
         if (complete && parseDigest(llvm::sys::path::filename(path), digest) && isUnused(path) &&
-            !named.count(joinPath(cache.outputs, digest.hex())))
+            !named.count(joinPath(cache.outputs, digest.hex())) && !isLoadedByPrograms(path))
             setAside(cache, path, isUnused);
     }
     for (const std::string &path : directoryEntries(cache.temporary)) {

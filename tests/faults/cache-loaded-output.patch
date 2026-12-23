@@ -1,0 +1,12 @@
+diff --git a/src/cache.cpp b/src/cache.cpp
+--- a/src/cache.cpp
++++ b/src/cache.cpp
+@@ -1055,7 +1055,7 @@
+ }
+ 
+ bool isLoadedByPrograms(const std::string &output) {
+-    return llvm::any_of(directoryEntries(output), [](llvm::StringRef file) { return file.ends_with(".dylib") || file.ends_with(".dll"); });
++    return false && llvm::any_of(directoryEntries(output), [](llvm::StringRef file) { return file.ends_with(".dylib") || file.ends_with(".dll"); });
+ }
+ 
+ bool lockUnusedManifest(const std::string &path, CacheLock &lock) {

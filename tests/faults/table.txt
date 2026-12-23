@@ -7,6 +7,7 @@ sanitizer-link-inputs | any | tests/cache-link-inputs.sh "$tonic" "$work/out/lib
 read-only-cache | any | tests/cache-use.sh "$tonic" | cache-use: x86_64-windows-gnu: a complete read-only cache cannot be used
 cache-reuse | x86_64-linux | TONIC_LLVM_SOURCE=none tests/cache-all.sh "$tonic" "$work/out/lib" | cache: cxx-x86_64-linux-musl: built 1 and reused 0 of libunwind.a
 cache-locked-output | any | python3 -B tests/cache.py "$work/build/test-bin/cache-test" | FAIL test_pruning: pruned the output of a locked manifest
+cache-loaded-output | any | python3 -B tests/cache.py "$work/build/test-bin/cache-test" | FAIL test_runtimes_are_not_pruned: pruned libruntime.dylib
 cache-pruning | any | tests/cache-use.sh "$tonic" | cache-use: no pruning time was recorded
 cmake-find-packages | any | tests/cmake-checks.sh "$tonic" | x86_64-windows-gnu: tonic_prefix_FOUND is '1', expected FALSE
 cmake-macos-sdk | any | python3 -B tests/cmake-macos.py "$tonic" | aarch64-macos headers: CMake does not see that the compiler has an SDK

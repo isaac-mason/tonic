@@ -666,6 +666,25 @@ def test_pruning():
         check(run_get(root, replaced)[0] == second and read_count(count) == builds + 1, "pruned entry not rebuilt")
 
 
+def test_runtimes_are_not_pruned():
+    for name in ("libruntime.dylib", "runtime.dll"):
+        with tempfile.TemporaryDirectory() as temp:
+            root = os.path.join(temp, "cache")
+            source = os.path.join(temp, "source.c")
+            runtime = ["--file", source, "--write", name + "=runtime", "--output", name]
+            kept = []
+            for text in ("one\n", "two\n"):
+                with open(source, "w", encoding="utf-8") as handle:
+                    handle.write(text)
+                kept.append(run_get(root, runtime)[1])
+            for folder in ("h", "o"):
+                for entry in os.listdir(os.path.join(root, folder)):
+                    age(os.path.join(root, folder, entry), 400)
+            age(os.path.join(root, "prune.timestamp"), 8)
+            run_get(root, ["--bytes", "other", "--write", "out=other", "--output", "out"])
+            check(all(os.path.isfile(os.path.join(path, name)) for path in kept), "pruned %s, which a program loads" % name)
+
+
 def test_manifest_replaced_while_waiting():
     if os.name != "posix":
         return
@@ -701,6 +720,7 @@ TESTS = [
     test_unwritable_root,
     test_read_only_cache,
     test_pruning,
+    test_runtimes_are_not_pruned,
     test_manifest_replaced_while_waiting,
 ]
 
