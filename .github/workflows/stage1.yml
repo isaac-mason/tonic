@@ -1,22 +1,51 @@
 name: stage1
-
-on:
-  workflow_dispatch:
-    inputs:
-      llvm:
-        description: Build LLVM from source, or take it from the newest stage 1 run that did, on main or this branch
-        type: choice
-        options:
-          - build
-          - prebuilt
-        default: build
-
-permissions:
-  contents: read
-  actions: read
-
+on: { workflow_dispatch: { inputs: { llvm: { default: prebuilt } } } }
+permissions: { contents: read, actions: read }
 jobs:
-  build:
-    uses: ./.github/workflows/build.yml
-    with:
-      llvm: ${{ inputs.llvm }}
+  speed:
+    name: speed (${{ matrix.host }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { host: aarch64-linux, runner: ubuntu-24.04-arm }
+          - { host: x86_64-linux, runner: ubuntu-24.04 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_ID: 51421462524
+      BASELINE_RUN_ID: 51127370940
+      HOST: ${{ matrix.host }}
+      GIT_CONFIG_COUNT: 1
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: "false"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+      - name: Fetch both packages and the projects
+        run: |
+          python=$(command -v python3 || command -v python)
+          fetch() {
+              mkdir -p "$1/tree"
+              "$python" -B .github/scripts/provenance.py "${@:3}" fetch "$2" "tonic-$HOST" "$1"
+              for archive in "$1"/tonic-*.tar.xz "$1"/tonic-*.zip; do
+                  if [ -f "$archive" ]; then (cd "$1/tree" && cmake -E tar xf "../${archive##*/}"); fi
+              done
+          }
+          fetch new "$RUN_ID"
+          fetch old "$BASELINE_RUN_ID" --practice
+          exe=
+          case $HOST in *-windows) exe=.exe ;; esac
+          new=$(ls new/tree/*/tonic$exe)
+          old=$(ls old/tree/*/tonic$exe)
+          echo "NEW=$new" >> "$GITHUB_ENV"
+          echo "OLD=$old" >> "$GITHUB_ENV"
+      - run: |
+          sudo apt-get update -qq; sudo apt-get install -y strace valgrind binutils linux-tools-common "linux-tools-$(uname -r)" || true
+          sudo sysctl -w kernel.perf_event_paranoid=-1 || true
+          sh arm-start.sh
