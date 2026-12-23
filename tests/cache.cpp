@@ -110,7 +110,7 @@ bool parseInputs(int argc, char **argv, int &i, std::vector<CacheInput> &inputs)
         return true;
     }
     if (arg == "--file" && i + 1 < argc) {
-        inputs.push_back(CacheInput::file(argv[++i], 0, false));
+        inputs.push_back(CacheInput::file(argv[++i]));
         return true;
     }
     if (arg == "--prefixed-file" && i + 1 < argc) {
@@ -119,11 +119,7 @@ bool parseInputs(int argc, char **argv, int &i, std::vector<CacheInput> &inputs)
         if (colon == std::string::npos)
             return false;
         int prefix = std::atoi(spec.substr(0, colon).c_str());
-        inputs.push_back(CacheInput::file(spec.substr(colon + 1), static_cast<uint8_t>(prefix), false));
-        return true;
-    }
-    if (arg == "--metadata-file" && i + 1 < argc) {
-        inputs.push_back(CacheInput::file(argv[++i], 0, true));
+        inputs.push_back(CacheInput::file(spec.substr(colon + 1), static_cast<uint8_t>(prefix)));
         return true;
     }
     return false;
@@ -150,7 +146,7 @@ bool addInputsToManifest(Manifest &manifest, const std::vector<CacheInput> &inpu
             manifest.addStrings(input.strings);
             break;
         case CacheInput::Kind::File:
-            if (!manifest.addFile(input.path, input.prefix, input.metadataOnly, error))
+            if (!manifest.addFile(input.path, input.prefix, error))
                 return false;
             break;
         }

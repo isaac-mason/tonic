@@ -179,7 +179,7 @@ bool generateMingwImportLibrary(PieceSession &session, const Target &target, con
     inputs.push_back(CacheInput::stringsList(parts));
     bool preprocesses = false;
     for (const std::string &definition : definitions) {
-        inputs.push_back(CacheInput::file(definition, 1, false));
+        inputs.push_back(CacheInput::file(definition, 1));
         if (StringRef(definition).ends_with(".def.in"))
             preprocesses = true;
     }
@@ -194,7 +194,7 @@ bool generateMingwImportLibrary(PieceSession &session, const Target &target, con
         }
         std::sort(headers.begin(), headers.end());
         for (const std::string &header : headers)
-            inputs.push_back(CacheInput::file(header, 1, false));
+            inputs.push_back(CacheInput::file(header, 1));
     }
 
     CacheBuilder builder = [&](const std::string &workDirectory, CacheBuildResult &result, std::string &builderError) -> bool {

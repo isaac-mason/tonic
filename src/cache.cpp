@@ -319,7 +319,6 @@ void appendInputUint(Hasher &hasher, uint64_t value) {
 }
 
 const uint8_t FLAG_IS_DIRECTORY = 1 << 0;
-const uint8_t FLAG_METADATA_ONLY = 1 << 1;
 const uint8_t FLAG_EXISTS = 1 << 2;
 const uint8_t FLAG_PREFIX_SHIFT = 3;
 const uint8_t FLAG_IS_OUTPUT = 1 << 6;
@@ -334,8 +333,6 @@ struct FileRecord {
 
     uint8_t prefix() const { return static_cast<uint8_t>((flags >> FLAG_PREFIX_SHIFT) & 7); }
     bool isDirectory() const { return (flags & FLAG_IS_DIRECTORY) != 0; }
-    bool metadataOnly() const { return (flags & FLAG_METADATA_ONLY) != 0; }
-    bool exists() const { return (flags & FLAG_EXISTS) != 0; }
     bool isOutput() const { return (flags & FLAG_IS_OUTPUT) != 0; }
 
     std::string flagsAndPath() const {
@@ -949,12 +946,11 @@ CacheInput CacheInput::stringsList(std::vector<std::string> values) {
     return input;
 }
 
-CacheInput CacheInput::file(std::string path, uint8_t prefix, bool metadataOnly) {
+CacheInput CacheInput::file(std::string path, uint8_t prefix) {
     CacheInput input;
     input.kind = Kind::File;
     input.path = std::move(path);
     input.prefix = prefix;
-    input.metadataOnly = metadataOnly;
     return input;
 }
 
@@ -1260,16 +1256,6 @@ struct Manifest::Impl {
         statsChanged |= record.inode != inode || record.mtime != mtime;
     }
 
-    void hashFromMetadata(FileRecord &record) {
-        Hasher hasher;
-        std::string encoded;
-        appendLe64(encoded, record.size);
-        appendLe64(encoded, record.inode);
-        appendLe64(encoded, static_cast<uint64_t>(record.mtime));
-        hasher.update(encoded);
-        record.digest = hasher.final();
-    }
-
     bool populateAllInputHashes(std::string &error) {
         files = inputRecords;
         for (FileRecord &record : files) {
@@ -1284,14 +1270,6 @@ struct Manifest::Impl {
                 return false;
             }
             if (!exists) {
-                if (record.metadataOnly()) {
-                    record.flags &= static_cast<uint8_t>(~FLAG_EXISTS);
-                    record.size = 0;
-                    record.inode = 0;
-                    record.mtime = 0;
-                    hashFromMetadata(record);
-                    continue;
-                }
                 error = "stat input file '" + actual + "': no such file or directory";
                 return false;
             }
@@ -1305,10 +1283,6 @@ struct Manifest::Impl {
                 return false;
             }
             setStat(record, stat);
-            if (record.metadataOnly()) {
-                hashFromMetadata(record);
-                continue;
-            }
             if (!hashPath(actual, stat, record.digest, error))
                 return false;
         }
@@ -1421,8 +1395,6 @@ struct Manifest::Impl {
                 return false;
             }
             if (!exists) {
-                if (expected.metadataOnly())
-                    continue;
                 error = "stat input file '" + actual + "': no such file or directory";
                 return false;
             }
@@ -1440,21 +1412,12 @@ struct Manifest::Impl {
             if (changed) {
                 FileRecord updated = disk;
                 setStat(updated, stat);
-                if (disk.metadataOnly()) {
-                    hashFromMetadata(updated);
-                    if (updated.digest != disk.digest) {
-                        inputMiss = CheckResult::MetadataChanged;
-                        break;
-                    }
-                } else {
-                    Digest digest;
-                    if (!hashPath(actual, stat, digest, error))
-                        return false;
-                    if (digest != disk.digest) {
-                        inputMiss = CheckResult::ContentsChanged;
-                        break;
-                    }
-                    updated.digest = digest;
+                Digest digest;
+                if (!hashPath(actual, stat, digest, error))
+                    return false;
+                if (digest != disk.digest) {
+                    inputMiss = CheckResult::ContentsChanged;
+                    break;
                 }
                 updated.path = expected.path;
                 updated.flags = disk.flags;
@@ -1473,7 +1436,7 @@ struct Manifest::Impl {
         for (size_t i = inputCount; i < diskRecords.size(); ++i) {
             const FileRecord &disk = diskRecords[i];
             if (disk.isOutput()) {
-                if (disk.isDirectory() || disk.metadataOnly() || !isSafeRelativeName(disk.path)) {
+                if (disk.isDirectory() || !isSafeRelativeName(disk.path)) {
                     result = CheckResult::InvalidManifest;
                     return true;
                 }
@@ -1500,23 +1463,6 @@ struct Manifest::Impl {
             if (!exists) {
                 result = CheckResult::PathDeleted;
                 return true;
-            }
-            if (disk.metadataOnly()) {
-                if (stat.isDirectory != disk.isDirectory()) {
-                    result = CheckResult::DirectoryStatusChanged;
-                    return true;
-                }
-                FileRecord updated = disk;
-                bool changed = disk.size != stat.size || disk.inode != stat.inode || disk.mtime != stat.mtime ||
-                               disk.mtime == 0 || disk.inode == 0;
-                setStat(updated, stat);
-                hashFromMetadata(updated);
-                if (changed)
-                    result = updated.digest != disk.digest ? CheckResult::MetadataChanged : CheckResult::MetadataChanged;
-                if (changed)
-                    return true;
-                files.push_back(updated);
-                continue;
             }
             if (stat.isDirectory != disk.isDirectory()) {
                 result = CheckResult::DirectoryStatusChanged;
@@ -1615,7 +1561,7 @@ void Manifest::addStrings(const std::vector<std::string> &values) {
         appendInputBytes(impl->hashState, value);
 }
 
-bool Manifest::addFile(const std::string &path, uint8_t prefix, bool metadataOnly, std::string &error) {
+bool Manifest::addFile(const std::string &path, uint8_t prefix, std::string &error) {
     if (impl->state != Impl::State::Input) {
         error = "add input file after cache check: '" + path + "'";
         return false;
@@ -1630,18 +1576,13 @@ bool Manifest::addFile(const std::string &path, uint8_t prefix, bool metadataOnl
     std::string stored;
     if (!encodePrefixedPath(*impl->cache, prefix, absolute, stored, error, "input file"))
         return false;
-    for (FileRecord &existing : impl->inputRecords) {
-        if (existing.path == stored && existing.prefix() == prefix) {
-            if (!metadataOnly)
-                existing.flags &= static_cast<uint8_t>(~FLAG_METADATA_ONLY);
+    for (const FileRecord &existing : impl->inputRecords) {
+        if (existing.path == stored && existing.prefix() == prefix)
             return true;
-        }
     }
     FileRecord record;
     record.path = stored;
     record.flags = FLAG_EXISTS | static_cast<uint8_t>(prefix << FLAG_PREFIX_SHIFT);
-    if (metadataOnly)
-        record.flags |= FLAG_METADATA_ONLY;
     PathStat stat;
     bool exists = false;
     std::error_code ec;
@@ -1757,7 +1698,7 @@ bool Manifest::hitDigest(Digest &digest, std::string &error) {
     return true;
 }
 
-bool Manifest::addFilePost(const std::string &path, uint8_t prefix, bool metadataOnly, std::string &error) {
+bool Manifest::addFilePost(const std::string &path, uint8_t prefix, std::string &error) {
     if (impl->state != Impl::State::Miss) {
         error = "add discovered file outside cache miss: '" + path + "'";
         return false;
@@ -1772,18 +1713,13 @@ bool Manifest::addFilePost(const std::string &path, uint8_t prefix, bool metadat
     std::string stored;
     if (!encodePrefixedPath(*impl->cache, prefix, absolute, stored, error, "discovered file"))
         return false;
-    for (FileRecord &existing : impl->files) {
-        if (existing.path == stored && existing.prefix() == prefix) {
-            if (!metadataOnly)
-                existing.flags &= static_cast<uint8_t>(~FLAG_METADATA_ONLY);
+    for (const FileRecord &existing : impl->files) {
+        if (existing.path == stored && existing.prefix() == prefix)
             return true;
-        }
     }
     FileRecord record;
     record.path = stored;
     record.flags = FLAG_EXISTS | static_cast<uint8_t>(prefix << FLAG_PREFIX_SHIFT);
-    if (metadataOnly)
-        record.flags |= FLAG_METADATA_ONLY;
     PathStat stat;
     bool exists = false;
     std::error_code ec;
@@ -1792,17 +1728,8 @@ bool Manifest::addFilePost(const std::string &path, uint8_t prefix, bool metadat
         return false;
     }
     if (!exists) {
-        if (!metadataOnly) {
-            error = "stat discovered file '" + absolute + "': no such file or directory";
-            return false;
-        }
-        record.flags &= static_cast<uint8_t>(~FLAG_EXISTS);
-        record.size = 0;
-        record.inode = 0;
-        record.mtime = 0;
-        impl->hashFromMetadata(record);
-        impl->files.push_back(record);
-        return true;
+        error = "stat discovered file '" + absolute + "': no such file or directory";
+        return false;
     }
     if (stat.isDirectory)
         record.flags |= FLAG_IS_DIRECTORY;
@@ -1811,11 +1738,8 @@ bool Manifest::addFilePost(const std::string &path, uint8_t prefix, bool metadat
         return false;
     }
     impl->setStat(record, stat);
-    if (metadataOnly) {
-        impl->hashFromMetadata(record);
-    } else if (!hashPath(absolute, stat, record.digest, error)) {
+    if (!hashPath(absolute, stat, record.digest, error))
         return false;
-    }
     impl->files.push_back(record);
     return true;
 }
@@ -1858,7 +1782,7 @@ bool Manifest::addDepFilePost(const std::string &path, std::string &error) {
                     prefix = index;
                 }
             }
-            if (!addFilePost(absolute, prefix, false, error)) {
+            if (!addFilePost(absolute, prefix, error)) {
                 error = "depfile '" + path + "': " + error;
                 return false;
             }
@@ -2026,7 +1950,7 @@ bool Cache::getOrBuild(const std::vector<CacheInput> &inputs, const CacheBuilder
                 manifest.addStrings(input.strings);
                 break;
             case CacheInput::Kind::File:
-                if (!manifest.addFile(input.path, input.prefix, input.metadataOnly, error))
+                if (!manifest.addFile(input.path, input.prefix, error))
                     return false;
                 break;
             }

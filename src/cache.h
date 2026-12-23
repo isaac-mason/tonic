@@ -38,12 +38,11 @@ struct CacheInput {
     std::vector<std::string> strings;
     std::string path;
     uint8_t prefix = 0;
-    bool metadataOnly = false;
 
     static CacheInput fixedBytes(std::string data);
     static CacheInput string(std::string text);
     static CacheInput stringsList(std::vector<std::string> values);
-    static CacheInput file(std::string path, uint8_t prefix = 0, bool metadataOnly = false);
+    static CacheInput file(std::string path, uint8_t prefix = 0);
 };
 
 struct CacheBuildResult {
@@ -109,7 +108,6 @@ public:
         PathCreated,
         PathDeleted,
         DirectoryStatusChanged,
-        MetadataChanged,
         ContentsChanged,
     };
 
@@ -127,13 +125,13 @@ public:
     void addUint(uint64_t value);
     void addString(const std::string &value);
     void addStrings(const std::vector<std::string> &values);
-    bool addFile(const std::string &path, uint8_t prefix, bool metadataOnly, std::string &error);
+    bool addFile(const std::string &path, uint8_t prefix, std::string &error);
 
     bool check(bool wantSharedLock, std::string &error);
     CheckResult lastResult() const;
 
     bool hitDigest(Digest &digest, std::string &error);
-    bool addFilePost(const std::string &path, uint8_t prefix, bool metadataOnly, std::string &error);
+    bool addFilePost(const std::string &path, uint8_t prefix, std::string &error);
     bool addDepFilePost(const std::string &path, std::string &error);
     bool missDigest(Digest &digest, std::string &error);
     bool convertHitToMiss(const Digest &digest, std::string &error);

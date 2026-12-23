@@ -502,11 +502,11 @@ bool runPiece(Cache &cache, const PieceRecipe &recipe, const PieceRunnerOptions 
         }
         inputs.push_back(CacheInput::string("dependency"));
         inputs.push_back(CacheInput::string(dependency.name));
-        inputs.push_back(CacheInput::file(dependency.path, prefix, false));
+        inputs.push_back(CacheInput::file(dependency.path, prefix));
     }
     for (const PieceCompile &compile : recipe.compiles) {
         std::string source = expandPlaceholders(compile.source, recipe, "");
-        inputs.push_back(CacheInput::file(source, 1, false));
+        inputs.push_back(CacheInput::file(source, 1));
         inputs.push_back(CacheInput::stringsList(compile.flags));
         inputs.push_back(CacheInput::string(compile.object));
     }
@@ -515,7 +515,7 @@ bool runPiece(Cache &cache, const PieceRecipe &recipe, const PieceRunnerOptions 
         inputs.push_back(CacheInput::stringsList(archive.objects));
         inputs.push_back(CacheInput::string(archive.exports));
         for (const std::string &file : archive.extraExports)
-            inputs.push_back(CacheInput::file(expandPlaceholders(file, recipe, ""), 1, false));
+            inputs.push_back(CacheInput::file(expandPlaceholders(file, recipe, ""), 1));
     }
     for (const PieceCommand &command : recipe.commands)
         inputs.push_back(CacheInput::stringsList(command.arguments));
