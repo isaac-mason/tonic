@@ -166,6 +166,7 @@ phase_frontend() {
     check "$(command -v python3 || command -v python)" -B tests/scan-deps.py "$tonic"
     check tests/driver-jobs.sh "$tonic"
     check tests/mingw-libc.sh "$tonic" "$host"
+    check tests/system.sh "$tonic"
     check tests/libcxx-config.sh "$tonic"
     check tests/glibc-symbols.sh "$tonic"
     check "$(command -v python3 || command -v python)" -B tests/macos-images.py "$tonic"
