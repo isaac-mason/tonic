@@ -1,0 +1,12 @@
+diff --git a/src/driver.cpp b/src/driver.cpp
+--- a/src/driver.cpp
++++ b/src/driver.cpp
+@@ -501,7 +501,7 @@
+         }
+     }
+ 
+-    bool modulesDriver = line.parsed.hasFlag(options::OPT_fmodules_driver, options::OPT_fno_modules_driver, false);
++    bool modulesDriver = false;
+ 
+     std::vector<std::string> arguments;
+     arguments.push_back(program);

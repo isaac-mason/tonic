@@ -1,12 +1,12 @@
 diff --git a/src/driver.cpp b/src/driver.cpp
 --- a/src/driver.cpp
 +++ b/src/driver.cpp
-@@ -455,7 +455,7 @@
-         return 1;
+@@ -594,7 +594,7 @@
      }
  
--    addSystemHeaders(*compilation, line, target, sysroot, linkOptions.staticMacro);
-+    addSystemHeaders(*compilation, line, target, sysroot, true);
+     if (!modulesDriver) {
+-        addSystemHeaders(*compilation, line, target, sysroot, linkOptions.staticMacro);
++        addSystemHeaders(*compilation, line, target, sysroot, true);
+     }
      dropToolchainLibraryDirectories(*compilation, line, target);
  
-     bool driverOnly = compilation->getArgs().hasArg(options::OPT_fdriver_only);

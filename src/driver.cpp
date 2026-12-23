@@ -213,8 +213,13 @@ std::vector<std::string> systemHeaderArguments(const CommandLine &line, const Ta
     }
     if (headers.libc) {
         if (sdk.empty()) {
+            bool linuxModules = target.os == Os::Linux && line.parsed.hasFlag(options::OPT_fmodules_driver, options::OPT_fno_modules_driver, false);
             for (const std::string &directory : libcIncludeDirectories(sysroot, target)) {
-                addDirectory(directory);
+                if (linuxModules) {
+                    addDirectory(directory, "-internal-externc-isystem");
+                } else {
+                    addDirectory(directory);
+                }
             }
         } else {
             addDirectory(sdk + "/usr/include", "-internal-externc-isystem");
@@ -297,14 +302,12 @@ bool reproducesLinks(const llvm::opt::ArgList &arguments) {
     return !arguments.hasArg(options::OPT_fno_crash_diagnostics) && arguments.getLastArgValue(options::OPT_fcrash_diagnostics_EQ) == "all";
 }
 
-void addReproducerHeaders(Compilation &compilation, const CommandLine &line, const Target &target, const Sysroot &sysroot, bool keepStaticMacro) {
+std::vector<std::string> sharedHeaderArguments(const CommandLine &line, const Target &target, const Sysroot &sysroot, bool keepStaticMacro) {
     std::vector<std::string> arguments = systemHeaderArguments(line, target, sysroot, hasCxxInput(line));
     if (!keepStaticMacro && !definesMacro(line, "__STATIC__")) {
         arguments.push_back("-U__STATIC__");
     }
-    for (const std::string &argument : arguments) {
-        compilation.getArgs().AddSeparateArg(nullptr, getDriverOptTable().getOption(options::OPT_Xclang), argument);
-    }
+    return arguments;
 }
 
 int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<std::string> *command);
@@ -491,6 +494,8 @@ int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<st
         }
     }
 
+    bool modulesDriver = line.parsed.hasFlag(options::OPT_fmodules_driver, options::OPT_fno_modules_driver, false);
+
     std::vector<std::string> arguments;
     arguments.push_back(program);
     if (cpp) {
@@ -523,7 +528,12 @@ int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<st
         if (target.isWindows) {
             arguments.push_back("-Wl,--no-insert-timestamp");
         }
-        arguments.push_back("-nostdlib");
+        if (modulesDriver) {
+            arguments.push_back("-nostartfiles");
+            arguments.push_back("-nodefaultlibs");
+        } else {
+            arguments.push_back("-nostdlib");
+        }
         for (const std::string &argument : linkModeArguments(linkOptions, target)) {
             arguments.push_back(argument);
         }
@@ -542,7 +552,19 @@ int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<st
     if (command) {
         arguments.push_back("-resource-dir");
         arguments.push_back(sysroot.library);
-        for (const std::string &argument : systemHeaderArguments(line, target, sysroot, hasCxxInput(line))) {
+    }
+    if (modulesDriver) {
+        line.silence({options::OPT_fmodules_cache_path});
+        if (target.libc != Libc::None && !line.parsed.hasArg(options::OPT_nostdlib)) {
+            line.drop({options::OPT_stdlib_EQ});
+            arguments.push_back("-stdlib=libc++");
+            if (!userProvidesFile(line, target, "libc++.modules.json")) {
+                arguments.push_back("-B" + sysroot.library + "/libcxx");
+            }
+        }
+    }
+    if (command || modulesDriver) {
+        for (const std::string &argument : sharedHeaderArguments(line, target, sysroot, linkOptions.staticMacro)) {
             arguments.push_back("-Xclang");
             arguments.push_back(argument);
         }
@@ -623,7 +645,9 @@ int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<st
         return 1;
     }
 
-    addSystemHeaders(*compilation, line, target, sysroot, linkOptions.staticMacro);
+    if (!modulesDriver) {
+        addSystemHeaders(*compilation, line, target, sysroot, linkOptions.staticMacro);
+    }
     dropToolchainLibraryDirectories(*compilation, line, target);
 
     bool driverOnly = compilation->getArgs().hasArg(options::OPT_fdriver_only);
@@ -727,7 +751,11 @@ int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<st
             }
         }
         if (failing) {
-            addReproducerHeaders(*compilation, line, target, sysroot, linkOptions.staticMacro);
+            if (!modulesDriver && !runsLinker(*failing)) {
+                for (const std::string &argument : sharedHeaderArguments(line, target, sysroot, linkOptions.staticMacro)) {
+                    compilation->getArgs().AddSeparateArg(nullptr, getDriverOptTable().getOption(options::OPT_Xclang), argument);
+                }
+            }
             driver.maybeGenerateCompilationDiagnostics(outcome, *reproducer, *compilation, *failing);
         }
     }
