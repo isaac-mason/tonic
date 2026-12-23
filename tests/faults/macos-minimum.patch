@@ -7,5 +7,5 @@ diff --git a/src/driver.cpp b/src/driver.cpp
      target.hasOsVersion = target.hasOsVersion && !usesHost;
 -    applyMacosMinimum(line, target, usesHost);
  
-     Sysroot sysroot = locateSysroot(self, target);
+     Sysroot sysroot = locateSysroot(self);
      bool linking = !stopsBeforeLinking(line);

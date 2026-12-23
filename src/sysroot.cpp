@@ -36,14 +36,13 @@ std::string libraryDirectory(const std::string &executable) {
     return join(llvm::sys::path::parent_path(executable).str(), "lib");
 }
 
-Sysroot locateSysroot(const std::string &executable, const Target &target) {
+Sysroot locateSysroot(const std::string &executable) {
     Sysroot sysroot;
     sysroot.library = libraryDirectory(executable);
     sysroot.builtinHeaders = join(sysroot.library, "include");
     sysroot.libc = join(sysroot.library, "libc");
     sysroot.cxxHeaders = join(join(sysroot.library, "libcxx"), "include");
     sysroot.cxxabiHeaders = join(join(sysroot.library, "libcxxabi"), "include");
-    sysroot.pieces = join(sysroot.library, target.name);
     return sysroot;
 }
 

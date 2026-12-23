@@ -419,7 +419,7 @@ int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<st
     target.hasOsVersion = target.hasOsVersion && !usesHost;
     applyMacosMinimum(line, target, usesHost);
 
-    Sysroot sysroot = locateSysroot(self, target);
+    Sysroot sysroot = locateSysroot(self);
     bool linking = !stopsBeforeLinking(line);
     LinkOptions linkOptions;
     if (usesHost && target.libc == Libc::Glibc) {
@@ -605,7 +605,7 @@ int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<st
     }
 
     auto runLink = [&](const Command &job, const Target &linked, bool omitDebugMap) {
-        return link({linked, locateSysroot(self, linked), self, linkOptions, runtimePlan, omitDebugMap, dryRun || driverOnly}, job.getArguments());
+        return link({linked, locateSysroot(self), self, linkOptions, runtimePlan, omitDebugMap, dryRun || driverOnly}, job.getArguments());
     };
     auto linkJob = [&](const Command &job) { return runLink(job, target.isDarwin ? linkTarget(target, job) : target, false); };
     if (dryRun) {

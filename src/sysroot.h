@@ -11,11 +11,10 @@ struct Sysroot {
     std::string libc;
     std::string cxxHeaders;
     std::string cxxabiHeaders;
-    std::string pieces;
 };
 
 std::string libraryDirectory(const std::string &executable);
-Sysroot locateSysroot(const std::string &executable, const Target &target);
+Sysroot locateSysroot(const std::string &executable);
 std::vector<std::string> libcIncludeDirectories(const Sysroot &sysroot, const Target &target);
 std::vector<std::string> libcDefines(const Target &target);
 std::vector<std::string> cxxDefines(const Target &target);

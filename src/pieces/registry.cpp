@@ -2,7 +2,6 @@
 
 #include "clang/Basic/Version.h"
 #include "llvm/ADT/STLExtras.h"
-#include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/Threading.h"
 
@@ -49,12 +48,8 @@ bool resolvePiece(PieceSession &session, const Sysroot &sysroot, const PieceRequ
         provider = family;
     }
     if (provider == nullptr) {
-        path = sysroot.pieces + "/" + request.name;
-        if (!llvm::sys::fs::exists(path)) {
-            error = "tonic: missing " + path;
-            return false;
-        }
-        return true;
+        error = "tonic: " + request.target.name + ": nothing builds " + request.name;
+        return false;
     }
     if (session.dryRun) {
         path = request.name;
