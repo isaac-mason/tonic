@@ -87,7 +87,9 @@ EOF
 done
 cat > library.cpp <<'EOF'
 #include <filesystem>
-int main(int, char **argv) { return !std::filesystem::copy_file(argv[0], "copy"); }
+#include <string>
+thread_local std::string name = "copy";
+int main(int, char **argv) { return !std::filesystem::copy_file(argv[0], name); }
 EOF
 for arch in x86_64 aarch64; do
     "$tonic" c++ -target "$arch-linux-gnu.2.17" library.cpp -o program 2> log ||

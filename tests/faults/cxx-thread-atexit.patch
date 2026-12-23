@@ -1,0 +1,12 @@
+diff --git a/src/pieces/cxx.cpp b/src/pieces/cxx.cpp
+--- a/src/pieces/cxx.cpp
++++ b/src/pieces/cxx.cpp
+@@ -88,7 +88,7 @@ bool buildLibrary(const PieceContext &context, const PieceRequest &request, Cach
+         if (abi) {
+             for (const char *flag : {"-D_LIBCXXABI_BUILDING_LIBRARY", "-fstrict-aliasing", "-funwind-tables", "-D_LIBCXXABI_ASSERT(expr,msg)=((void)0)"})
+                 compile.flags.push_back(flag);
+-            if (target.libc == Libc::Glibc && compareVersions(target.glibc, {2, 18, 0}) >= 0)
++            if (target.libc == Libc::Glibc)
+                 compile.flags.push_back("-DHAVE___CXA_THREAD_ATEXIT_IMPL");
+         } else {
+             for (const char *flag : {"-DLIBC_NAMESPACE=__llvm_libc_common_utils", "-DLIBCXX_BUILDING_LIBCXXABI", "-D_LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER", "-faligned-allocation", "-I"}) {
