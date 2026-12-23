@@ -1,5 +1,7 @@
 #include "target.h"
 
+#include "target_names.h"
+
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/StringSwitch.h"
 #include "llvm/Support/VersionTuple.h"
@@ -31,16 +33,134 @@ bool parseNumber(const std::string &text, unsigned &value) {
 }
 
 bool parseArch(const std::string &text, Arch &arch) {
-    if (text == "x86_64" || text == "amd64") arch = Arch::X86_64;
-    else if (text == "aarch64" || text == "arm64") arch = Arch::Aarch64;
-    else if (text == "wasm32") arch = Arch::Wasm32;
-    else if (text == "wasm64") arch = Arch::Wasm64;
-    else return false;
-    return true;
+    if (text == "amd64") {
+        arch = Arch::X86_64;
+        return true;
+    }
+    if (text == "arm64") {
+        arch = Arch::Aarch64;
+        return true;
+    }
+    if (text == "i386" || text == "i486" || text == "i586" || text == "i686") {
+        arch = Arch::X86;
+        return true;
+    }
+    if (text == "ppc64le") {
+        arch = Arch::Powerpc64le;
+        return true;
+    }
+    for (int i = 0; i <= static_cast<int>(Arch::Sparc64); i++) {
+        if (text == archName(static_cast<Arch>(i))) {
+            arch = static_cast<Arch>(i);
+            return true;
+        }
+    }
+    return false;
 }
 
 bool isHostArch(Arch arch) {
     return arch == Arch::X86_64 || arch == Arch::Aarch64;
+}
+
+bool isMips64Arch(Arch arch) {
+    return arch == Arch::Mips64 || arch == Arch::Mips64el || arch == Arch::Mips64n8 || arch == Arch::Mips64n8el ||
+           arch == Arch::Mips64r6 || arch == Arch::Mips64r6el;
+}
+
+std::string canonicalAbi(Arch arch, const std::string &abi) {
+    if (archFamily(arch) == ArchFamily::Arm) {
+        if (abi == "gnueabihf") return "gnu";
+        if (abi == "gnueabi") return "gnusf";
+        if (abi == "musleabihf") return "musl";
+        if (abi == "musleabi") return "muslsf";
+    }
+    if (isMips64Arch(arch)) {
+        if (abi == "gnuabi64") return "gnu";
+        if (abi == "gnuabin32") return "gnun32";
+        if (abi == "muslabi64") return "musl";
+        if (abi == "muslabin32") return "musln32";
+    }
+    return abi;
+}
+
+bool parseAbi(const std::string &text, Abi &abi) {
+    for (int i = static_cast<int>(Abi::Gnu); i <= static_cast<int>(Abi::N32sf); i++) {
+        if (text == abiName(static_cast<Abi>(i))) {
+            abi = static_cast<Abi>(i);
+            return true;
+        }
+    }
+    return false;
+}
+
+bool isGlibcAbi(Abi abi) {
+    return abi == Abi::Gnu || abi == Abi::Gnusf || abi == Abi::Gnun32 || abi == Abi::Gnun32sf || abi == Abi::Gnux32;
+}
+
+std::string llvmArchName(Arch arch) {
+    switch (arch) {
+    case Arch::X86: return "i386";
+    case Arch::Aarch64be: return "aarch64_be";
+    case Arch::Arm: return "armv7a";
+    case Arch::Armeb: return "armebv7a";
+    case Arch::Thumb: return "thumbv7a";
+    case Arch::Thumbeb: return "thumbebv7a";
+    case Arch::Mips:
+    case Arch::Mipsf32:
+    case Arch::Mipsf64:
+    case Arch::Mipsf64n8:
+    case Arch::Mipsn8: return "mips";
+    case Arch::Mipsel:
+    case Arch::Mipsf32el:
+    case Arch::Mipsf64el:
+    case Arch::Mipsf64n8el:
+    case Arch::Mipsn8el: return "mipsel";
+    case Arch::Mips64:
+    case Arch::Mips64n8: return "mips64";
+    case Arch::Mips64el:
+    case Arch::Mips64n8el: return "mips64el";
+    case Arch::Mipsr6: return "mipsisa32r6";
+    case Arch::Mipsr6el: return "mipsisa32r6el";
+    case Arch::Mips64r6: return "mipsisa64r6";
+    case Arch::Mips64r6el: return "mipsisa64r6el";
+    case Arch::X86_64:
+    case Arch::Aarch64:
+    case Arch::Wasm32:
+    case Arch::Wasm64:
+    case Arch::Hexagon:
+    case Arch::Loongarch32:
+    case Arch::Loongarch64:
+    case Arch::Powerpc:
+    case Arch::Powerpc64:
+    case Arch::Powerpc64le:
+    case Arch::Riscv32:
+    case Arch::Riscv64:
+    case Arch::S390x:
+    case Arch::Sparc:
+    case Arch::Sparc64: return archName(arch);
+    }
+    return "";
+}
+
+std::string llvmAbiName(Arch arch, Abi abi) {
+    bool arm = archFamily(arch) == ArchFamily::Arm;
+    switch (abi) {
+    case Abi::None: return arm ? "eabihf" : "unknown";
+    case Abi::Gnu: return arm ? "gnueabihf" : "gnu";
+    case Abi::Gnusf: return arm ? "gnueabi" : "gnusf";
+    case Abi::Gnun32:
+    case Abi::Gnun32sf: return "gnuabin32";
+    case Abi::Gnux32: return "gnux32";
+    case Abi::Musl: return arm ? "musleabihf" : "musl";
+    case Abi::Muslsf: return arm ? "musleabi" : "muslsf";
+    case Abi::Muslf32: return "muslf32";
+    case Abi::Musln32:
+    case Abi::Musln32sf:
+    case Abi::N32sf: return "muslabin32";
+    case Abi::Muslx32: return "muslx32";
+    case Abi::Sf: return arm ? "eabi" : "unknown";
+    }
+    return "";
 }
 
 bool parseGlibcVersion(const std::string &text, Version &version, std::string &error) {
@@ -105,16 +225,31 @@ bool parseWindowsVersion(llvm::StringRef text, unsigned &version) {
     return version != 0;
 }
 
+bool parseTripleArch(llvm::StringRef name, Arch &arch) {
+    if (name == "aarch64_be") arch = Arch::Aarch64be;
+    else if (name == "armv7" || name == "armv7a" || name == "armv7l") arch = Arch::Arm;
+    else if (name == "armebv7" || name == "armebv7a") arch = Arch::Armeb;
+    else if (name == "thumbv7" || name == "thumbv7a") arch = Arch::Thumb;
+    else if (name == "thumbebv7" || name == "thumbebv7a") arch = Arch::Thumbeb;
+    else if (name == "mipsisa32r6") arch = Arch::Mipsr6;
+    else if (name == "mipsisa32r6el") arch = Arch::Mipsr6el;
+    else if (name == "mipsisa64r6") arch = Arch::Mips64r6;
+    else if (name == "mipsisa64r6el") arch = Arch::Mips64r6el;
+    else if (name == "ppc") arch = Arch::Powerpc;
+    else if (name == "ppc64") arch = Arch::Powerpc64;
+    else return parseArch(name.str(), arch);
+    return true;
+}
+
 bool fromTriple(const std::string &name, std::string &result, bool &usesDarwinVersion) {
     llvm::Triple triple(llvm::Triple::normalize(name));
     llvm::StringRef arch = triple.getArchName();
     llvm::StringRef environment = triple.getEnvironmentName();
-    if (arch == "x86_64" || arch == "amd64") {
-        result = "x86_64";
-    } else if (arch == "aarch64" || arch == "arm64") {
-        result = "aarch64";
-    } else if (triple.isWasm()) {
+    Arch parsed;
+    if (triple.isWasm()) {
         result = arch.str();
+    } else if (parseTripleArch(arch, parsed)) {
+        result = archName(parsed);
     } else {
         return false;
     }
@@ -133,15 +268,25 @@ bool fromTriple(const std::string &name, std::string &result, bool &usesDarwinVe
     }
     if (triple.getOS() == llvm::Triple::Linux && triple.getOSName() == "linux") {
         result += "-linux";
-        if (environment.empty() || environment == "musl" || environment == "none") {
-            result += environment.empty() ? "" : "-" + environment.str();
-            return true;
+        if (!environment.empty()) {
+            result += "-" + environment.str();
         }
-        if (environment.consume_front("gnu") && (environment.empty() || environment.front() == '.')) {
-            result += "-gnu" + environment.str();
-            return true;
+        return true;
+    }
+    if (triple.isOSFreeBSD() || triple.isOSNetBSD() || triple.isOSOpenBSD()) {
+        llvm::StringRef system = triple.isOSFreeBSD() ? "freebsd" : triple.isOSNetBSD() ? "netbsd" : "openbsd";
+        llvm::StringRef version = triple.getOSName();
+        if (!version.consume_front(system)) {
+            return false;
         }
-        return false;
+        result += "-" + system.str();
+        if (!version.empty()) {
+            result += "." + version.str();
+        }
+        if (!environment.empty() && environment != "unknown") {
+            result += "-" + environment.str();
+        }
+        return true;
     }
     if (triple.isWindowsGNUEnvironment() && environment == "gnu" && !llvm::StringRef(name).contains("-windows.")) {
         result += "-windows-gnu";
@@ -163,8 +308,226 @@ const char *archName(Arch arch) {
     case Arch::Aarch64: return "aarch64";
     case Arch::Wasm32: return "wasm32";
     case Arch::Wasm64: return "wasm64";
+    case Arch::X86: return "x86";
+    case Arch::Aarch64be: return "aarch64be";
+    case Arch::Arm: return "arm";
+    case Arch::Armeb: return "armeb";
+    case Arch::Thumb: return "thumb";
+    case Arch::Thumbeb: return "thumbeb";
+    case Arch::Hexagon: return "hexagon";
+    case Arch::Loongarch32: return "loongarch32";
+    case Arch::Loongarch64: return "loongarch64";
+    case Arch::Mips: return "mips";
+    case Arch::Mipsel: return "mipsel";
+    case Arch::Mipsf32: return "mipsf32";
+    case Arch::Mipsf32el: return "mipsf32el";
+    case Arch::Mipsf64: return "mipsf64";
+    case Arch::Mipsf64el: return "mipsf64el";
+    case Arch::Mipsf64n8: return "mipsf64n8";
+    case Arch::Mipsf64n8el: return "mipsf64n8el";
+    case Arch::Mipsn8: return "mipsn8";
+    case Arch::Mipsn8el: return "mipsn8el";
+    case Arch::Mipsr6: return "mipsr6";
+    case Arch::Mipsr6el: return "mipsr6el";
+    case Arch::Mips64: return "mips64";
+    case Arch::Mips64el: return "mips64el";
+    case Arch::Mips64n8: return "mips64n8";
+    case Arch::Mips64n8el: return "mips64n8el";
+    case Arch::Mips64r6: return "mips64r6";
+    case Arch::Mips64r6el: return "mips64r6el";
+    case Arch::Powerpc: return "powerpc";
+    case Arch::Powerpc64: return "powerpc64";
+    case Arch::Powerpc64le: return "powerpc64le";
+    case Arch::Riscv32: return "riscv32";
+    case Arch::Riscv64: return "riscv64";
+    case Arch::S390x: return "s390x";
+    case Arch::Sparc: return "sparc";
+    case Arch::Sparc64: return "sparc64";
     }
     return "";
+}
+
+const char *abiName(Abi abi) {
+    switch (abi) {
+    case Abi::None: return "none";
+    case Abi::Gnu: return "gnu";
+    case Abi::Gnusf: return "gnusf";
+    case Abi::Gnun32: return "gnun32";
+    case Abi::Gnun32sf: return "gnun32sf";
+    case Abi::Gnux32: return "gnux32";
+    case Abi::Musl: return "musl";
+    case Abi::Muslsf: return "muslsf";
+    case Abi::Muslf32: return "muslf32";
+    case Abi::Musln32: return "musln32";
+    case Abi::Musln32sf: return "musln32sf";
+    case Abi::Muslx32: return "muslx32";
+    case Abi::Sf: return "sf";
+    case Abi::N32sf: return "n32sf";
+    }
+    return "";
+}
+
+ArchFamily archFamily(Arch arch) {
+    switch (arch) {
+    case Arch::X86_64:
+    case Arch::X86: return ArchFamily::X86;
+    case Arch::Aarch64:
+    case Arch::Aarch64be: return ArchFamily::Aarch64;
+    case Arch::Arm:
+    case Arch::Armeb:
+    case Arch::Thumb:
+    case Arch::Thumbeb: return ArchFamily::Arm;
+    case Arch::Wasm32:
+    case Arch::Wasm64: return ArchFamily::Wasm;
+    case Arch::Hexagon: return ArchFamily::Hexagon;
+    case Arch::Loongarch32:
+    case Arch::Loongarch64: return ArchFamily::Loongarch;
+    case Arch::Mips:
+    case Arch::Mipsel:
+    case Arch::Mipsf32:
+    case Arch::Mipsf32el:
+    case Arch::Mipsf64:
+    case Arch::Mipsf64el:
+    case Arch::Mipsf64n8:
+    case Arch::Mipsf64n8el:
+    case Arch::Mipsn8:
+    case Arch::Mipsn8el:
+    case Arch::Mipsr6:
+    case Arch::Mipsr6el:
+    case Arch::Mips64:
+    case Arch::Mips64el:
+    case Arch::Mips64n8:
+    case Arch::Mips64n8el:
+    case Arch::Mips64r6:
+    case Arch::Mips64r6el: return ArchFamily::Mips;
+    case Arch::Powerpc:
+    case Arch::Powerpc64:
+    case Arch::Powerpc64le: return ArchFamily::Powerpc;
+    case Arch::Riscv32:
+    case Arch::Riscv64: return ArchFamily::Riscv;
+    case Arch::S390x: return ArchFamily::S390x;
+    case Arch::Sparc:
+    case Arch::Sparc64: return ArchFamily::Sparc;
+    }
+    return ArchFamily::X86;
+}
+
+FloatAbi floatAbi(Abi abi) {
+    switch (abi) {
+    case Abi::Gnusf:
+    case Abi::Gnun32sf:
+    case Abi::Muslsf:
+    case Abi::Musln32sf:
+    case Abi::Sf:
+    case Abi::N32sf: return FloatAbi::Soft;
+    case Abi::Muslf32: return FloatAbi::Hard32;
+    case Abi::None:
+    case Abi::Gnu:
+    case Abi::Gnun32:
+    case Abi::Gnux32:
+    case Abi::Musl:
+    case Abi::Musln32:
+    case Abi::Muslx32: return FloatAbi::Hard64;
+    }
+    return FloatAbi::Hard64;
+}
+
+bool isBigEndian(Arch arch) {
+    switch (arch) {
+    case Arch::Aarch64be:
+    case Arch::Armeb:
+    case Arch::Thumbeb:
+    case Arch::Mips:
+    case Arch::Mipsf32:
+    case Arch::Mipsf64:
+    case Arch::Mipsf64n8:
+    case Arch::Mipsn8:
+    case Arch::Mipsr6:
+    case Arch::Mips64:
+    case Arch::Mips64n8:
+    case Arch::Mips64r6:
+    case Arch::Powerpc:
+    case Arch::Powerpc64:
+    case Arch::S390x:
+    case Arch::Sparc:
+    case Arch::Sparc64: return true;
+    case Arch::X86_64:
+    case Arch::Aarch64:
+    case Arch::Wasm32:
+    case Arch::Wasm64:
+    case Arch::X86:
+    case Arch::Arm:
+    case Arch::Thumb:
+    case Arch::Hexagon:
+    case Arch::Loongarch32:
+    case Arch::Loongarch64:
+    case Arch::Mipsel:
+    case Arch::Mipsf32el:
+    case Arch::Mipsf64el:
+    case Arch::Mipsf64n8el:
+    case Arch::Mipsn8el:
+    case Arch::Mipsr6el:
+    case Arch::Mips64el:
+    case Arch::Mips64n8el:
+    case Arch::Mips64r6el:
+    case Arch::Powerpc64le:
+    case Arch::Riscv32:
+    case Arch::Riscv64: return false;
+    }
+    return false;
+}
+
+bool isBsd(const Target &target) {
+    return target.os == Os::Freebsd || target.os == Os::Netbsd || target.os == Os::Openbsd;
+}
+
+unsigned pointerBits(const Target &target) {
+    switch (target.arch) {
+    case Arch::Aarch64:
+    case Arch::Aarch64be:
+    case Arch::Wasm64:
+    case Arch::Loongarch64:
+    case Arch::Powerpc64:
+    case Arch::Powerpc64le:
+    case Arch::Riscv64:
+    case Arch::S390x:
+    case Arch::Sparc64: return 64;
+    case Arch::X86_64: return target.abi == Abi::Gnux32 || target.abi == Abi::Muslx32 ? 32 : 64;
+    case Arch::Mips64:
+    case Arch::Mips64el:
+    case Arch::Mips64n8:
+    case Arch::Mips64n8el:
+    case Arch::Mips64r6:
+    case Arch::Mips64r6el:
+        return target.abi == Abi::Gnun32 || target.abi == Abi::Gnun32sf || target.abi == Abi::Musln32 ||
+                       target.abi == Abi::Musln32sf || target.abi == Abi::N32sf
+                   ? 32
+                   : 64;
+    case Arch::Wasm32:
+    case Arch::X86:
+    case Arch::Arm:
+    case Arch::Armeb:
+    case Arch::Thumb:
+    case Arch::Thumbeb:
+    case Arch::Hexagon:
+    case Arch::Loongarch32:
+    case Arch::Mips:
+    case Arch::Mipsel:
+    case Arch::Mipsf32:
+    case Arch::Mipsf32el:
+    case Arch::Mipsf64:
+    case Arch::Mipsf64el:
+    case Arch::Mipsf64n8:
+    case Arch::Mipsf64n8el:
+    case Arch::Mipsn8:
+    case Arch::Mipsn8el:
+    case Arch::Mipsr6:
+    case Arch::Mipsr6el:
+    case Arch::Powerpc:
+    case Arch::Riscv32:
+    case Arch::Sparc: return 32;
+    }
+    return 64;
 }
 
 static bool parseTonicTarget(const std::string &name, Target &target, std::string &error) {
@@ -194,10 +557,13 @@ static bool parseTonicTarget(const std::string &name, Target &target, std::strin
         abiVersion = abi.substr(dot + 1);
     }
 
-    if (!osVersion.empty() && os != "macos" && os != "windows") {
-        error = "target '" + name + "' has an operating system version, which tonic accepts only for macos and windows";
+    bool bsd = os == "freebsd" || os == "netbsd" || os == "openbsd";
+    if (!osVersion.empty() && os != "macos" && os != "windows" && !bsd) {
+        error = "target '" + name + "' has an operating system version, which tonic accepts only for macos, windows and the BSDs";
         return false;
     }
+    target.abi = Abi::None;
+    target.osVersion = {0, 0, 0};
     target.glibc = {0, 0, 0};
     target.windowsVersion = defaultWindowsVersion;
     target.isDarwin = false;
@@ -205,33 +571,90 @@ static bool parseTonicTarget(const std::string &name, Target &target, std::strin
     target.isWindows = false;
     const std::string arch_text = archName(arch);
 
-    if (os == "linux" && isHostArch(arch)) {
+    if (os == "linux") {
         if (abiName.empty()) {
-            abiName = "gnu";
+            abiName = findLibcTarget(arch, Os::Linux, Abi::Gnu) ? "gnu" : "musl";
         }
+        abiName = canonicalAbi(arch, abiName);
         target.os = Os::Linux;
         target.arch = arch;
         target.flavor = LinkerFlavor::Elf;
-        if (abiName == "none" && abiVersion.empty()) {
+        if (abiName == "none" && abiVersion.empty() && isHostArch(arch)) {
             target.libc = Libc::None;
             target.clangTriple = arch_text + "-unknown-linux-unknown";
             target.name = arch_text + "-linux-none";
             return true;
         }
-        if (abiName == "musl" && abiVersion.empty()) {
-            target.libc = Libc::Musl;
-            target.clangTriple = arch_text + "-unknown-linux-musl";
-            target.name = arch_text + "-linux-musl";
+        Abi chosen;
+        const LibcTarget *row = parseAbi(abiName, chosen) ? findLibcTarget(arch, Os::Linux, chosen) : nullptr;
+        if (row && (isGlibcAbi(chosen) || abiVersion.empty())) {
+            target.abi = chosen;
+            target.libc = isGlibcAbi(chosen) ? Libc::Glibc : Libc::Musl;
+            if (target.libc == Libc::Glibc) {
+                target.glibc = defaultGlibcVersion;
+                Version oldest = row->oldestGlibc;
+                if (oldest.major > target.glibc.major || (oldest.major == target.glibc.major && oldest.minor > target.glibc.minor)) {
+                    target.glibc = oldest;
+                }
+                if (!abiVersion.empty() && !parseGlibcVersion(abiVersion, target.glibc, error)) {
+                    return false;
+                }
+            }
+            target.clangTriple = llvmArchName(arch) + "-unknown-linux-" + llvmAbiName(arch, chosen);
+            target.name = arch_text + "-linux-" + abiName;
             return true;
         }
-        if (abiName == "gnu") {
-            target.libc = Libc::Glibc;
-            target.glibc = defaultGlibcVersion;
-            if (!abiVersion.empty() && !parseGlibcVersion(abiVersion, target.glibc, error)) {
-                return false;
+    }
+    if (bsd) {
+        Os system = os == "freebsd" ? Os::Freebsd : os == "netbsd" ? Os::Netbsd : Os::Openbsd;
+        Abi chosen = Abi::None;
+        bool armTriple = archFamily(arch) == ArchFamily::Arm;
+        bool known = true;
+        if (abi.empty()) {
+            if (system == Os::Netbsd && (arch == Arch::Mips64 || arch == Arch::Mips64el)) chosen = Abi::Sf;
+            if (system == Os::Openbsd && arch == Arch::Arm) chosen = Abi::Sf;
+        } else if (abi == "none" || (armTriple && abi == "eabihf")) {
+            chosen = Abi::None;
+        } else if (armTriple && abi == "eabi") {
+            chosen = Abi::Sf;
+        } else if (abi == "muslabin32" && isMips64Arch(arch)) {
+            chosen = Abi::N32sf;
+        } else {
+            known = abi == "sf" || abi == "n32sf";
+            chosen = abi == "sf" ? Abi::Sf : Abi::N32sf;
+        }
+        const LibcTarget *row = known ? findLibcTarget(arch, system, chosen) : nullptr;
+        if (row) {
+            Version oldest = row->oldestOs;
+            Version minimum = system == Os::Freebsd ? Version{14, 0, 0} : system == Os::Netbsd ? Version{10, 1, 0} : Version{7, 9, 0};
+            auto older = [](const Version &left, const Version &right) {
+                return left.major != right.major ? left.major < right.major : left.minor != right.minor ? left.minor < right.minor : left.patch < right.patch;
+            };
+            if (older(minimum, oldest)) {
+                minimum = oldest;
             }
-            target.clangTriple = arch_text + "-unknown-linux-gnu";
-            target.name = arch_text + "-linux-gnu";
+            if (!osVersion.empty()) {
+                Version maximum = {0, 0, 0};
+                bool hasMaximum = false;
+                if (!parseVersionRange(osVersion, minimum, maximum, hasMaximum)) {
+                    error = "'" + osVersion + "' is not a " + os + " version range";
+                    return false;
+                }
+                if (older(minimum, oldest)) {
+                    error = "target '" + name + "' needs " + os + " " + std::to_string(oldest.major) + "." + std::to_string(oldest.minor) + " or newer";
+                    return false;
+                }
+            }
+            target.os = system;
+            target.arch = arch;
+            target.abi = chosen;
+            target.flavor = LinkerFlavor::Elf;
+            target.libc = system == Os::Freebsd ? Libc::Freebsd : system == Os::Netbsd ? Libc::Netbsd : Libc::Openbsd;
+            target.osVersion = minimum;
+            std::string suffix = chosen == Abi::None ? "" : std::string("-") + ::abiName(chosen);
+            target.name = arch_text + "-" + os + suffix;
+            target.clangTriple = llvmArchName(arch) + "-unknown-" + os + std::to_string(minimum.major) + "." + std::to_string(minimum.minor) + "." +
+                                 std::to_string(minimum.patch) + "-" + llvmAbiName(arch, chosen);
             return true;
         }
     }
@@ -264,6 +687,7 @@ static bool parseTonicTarget(const std::string &name, Target &target, std::strin
         }
         target.os = Os::Windows;
         target.arch = arch;
+        target.abi = Abi::Gnu;
         target.libc = Libc::Mingw;
         target.name = arch_text + "-windows-gnu";
         target.clangTriple = arch_text + "-unknown-windows-gnu";

@@ -1,5 +1,7 @@
 #include "sysroot.h"
 
+#include "target_names.h"
+
 #include "llvm/Support/Path.h"
 
 #include <stdio.h>
@@ -29,7 +31,7 @@ std::string glibcVariant(const Version &version) {
 }
 
 std::string dynamicLinkerFileName(const Target &target) {
-    return target.arch == Arch::X86_64 ? "ld-linux-x86-64.so.2" : "ld-linux-aarch64.so.1";
+    return llvm::sys::path::filename(dynamicLinkerPath(target), llvm::sys::path::Style::posix).str();
 }
 
 std::string libraryDirectory(const std::string &executable) {
@@ -56,17 +58,22 @@ std::vector<std::string> libcIncludeDirectories(const Sysroot &sysroot, const Ta
         directories.push_back(join(join(join(sysroot.libc, "darwin"), "usr"), "include"));
         break;
     case Libc::Musl:
-        directories.push_back(join(include, std::string(archName(target.arch)) + "-linux-musl"));
-        directories.push_back(join(include, "generic-musl"));
-        directories.push_back(join(include, std::string(target.arch == Arch::X86_64 ? "x86" : archName(target.arch)) + "-linux-any"));
-        directories.push_back(join(include, "any-linux-any"));
-        break;
     case Libc::Glibc:
-        directories.push_back(join(include, std::string(target.arch == Arch::X86_64 ? "x86" : archName(target.arch)) + "-linux-gnu"));
-        directories.push_back(join(include, "generic-glibc"));
-        directories.push_back(join(include, std::string(target.arch == Arch::X86_64 ? "x86" : archName(target.arch)) + "-linux-any"));
+        directories.push_back(join(include, libcHeadersName(target)));
+        directories.push_back(join(include, target.libc == Libc::Musl ? "generic-musl" : "generic-glibc"));
+        directories.push_back(join(include, linuxHeadersName(target)));
         directories.push_back(join(include, "any-linux-any"));
         break;
+    case Libc::Freebsd:
+    case Libc::Netbsd:
+    case Libc::Openbsd: {
+        std::string system = target.libc == Libc::Freebsd ? "freebsd" : target.libc == Libc::Netbsd ? "netbsd" : "openbsd";
+        directories.push_back(join(include, libcHeadersName(target)));
+        directories.push_back(join(include, "generic-" + system));
+        directories.push_back(join(include, std::string(archName(target.arch)) + "-" + system + "-any"));
+        directories.push_back(join(include, "any-" + system + "-any"));
+        break;
+    }
     case Libc::Mingw:
         directories.push_back(join(include, std::string(archName(target.arch)) + "-windows-gnu"));
         directories.push_back(join(include, "generic-mingw"));
@@ -85,6 +92,13 @@ std::vector<std::string> libcDefines(const Target &target) {
         defines.push_back("-D__MSVCRT_VERSION__=0xE00");
         defines.push_back("-D_WIN32_WINNT=0x" + hex4(target.windowsVersion));
         defines.push_back("-D__CRT__NO_INLINE");
+    } else if (target.libc == Libc::Freebsd) {
+        defines.push_back("-D__FreeBSD_version=" + std::to_string(target.osVersion.major * 100000 + 500));
+    } else if (target.libc == Libc::Netbsd) {
+        defines.push_back("-D__NetBSD_Version__=" + std::to_string(target.osVersion.major * 100000000 + target.osVersion.minor * 1000000));
+    } else if (target.libc == Libc::Openbsd) {
+        defines.push_back("-D___OpenBSD=202510");
+        defines.push_back("-DOpenBSD" + std::to_string(target.osVersion.major) + "_" + std::to_string(target.osVersion.minor));
     }
     return defines;
 }
@@ -111,5 +125,9 @@ std::vector<std::string> cxxDefines(const Target &target) {
     defines.push_back("-D_LIBCPP_PSTL_BACKEND_SERIAL");
     defines.push_back("-D_LIBCPP_HARDENING_MODE_DEFAULT=_LIBCPP_HARDENING_MODE_NONE");
     defines.push_back("-D_LIBCPP_ASSERTION_SEMANTIC_DEFAULT=_LIBCPP_ASSERTION_SEMANTIC_HARDENING_DEPENDENT");
+    bool hostGlibc = target.arch == Arch::X86_64 && target.abi == Abi::Gnu;
+    if (target.libc == Libc::Glibc && !hostGlibc && (target.glibc.major < 2 || (target.glibc.major == 2 && target.glibc.minor < 16))) {
+        defines.push_back("-D_LIBCPP_HAS_LIBRARY_ALIGNED_ALLOCATION=0");
+    }
     return defines;
 }
