@@ -1,0 +1,13 @@
+diff --git a/src/cache.cpp b/src/cache.cpp
+index 073113b..a16145a 100644
+--- a/src/cache.cpp
++++ b/src/cache.cpp
+@@ -976,7 +976,7 @@ Digest cacheHashBytes(const std::string &bytes) {
+ 
+ bool resolveGlobalCacheRoot(std::string &root, std::string &variable, std::string &error) {
+     std::optional<std::string> tonic = llvm::sys::Process::GetEnv("TONIC_GLOBAL_CACHE_DIR");
+-    if (tonic && !tonic->empty()) {
++    if (tonic) {
+         variable = "TONIC_GLOBAL_CACHE_DIR";
+         root = *tonic;
+     } else {

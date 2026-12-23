@@ -978,7 +978,7 @@ Digest cacheHashBytes(const std::string &bytes) {
 
 bool resolveGlobalCacheRoot(std::string &root, std::string &variable, std::string &error) {
     std::optional<std::string> tonic = llvm::sys::Process::GetEnv("TONIC_GLOBAL_CACHE_DIR");
-    if (tonic) {
+    if (tonic && !tonic->empty()) {
         variable = "TONIC_GLOBAL_CACHE_DIR";
         root = *tonic;
     } else {

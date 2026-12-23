@@ -64,6 +64,17 @@ for target in $targets; do
     cmp "$scratch/first/$target.exe" "$scratch/few/$target.exe" || fail "$target: different output with few open files"
 done
 
+mkdir "$scratch/empty"
+(
+    cd "$scratch/empty"
+    export TONIC_GLOBAL_CACHE_DIR= XDG_CACHE_HOME="$scratch/home" LOCALAPPDATA="$scratch/home"
+    link aarch64-macos "$scratch/home/program"
+) || {
+    fail "an empty TONIC_GLOBAL_CACHE_DIR stops a link"
+    cat "$scratch/home/program.trace" >&2
+}
+[ -d "$scratch/home/tonic/h" ] && [ -z "$(ls -A "$scratch/empty")" ] || fail "an empty TONIC_GLOBAL_CACHE_DIR is the working directory"
+
 rm -rf "$scratch/cache/tmp"
 chmod -R a-w "$scratch/cache"
 writable=0

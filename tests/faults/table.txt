@@ -81,6 +81,7 @@ windows-gprof | any | TONIC_RUNTIMES=gprof TONIC_RUNTIMES_TARGETS=x86_64-windows
 loop-detect-name | any | TONIC_RUNTIMES=loop-detect TONIC_RUNTIMES_TARGETS=x86_64-linux-musl tests/runtimes.sh "$tonic" "$work/runtimes" | x86_64-linux-musl loop-detect failed(accepted)
 missing-runtime | any | TONIC_RUNTIMES=memory TONIC_RUNTIMES_TARGETS=x86_64-linux-musl tests/runtimes.sh "$tonic" "$work/runtimes" | x86_64-linux-musl memory failed(accepted)
 code-page-name | any | tests/rc.sh "$tonic" | true == printed.find("unsupported code page '" + std::string(page)) != std::string::npos
+empty-cache-folder | any | tests/cache-use.sh "$tonic" | cache-use: an empty TONIC_GLOBAL_CACHE_DIR is the working directory
 resource-full-disk | any | tests/small-disk.sh "$tonic" | small-disk: failed resource_file, resource_object, resource_text, resource_help
 full-disk | any | tests/small-disk.sh "$tonic" | import_library, glibc_stubs, combined_database
 asan-macos-new | macos | TONIC_ASAN_TARGETS=$native tests/asan.sh "$tonic" "$work/asan" | $native mismatch failed(0)
