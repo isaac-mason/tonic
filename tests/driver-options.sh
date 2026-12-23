@@ -475,6 +475,7 @@ runs '-mtargetos=macos14' cc -target arm64-apple-darwin -mtargetos=macos14 -c ma
 
 sdk=$work/sdk
 mkdir -p "$sdk/usr/include" "$sdk/usr/local/include" "$sdk/usr/lib" "$sdk/System/Library/Frameworks/Sample.framework/Headers" other/usr/include
+echo '{"Version":"14.2","MaximumDeploymentTarget":"14.2.99"}' > "$sdk/SDKSettings.json"
 echo 'int sample_function(void);' > "$sdk/System/Library/Frameworks/Sample.framework/Headers/Sample.h"
 echo 'int extra_function(void);' > "$sdk/usr/include/extra.h"
 stub() {
@@ -504,6 +505,28 @@ for arch in x86_64 aarch64; do
         sed -n '/<\.\.\.> search starts here/,/End of search list/s/^ //p' | sed 's|.*/lib/libcxx/include$|libc++|; s|.*/lib/libcxxabi/include$|libc++abi|; s|.*/lib/include$|clang|; s|.*/lib/llvm/compiler-rt/include$|runtimes|' > order
     printf '%s\n' sdk/usr/include libc++ libc++abi sdk/usr/local/include clang runtimes 'sdk/System/Library/Frameworks (framework directory)' > expected
     cmp -s order expected || fail "$arch-macos -isysroot sdk searches: $(tr '\n' ',' < order)"
+done
+mkdir unnamed
+echo '#include <stdio.h>
+int main(void) { return puts("") < 0; }' > unnamed.c
+for arch in x86_64 aarch64; do
+    for option in '-isysroot ' '--sysroot='; do
+        for before in '' "${option}sdk"; do
+            name="$arch-macos $before $option"
+            if [ "$option" = --sysroot= ]; then set -- --sysroot=; else set -- -isysroot ''; fi
+            # shellcheck disable=SC2086
+            runs "$name" cc -target "$arch-macos" $before "$@" unnamed.c -o unnamed/empty
+            # shellcheck disable=SC2086
+            if "$tonic" cc -target "$arch-macos" $before "$@" unnamed.c -o unnamed/empty '-###' 2>&1 | grep -E '"-isysroot"|"-syslibroot" "(sdk)?"'; then
+                fail "$name names an SDK"
+            fi
+        done
+    done
+    env -u SDKROOT "$tonic" cc -target "$arch-macos" unnamed.c -o unnamed/program '-###' 2>&1 | sed 's/unnamed-[0-9a-f]*\.o/unnamed.o/g' > unnamed/own
+    SDKROOT=$sdk "$tonic" cc -target "$arch-macos" unnamed.c -o unnamed/program '-###' 2>&1 | sed 's/unnamed-[0-9a-f]*\.o/unnamed.o/g' > unnamed/variable
+    cmp -s unnamed/own unnamed/variable || fail "$arch-macos SDKROOT changes the commands"
+    "$tonic" cc -target "$arch-macos" -isysroot sdk frameworks.c -framework Sample -lextra -o frameworks '-###' 2>&1 |
+        grep -Fq '"-platform_version" "macos" "15.0.0" "14.2"' || fail "$arch-macos -isysroot sdk is not stamped with the version of the SDK"
 done
 runs 'x86_64-linux-musl -isysroot sdk' cc -target x86_64-linux-musl -isysroot sdk -c no_header.c -o no_header.o
 

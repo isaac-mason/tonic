@@ -1,9 +1,9 @@
 diff --git a/cmake/tonic.cmake b/cmake/tonic.cmake
-index a8602f0..0054bab 100644
+index f11dfd5..73c03fe 100644
 --- a/cmake/tonic.cmake
 +++ b/cmake/tonic.cmake
-@@ -99,7 +99,7 @@ endforeach()
- if(tonic_system STREQUAL "Darwin")
+@@ -100,7 +100,7 @@ if(tonic_system STREQUAL "Darwin")
+     unset(ENV{SDKROOT})
      set(CMAKE_OSX_SYSROOT "" CACHE STRING "")
      set(CMAKE_OSX_ARCHITECTURES "" CACHE STRING "")
 -    set(tonic_sdk "${CMAKE_OSX_SYSROOT}")
