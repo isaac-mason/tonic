@@ -24,7 +24,7 @@ index c50c109..c4ada9b 100644
  
  void stderrWriteAll(std::string_view data) {
 @@ -265,11 +262,6 @@ struct ErrorHandler {
-         (void)server;
+     void emitMessage(utils::Io io, utils::ErrorMessageType msg_type, const std::string &msg) {
          utils::renderErrorMessageToStderr(io, msg_type, "%s", msg.c_str());
      }
 -
@@ -94,7 +94,7 @@ index c50c109..c4ada9b 100644
 +            res_output_file = nullptr;
          }
  
-         if (!zig_integration) {
+         (void)diagnostics.renderToStderr(
 @@ -997,13 +980,16 @@ int runMain(int argc, char **argv) {
          return 1;
      }
@@ -114,5 +114,5 @@ index c50c109..c4ada9b 100644
 +    }
 +    coff_file = nullptr;
      coff_path.clear();
-     (void)res_stream_from_output;
  
+     resources.deinit();

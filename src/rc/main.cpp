@@ -241,15 +241,11 @@ void stderrWriteAll(std::string_view data) {
 }
 
 struct ErrorHandler {
-    bool server = false;
-
     void emitCliDiagnostics(utils::Io io, const std::vector<std::string_view> &args, cli::Diagnostics *diagnostics) {
-        (void)server;
         (void)diagnostics->renderToStderr(io, args);
     }
 
     void emitAroDiagnostics(const std::string &errors, const char *fail_msg) {
-        (void)server;
         if (!errors.empty()) stderrWriteAll(errors);
         utils::renderErrorMessageToStderr(utils::Io{}, utils::ErrorMessageType::err, "%s", fail_msg);
     }
@@ -257,12 +253,10 @@ struct ErrorHandler {
     void emitDiagnostics(
         utils::Io io, utils::Dir cwd, std::string_view source,
         errors::Diagnostics *diagnostics, source_mapping::SourceMappings *mappings) {
-        (void)server;
         (void)diagnostics->renderToStderr(io, cwd, source, mappings);
     }
 
     void emitMessage(utils::Io io, utils::ErrorMessageType msg_type, const std::string &msg) {
-        (void)server;
         utils::renderErrorMessageToStderr(io, msg_type, "%s", msg.c_str());
     }
 
@@ -276,7 +270,6 @@ enum class IncludePathsError {
     Ok,
     UnsupportedAutoIncludesMachineType,
     MsvcIncludesNotFound,
-    MingwIncludesNotFound,
 };
 
 std::optional<std::string> machineTagName(cvtres::CoffMachine machine) {
@@ -365,10 +358,6 @@ struct LazyIncludePaths {
                 case IncludePathsError::MsvcIncludesNotFound:
                     error_handler.emitMessage(utils::Io{}, utils::ErrorMessageType::err,
                         "MSVC include paths could not be automatically detected");
-                    break;
-                case IncludePathsError::MingwIncludesNotFound:
-                    error_handler.emitMessage(utils::Io{}, utils::ErrorMessageType::err,
-                        "MinGW include paths could not be automatically detected");
                     break;
                 case IncludePathsError::Ok:
                     break;
@@ -557,15 +546,7 @@ int runMain(int argc, char **argv) {
     std::vector<std::string_view> cli_args;
     for (size_t i = 2; i < args.size(); i++) cli_args.push_back(args[i]);
 
-    bool zig_integration = false;
-    if (!cli_args.empty() && cli_args[0] == "--zig-integration") {
-        zig_integration = true;
-        cli_args.clear();
-        for (size_t i = 3; i < args.size(); i++) cli_args.push_back(args[i]);
-    }
-
     ErrorHandler error_handler;
-    error_handler.server = zig_integration;
 
     cli::Diagnostics cli_diagnostics = cli::Diagnostics::init();
     Options options;
@@ -580,11 +561,9 @@ int runMain(int argc, char **argv) {
     }
     (void)options.maybeAppendRC(io, utils::Dir{});
 
-    if (!zig_integration) {
-        (void)cli_diagnostics.renderToStderr(io, cli_args);
-        if (!cli_diagnostics.errors.empty()) {
-            stderrWriteAll("\n");
-        }
+    (void)cli_diagnostics.renderToStderr(io, cli_args);
+    if (!cli_diagnostics.errors.empty()) {
+        stderrWriteAll("\n");
     }
 
     if (options.print_help_and_exit) {
@@ -687,7 +666,6 @@ int runMain(int argc, char **argv) {
     std::string res_stream_name;
     std::FILE *res_output_file = nullptr;
     std::string res_output_path;
-    bool res_stream_from_output = false;
     std::string res_data;
 
     auto cleanupResOutput = [&]() {
@@ -729,7 +707,6 @@ int runMain(int argc, char **argv) {
         }
     } else {
         res_stream_name = std::string(sourceName(options.output_source, "<stdout>"));
-        res_stream_from_output = true;
         switch (options.output_source.tag) {
         case Options::IoSource::Tag::stdio:
             res_output_file = stdout;
@@ -859,10 +836,8 @@ int runMain(int argc, char **argv) {
             }
         }
 
-        if (!zig_integration) {
-            (void)diagnostics.renderToStderr(
-                io, utils::Dir{}, final_input, &mapping_results.mappings);
-        }
+        (void)diagnostics.renderToStderr(
+            io, utils::Dir{}, final_input, &mapping_results.mappings);
 
         if (options.depfile_path.has_value()) {
             const std::string &depfile_path = *options.depfile_path;
@@ -1005,7 +980,6 @@ int runMain(int argc, char **argv) {
         return 1;
     }
     coff_path.clear();
-    (void)res_stream_from_output;
 
     resources.deinit();
     cli_diagnostics.deinit();
