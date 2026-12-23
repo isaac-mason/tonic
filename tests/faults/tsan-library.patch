@@ -1,0 +1,13 @@
+diff --git a/src/pieces/cxx.cpp b/src/pieces/cxx.cpp
+index 703a444..8ec6dfb 100644
+--- a/src/pieces/cxx.cpp
++++ b/src/pieces/cxx.cpp
+@@ -80,8 +80,6 @@ bool buildLibrary(const PieceContext &context, const PieceRequest &request, Cach
+         compile.source = std::string("@root@/llvm/") + (abi ? "libcxxabi/" : "libcxx/") + name;
+         compile.object = pieceObjectName(compile.source, used);
+         compile.flags = cxxFlags(target);
+-        if (request.threadSanitizer)
+-            compile.flags.push_back("-fsanitize=thread");
+         if (abi) {
+             for (const char *flag : {"-D_LIBCXXABI_BUILDING_LIBRARY", "-fstrict-aliasing", "-funwind-tables", "-D_LIBCXXABI_ASSERT(expr,msg)=((void)0)"})
+                 compile.flags.push_back(flag);

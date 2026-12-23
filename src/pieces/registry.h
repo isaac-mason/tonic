@@ -20,6 +20,7 @@ struct PieceRequest {
     bool pic;
     bool pie;
     bool dynamic;
+    bool threadSanitizer = false;
 };
 
 struct PieceContext {

@@ -87,6 +87,21 @@ check_own_new() {
     fi
 }
 
+check_library() {
+    program=$output/tsan-library-$target
+    "$tonic" c++ -target "$target" -O1 -g -fsanitize=thread $search_path tsan_library.cpp -o "$program" || return 1
+    status=0
+    run_target "$target" "$output" env TSAN_OPTIONS=symbolize=0 "$program" > "$program.out" 2>&1 || status=$?
+    if [ $status -eq 77 ] || grep -q "$emulated" "$program.out"; then
+        return 0
+    fi
+    if [ $status -ne 0 ] || [ "$(tail -n 1 "$program.out" | tr -d '\r')" != done ]; then
+        printf '%s library failed(%s)\n' "$target" "$status" >&2
+        cat "$program.out" >&2
+        return 1
+    fi
+}
+
 passed=
 cd "$here/programs"
 failed=0
@@ -125,6 +140,7 @@ for target in $targets; do
     check "$target" cxx "$output/tsan-cxx-$target" || failed=1
     "$tonic" c++ -target "$target" -O0 -g -fsanitize=thread $search_path tsan_new.cpp -o "$output/tsan-new-$target"
     check "$target" new "$output/tsan-new-$target" "$out_of_memory" allocator_may_return_null=1 || failed=1
+    check_library || failed=1
     case $target in
     *-macos*)
         check_in_place || failed=1

@@ -61,7 +61,7 @@ bool resolvePiece(PieceSession &session, const Sysroot &sysroot, const PieceRequ
         return true;
     }
     std::string key = request.name + '\0' + request.target.name + (request.pic ? "P" : "-") + (request.pie ? "E" : "-") +
-                      (request.dynamic ? "D" : "-");
+                      (request.dynamic ? "D" : "-") + (request.threadSanitizer ? "T" : "-");
     for (const auto &known : session.resolved) {
         if (known.first == key) {
             path = known.second;

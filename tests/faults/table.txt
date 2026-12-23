@@ -122,3 +122,4 @@ windows-stack | windows | "$python" -B tests/linker-wrapper.py "$tonic" | linker
 linker-wrapper-capitals | windows | "$python" -B tests/linker-wrapper.py "$tonic" | linker-wrapper: a name in capitals:
 linux-thread-stack | x86_64-linux | tests/frontend.sh "$tonic" | frontend: tonic asks for a stack of 0 bytes, not 16777216
 cfi-ignorelist | any | TONIC_RUNTIMES=cfi TONIC_RUNTIMES_TARGETS=x86_64-linux-musl tests/runtimes.sh "$tonic" "$work/runtimes" | x86_64-linux-musl cfi failed(build)
+tsan-library | aarch64-macos | TONIC_TSAN_TARGETS=aarch64-macos tests/tsan.sh "$tonic" "$work/tsan" | aarch64-macos library failed(

@@ -85,6 +85,8 @@ bool buildLibrary(const PieceContext &context, const PieceRequest &request, Cach
         compile.source = std::string("@root@/llvm/") + (abi ? "libcxxabi/" : "libcxx/") + name;
         compile.object = pieceObjectName(compile.source, used);
         compile.flags = cxxFlags(target);
+        if (request.threadSanitizer)
+            compile.flags.push_back("-fsanitize=thread");
         if (abi) {
             for (const char *flag : {"-D_LIBCXXABI_BUILDING_LIBRARY", "-fstrict-aliasing", "-funwind-tables", "-D_LIBCXXABI_ASSERT(expr,msg)=((void)0)"})
                 compile.flags.push_back(flag);

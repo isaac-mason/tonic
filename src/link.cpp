@@ -52,7 +52,7 @@ bool addNamedLibraries(const LinkRequest &request, std::vector<std::string> &arg
     for (const std::string &name : names) {
         std::string path;
         std::string error;
-        if (!resolvePiece(session, request.sysroot, {name, request.target, true, false, false}, path, error)) {
+        if (!resolvePiece(session, request.sysroot, {name, request.target, true, false, false, request.runtimePlan.threadSanitizer}, path, error)) {
             llvm::errs() << error << '\n';
             return false;
         }
@@ -145,7 +145,7 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
     bool pic = options.shared || options.pie;
 
     auto resolve = [&](const std::string &name, std::string &path) -> bool {
-        PieceRequest pieceRequest{name, target, pic, options.pie, options.dynamic};
+        PieceRequest pieceRequest{name, target, pic, options.pie, options.dynamic, request.runtimePlan.threadSanitizer};
         std::string error;
         if (!resolvePiece(session, sysroot, pieceRequest, path, error)) {
             if (request.dryRun) {

@@ -226,9 +226,11 @@ bool planRuntimes(const Compilation &compilation, const Target &target, bool sta
             return false;
         }
     }
-    if (arguments.hasArg(options::OPT_r)) return true;
 
     SanitizerArgs sanitizers = toolChain.getSanitizerArgs(arguments);
+    plan.threadSanitizer = sanitizers.needsTsanRt();
+    if (arguments.hasArg(options::OPT_r)) return true;
+
     XRayArgs xray = toolChain.getXRayArgs(arguments);
     bool profile = ToolChain::needsProfileRT(arguments) || ToolChain::needsGCovInstrumentation(arguments);
     if (target.flavor == LinkerFlavor::Elf) {

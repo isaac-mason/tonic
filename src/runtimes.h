@@ -29,6 +29,7 @@ struct RuntimePlan {
     std::vector<RuntimeInput> inputs;
     bool cxxLibrary = false;
     bool runtimeSearchPath = true;
+    bool threadSanitizer = false;
 };
 
 struct RuntimeLink {
