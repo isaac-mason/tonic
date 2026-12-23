@@ -1,12 +1,12 @@
 diff --git a/src/cache.cpp b/src/cache.cpp
 --- a/src/cache.cpp
 +++ b/src/cache.cpp
-@@ -1115,7 +1115,7 @@
-     bool complete = true;
-     for (const std::string &path : directoryEntries(cache.manifests)) {
+@@ -1104,7 +1104,7 @@
+     bool complete = !ec;
+     for (const std::string &path : manifests) {
          if (parseDigest(llvm::sys::path::filename(path), digest) && !pruneManifest(cache, digest, named))
 -            complete = false;
 +            complete = true;
      }
-     for (const std::string &path : directoryEntries(cache.outputs)) {
+     for (const std::string &path : directoryEntries(cache.outputs, ec)) {
          if (complete && parseDigest(llvm::sys::path::filename(path), digest) && isUnused(path) &&

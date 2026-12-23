@@ -1,0 +1,12 @@
+diff --git a/src/cache.cpp b/src/cache.cpp
+--- a/src/cache.cpp
++++ b/src/cache.cpp
+@@ -1124,7 +1124,7 @@
+     if (ec && ec != std::errc::no_such_file_or_directory)
+         return;
+     const auto age = std::chrono::system_clock::now() - status.getLastModificationTime();
+-    if (!ec && age < PRUNE_INTERVAL && age > -USE_INTERVAL)
++    if (!ec && age < PRUNE_INTERVAL)
+         return;
+     if (!ec && !llvm::sys::fs::can_write(timestamp))
+         return;

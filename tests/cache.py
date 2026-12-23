@@ -685,6 +685,39 @@ def test_runtimes_are_not_pruned():
             check(all(os.path.isfile(os.path.join(path, name)) for path in kept), "pruned %s, which a program loads" % name)
 
 
+def test_pruning_time():
+    with tempfile.TemporaryDirectory() as temp:
+        root = os.path.join(temp, "cache")
+        outputs = os.path.join(root, "o")
+        stamp = os.path.join(root, "prune.timestamp")
+        other = ["--bytes", "other", "--write", "out=other", "--output", "out"]
+        run_get(root, other)
+
+        def add_orphans():
+            for index in range(300):
+                path = os.path.join(outputs, "%032x" % index)
+                os.mkdir(path)
+                age(path, 32)
+
+        add_orphans()
+        age(stamp, 8)
+        run_get(root, other)
+        check(len(os.listdir(outputs)) == 1, "old outputs without a manifest were kept")
+        check(os.stat(stamp).st_mtime_ns >= os.stat(outputs).st_mtime_ns, "the pruning time was written before the pruning")
+        add_orphans()
+        age(stamp, -30)
+        run_get(root, other)
+        check(len(os.listdir(outputs)) == 1, "a pruning time in the future stops the pruning")
+        check(abs(time.time() - os.stat(stamp).st_mtime) < 3600, "a pruning time in the future was kept")
+        if os.name == "posix" and os.getuid() != 0:
+            add_orphans()
+            age(stamp, 8)
+            os.chmod(os.path.join(root, "h"), 0o300)
+            run_get(root, other)
+            os.chmod(os.path.join(root, "h"), 0o700)
+            check(len(os.listdir(outputs)) == 301, "pruned outputs although the manifests could not be listed")
+
+
 def test_new_times_are_recorded():
     with tempfile.TemporaryDirectory() as temp:
         root = os.path.join(temp, "cache")
@@ -746,6 +779,7 @@ TESTS = [
     test_read_only_cache,
     test_pruning,
     test_runtimes_are_not_pruned,
+    test_pruning_time,
     test_new_times_are_recorded,
     test_manifest_replaced_while_waiting,
 ]

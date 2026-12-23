@@ -1046,16 +1046,18 @@ bool isUnused(const std::string &path) {
     return !llvm::sys::fs::status(path, status) && isOlderThan(status, PRUNE_AFTER);
 }
 
-std::vector<std::string> directoryEntries(const std::string &directory) {
+std::vector<std::string> directoryEntries(const std::string &directory, std::error_code &ec) {
     std::vector<std::string> paths;
-    std::error_code ec;
     for (llvm::sys::fs::directory_iterator it(directory, ec, false), end; it != end && !ec; it.increment(ec))
         paths.push_back(it->path());
     return paths;
 }
 
 bool isLoadedByPrograms(const std::string &output) {
-    return llvm::any_of(directoryEntries(output), [](llvm::StringRef file) { return file.ends_with(".dylib") || file.ends_with(".dll"); });
+    std::error_code ec;
+    const std::vector<std::string> files = directoryEntries(output, ec);
+    return (ec && ec != std::errc::no_such_file_or_directory) ||
+           llvm::any_of(files, [](llvm::StringRef file) { return file.ends_with(".dylib") || file.ends_with(".dll"); });
 }
 
 bool lockUnusedManifest(const std::string &path, CacheLock &lock) {
@@ -1094,38 +1096,43 @@ bool pruneManifest(const Cache &cache, const Digest &inputDigest, std::set<std::
     return true;
 }
 
+void pruneEntries(const Cache &cache) {
+    Digest digest;
+    std::set<std::string> named;
+    std::error_code ec;
+    const std::vector<std::string> manifests = directoryEntries(cache.manifests, ec);
+    bool complete = !ec;
+    for (const std::string &path : manifests) {
+        if (parseDigest(llvm::sys::path::filename(path), digest) && !pruneManifest(cache, digest, named))
+            complete = false;
+    }
+    for (const std::string &path : directoryEntries(cache.outputs, ec)) {
+        if (complete && parseDigest(llvm::sys::path::filename(path), digest) && isUnused(path) &&
+            !named.count(joinPath(cache.outputs, digest.hex())) && !isLoadedByPrograms(path))
+            setAside(cache, path, isUnused);
+    }
+    for (const std::string &path : directoryEntries(cache.temporary, ec)) {
+        if (llvm::sys::path::filename(path).starts_with("tmp-") && isUnused(path))
+            llvm::sys::fs::remove_directories(path, true);
+    }
+}
+
 void pruneCache(const Cache &cache) {
     const std::string timestamp = joinPath(cache.root, "prune.timestamp");
     llvm::sys::fs::file_status status;
     std::error_code ec = llvm::sys::fs::status(timestamp, status);
     if (ec && ec != std::errc::no_such_file_or_directory)
         return;
-    const bool due = !ec && isOlderThan(status, PRUNE_INTERVAL);
-    if (!ec && !due)
+    const auto age = std::chrono::system_clock::now() - status.getLastModificationTime();
+    if (!ec && age < PRUNE_INTERVAL && age > -USE_INTERVAL)
         return;
+    if (!ec && !llvm::sys::fs::can_write(timestamp))
+        return;
+    if (!ec)
+        pruneEntries(cache);
     int fd = -1;
-    if (llvm::sys::fs::openFileForWrite(timestamp, fd, llvm::sys::fs::CD_CreateAlways))
-        return;
-    llvm::sys::Process::SafelyCloseFileDescriptor(fd);
-    if (!due)
-        return;
-
-    Digest digest;
-    std::set<std::string> named;
-    bool complete = true;
-    for (const std::string &path : directoryEntries(cache.manifests)) {
-        if (parseDigest(llvm::sys::path::filename(path), digest) && !pruneManifest(cache, digest, named))
-            complete = false;
-    }
-    for (const std::string &path : directoryEntries(cache.outputs)) {
-        if (complete && parseDigest(llvm::sys::path::filename(path), digest) && isUnused(path) &&
-            !named.count(joinPath(cache.outputs, digest.hex())) && !isLoadedByPrograms(path))
-            setAside(cache, path, isUnused);
-    }
-    for (const std::string &path : directoryEntries(cache.temporary)) {
-        if (llvm::sys::path::filename(path).starts_with("tmp-") && isUnused(path))
-            llvm::sys::fs::remove_directories(path, true);
-    }
+    if (!llvm::sys::fs::openFileForWrite(timestamp, fd, llvm::sys::fs::CD_CreateAlways))
+        llvm::sys::Process::SafelyCloseFileDescriptor(fd);
 }
 
 } // namespace
