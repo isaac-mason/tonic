@@ -1,0 +1,12 @@
+diff --git a/src/driver.cpp b/src/driver.cpp
+index 0eb3abf..f4b8419 100644
+--- a/src/driver.cpp
++++ b/src/driver.cpp
+@@ -110,6 +110,7 @@ int runIntegratedTool(llvm::SmallVectorImpl<const char *> &arguments, llvm::Intr
+         return cc1_main(llvm::ArrayRef(arguments).slice(1), arguments[0], marker);
+     }
+     if (tool == "-cc1as") {
++        llvm::erase_if(arguments, [](const char *argument) { return llvm::StringRef(argument) == "-mincremental-linker-compatible"; });
+         return cc1as_main(llvm::ArrayRef(arguments).slice(2), arguments[0], marker);
+     }
+     llvm::errs() << "error: unknown integrated tool '" << tool << "'\n";

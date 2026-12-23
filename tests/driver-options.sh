@@ -391,6 +391,16 @@ for map in '' "-fdebug-prefix-map=$here/project=/source"; do
     if grep -a -F -q "$here/project" project/data.o; then fail 'an assembly file names the working directory'; fi
 done
 grep -a -F -q /source project/data.o || fail 'an assembly file ignores the prefix map of the user'
+stamp() {
+    od -An -tx1 -j4 -N4 "$1" | tr -d ' \r\n'
+}
+echo '.long 0' > stamp.s
+for source in stamp.s main.c; do
+    runs "$source without a time stamp" cc -target x86_64-windows-gnu -c "$source" -o stamp.o
+    [ "$(stamp stamp.o)" = 00000000 ] || fail "$source without a time stamp has $(stamp stamp.o)"
+    runs "$source with a time stamp" cc -target x86_64-windows-gnu -mincremental-linker-compatible -c "$source" -o stamp.o
+    [ "$(stamp stamp.o)" != 00000000 ] || fail "$source with -mincremental-linker-compatible has no time stamp"
+done
 runs '-mtargetos=macos14' cc -target arm64-apple-darwin -mtargetos=macos14 -c main.c -o main.o
 
 if [ "$failures" -ne 0 ]; then

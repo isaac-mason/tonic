@@ -85,6 +85,7 @@ runtime-line-tables | any | TONIC_RUNTIMES=leak TONIC_RUNTIMES_TARGETS=x86_64-li
 runtime-line-paths | aarch64-macos | TONIC_UBSAN_TARGETS="aarch64-macos x86_64-windows-gnu" tests/ubsan.sh "$tonic" "$work/ubsan" | names llvm-project/compiler-rt/lib/interception\interception_win.cpp in its debug information
 runtime-exports | aarch64-macos | TONIC_UBSAN_TARGETS="aarch64-macos x86_64-linux-gnu" tests/ubsan.sh "$tonic" "$work/ubsan" | x86_64-linux-gnu undefined: the program exports its own functions
 debug-folders | any | tests/driver-options.sh "$tonic" | driver-options: a folder beside the working directory:
+assembler-options | any | tests/driver-options.sh "$tonic" | driver-options: stamp.s with -mincremental-linker-compatible has no time stamp
 driver-mode | any | tests/driver-options.sh "$tonic" | driver-options: cc --driver-mode=g++ and an object: ld.lld: error: undefined symbol
 asan-ignorelist | aarch64-macos | TONIC_ASAN_TARGETS=aarch64-macos tests/asan.sh "$tonic" "$work/asan" | aarch64-macos: asan's own ignore list is not used
 scan-headers | any | python3 -B tests/scan-deps.py "$tonic" | fatal error: 'vector' file not found

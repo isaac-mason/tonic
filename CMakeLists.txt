@@ -42,6 +42,7 @@ set(LLVM_DSYMUTIL_DIR ${CMAKE_CURRENT_SOURCE_DIR}/llvm-project/llvm/tools/dsymut
 set(LLVM_TARGET_DEFINITIONS ${LLVM_DSYMUTIL_DIR}/Options.td)
 tablegen(LLVM Options.inc -gen-opt-parser-defs EXTRA_INCLUDES ${LLVM_DSYMUTIL_DIR})
 
+set(CLANG_DRIVER_DIR ${CMAKE_CURRENT_SOURCE_DIR}/llvm-project/clang/tools/driver)
 set(CLANG_SCAN_DEPS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/llvm-project/clang/tools/clang-scan-deps)
 set(LLVM_TARGET_DEFINITIONS ${CLANG_SCAN_DEPS_DIR}/Opts.td)
 tablegen(LLVM Opts.inc -gen-opt-parser-defs EXTRA_INCLUDES ${CLANG_SCAN_DEPS_DIR})
@@ -113,8 +114,6 @@ add_executable(tonic
     src/glibc_stubs.cpp
     src/glibc_symbols.cpp
     src/mingw_implibs.cpp
-    src/cc1_main.cpp
-    src/cc1as_main.cpp
     src/ar_main.cpp
     src/objcopy_main.cpp
     src/scan_deps_main.cpp
@@ -146,6 +145,8 @@ add_executable(tonic
     src/rc/source_mapping.cpp
     src/rc/utils.cpp
     src/rc/windows1252.cpp
+    ${CLANG_DRIVER_DIR}/cc1_main.cpp
+    ${CLANG_DRIVER_DIR}/cc1as_main.cpp
     ${CLANG_SCAN_DEPS_DIR}/ClangScanDeps.cpp
     ${LLVM_OBJCOPY_DIR}/llvm-objcopy.cpp
     ${LLVM_OBJCOPY_DIR}/ObjcopyOptions.cpp
