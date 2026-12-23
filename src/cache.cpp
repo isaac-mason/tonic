@@ -2156,7 +2156,13 @@ bool Cache::getOrBuild(const std::vector<CacheInput> &inputs, const CacheBuilder
         }
 
         std::string destination = joinPath(outputs, digest.hex());
-        {
+        const bool current = !outputRecords.empty() && llvm::all_of(outputRecords, [&](const ManifestOutput &output) {
+            return verifyOutputFile(joinPath(destination, output.name), output);
+        });
+        if (current) {
+            llvm::sys::fs::remove_directories(workDirectory, true);
+            setModificationTimeToNow(destination);
+        } else {
             PathStat stale;
             bool exists = false;
             std::error_code ec;
@@ -2175,9 +2181,7 @@ bool Cache::getOrBuild(const std::vector<CacheInput> &inputs, const CacheBuilder
                     return false;
                 }
             }
-        }
-        {
-            std::error_code ec = llvm::sys::fs::rename(workDirectory, destination);
+            ec = llvm::sys::fs::rename(workDirectory, destination);
             if (ec) {
                 llvm::sys::fs::remove_directories(workDirectory, true);
                 error = "rename output directory '" + workDirectory + "' to '" + destination + "': " + ec.message();

@@ -10,6 +10,7 @@ cache-locked-output | any | python3 -B tests/cache.py "$work/build/test-bin/cach
 cache-loaded-output | any | python3 -B tests/cache.py "$work/build/test-bin/cache-test" | FAIL test_runtimes_are_not_pruned: pruned libruntime.dylib
 cache-new-times | any | python3 -B tests/cache.py "$work/build/test-bin/cache-test" | FAIL test_new_times_are_recorded: the new time of an unchanged input was not recorded
 cache-pruning-time | any | python3 -B tests/cache.py "$work/build/test-bin/cache-test" | FAIL test_pruning_time: a pruning time in the future stops the pruning
+cache-rebuilt-output | any | python3 -B tests/cache.py "$work/build/test-bin/cache-test" | FAIL test_rebuild_keeps_a_current_output: a build replaced an output that another process may be reading
 cache-pruning | any | tests/cache-use.sh "$tonic" | cache-use: no pruning time was recorded
 cmake-find-packages | any | tests/cmake-checks.sh "$tonic" | x86_64-windows-gnu: tonic_prefix_FOUND is '1', expected FALSE
 cmake-macos-sdk | any | python3 -B tests/cmake-macos.py "$tonic" | aarch64-macos headers: CMake does not see that the compiler has an SDK

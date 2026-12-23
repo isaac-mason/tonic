@@ -1,0 +1,12 @@
+diff --git a/src/cache.cpp b/src/cache.cpp
+--- a/src/cache.cpp
++++ b/src/cache.cpp
+@@ -2149,7 +2149,7 @@
+         }
+ 
+         std::string destination = joinPath(outputs, digest.hex());
+-        const bool current = !outputRecords.empty() && llvm::all_of(outputRecords, [&](const ManifestOutput &output) {
++        const bool current = false && llvm::all_of(outputRecords, [&](const ManifestOutput &output) {
+             return verifyOutputFile(joinPath(destination, output.name), output);
+         });
+         if (current) {
