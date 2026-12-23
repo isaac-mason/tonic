@@ -237,9 +237,6 @@ if [ -n "$driver_flags" ]; then
     # prefix in both stages, keeping same-named files in different libraries distinct.
     levels=$(printf '%s\n' "$root" | awk -F/ '{print NF}')
     profile_flags="-mllvm=-static-func-strip-dirname-prefix=$levels"
-    if [ "$system" = Windows ] && [ -n "$profile" ]; then
-        profile_flags="$profile_flags -Wno-backend-plugin"
-    fi
     cross_flags="$cross_flags
 -DCMAKE_C_FLAGS=$profile_flags
 -DCMAKE_CXX_FLAGS=$profile_flags"

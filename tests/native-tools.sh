@@ -46,7 +46,7 @@ case ${1:-} in
             -DLLVM_INCLUDE_DOCS=OFF -DCLANG_INCLUDE_TESTS=OFF -DCLANG_INCLUDE_DOCS=OFF "$@"
         set -- llvm-tblgen clang-tblgen llvm-ar llvm-ranlib llvm-rc
         if [ "$mode" = --profile-tools ]; then set -- "$@" llvm-profdata; fi
-        if [ "$host_os" = macos ]; then set -- "$@" llvm-libtool-darwin; fi
+        if [ "$host_os" = macos ]; then set -- "$@" llvm-libtool-darwin llvm-nm; fi
         cmake --build "$tools" --target "$@"
         ;;
     *)
