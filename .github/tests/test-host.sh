@@ -124,8 +124,14 @@ echo "rc $*" >> "$TEST_LOG"
 EOF
 
 write_stub tests/cache-all.sh <<'EOF'
-echo "pieces $*" >> "$TEST_LOG"
-[ "${PHASE_FAIL:-}" != pieces ] || exit 1
+echo "cache-all $*" >> "$TEST_LOG"
+[ "$TONIC_LLVM_SOURCE" = none ] && [ "$2" = "$(dirname "$1")/lib" ] || exit 1
+echo cache-all-output
+[ "${PHASE_FAIL:-}" != cache-all ] || exit 1
+EOF
+
+write_stub tests/test_move.py <<'EOF'
+print("pieces", file=open(os.environ["TEST_LOG"], "a"))
 EOF
 
 write_stub tests/upstream/tools/build.sh <<'EOF'
@@ -205,7 +211,7 @@ done
 [ "${PHASE_FAIL:-}" != bar ] || exit 1
 EOF
 
-piece_scripts="tests/test_move.py tests/cache-builtins.sh tests/cache-musl.sh tests/cache-glibc.sh tests/cache-glibc-stubs.sh tests/cache-mingw.sh tests/cache-mingw-imports.sh tests/cache-unwind.sh tests/cache-cxx.sh tests/cache-ubsan.sh tests/cache-asan.sh tests/cache-tsan.sh"
+piece_scripts="tests/cache-builtins.sh tests/cache-musl.sh tests/cache-glibc.sh tests/cache-glibc-stubs.sh tests/cache-mingw.sh tests/cache-mingw-imports.sh tests/cache-unwind.sh tests/cache-cxx.sh tests/cache-ubsan.sh tests/cache-asan.sh tests/cache-tsan.sh"
 for script in .github/scripts/build-systems.sh tests/link-defaults.sh tests/macos-unwind.sh tests/driver-options.sh tests/linker-wrapper.py tests/unicode.py tests/compile-database.py tests/scan-deps.py tests/driver-jobs.sh tests/mingw-libc.sh tests/system.sh \
     tests/libcxx-config.sh tests/glibc-symbols.sh tests/macos-images.py tests/cmake-checks.sh tests/cmake-macos.py tests/piece-stale.sh tests/piece-rebuild.sh \
     tests/cache-use.sh \
@@ -436,7 +442,7 @@ for phase in install version plugin update frontend cmake-ar build-systems cache
     echo "ok: failing $phase fixture stops after $phase"
 done
 
-stage1_run=$(sequence_for aarch64-macos 0 0 "" | sed 's/^install version plugin //; s/ rc / rc pieces upstream-driver /')
+stage1_run=$(sequence_for aarch64-macos 0 0 "" | sed 's/^install version plugin //; s/ rc / rc cache-all pieces upstream-driver /')
 start_case aarch64-macos "" 0 0 ""
 export TONIC_STAGE=stage1 TONIC_KEEP_GOING=1
 status=0
@@ -446,7 +452,7 @@ expect_eq "$(log_phases "$CASE_DIR/log")" "version $stage1_run" "stage 1 phase o
 grep -Fq "version $stub/tonic aarch64-macos stage1" "$CASE_DIR/log" || fail "stage 1 version argument missing"
 echo "ok: a stage 1 compiler builds its pieces and needs no plugin headers"
 
-for phase in frontend run-programs upstream-driver real; do
+for phase in frontend run-programs cache-all upstream-driver real; do
     start_case aarch64-macos "$phase" 0 0 ""
     export TONIC_STAGE=stage1 TONIC_KEEP_GOING=1
     status=0
@@ -492,7 +498,7 @@ run_scripts() {
 
 run_scripts aarch64-macos stage2 ""
 expect_eq "$status" 0 "stage 2 scripts on a Mac"
-expect_eq "$(sort "$SCRIPT_LOG")" "$(scripts_except bin/sudo tests/cache-all.sh $piece_scripts $driver_scripts)" "stage 2 scripts on a Mac"
+expect_eq "$(sort "$SCRIPT_LOG")" "$(scripts_except bin/sudo tests/cache-all.sh tests/test_move.py $piece_scripts $driver_scripts)" "stage 2 scripts on a Mac"
 run_scripts x86_64-linux stage1 ""
 expect_eq "$status" 0 "stage 1 scripts on Linux"
 expect_eq "$(sort "$SCRIPT_LOG")" "$(scripts_except tests/plugin.sh)" "stage 1 scripts on Linux"
@@ -501,7 +507,7 @@ expect_eq "$status" 0 "stage 1 scripts on an Intel Mac"
 expect_eq "$(sort "$SCRIPT_LOG")" "$(scripts_except bin/sudo tests/plugin.sh $driver_scripts)" "stage 1 scripts on an Intel Mac"
 echo "ok: every script runs once"
 
-for host in aarch64-macos x86_64-macos x86_64-linux aarch64-windows; do
+for host in aarch64-macos x86_64-macos x86_64-linux aarch64-linux x86_64-windows aarch64-windows; do
     for setup in "stage1 0 " "stage2 1 123"; do
         read -r stage compare clang_id <<< "$setup"
         phases=
@@ -509,6 +515,7 @@ for host in aarch64-macos x86_64-macos x86_64-linux aarch64-windows; do
         if [ "$stage" = stage2 ]; then shared=reference; fi
         for part in all test features; do
             start_case "$host" "" "$compare" 1 "$clang_id"
+            if [ "$stage" = stage1 ]; then export TONIC_WINDOWS_CLANG_RUN_ID=; fi
             export TONIC_MSYS2_BASH=$stub/bin/msys2 TONIC_STAGE=$stage TONIC_PART=$part TONIC_KEEP_GOING=1 GITHUB_RUN_ATTEMPT=3
             execute_case > /dev/null || fail "$part of $host $stage failed"
             ran=$(python3 -c 'import json, sys; print(*json.load(open(sys.argv[1])))' "$CASE_DIR/results/durations.json")
@@ -516,6 +523,13 @@ for host in aarch64-macos x86_64-macos x86_64-linux aarch64-windows; do
             all) whole=$ran ;;
             *) phases="$phases ${ran#install version}" ;;
             esac
+            if [ "$stage" = stage1 ] && [ "$part" != test ]; then
+                expect_eq "$(grep -Fxc tests/cache-all.sh "$SCRIPT_LOG")" 1 "cache-all in $host $part"
+                expect_eq "$(cat "$CASE_DIR/results/cache-all.txt")" cache-all-output "cache-all output"
+            else
+                ! grep -Fxq tests/cache-all.sh "$SCRIPT_LOG" || fail "unexpected cache-all in $host $stage $part"
+                [ ! -e "$CASE_DIR/results/cache-all.txt" ] || fail "unexpected cache-all output"
+            fi
             if [ "$part $stage" = "features stage2" ]; then
                 expect_eq "$(cat "$CASE_DIR/results/features.json")" \
                     "{\"attempt\": \"3\", \"compiler\": \"$(. "$repo/tests/host.sh" && digest "$stub/tonic")\"}" "evidence of $host features"
@@ -526,6 +540,14 @@ for host in aarch64-macos x86_64-macos x86_64-linux aarch64-windows; do
         expect_eq "$(printf '%s\n' $phases | sort)" "$(printf '%s\n' ${whole#install version} $shared | sort)" "the parts of $host $stage"
     done
 done
+start_case x86_64-linux cache-all 0 0 ""
+export TONIC_STAGE=stage1 TONIC_PART=features TONIC_KEEP_GOING=1
+status=0
+execute_case > /dev/null 2> "$CASE_DIR/err" || status=$?
+expect_eq "$status" 1 "failing cache-all in features"
+expect_eq "$(cat "$CASE_DIR/results/failure-stage")" cache-all "cache-all failure stage"
+expect_eq "$(cat "$CASE_DIR/results/cache-all.txt")" cache-all-output "failed cache-all output"
+check_durations "$CASE_DIR/results/durations.json" "install version frontend build-systems determinism cache-all asan tsan runtimes real"
 start_case x86_64-linux "" 0 1 123
 export TONIC_PART=tests
 status=0
@@ -537,7 +559,7 @@ running=
 for script in $scripts; do
     case $script in
     tests/bar/clang.sh) continue ;;
-    tests/plugin.sh) host=aarch64-macos stage=stage2 skipped="bin/sudo tests/cache-all.sh $piece_scripts $driver_scripts" ;;
+    tests/plugin.sh) host=aarch64-macos stage=stage2 skipped="bin/sudo tests/cache-all.sh tests/test_move.py $piece_scripts $driver_scripts" ;;
     tests/upstream/tools/build.sh) continue ;;
     *) host=x86_64-linux stage=stage1 skipped=tests/plugin.sh ;;
     esac

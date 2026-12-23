@@ -26,11 +26,12 @@ class Join(unittest.TestCase):
         return subprocess.run([sys.executable, "-B", SCRIPT, self.root], stderr=subprocess.PIPE, encoding="utf-8")
 
     def test_joins_both_parts(self):
+        self.write("results-a-features", "cache-all.txt", "cache")
         self.assertEqual(self.join().returncode, 0)
         self.assertEqual([path.name for path in self.root.iterdir()], ["results-a"])
         self.assertEqual({path.name: path.read_text() for path in (self.root / "results-a").iterdir()},
                          {"durations.json": "1", "durations-features.json": "2", "programs.txt": "p", "asan.txt": "s",
-                          "inputs.json": "i", "failure-stage": "bar\nreal\n"})
+                          "cache-all.txt": "cache", "inputs.json": "i", "failure-stage": "bar\nreal\n"})
 
     def test_refuses_a_lost_part(self):
         self.write("results-b", "programs.txt", "p")

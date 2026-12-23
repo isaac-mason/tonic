@@ -225,12 +225,15 @@ phase_rc() {
     tests/rc.sh "$tonic"
 }
 
+phase_cache_all() {
+    TONIC_LLVM_SOURCE=none tests/cache-all.sh "$tonic" "$(dirname "$tonic")/lib" | tee "$results/cache-all.txt"
+}
+
 phase_pieces() {
     local lib
     lib=$(dirname "$tonic")/lib
     export TONIC_LLVM_SOURCE=none
     check "$(command -v python3 || command -v python)" -B tests/test_move.py "$tonic"
-    tests/cache-all.sh "$tonic" "$lib" | tee "$results/cache-all.txt" || failed_check=1
     check tests/cache-builtins.sh "$tonic" "$lib"
     check tests/cache-musl.sh "$tonic" "$lib"
     check tests/cache-glibc.sh "$tonic" "$lib"
@@ -337,6 +340,7 @@ run_phase run-programs phase_run_programs
 run_phase cxx phase_cxx
 run_phase rc phase_rc
 if [ "$stage" = stage1 ]; then
+    run_phase cache-all phase_cache_all
     run_phase pieces phase_pieces
     case $host in
     aarch64-macos | *-linux) run_phase upstream-driver phase_upstream_driver ;;
