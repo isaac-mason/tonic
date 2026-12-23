@@ -32,7 +32,7 @@ jobs:
 
       - name: Free disk space
         if: runner.os == 'Linux'
-        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+        run: sudo sh -c 'nohup rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL > /dev/null 2>&1 &'
 
       - name: Tools
         run: |
