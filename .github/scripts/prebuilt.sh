@@ -42,7 +42,7 @@ if seed:
 artifacts = api(f"actions/artifacts?name={name}&per_page=100")["artifacts"]
 for artifact in sorted(artifacts, key=lambda entry: entry["created_at"], reverse=True):
     producer = artifact["workflow_run"]
-    if artifact["expired"] or producer["head_branch"] not in ("main", os.environ["GITHUB_REF_NAME"]) or \
+    if artifact["expired"] or producer["head_branch"] not in ("main", "next", "ci-lane-tools") or \
             producer["head_repository_id"] != producer["repository_id"]:
         continue
     if api(f"actions/runs/{producer['id']}")["path"] != ".github/workflows/stage1.yml":
