@@ -200,7 +200,7 @@ bool interposesLibc(const std::vector<std::string> &arguments) {
 }
 
 bool planRuntimes(const Compilation &compilation, const Target &target, bool startFiles, bool defaultLibraries,
-                  bool cxx, RuntimePlan &plan, std::string &error) {
+                  bool cxx, bool staticLibgcc, RuntimePlan &plan, std::string &error) {
     const ToolChain &toolChain = compilation.getDefaultToolChain();
     const llvm::opt::DerivedArgList &arguments = compilation.getArgs();
     plan.resourceDirectory = compilation.getDriver().ResourceDir;
@@ -226,6 +226,11 @@ bool planRuntimes(const Compilation &compilation, const Target &target, bool sta
             return false;
         }
     }
+    bool omitsRuntimes = arguments.hasArg(options::OPT_static, options::OPT_fapple_kext, options::OPT_mkernel);
+    if (target.libc == Libc::Darwin && staticLibgcc && !omitsRuntimes) {
+        error = "tonic: error: unsupported option '-static-libgcc'";
+        return false;
+    }
 
     SanitizerArgs sanitizers = toolChain.getSanitizerArgs(arguments);
     plan.threadSanitizer = sanitizers.needsTsanRt();
@@ -236,7 +241,6 @@ bool planRuntimes(const Compilation &compilation, const Target &target, bool sta
     if (target.flavor == LinkerFlavor::Elf) {
         plan.cxxLibrary = sanitizers.needsFuzzer() && sanitizers.linkRuntimes() && !arguments.hasArg(options::OPT_shared);
     }
-    bool omitsRuntimes = arguments.hasArg(options::OPT_static, options::OPT_fapple_kext, options::OPT_mkernel);
     if (target.libc == Libc::Darwin && defaultLibraries && !omitsRuntimes && !sanitizers.needsSharedRt()) {
         const char *name = sanitizers.needsUbsanRt()   ? "UndefinedBehaviorSanitizer"
                            : sanitizers.needsRtsanRt() ? "RealtimeSanitizer"

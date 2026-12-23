@@ -355,6 +355,14 @@ prints_refusal() {
 }
 prints_refusal 'static AddressSanitizer runtime is not supported on darwin' -target aarch64-macos -fsanitize=address -static-libsan
 prints_refusal "$unsupported" -target x86_64-macos -pg
+for option in -O0 -r -dynamiclib; do
+    refuses "aarch64-macos -static-libgcc $option" "unsupported option '-static-libgcc'" cc -target aarch64-macos -static-libgcc "$option" helper.c -o helper
+done
+prints_refusal "unsupported option '-static-libgcc'" -target x86_64-macos -static-libgcc
+for option in -nostdlib -nodefaultlibs -static -c; do
+    runs "aarch64-macos -static-libgcc $option" cc -target aarch64-macos -static-libgcc "$option" -### helper.c -o helper
+    grep -q "argument unused during compilation: '-static-libgcc'" log || fail "aarch64-macos -static-libgcc $option does not say it is unused"
+done
 prints_refusal 'Profiling with -pg is not supported' -target x86_64-linux-musl -pg
 prints_refusal 'MemorySanitizer is not supported' -target x86_64-linux-gnu -fsanitize=memory
 prints_refusal 'AddressSanitizer is not supported' -target aarch64-windows-gnu -fsanitize=address

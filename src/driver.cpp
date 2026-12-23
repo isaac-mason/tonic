@@ -595,7 +595,7 @@ int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<st
 
     RuntimePlan runtimePlan;
     int status = 0;
-    if (!planRuntimes(*compilation, target, linkOptions.startFiles, linkOptions.defaultLibraries, linkOptions.cxx, runtimePlan, error)) {
+    if (!planRuntimes(*compilation, target, linkOptions.startFiles, linkOptions.defaultLibraries, linkOptions.cxx, linkOptions.staticLibgcc, runtimePlan, error)) {
         llvm::errs() << error << '\n';
         status = 1;
         if (!dryRun) {

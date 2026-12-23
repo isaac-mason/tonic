@@ -325,8 +325,7 @@ void silenceHandledOptions(CommandLine &line, const Target &target, bool linking
     if (!linking) {
         return;
     }
-    line.silence({options::OPT_rtlib_EQ, options::OPT_static_libgcc, options::OPT_pthread, options::OPT_pg,
-                  options::OPT_fopenmp, options::OPT_fopenmp_EQ, options::OPT_fno_openmp});
+    line.silence({options::OPT_rtlib_EQ, options::OPT_pthread, options::OPT_pg, options::OPT_fopenmp, options::OPT_fopenmp_EQ, options::OPT_fno_openmp});
     if (cxx) {
         line.silence({options::OPT_stdlib_EQ});
     }
@@ -334,7 +333,7 @@ void silenceHandledOptions(CommandLine &line, const Target &target, bool linking
         line.silence({options::OPT_shared_libgcc, options::OPT_static_libsan, options::OPT_pthreads});
         return;
     }
-    line.silence({options::OPT_unwindlib_EQ, options::OPT_nolibc});
+    line.silence({options::OPT_unwindlib_EQ, options::OPT_static_libgcc, options::OPT_nolibc});
     if (cxx) {
         line.silence({options::OPT_static_libstdcxx});
     }
@@ -544,6 +543,7 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
     link.libc = !noLibraries && !parsed.hasArg(options::OPT_nolibc);
     link.cxxLibrary = !noLibraries && !parsed.hasArg(options::OPT_nostdlibxx);
     link.cxx = link.cxxLibrary && compilesCxx(line);
+    link.staticLibgcc = !noLibraries && parsed.hasArg(options::OPT_static_libgcc);
     bool omitsUnwinder = parsed.getLastArgValue(options::OPT_unwindlib_EQ) == "none";
     link.unwinder = !noLibraries && !link.relocatable && !omitsUnwinder;
     if (target.libc == Libc::Mingw && link.libc && parsed.hasArg(options::OPT_mwindows) &&

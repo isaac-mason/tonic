@@ -1,0 +1,15 @@
+diff --git a/src/runtimes.cpp b/src/runtimes.cpp
+--- a/src/runtimes.cpp
++++ b/src/runtimes.cpp
+@@ -227,10 +227,7 @@
+         }
+     }
+     bool omitsRuntimes = arguments.hasArg(options::OPT_static, options::OPT_fapple_kext, options::OPT_mkernel);
+-    if (target.libc == Libc::Darwin && staticLibgcc && !omitsRuntimes) {
+-        error = "tonic: error: unsupported option '-static-libgcc'";
+-        return false;
+-    }
++
+     if (arguments.hasArg(options::OPT_r)) return true;
+ 
+     SanitizerArgs sanitizers = toolChain.getSanitizerArgs(arguments);

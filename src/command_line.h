@@ -43,6 +43,7 @@ struct LinkOptions {
     bool cxxLibrary = true;
     bool cxx = false;
     bool unwinder = false;
+    bool staticLibgcc = false;
     bool staticOpenMp = false;
     std::string openMp;
     bool unicodeEntry = false;
