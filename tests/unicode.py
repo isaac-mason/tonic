@@ -1,3 +1,4 @@
+import ctypes
 import os
 import pathlib
 import platform
@@ -109,6 +110,17 @@ with tempfile.TemporaryDirectory(prefix="tonic-unicode-") as temporary:
         every = out / "все \u65e5.a"
         run("a wildcard", [tonic, "ar", "rcs", every, out / "* x86_64-windows-gnu.o"], every)
         run("the archive from a wildcard", [tonic, "ar", "t", every], None, coff.name.encode())
+
+        short = ctypes.create_unicode_buffer(32768)
+        ctypes.windll.kernel32.GetShortPathNameW(str(work), short, 32768)
+        if "~" in short.value:
+            (work / "plain.c").write_text("int plain;\n", encoding="utf-8")
+            made = out / "plain.o"
+            run("a source by its short name", [tonic, "cc", "-g", "-c", f"{short.value}\\plain.c", "-o", made], made)
+            if made.is_file() and short.value.encode() in made.read_bytes():
+                fail("the short name of the working directory stays in the debug information")
+        else:
+            print("unicode: this drive has no short names")
 
 if not failures:
     print("unicode: passed")

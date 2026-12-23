@@ -1,0 +1,142 @@
+name: fault-host
+
+on:
+  workflow_call:
+    inputs:
+      host: { type: string, required: true }
+      runner: { type: string, required: true }
+      builder: { type: string, required: true }
+      build-runner: { type: string, required: true }
+      target: { type: string, required: true }
+      chosen: { type: boolean, required: true }
+      faults: { type: string, required: true }
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  TONIC_LLVM: prebuilt
+  HOST: ${{ inputs.host }}
+  TARGET: ${{ inputs.target }}
+  GIT_CONFIG_COUNT: 2
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: "false"
+  GIT_CONFIG_KEY_1: core.longpaths
+  GIT_CONFIG_VALUE_1: "true"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  plan:
+    if: inputs.chosen
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      groups: ${{ steps.groups.outputs.groups }}
+      every: ${{ steps.groups.outputs.every }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+      - id: groups
+        env:
+          FAULTS: ${{ inputs.faults }}
+        run: |
+          read -r -a faults <<< "$FAULTS"
+          for size in 4 1000; do
+            groups=$(python3 -B .github/scripts/fault_groups.py "$HOST" "$size" "${faults[@]}")
+            echo "$groups"
+            if [ "$size" = 4 ]; then name=groups; else name=every; fi
+            echo "$name=$groups" >> "$GITHUB_OUTPUT"
+          done
+
+  build:
+    needs: plan
+    if: inputs.target != ''
+    runs-on: ${{ inputs.build-runner }}
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+      - name: Free disk space
+        if: runner.os == 'Linux'
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+      - name: Tools
+        run: |
+          command -v ninja > /dev/null || { if [ "$RUNNER_OS" = macOS ]; then brew install ninja; else sudo apt-get install -y ninja-build; fi; }
+          echo "TONIC_JOBS=$(nproc 2> /dev/null || sysctl -n hw.ncpu)" >> "$GITHUB_ENV"
+      - name: Build tonic for ${{ inputs.host }}
+        run: |
+          .github/scripts/prebuilt.sh "llvm-${{ inputs.builder }}" build/stage1/llvm
+          .github/scripts/prebuilt.sh "llvm-cross-$HOST" "build/cross/$TARGET/prefix"
+          ./bootstrap
+          TONIC_KEEP_BUILD=1 ./cross "$TARGET"
+      - name: Build it again with each fault
+        env:
+          FAULTS: ${{ needs.plan.outputs.every }}
+        run: |
+          read -r -a faults <<< "$(jq -r 'join(" ")' <<< "$FAULTS")"
+          tests/faults/build.sh "$TARGET" "$RUNNER_TEMP/copies" "${faults[@]}"
+          tar -cf "fault-copies-$HOST.tar" -C "$RUNNER_TEMP/copies" .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: fault-copies-${{ inputs.host }}
+          path: fault-copies-${{ inputs.host }}.tar
+          if-no-files-found: error
+
+  faults:
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.build.result != 'failure' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        faults: ${{ fromJSON(needs.plan.outputs.groups) }}
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+      - name: Tools
+        if: runner.os != 'Windows'
+        run: |
+          command -v ninja > /dev/null || { if [ "$RUNNER_OS" = macOS ]; then brew install ninja; else sudo apt-get install -y ninja-build; fi; }
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get install -y musl; fi
+          echo "TONIC_JOBS=$(nproc 2> /dev/null || sysctl -n hw.ncpu)" >> "$GITHUB_ENV"
+      - name: Build tonic
+        if: inputs.target == ''
+        run: |
+          .github/scripts/prebuilt.sh "llvm-$HOST" build/stage1/llvm
+          ./bootstrap
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: inputs.target != ''
+        with:
+          name: fault-copies-${{ inputs.host }}
+          path: dist
+      - name: Put each fault back
+        env:
+          FAULTS: ${{ matrix.faults }}
+        run: |
+          read -r -a faults <<< "$FAULTS"
+          if [ -n "$TARGET" ]; then
+            mkdir dist/copies
+            tar -xf "dist/fault-copies-$HOST.tar" -C dist/copies
+            set -- --built dist/copies
+          else
+            set -- build/stage1/out build/stage1/llvm llvm-project
+          fi
+          tests/faults/run.sh "$@" "$RUNNER_TEMP/faults" "${faults[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Show the logs of the rows that were not caught
+        if: failure()
+        run: |
+          for log in "$RUNNER_TEMP"/faults/logs/* "$RUNNER_TEMP"/faults/clean/*; do
+            [ -s "$log" ] || continue
+            echo "::group::${log##*/}"
+            tail -n 60 "$log"
+            echo "::endgroup::"
+          done

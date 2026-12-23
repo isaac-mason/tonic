@@ -1,22 +1,35 @@
 #!/bin/sh
 set -eu
 
-if [ $# -lt 4 ]; then
+copies=
+if [ "${1:-}" = --built ] && [ $# -ge 3 ]; then
+    copies=$(cd "$2" && pwd)
+    shift 2
+elif [ $# -lt 4 ] || [ "$1" = --built ]; then
     echo "usage: tests/faults/run.sh TONIC_DIRECTORY LLVM_PREFIX LLVM_SOURCES WORK [FAULT...]" >&2
+    echo "       tests/faults/run.sh --built COPIES WORK [FAULT...]" >&2
     exit 2
 fi
 root=$(cd "$(dirname "$0")/../.." && pwd)
 . "$root/tests/host.sh"
-installed=$(cd "$1" && pwd)
-llvm=$(cd "$2" && pwd)
-sources=$(cd "$3" && pwd)
-mkdir -p "$4"
-work=$(cd "$4" && pwd)
-shift 4
+if [ -z "$copies" ]; then
+    installed=$(cd "$1" && pwd)
+    llvm=$(cd "$2" && pwd)
+    sources=$(cd "$3" && pwd)
+    shift 3
+fi
+mkdir -p "$1"
+work=$(cd "$1" && pwd)
+shift
 faults=" $* "
 table=$root/tests/faults/table.txt
+python=$(command -v python3 || command -v python)
 extension=
-if [ "$host_os" = windows ]; then extension=.exe; fi
+native=$host_arch-$host_os
+case $host_os in
+linux) native=$native-musl ;;
+windows) native=$native-gnu extension=.exe ;;
+esac
 
 export GIT_CEILING_DIRECTORIES="$work"
 export TONIC_DOCKER=0
@@ -24,20 +37,41 @@ export TONIC_GLOBAL_CACHE_DIR="$work/cache"
 rm -rf "$work/source" "$work/build" "$work/out" "$work/clean" "$work/logs" "$work/cache"
 mkdir -p "$work/source" "$work/clean" "$work/logs"
 (cd "$root" && git ls-files -z | tar --null -T - -cf -) | tar -xf - -C "$work/source"
-ln -s "$sources" "$work/source/llvm-project"
-cp -R "$installed" "$work/out"
 tonic=$work/out/tonic$extension
+if [ -z "$copies" ]; then
+    ln -s "$sources" "$work/source/llvm-project"
+    cp -R "$installed" "$work/out"
+    stage1=$(dirname "$llvm")
+fi
 cd "$work/source"
 
-stage1=$(dirname "$llvm")
-if [ -f "$stage1/tonic-build/CMakeCache.txt" ]; then
+if [ -n "$copies" ]; then
+    :
+elif [ -f "$stage1/tonic-build/CMakeCache.txt" ]; then
     grep -E '^(ZLIB_(INCLUDE_DIR|LIBRARY)|zstd_(INCLUDE_DIR|LIBRARY|STATIC_LIBRARY)):' "$stage1/tonic-build/CMakeCache.txt" |
         sed 's/^\([^=]*\)=\(.*\)$/set(\1 "\2" CACHE STRING "")/; s/:[A-Z]* / /' > "$work/libraries.cmake"
 else
     : > "$work/libraries.cmake"
 fi
 
+place() {
+    rm -rf "$work/out" "$work/build"
+    mkdir "$work/build"
+    cp -R "$copies/clean/out" "$work/out"
+    if [ -d "$copies/$1/out/lib" ]; then rm -rf "$work/out/lib"; fi
+    (cd "$copies/$1/out" && tar -cf - .) | tar -xf - -C "$work/out"
+    cp -R "$copies/$1/test-bin" "$work/build/test-bin"
+}
+
 build() {
+    if [ -n "$copies" ]; then
+        if [ ! -d "$copies/$1/test-bin" ]; then
+            cat "$copies/$1/log"
+            return 1
+        fi
+        place "$1"
+        return
+    fi
     cmake -C "$work/libraries.cmake" -S "$work/source" -B "$work/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_PREFIX_PATH="$llvm" -DTONIC_PINNED_LLVM=ON -DCMAKE_INSTALL_PREFIX="$work/out" &&
         cmake --build "$work/build" --target tonic piece-runner-exe cache-test-exe ${TONIC_JOBS:+-j "$TONIC_JOBS"} &&
@@ -57,16 +91,16 @@ run_test() {
 }
 
 stage() {
-    [ "$way" = build ] || sh "$work/source/tools/stage-install.sh" "$work/source" "$work/out" "$sources" "$llvm"
+    [ -n "$copies" ] || [ "$way" = build ] || sh "$work/source/tools/stage-install.sh" "$work/source" "$work/out" "$sources" "$llvm"
 }
 
 check() {
     log=$work/logs/$fault
-    way=$(sh "$root/tests/faults/carry.sh" "$work/source" "$patch" 2>&1) || { reason=$way; return 1; }
+    way=$(FAULT_HOST=$host sh "$root/tests/faults/carry.sh" "$work/source" "$patch" 2>&1) || { reason=$way; return 1; }
     way=${way##* }
     clean=$work/clean/$(printf '%s' "$command" | cksum | cut -d' ' -f1)
     if [ ! -f "$clean" ]; then
-        build > "$log.build" 2>&1 || { reason="the clean source does not build"; return 1; }
+        build clean > "$log.build" 2>&1 || { reason="the clean source does not build"; return 1; }
         run_test "$command" "$clean.log" || { reason="the test fails without the fault, see $clean.log"; return 1; }
         mv "$clean.log" "$clean"
     fi
@@ -76,7 +110,7 @@ check() {
     if ! stage > "$log.stage" 2>&1; then
         reason="the installed copy cannot be staged with the fault, see $log.stage"
         result=1
-    elif ! build > "$log.build" 2>&1; then
+    elif ! build "$fault" > "$log.build" 2>&1; then
         reason="the source does not build with the fault, see $log.build"
         result=1
     elif run_test "$command" "$log.log"; then
@@ -109,12 +143,12 @@ while IFS='|' read -r fault host command line <&3; do
     fault=$(trim "$fault")
     host=$(trim "$host")
     command=$(trim "$command")
-    line=$(trim "$line")
+    line=$(trim "$line" | sed "s/\$native/$native/g")
     patch=$work/source/tests/faults/$fault.patch
     if [ "$faults" != "  " ]; then
         case $faults in *" $fault "*) ;; *) continue ;; esac
     fi
-    if [ "$host" != any ] && [ "$host" != "$host_arch-$host_os" ]; then
+    if [ "$host" != any ] && [ "$host" != "$host_os" ] && [ "$host" != "$host_arch-$host_os" ]; then
         echo "$fault skipped: needs $host"
         continue
     fi

@@ -6,13 +6,18 @@ from pathlib import Path
 TABLE = Path(__file__).resolve().parents[2] / "tests/faults/table.txt"
 
 
+def takes(host, needs, named):
+    system = host.split("-")[1]
+    return needs in (host, system) or needs == "any" and (named or system == "linux")
+
+
 def rows(host, names):
     found = []
     for line in TABLE.read_text(encoding="utf-8").splitlines():
         if not line.strip() or line.startswith("#"):
             continue
         fault, needs, command, _ = (field.strip() for field in line.split("|", 3))
-        if needs in ("any", host) and (not names or fault in names):
+        if takes(host, needs, bool(names)) and (not names or fault in names):
             found.append((command, fault))
     missing = set(names) - {fault for _, fault in found}
     if missing:

@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / ".github/scripts"))
 sys.dont_write_bytecode = True
 from fault_groups import TABLE, groups, rows
+from provenance import BUILDERS
 
 CARRY = "tests/faults/carry.sh"
 STAGE = """#!/bin/sh
@@ -37,16 +38,20 @@ expect kept.h 'cat "$out/lib/kept.h"' right
 expect new.h 'cat "$out/lib/new.h"' ""
 exit $status
 """
-HOSTS = ("x86_64-linux", "aarch64-linux", "aarch64-macos")
+HOSTS = tuple(sorted(BUILDERS))
+
+
+def table():
+    return [line for line in TABLE.read_text(encoding="utf-8").splitlines() if line.strip() and not line.startswith("#")]
 
 
 class Faults(unittest.TestCase):
     def test_every_row_has_a_patch(self):
-        lines = [line for line in TABLE.read_text(encoding="utf-8").splitlines() if line.strip() and not line.startswith("#")]
+        lines = table()
         named = [line.split("|")[0].strip() for line in lines]
         patches = sorted(path.stem for path in TABLE.parent.glob("*.patch"))
         self.assertEqual(sorted(named), patches)
-        self.assertTrue({line.split("|")[1].strip() for line in lines} <= {"any", *HOSTS})
+        self.assertTrue({line.split("|")[1].strip() for line in lines} <= {"any", "linux", "macos", "windows", *HOSTS})
 
     def test_every_patch_applies(self):
         for path in sorted(TABLE.parent.glob("*.patch")):
@@ -62,18 +67,40 @@ class Faults(unittest.TestCase):
                 self.assertTrue(all(len(group.split()) <= size for group in split))
                 self.assertEqual(sorted(" ".join(split).split()), sorted(fault for _, fault in found))
 
+    def test_every_row_has_a_host(self):
+        ran = {fault for host in HOSTS for _, fault in rows(host, [])}
+        self.assertEqual(ran, {line.split("|")[0].strip() for line in table()})
+        self.assertNotIn("linker-environment", [fault for _, fault in rows("x86_64-windows", [])])
+        self.assertEqual([fault for _, fault in rows("x86_64-windows", ["linker-environment"])], ["linker-environment"])
+        for host in ("x86_64-macos", "aarch64-macos"):
+            self.assertIn("asan-ignorelist", [fault for _, fault in rows(host, [])])
+
     def test_unknown_names_fail(self):
         with self.assertRaises(SystemExit):
             rows(HOSTS[0], ["no-such-fault"])
 
-    def carry(self, *patches):
-        return subprocess.run(["sh", CARRY, ".", *patches], cwd=ROOT, capture_output=True, text=True)
+    def carry(self, *patches, host=""):
+        return subprocess.run(["sh", CARRY, ".", *patches], cwd=ROOT, capture_output=True, text=True, env=dict(os.environ, FAULT_HOST=host))
 
     def test_every_patch_reaches_the_installed_copy(self):
-        result = self.carry(*sorted(TABLE.parent.glob("*.patch")))
-        self.assertEqual((result.returncode, result.stderr), (0, ""))
-        self.assertIn("asan-ignorelist stage\n", result.stdout)
-        self.assertIn("host-target build\n", result.stdout)
+        patches, output = {}, ""
+        for line in table():
+            fault, host = (field.strip() for field in line.split("|")[:2])
+            patches.setdefault(host, []).append(TABLE.parent / f"{fault}.patch")
+        for host, paths in patches.items():
+            result = self.carry(*paths, host=host)
+            self.assertEqual((result.returncode, result.stderr), (0, ""))
+            output += result.stdout
+        self.assertIn("asan-ignorelist stage\n", output)
+        self.assertIn("host-target build\n", output)
+
+    def test_a_windows_file_reaches_only_windows(self):
+        with tempfile.TemporaryDirectory() as directory:
+            patch = Path(directory, "fault.patch")
+            for name in ("src/linker_wrapper.c", "src/windows_strdup.cpp"):
+                patch.write_text(f"diff --git a/{name} b/{name}\n", encoding="utf-8")
+                for host, status in (("", 1), ("any", 1), ("macos", 1), ("windows", 0), ("x86_64-windows", 0)):
+                    self.assertEqual(self.carry(patch, host=host).returncode, status, f"{name} on {host}")
 
     def test_a_file_the_runner_cannot_carry_fails(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -148,6 +175,30 @@ class Faults(unittest.TestCase):
                 "faults: 5 checked, 1 failed"], result.stderr)
             self.assertEqual((work / "staged").read_text(encoding="utf-8").count("staged"), 6)
             self.assertEqual(sorted(path.name for path in (work / "out/lib").iterdir()), ["gone.h", "kept.h"])
+
+            copies = root / "copies"
+
+            def copy(name, tool="echo right", **headers):
+                for path, text in {"out/tonic": f"#!/bin/sh\n{tool}\n", "test-bin/cache-test": "",
+                                   **{f"out/lib/{header}.h": text for header, text in headers.items()}}.items():
+                    (copies / name / path).parent.mkdir(parents=True, exist_ok=True)
+                    (copies / name / path).write_text(text, encoding="utf-8")
+                (copies / name / "out/tonic").chmod(0o755)
+                (copies / name / "out/ld.lld").symlink_to("tonic")
+
+            copy("clean", kept="right\n", gone="right\n")
+            copy("binary", "echo wrong")
+            copy("removed", kept="right\n")
+            copy("added", kept="right\n", gone="right\n", new="wrong\n")
+            (copies / "changed").mkdir()
+            (copies / "changed/log").write_text("no build\n", encoding="utf-8")
+            result = subprocess.run(["sh", "tests/faults/run.sh", "--built", copies, work, "binary", "removed", "added", "changed"],
+                                    cwd=repository, capture_output=True, text=True)
+            self.assertEqual(result.stdout.splitlines(), [
+                *(f"{name} caught: {line}" for name, line in rows[:3]),
+                f"changed failed: the source does not build with the fault, see {work}/logs/changed.build",
+                "faults: 4 checked, 1 failed"], result.stderr)
+            self.assertEqual((work / "logs/changed.build").read_text(encoding="utf-8"), "no build\n")
 
 
 unittest.main()

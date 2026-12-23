@@ -74,6 +74,10 @@ def seen(process):
 
 def pass_through(work):
     target = "aarch64-windows-gnu" if platform.machine().upper() == "ARM64" else "x86_64-windows-gnu"
+    with tonic.open("rb") as program:
+        image = program.read(4096)
+    header = struct.unpack_from("<I", image, 0x3C)[0]
+    expect("tonic's stack", struct.unpack_from("<Q", image, header + 24 + 72)[0], 16 << 20)
     (work / "probe.c").write_text(PROBE)
     compile(target, work / "probe.c", work / "probe.exe", "-municode")
     directory = work / "a folder \u00fc \u65e5\u672c"

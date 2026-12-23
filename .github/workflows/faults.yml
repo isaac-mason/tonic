@@ -1,15 +1,20 @@
 name: faults
 
 on:
+  workflow_call:
   workflow_dispatch:
     inputs:
       host:
-        description: Host whose rows of tests/faults/table.txt to run
+        description: The only host whose rows of tests/faults/table.txt to run
         type: choice
         options:
+          - all
           - x86_64-linux
           - aarch64-linux
+          - x86_64-windows
+          - aarch64-windows
           - aarch64-macos
+          - x86_64-macos
         default: x86_64-linux
       faults:
         description: Names of the faults to put back, every row for the host when empty
@@ -21,66 +26,24 @@ permissions:
   actions: read
 
 jobs:
-  plan:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      groups: ${{ steps.groups.outputs.groups }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: ${{ github.sha }}
-      - id: groups
-        env:
-          HOST: ${{ inputs.host }}
-          FAULTS: ${{ inputs.faults }}
-        run: |
-          read -r -a faults <<< "$FAULTS"
-          groups=$(python3 -B .github/scripts/fault_groups.py "$HOST" 4 "${faults[@]}")
-          echo "$groups"
-          echo "groups=$groups" >> "$GITHUB_OUTPUT"
-
-  faults:
-    needs: plan
+  host:
+    name: ${{ matrix.host }}
     strategy:
       fail-fast: false
       matrix:
-        faults: ${{ fromJSON(needs.plan.outputs.groups) }}
-    runs-on: ${{ inputs.host == 'aarch64-macos' && 'macos-15' || inputs.host == 'aarch64-linux' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
-    timeout-minutes: 120
-    defaults:
-      run:
-        shell: bash
-    env:
-      GH_TOKEN: ${{ github.token }}
-      TONIC_LLVM: prebuilt
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: ${{ github.sha }}
-      - name: Tools
-        run: |
-          command -v ninja > /dev/null || { if [ "$RUNNER_OS" = macOS ]; then brew install ninja; else sudo apt-get install -y ninja-build; fi; }
-          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get install -y musl; fi
-          echo "TONIC_JOBS=$(nproc 2> /dev/null || sysctl -n hw.ncpu)" >> "$GITHUB_ENV"
-      - name: Build tonic
-        env:
-          HOST: ${{ inputs.host }}
-        run: |
-          .github/scripts/prebuilt.sh "llvm-$HOST" build/stage1/llvm
-          ./bootstrap
-      - name: Put each fault back
-        env:
-          FAULTS: ${{ matrix.faults }}
-        run: |
-          read -r -a faults <<< "$FAULTS"
-          tests/faults/run.sh build/stage1/out build/stage1/llvm llvm-project "$RUNNER_TEMP/faults" "${faults[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Show the logs of the rows that were not caught
-        if: failure()
-        run: |
-          for log in "$RUNNER_TEMP"/faults/logs/* "$RUNNER_TEMP"/faults/clean/*; do
-            [ -s "$log" ] || continue
-            echo "::group::${log##*/}"
-            tail -n 60 "$log"
-            echo "::endgroup::"
-          done
+        include:
+          - { host: x86_64-linux, runner: ubuntu-24.04, builder: x86_64-linux, build-runner: ubuntu-24.04, target: "" }
+          - { host: aarch64-linux, runner: ubuntu-24.04-arm, builder: aarch64-linux, build-runner: ubuntu-24.04-arm, target: "" }
+          - { host: aarch64-macos, runner: macos-15, builder: aarch64-macos, build-runner: macos-15, target: "" }
+          - { host: x86_64-windows, runner: windows-2025, builder: x86_64-linux, build-runner: ubuntu-24.04, target: x86_64-windows-gnu }
+          - { host: aarch64-windows, runner: windows-11-arm, builder: aarch64-linux, build-runner: ubuntu-24.04-arm, target: aarch64-windows-gnu }
+          - { host: x86_64-macos, runner: macos-15-intel, builder: aarch64-macos, build-runner: macos-15, target: x86_64-macos }
+    uses: ./.github/workflows/fault-host.yml
+    with:
+      host: ${{ matrix.host }}
+      runner: ${{ matrix.runner }}
+      builder: ${{ matrix.builder }}
+      build-runner: ${{ matrix.build-runner }}
+      target: ${{ matrix.target }}
+      chosen: ${{ !inputs.host || inputs.host == 'all' || inputs.host == matrix.host }}
+      faults: ${{ inputs.faults || '' }}

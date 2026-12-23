@@ -1,0 +1,14 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 09fc2ec..bf876f6 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -185,9 +185,6 @@ if(APPLE)
+     # AddLLVM.cmake:1538-1557 and Darwin.cpp:243-245. Keep out-of-line
+     # symbols used by Clang frontend plugins live under -dead_strip.
+     target_link_options(tonic PRIVATE -rdynamic)
+-elseif(MINGW)
+-    # Match llvm/cmake/modules/HandleLLVMOptions.cmake for recursive templates.
+-    target_link_options(tonic PRIVATE "LINKER:--stack,16777216")
+ endif()
+ 
+ llvm_map_components_to_libnames(LLVM_LIBRARIES all dlltooldriver libdriver windowsdriver)

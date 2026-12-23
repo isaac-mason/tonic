@@ -1,0 +1,12 @@
+diff --git a/src/driver.cpp b/src/driver.cpp
+index 7bcfbb6..8e12698 100644
+--- a/src/driver.cpp
++++ b/src/driver.cpp
+@@ -404,7 +404,6 @@ int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<st
+     }
+     arguments.push_back("-no-canonical-prefixes");
+     arguments.push_back("-fdebug-prefix-map=" + std::string(workingDirectory) + "=.");
+-    addWorkingDirectoryAliases(arguments, workingDirectory, line.remaining());
+     arguments.push_back("-fdebug-prefix-map=" + sysroot.library + "=lib");
+     if (target.isWindows) {
+         // MinGW.cpp checks for an explicit sysroot before searching PATH for

@@ -151,6 +151,13 @@ def faults(documents):
     runners = {row["host"]: row["runner"] for row in documents["test.yml"]["jobs"]["test"]["strategy"]["matrix"]["include"]}
     if set(runners) != set(BUILDERS):
         found.append("test.yml: not every host is tested")
+    rows = documents["faults.yml"]["jobs"]["host"]["strategy"]["matrix"]["include"]
+    if {row["host"]: row["runner"] for row in rows} != runners:
+        found.append("faults.yml: not every host puts its faults back")
+    crossed = {(row["cross"], row["host"], row["runner"], row["target"])
+               for row in documents["build.yml"]["jobs"]["machine"]["strategy"]["matrix"]["include"]}
+    if {(row["host"], row["builder"], row["build-runner"], row["target"]) for row in rows if row["target"]} != crossed:
+        found.append("faults.yml: a cross-built host is not built as build.yml builds it")
     for name, document in documents.items():
         for job_id, job in document.get("jobs", {}).items():
             chooses = {"wanted", "hosts"} & set(job.get("with", {}))
@@ -425,6 +432,13 @@ class Workflows(unittest.TestCase):
         self.reject("is not tested on windows-2025", lambda _, jobs:
                     jobs["build.yml"]["machine"]["strategy"]["matrix"]["include"][0].update({"cross-runner": "windows-11-arm"}))
         self.reject("not every host", lambda _, jobs: jobs["test.yml"]["test"]["strategy"]["matrix"]["include"].pop())
+
+        def fault(index, **changes):
+            return lambda _, jobs: jobs["faults.yml"]["host"]["strategy"]["matrix"]["include"][index].update(changes)
+        self.reject("not every host puts its faults back", fault(3, runner="windows-2022"))
+        self.reject("not every host puts its faults back", lambda _, jobs: jobs["faults.yml"]["host"]["strategy"]["matrix"]["include"].pop())
+        self.reject("is not built as build.yml builds it", fault(3, builder="aarch64-linux"))
+        self.reject("is not built as build.yml builds it", fault(5, target=""))
 
         def seed(_, jobs):
             for step in jobs["stage2-host.yml"]["build"]["steps"]:

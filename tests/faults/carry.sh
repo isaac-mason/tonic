@@ -31,7 +31,10 @@ for patch in "$@"; do
         case $file in
         src/* | tests/* | CMakeLists.txt | cmake/PieceIdentity.cmake | cmake/linker-names.txt | cmake/tonic.cmake) way=build ;;
         esac
-        case " $windows_only " in *" $file "*) way= ;; esac
+        case ${FAULT_HOST:-} in
+        *windows*) ;;
+        *) case " $windows_only " in *" $file "*) way= ;; esac ;;
+        esac
         if is_staged "$file"; then way=stage; fi
         if [ -z "$way" ]; then
             echo "carry: ${patch##*/} changes $file, and tests/faults/run.sh does not know how that reaches the installed copy" >&2
