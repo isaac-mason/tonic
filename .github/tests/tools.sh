@@ -43,6 +43,7 @@ while [ "$#" -gt 0 ]; do
     /out:*) output=${1#/out:} ;;
     -o | -l) output=$2; shift ;;
     -S) output=$3; shift 2 ;;
+    -id) echo "$2" > "$3"; exit ;;
     esac
     shift
 done
