@@ -61,10 +61,16 @@ jobs:
         with:
           run-id: ${{ inputs.run-id }}
           host: ${{ inputs.builder }}
-      - name: Take the LLVM tools from stage 1, or build them for Windows
+      - name: Take the LLVM tools from stage 1
         run: .github/scripts/llvm-tools.sh "${{ inputs.builder }}" seed.json
       - name: Cross-compile for ${{ inputs.host }}
-        run: ./cross "$TONIC_TARGET"
+        run: ./cross "$TONIC_TARGET" 2>&1 | tee "$RUNNER_TEMP/cross.log"
+      - name: Count the functions that the profile does not match
+        run: |
+          python=$(command -v python3 || command -v python)
+          objects=
+          case "$TONIC_TARGET" in *-macos) objects="$TONIC_BUILD/stage1/llvm/bin/llvm-nm $TONIC_BUILD/cross/$TONIC_TARGET/prefix/lib $TONIC_BUILD/cross/$TONIC_TARGET/tonic-build" ;; esac
+          "$python" -B .github/scripts/stale-functions.py "$TONIC_HOST" "$RUNNER_TEMP/cross.log" $objects | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Relink the control executable
         if: inputs.compare-link
         run: |

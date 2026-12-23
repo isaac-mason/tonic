@@ -473,6 +473,7 @@ extern int open_by_handle_at (int __mountdirfd, struct file_handle *__handle,
 
 #include <bits/openat2.h>
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 43) || __GLIBC__ > 2
 /* Similar to `openat' but the arguments are packed on HOW with the size
    USIZE.  If flags and mode from HOW are non-zero, then openat2 operates
    like openat.
@@ -486,6 +487,7 @@ extern int openat2 (int __dfd, const char * __filename,
 		    const struct open_how * __how,
 		    __SIZE_TYPE__ __usize)
      __nonnull ((2, 3));
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 43) || __GLIBC__ > 2 */
 
 #endif	/* use GNU */
 

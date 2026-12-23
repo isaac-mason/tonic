@@ -65,16 +65,19 @@ extern void *memccpy (void *__restrict __dest, const void *__restrict __src,
 extern void *memset (void *__s, int __c, size_t __n) __THROW __nonnull ((1));
 
 #if defined __USE_MISC || __GLIBC_USE (ISOC23)
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 43) || __GLIBC__ > 2
 /* Like memset, but the compiler will not delete a call to this
    function, even if S is dead after the call.  */
 extern void *memset_explicit (void *__s, int __c, size_t __n)
      __THROW __nonnull ((1)) __fortified_attr_access (__write_only__, 1, 3);
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 43) || __GLIBC__ > 2 */
 #endif
 
 /* Compare N bytes of S1 and S2.  */
 extern int memcmp (const void *__s1, const void *__s2, size_t __n)
      __THROW __attribute_pure__ __nonnull ((1, 2));
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 35) || __GLIBC__ > 2
 /* Compare N bytes of S1 and S2.  Return zero if S1 and S2 are equal.
    Return some non-zero value otherwise.
 
@@ -90,6 +93,7 @@ extern int memcmp (const void *__s1, const void *__s2, size_t __n)
    continue to use memcmp.  */
 extern int __memcmpeq (const void *__s1, const void *__s2, size_t __n)
      __THROW __attribute_pure__ __nonnull ((1, 2));
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 35) || __GLIBC__ > 2 */
 
 /* Search N bytes of S for C.  */
 #ifdef __CORRECT_ISO_CPP_STRING_H_PROTO
@@ -478,10 +482,12 @@ extern char *strerror_r (int __errnum, char *__buf, size_t __buflen)
 # endif
 
 # ifdef __USE_GNU
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 32) || __GLIBC__ > 2
 /* Return a string describing the meaning of tthe error in ERR.  */
 extern const char *strerrordesc_np (int __err) __THROW;
 /* Return a string with the error name in ERR.  */
 extern const char *strerrorname_np (int __err) __THROW;
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 32) || __GLIBC__ > 2 */
 # endif
 #endif
 
@@ -493,10 +499,12 @@ extern char *strerror_l (int __errnum, locale_t __l) __THROW;
 #ifdef __USE_MISC
 # include <strings.h>
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 25) || __GLIBC__ > 2
 /* Set N bytes of S to 0.  The compiler will not delete a call to this
    function, even if S is dead after the call.  */
 extern void explicit_bzero (void *__s, size_t __n) __THROW __nonnull ((1))
     __fortified_attr_access (__write_only__, 1, 2);
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 25) || __GLIBC__ > 2 */
 
 /* Return the next DELIM-delimited token from *STRINGP,
    terminating it with a '\0', and update *STRINGP to point past it.  */
@@ -510,11 +518,13 @@ extern char *strsep (char **__restrict __stringp,
 extern char *strsignal (int __sig) __THROW;
 
 # ifdef __USE_GNU
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 32) || __GLIBC__ > 2
 /* Return an abbreviation string for the signal number SIG.  */
 extern const char *sigabbrev_np (int __sig) __THROW;
 /* Return a string describing the meaning of the signal number in SIG,
    the result is not translated.  */
 extern const char *sigdescr_np (int __sig) __THROW;
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 32) || __GLIBC__ > 2 */
 # endif
 
 /* Copy SRC to DEST, returning the address of the terminating '\0' in DEST.  */

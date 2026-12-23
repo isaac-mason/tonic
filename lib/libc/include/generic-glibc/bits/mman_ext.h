@@ -22,11 +22,13 @@
 
 #ifdef __USE_GNU
 struct iovec;
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 36) || __GLIBC__ > 2
 extern __ssize_t process_madvise (int __pid_fd, const struct iovec *__iov,
 				  size_t __count, int __advice,
 				  unsigned __flags)
   __THROW;
 
 extern int process_mrelease (int pidfd, unsigned int flags) __THROW;
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 36) || __GLIBC__ > 2 */
 
 #endif /* __USE_GNU  */

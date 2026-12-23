@@ -167,6 +167,7 @@ struct rseq
 
 #endif /* __GLIBC_HAVE_KERNEL_RSEQ */
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 35) || __GLIBC__ > 2
 /* Offset from the thread pointer to the rseq area.  */
 extern const ptrdiff_t __rseq_offset;
 
@@ -176,5 +177,6 @@ extern const unsigned int __rseq_size;
 
 /* Flags used during rseq registration.  */
 extern const unsigned int __rseq_flags;
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 35) || __GLIBC__ > 2 */
 
 #endif /* sys/rseq.h */

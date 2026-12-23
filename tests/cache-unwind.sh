@@ -6,6 +6,14 @@ set -eu
 set -- cc "$hello_source" -lunwind
 
 cold_links gnu 1 libunwind.a "$@" -target x86_64-linux-gnu
+for target in x86_64-linux-gnu aarch64-linux-gnu; do
+    library=$(TONIC_GLOBAL_CACHE_DIR=$cache "$tonic" cc -target "$target" -print-file-name=libunwind.a)
+    if ! LC_ALL=C grep -q _dl_find_object "$library"; then
+        echo "cache-unwind: $target: libunwind.a does not look for _dl_find_object" >&2
+        exit 1
+    fi
+done
+echo "gnu: libunwind.a looks for _dl_find_object when it runs"
 
 for target in x86_64-linux-musl aarch64-linux-musl; do
     cached_link "$target" "$@" -target "$target" -dynamic

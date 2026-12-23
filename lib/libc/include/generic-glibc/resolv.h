@@ -194,6 +194,14 @@ __END_DECLS
 #define res_nquery        __res_nquery
 #define res_querydomain   __res_querydomain
 #define res_nquerydomain  __res_nquerydomain
+#define res_mkquery       __res_mkquery
+#define res_nmkquery      __res_nmkquery
+#define res_send          __res_send
+#define res_nsend         __res_nsend
+#define res_hnok          __res_hnok
+#define res_ownok         __res_ownok
+#define res_mailok        __res_mailok
+#define res_dnok          __res_dnok
 #define dn_skipname       __dn_skipname
 #define dn_comp           __dn_comp
 #define dn_expand         __dn_expand

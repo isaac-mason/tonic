@@ -22,6 +22,7 @@
 
 #ifdef __USE_GNU
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 43) || __GLIBC__ > 2
 extern int __REDIRECT (__openat2_alias, (int __dfd, const char *__filename,
 					 const struct open_how *__how,
 					 size_t __usize), openat2)
@@ -45,5 +46,6 @@ openat2 (int __dfd, const char *__filename, const struct open_how *__how,
 #endif
   return __openat2_alias (__dfd, __filename, __how, __usize);
 }
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 43) || __GLIBC__ > 2 */
 
 #endif /* use GNU */

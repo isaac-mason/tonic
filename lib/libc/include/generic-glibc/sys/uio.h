@@ -128,6 +128,7 @@ extern ssize_t pwritev64 (int __fd, const struct iovec *__iovec, int __count,
 
 
 #ifdef __USE_GNU
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 26) || __GLIBC__ > 2
 # ifndef __USE_FILE_OFFSET64
 /* Same as preadv but with an additional flag argumenti defined at uio.h.  */
 extern ssize_t preadv2 (int __fp, const struct iovec *__iovec, int __count,
@@ -155,7 +156,9 @@ extern ssize_t __REDIRECT (preadv2, (int __fd, const struct iovec *__iovec,
 #   define pwritev2 pwritev64v2
 #  endif
 # endif
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 26) || __GLIBC__ > 2 */
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 26) || __GLIBC__ > 2
 # ifdef __USE_LARGEFILE64
 /* Same as preadv but with an additional flag argumenti defined at uio.h.  */
 extern ssize_t preadv64v2 (int __fp, const struct iovec *__iovec,
@@ -169,6 +172,7 @@ extern ssize_t pwritev64v2 (int __fd, const struct iovec *__iodev,
 			    int __flags)
   __wur __attr_access ((__read_only__, 2, 3));
 # endif
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 26) || __GLIBC__ > 2 */
 #endif /* Use GNU.  */
 
 __END_DECLS

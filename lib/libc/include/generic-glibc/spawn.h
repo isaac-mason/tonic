@@ -202,6 +202,7 @@ extern int posix_spawn_file_actions_adddup2 (posix_spawn_file_actions_t *
 
 #ifdef __USE_XOPEN2K24XSI
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 29) || __GLIBC__ > 2
 /* Add an action changing the directory to PATH during spawn.  This
    affects the subsequent file actions.
    Alias of posix_spawn_file_actions_addchdir_np.  */
@@ -217,37 +218,46 @@ extern int __REDIRECT_NTH (posix_spawn_file_actions_addchdir,
 extern int __REDIRECT_NTH (posix_spawn_file_actions_addfchdir,
                            (posix_spawn_file_actions_t *, int __fd),
                            posix_spawn_file_actions_addfchdir_np);
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 29) || __GLIBC__ > 2 */
 
 #endif /* __USE_XOPEN2K24XSI */
 
 #ifdef __USE_MISC
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 29) || __GLIBC__ > 2
 /* Add an action changing the directory to PATH during spawn.  This
    affects the subsequent file actions.  */
 extern int posix_spawn_file_actions_addchdir_np (posix_spawn_file_actions_t *
 						 __restrict __actions,
 						 const char *__restrict __path)
      __THROW __nonnull ((1, 2));
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 29) || __GLIBC__ > 2 */
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 29) || __GLIBC__ > 2
 /* Add an action changing the directory to FD during spawn.  This
    affects the subsequent file actions.  FD is not duplicated and must
    be open when the file action is executed.  */
 extern int posix_spawn_file_actions_addfchdir_np (posix_spawn_file_actions_t *,
 						  int __fd)
      __THROW __nonnull ((1));
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 29) || __GLIBC__ > 2 */
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 34) || __GLIBC__ > 2
 /* Add an action to close all file descriptor greater than or equal to FROM
    during spawn.  This affects the subsequent file actions.  */
 extern int
 posix_spawn_file_actions_addclosefrom_np (posix_spawn_file_actions_t *,
 					  int __from)
      __THROW __nonnull ((1));
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 34) || __GLIBC__ > 2 */
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 35) || __GLIBC__ > 2
 /* Add an action to set the process group of the foreground process group
    associated with the terminal TCFD.  */
 extern int
 posix_spawn_file_actions_addtcsetpgrp_np (posix_spawn_file_actions_t *,
 					  int __tcfd)
      __THROW __nonnull ((1));
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 35) || __GLIBC__ > 2 */
 
 #endif /* __USE_MISC */
 

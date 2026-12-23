@@ -1191,6 +1191,7 @@ enum
 #if __GLIBC_USE (IEC_60559_BFP_EXT_C23)
 # include <bits/iscanonical.h>
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 18) || __GLIBC__ > 2
 /* Return nonzero value if X is a signaling NaN.  */
 # ifndef __cplusplus
 #  define issignaling(x) __MATH_TG ((x), __issignaling, (x))
@@ -1220,6 +1221,7 @@ inline int issignaling (_Float128 __val) { return __issignalingf128 (__val); }
 #  endif
 } /* extern C++ */
 # endif
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 18) || __GLIBC__ > 2 */
 
 /* Return nonzero value if X is subnormal.  */
 # define issubnormal(x) (fpclassify (x) == FP_SUBNORMAL)
@@ -1470,6 +1472,7 @@ iszero (__T __val)
 #endif
 
 #if __GLIBC_USE (IEC_60559_BFP_EXT_C23)
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 25) || __GLIBC__ > 2
 /* An expression whose type has the widest of the evaluation formats
    of X and Y (which are of floating-point types).  */
 # if __FLT_EVAL_METHOD__ == 2 || __FLT_EVAL_METHOD__ > 64
@@ -1603,6 +1606,7 @@ iseqsig (_T1 __x, _T2 __y) throw ()
 
 } /* extern "C++" */
 # endif /* __cplusplus */
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 25) || __GLIBC__ > 2 */
 
 #endif
 

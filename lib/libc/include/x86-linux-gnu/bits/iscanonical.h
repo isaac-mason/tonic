@@ -20,6 +20,7 @@
 # error "Never use <bits/iscanonical.h> directly; include <math.h> instead."
 #endif
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 25) || __GLIBC__ > 2
 extern int __iscanonicall (long double __x)
      __THROW __attribute__ ((__const__));
 #define __iscanonicalf(x) ((void) (__typeof (x)) (x), 1)
@@ -52,3 +53,4 @@ inline int iscanonical (_Float128 __val) { return __iscanonicalf128 (__val); }
 # endif
 }
 #endif /* __cplusplus */
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 25) || __GLIBC__ > 2 */

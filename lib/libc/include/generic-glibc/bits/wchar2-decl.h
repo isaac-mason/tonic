@@ -280,6 +280,7 @@ extern size_t __REDIRECT_NTH (__wcsnrtombs_chk_warn,
 #endif
 
 #ifdef __USE_MISC
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 38) || __GLIBC__ > 2
 extern size_t __wcslcpy_chk (wchar_t *__dest, const wchar_t *__src, size_t __n,
 			     size_t __destlen) __THROW;
 extern size_t __REDIRECT_NTH (__wcslcpy_alias,
@@ -291,6 +292,7 @@ extern size_t __wcslcat_chk (wchar_t *__dest, const wchar_t *__src, size_t __n,
 extern size_t __REDIRECT_NTH (__wcslcat_alias,
 			      (wchar_t *__dest, const wchar_t *__src,
 			       size_t __n), wcslcat);
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 38) || __GLIBC__ > 2 */
 #endif /* __USE_MISC */
 
 #endif /* bits/wchar2-decl.h.  */

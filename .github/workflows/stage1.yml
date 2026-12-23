@@ -1,22 +1,95 @@
 name: stage1
-
+run-name: ci-lane tools
 on:
   workflow_dispatch:
-    inputs:
-      llvm:
-        description: Build LLVM from source, or take it from the newest stage 1 run that did, on main or this branch
-        type: choice
-        options:
-          - build
-          - prebuilt
-        default: build
-
 permissions:
   contents: read
   actions: read
-
+defaults:
+  run:
+    shell: bash
+env:
+  GH_TOKEN: ${{ github.token }}
+  GIT_CONFIG_COUNT: 2
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: "false"
+  GIT_CONFIG_KEY_1: core.longpaths
+  GIT_CONFIG_VALUE_1: "true"
 jobs:
-  build:
-    uses: ./.github/workflows/build.yml
-    with:
-      llvm: ${{ inputs.llvm }}
+  reuse:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      TONIC_BUILD: ${{ github.workspace }}/build/stage2
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.sha }}" }
+      - name: Tests of the scripts
+        env: { TONIC_BUILD: "" }
+        run: |
+          unset TONIC_BUILD
+          python3 -B .github/tests/provenance.py
+          bash .github/tests/prebuilt-llvm.sh
+      - name: Verify a seed that reused LLVM
+        run: python3 -B .github/scripts/provenance.py --practice verify-run 51120615029 .github/workflows/stage1.yml seed.json tonic-x86_64-linux
+      - name: Take the tools of another run
+        run: PRACTICE=--practice GITHUB_REF_NAME=next .github/scripts/llvm-tools.sh x86_64-linux seed.json --profile-tools
+      - name: Run the tools
+        run: |
+          for tool in llvm-tblgen clang-tblgen llvm-ar llvm-ranlib llvm-rc llvm-profdata; do test -x build/stage2/stage1/llvm/bin/$tool; done
+          build/stage2/stage1/llvm/bin/llvm-profdata --version
+  keep:
+    needs: reuse
+    strategy:
+      max-parallel: 1
+      matrix:
+        include:
+          - { target: x86_64-windows-gnu, host: x86_64-windows }
+          - { target: x86_64-macos, host: x86_64-macos }
+    name: keep ${{ matrix.host }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.sha }}" }
+      - name: Tools
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+          command -v ninja > /dev/null || sudo apt-get install -y ninja-build
+          echo "TONIC_JOBS=$(nproc)" >> "$GITHUB_ENV"
+      - name: Bootstrap
+        run: |
+          GITHUB_REF_NAME=next .github/scripts/prebuilt.sh llvm-x86_64-linux build/stage1/llvm
+          TONIC_LLVM=prebuilt ./bootstrap
+      - name: Cross-compile as stage 1 does
+        run: |
+          TONIC_KEEP_TOOLS=1 ./cross "${{ matrix.target }}"
+          ls -l "build/cross/${{ matrix.target }}/prefix/bin"
+          tar -cf "tonic-${{ matrix.host }}.tar" -C "build/cross/${{ matrix.target }}/out" .
+          tar -cf "llvm-cross-${{ matrix.host }}.tar" -C "build/cross/${{ matrix.target }}/prefix" .
+      - uses: actions/upload-artifact@v4
+        with: { name: "tonic-${{ matrix.host }}", path: "tonic-${{ matrix.host }}.tar", if-no-files-found: error }
+      - uses: actions/upload-artifact@v4
+        with: { name: "llvm-cross-${{ matrix.host }}", path: "llvm-cross-${{ matrix.host }}.tar", if-no-files-found: error }
+  train:
+    needs: keep
+    runs-on: windows-2025
+    timeout-minutes: 240
+    env:
+      PRACTICE: --practice
+      TONIC_BUILD: ${{ github.workspace }}/build/profile
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.sha }}" }
+      - name: Verify the stage 1 seed run
+        run: python -B .github/scripts/provenance.py $PRACTICE verify-run "$GITHUB_RUN_ID" .github/workflows/stage1.yml seed.json tonic-x86_64-windows
+      - uses: ./.github/actions/seed
+        with: { run-id: "${{ github.run_id }}", host: x86_64-windows }
+      - name: Take the LLVM tools from stage 1
+        run: .github/scripts/llvm-tools.sh x86_64-windows seed.json --profile-tools
+      - name: Build the IR-instrumented compiler
+        run: TONIC_INSTRUMENT=1 ./cross x86_64-windows-gnu
+      - name: Train and merge the profile
+        run: tools/train.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: profile-x86_64-windows, path: "build/profile/profiles/*", if-no-files-found: error }

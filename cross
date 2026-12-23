@@ -6,6 +6,7 @@ root=$(cd "$(dirname "$0")" && pwd)
 . "$root/pins"
 . "$root/tools/llvm_source.sh"
 . "$root/tools/fetch.sh"
+. "$root/tools/llvm_tools.sh"
 build=${TONIC_BUILD:-$root/build}
 host_exe=
 case $(uname -s) in
@@ -237,9 +238,6 @@ if [ -n "$driver_flags" ]; then
     # prefix in both stages, keeping same-named files in different libraries distinct.
     levels=$(printf '%s\n' "$root" | awk -F/ '{print NF}')
     profile_flags="-mllvm=-static-func-strip-dirname-prefix=$levels"
-    if [ "$system" = Windows ] && [ -n "$profile" ]; then
-        profile_flags="$profile_flags -Wno-backend-plugin"
-    fi
     cross_flags="$cross_flags
 -DCMAKE_C_FLAGS=$profile_flags
 -DCMAKE_CXX_FLAGS=$profile_flags"
@@ -288,6 +286,13 @@ FLAGS
         printf '%s\n' "$llvm_digest" > "$work/llvm-build/.configuration"
     fi
     nice -n 10 cmake --build "$work/llvm-build" --target "$install_target"
+    if [ "${TONIC_KEEP_TOOLS:-0}" = 1 ]; then
+        tools="$(llvm_tools "$system") llvm-profdata"
+        # shellcheck disable=SC2086
+        nice -n 10 cmake --build "$work/llvm-build" --target $tools
+        mkdir -p "$prefix/bin"
+        for tool in $tools; do cp "$work/llvm-build/bin/$tool$executable" "$prefix/bin/"; done
+    fi
     printf '%s\n' "$llvm_digest" > "$prefix/.llvm"
 fi
 

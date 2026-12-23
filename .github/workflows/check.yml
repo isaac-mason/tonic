@@ -79,6 +79,9 @@ jobs:
         run: tests/pieces-all.sh build/stage1
       - name: Check the runtime of the training compiler
         run: tests/profile-runtime.sh build/stage1/out/tonic llvm-project
+      - name: Compare the glibc headers with the symbols of each version
+        if: ${{ !cancelled() }}
+        run: tests/glibc-headers.py build/stage1/out/tonic
       - name: Regenerate the builtins lists
         if: ${{ !cancelled() }}
         run: tests/update-builtins.sh

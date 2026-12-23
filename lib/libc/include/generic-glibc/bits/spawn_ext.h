@@ -24,16 +24,20 @@ __BEGIN_DECLS
 
 #ifdef __USE_MISC
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 39) || __GLIBC__ > 2
 /* Get the cgroupsv2 the attribute structure.  */
 extern int posix_spawnattr_getcgroup_np (const posix_spawnattr_t *
 					 __restrict __attr,
 					 int *__restrict __cgroup)
      __THROW __nonnull ((1, 2));
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 39) || __GLIBC__ > 2 */
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 39) || __GLIBC__ > 2
 /* Sore the cgroupsv2 the attribute structure.  */
 extern int posix_spawnattr_setcgroup_np (posix_spawnattr_t *__attr,
 					 int __cgroup)
      __THROW __nonnull ((1));
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 39) || __GLIBC__ > 2 */
 
 // zig patch: check target glibc version
 #if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 39) || __GLIBC__ > 2

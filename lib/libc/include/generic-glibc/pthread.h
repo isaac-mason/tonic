@@ -233,6 +233,7 @@ extern int pthread_tryjoin_np (pthread_t __th, void **__thread_return) __THROW;
 extern int pthread_timedjoin_np (pthread_t __th, void **__thread_return,
 				 const struct timespec *__abstime);
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 31) || __GLIBC__ > 2
 /* Make calling thread wait for termination of the thread TH, but only
    until TIMEOUT measured against the clock specified by CLOCKID.  The
    exit status of the thread is stored in *THREAD_RETURN, if
@@ -243,6 +244,7 @@ extern int pthread_timedjoin_np (pthread_t __th, void **__thread_return,
 extern int pthread_clockjoin_np (pthread_t __th, void **__thread_return,
                                  clockid_t __clockid,
 				 const struct timespec *__abstime);
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 31) || __GLIBC__ > 2 */
 # else
 #  ifdef __REDIRECT
 extern int __REDIRECT (pthread_timedjoin_np,
@@ -250,11 +252,13 @@ extern int __REDIRECT (pthread_timedjoin_np,
                         const struct timespec *__abstime),
                        __pthread_timedjoin_np64);
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 31) || __GLIBC__ > 2
 extern int __REDIRECT (pthread_clockjoin_np,
                        (pthread_t __th, void **__thread_return,
                         clockid_t __clockid,
                         const struct timespec *__abstime),
                        __pthread_clockjoin_np64);
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 31) || __GLIBC__ > 2 */
 #  else
 #   define pthread_timedjoin_np __pthread_timedjoin_np64
 #   define pthread_clockjoin_np __pthread_clockjoin_np64
@@ -403,10 +407,13 @@ extern int pthread_attr_getaffinity_np (const pthread_attr_t *__attr,
 					cpu_set_t *__cpuset)
      __THROW __nonnull ((1, 3));
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 18) || __GLIBC__ > 2
 /* Get the default attributes used by pthread_create in this process.  */
 extern int pthread_getattr_default_np (pthread_attr_t *__attr)
      __THROW __nonnull ((1));
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 18) || __GLIBC__ > 2 */
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 32) || __GLIBC__ > 2
 /* Store *SIGMASK as the signal mask for the new thread in *ATTR.  */
 extern int pthread_attr_setsigmask_np (pthread_attr_t *__attr,
 				       const __sigset_t *sigmask);
@@ -420,11 +427,14 @@ extern int pthread_attr_getsigmask_np (const pthread_attr_t *__attr,
 /* Special return value from pthread_attr_getsigmask_np if the signal
    mask has not been set.  */
 #define PTHREAD_ATTR_NO_SIGMASK_NP (-1)
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 32) || __GLIBC__ > 2 */
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 18) || __GLIBC__ > 2
 /* Set the default attributes to be used by pthread_create in this
    process.  */
 extern int pthread_setattr_default_np (const pthread_attr_t *__attr)
      __THROW __nonnull ((1));
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 18) || __GLIBC__ > 2 */
 
 /* Initialize thread attribute *ATTR with attributes corresponding to the
    already running thread TH.  It shall be called on uninitialized ATTR
@@ -813,6 +823,7 @@ extern int __REDIRECT_NTHNL (pthread_mutex_timedlock,
 #endif
 
 #ifdef __USE_GNU
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 30) || __GLIBC__ > 2
 # ifndef __USE_TIME64_REDIRECTS
 extern int pthread_mutex_clocklock (pthread_mutex_t *__restrict __mutex,
 				    clockid_t __clockid,
@@ -829,6 +840,7 @@ extern int __REDIRECT_NTHNL (pthread_mutex_clocklock,
 #   define pthread_mutex_clocklock __pthread_mutex_clocklock64
 #  endif
 # endif
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 30) || __GLIBC__ > 2 */
 #endif
 
 /* Unlock a mutex.  */
@@ -1000,6 +1012,7 @@ extern int __REDIRECT_NTHNL (pthread_rwlock_timedrdlock,
 # endif
 
 # ifdef __USE_GNU
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 30) || __GLIBC__ > 2
 #  ifndef __USE_TIME64_REDIRECTS
 extern int pthread_rwlock_clockrdlock (pthread_rwlock_t *__restrict __rwlock,
 				       clockid_t __clockid,
@@ -1017,6 +1030,7 @@ extern int __REDIRECT_NTHNL (pthread_rwlock_clockrdlock,
 #    define pthread_rwlock_clockrdlock __pthread_rwlock_clockrdlock64
 #   endif
 #  endif
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 30) || __GLIBC__ > 2 */
 # endif
 
 /* Acquire write lock for RWLOCK.  */
@@ -1047,6 +1061,7 @@ extern int __REDIRECT_NTHNL (pthread_rwlock_timedwrlock,
 # endif
 
 # ifdef __USE_GNU
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 30) || __GLIBC__ > 2
 #  ifndef __USE_TIME64_REDIRECTS
 extern int pthread_rwlock_clockwrlock (pthread_rwlock_t *__restrict __rwlock,
 				       clockid_t __clockid,
@@ -1065,6 +1080,7 @@ extern int __REDIRECT_NTHNL (pthread_rwlock_clockwrlock,
 #    define pthread_rwlock_clockwrlock __pthread_rwlock_clockwrlock64
 #   endif
 #  endif
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 30) || __GLIBC__ > 2 */
 # endif
 
 /* Unlock RWLOCK.  */
@@ -1160,6 +1176,7 @@ extern int __REDIRECT (pthread_cond_timedwait,
 # endif
 
 # ifdef __USE_GNU
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 30) || __GLIBC__ > 2
 /* Wait for condition variable COND to be signaled or broadcast until
    ABSTIME measured by the specified clock. MUTEX is assumed to be
    locked before. CLOCK is the clock to use. ABSTIME is an absolute
@@ -1186,6 +1203,7 @@ extern int __REDIRECT (pthread_cond_clockwait,
 #    define pthread_cond_clockwait __pthread_cond_clockwait64
 #   endif
 #  endif
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 30) || __GLIBC__ > 2 */
 # endif
 
 /* Functions for handling condition variable attributes.  */
@@ -1318,8 +1336,10 @@ extern int pthread_getcpuclockid (pthread_t __thread_id,
 #endif
 
 #ifdef __USE_GNU
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 42) || __GLIBC__ > 2
 /* Return the Linux TID for THREAD_ID.  Returns -1 on failure.  */
 extern pid_t pthread_gettid_np (pthread_t __thread_id);
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 42) || __GLIBC__ > 2 */
 #endif
 
 

@@ -26,6 +26,7 @@
 
 __BEGIN_DECLS
 
+#if (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 33) || __GLIBC__ > 2
 /* Get a pointer to the CPU feature structure.  */
 extern const struct cpuid_feature *__x86_get_cpuid_feature_leaf (unsigned int)
      __attribute__ ((pure));
@@ -63,6 +64,7 @@ x86_cpu_active (unsigned int __index)
 #define CPU_FEATURE_PRESENT(name) x86_cpu_present (x86_cpu_##name)
 /* CPU_FEATURE_ACTIVE evaluates to true if the feature is active.  */
 #define CPU_FEATURE_ACTIVE(name) x86_cpu_active (x86_cpu_##name)
+#endif /* (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 33) || __GLIBC__ > 2 */
 
 __END_DECLS
 
