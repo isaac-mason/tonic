@@ -2,21 +2,66 @@ name: stage1
 
 on:
   workflow_dispatch:
-    inputs:
-      llvm:
-        description: Build LLVM from source, or take it from the newest stage 1 run that did, on main or this branch
-        type: choice
-        options:
-          - build
-          - prebuilt
-        default: build
 
 permissions:
   contents: read
   actions: read
 
+env:
+  GH_TOKEN: ${{ github.token }}
+
 jobs:
-  build:
-    uses: ./.github/workflows/build.yml
-    with:
-      llvm: ${{ inputs.llvm }}
+  linux:
+    name: ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [small, race, lists, rcfuzz]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch tonic
+        run: |
+          mkdir -p dist pkg
+          gh run download 51127370940 -R isaac-mason/tonic -n practice-tonic-x86_64-linux -D dist
+          tar -xf dist/*.tar.xz -C pkg --strip-components=1
+      - name: Run
+        run: |
+          T=$PWD/pkg/tonic
+          case ${{ matrix.part }} in
+          small) sudo apt-get install -y -qq lld dosfstools > /dev/null; ln -s "$PWD/tools" review-repro/tools; cp package review-repro/package; mkdir -p review-repro/cmake; cp LICENSE NOTICES README.md review-repro/; cp cmake/* review-repro/cmake/; bash review-repro/linux.sh "$T" ;;
+          race) python3 review-repro/prune-race.py "$T" 240 ;;
+          lists) git config --global core.autocrlf false; bash review-repro/check-lists.sh ;;
+          rcfuzz)
+            export TONIC_GLOBAL_CACHE_DIR=$RUNNER_TEMP/cache
+            "$T" c++ -target x86_64-linux-gnu -std=c++17 -O1 -g -fsanitize=address,undefined -Isrc src/rc/*.cpp review-repro/rcfuzz.cpp review-repro/seeds.cpp -o rcfuzz
+            for s in 1 2 3 4; do (mkdir -p fz/$s; cd fz/$s; ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1 ../../rcfuzz $s 420 ../../pkg/lib > /dev/null 2> log; echo "seed $s exit $? $(cat done 2>/dev/null)"; tail -c 6000 log > tail; rm -f log) & done; wait
+            for s in 1 2 3 4; do [ -f fz/$s/done ] || { echo "--- seed $s"; grep -v '^in.rc\|^ ' fz/$s/tail | grep -a -E 'ERROR|runtime error|SUMMARY|#[0-9] ' | cut -c1-220 | head -14; }; done ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.part == 'rcfuzz'
+        with:
+          name: review-rcfuzz
+          path: fz
+
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch tonic
+        run: |
+          mkdir -p dist pkg
+          gh run download 51127370940 -R isaac-mason/tonic -n practice-tonic-x86_64-windows -D dist
+          (cd pkg && cmake -E tar xf ../dist/*.zip)
+      - name: Paths
+        env:
+          PYTHONUTF8: "1"
+        run: python review-repro/windows.py pkg/tonic-*
+      - name: Race
+        if: always()
+        run: python review-repro/prune-race.py pkg/tonic-*/tonic.exe 120
