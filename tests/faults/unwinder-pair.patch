@@ -1,0 +1,14 @@
+diff --git a/src/command_line.cpp b/src/command_line.cpp
+--- a/src/command_line.cpp
++++ b/src/command_line.cpp
+@@ -543,10 +543,6 @@
+     const Arg *unwinder = parsed.getLastArg(options::OPT_unwindlib_EQ);
+     if (unwinder && !llvm::is_contained({"", "none", "platform", "libunwind", "libgcc"}, llvm::StringRef(unwinder->getValue()))) {
+         error = "invalid unwind library name in argument '" + unwinder->getAsString(parsed) + "'";
+-        return false;
+-    }
+-    if (runtime && unwinder && llvm::StringRef(runtime->getValue()) == "libgcc" && llvm::StringRef(unwinder->getValue()) == "libunwind") {
+-        error = "--rtlib=libgcc requires --unwindlib=libgcc";
+         return false;
+     }
+     return true;
