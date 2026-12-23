@@ -1,0 +1,28 @@
+diff --git a/cmake/tonic.cmake b/cmake/tonic.cmake
+--- a/cmake/tonic.cmake
++++ b/cmake/tonic.cmake
+@@ -141,24 +141,3 @@
+ if(tonic_system STREQUAL "Generic" AND NOT DEFINED CMAKE_TRY_COMPILE_TARGET_TYPE)
+     set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+ endif()
+-
+-if(NOT CMAKE_HOST_WIN32)
+-    foreach(lang C CXX ASM)
+-        list(GET CMAKE_${lang}_COMPILER 1 command)
+-        set(words ${command} ${tonic_target})
+-        list(JOIN words " " words)
+-        set(wrapper "${CMAKE_BINARY_DIR}/CMakeFiles/tonic-${command}")
+-        string(REPLACE "'" "'\\''" quoted "${TONIC_EXECUTABLE}")
+-        file(WRITE "${wrapper}" "#!/bin/sh\nexec '${quoted}' ${words} \"$@\"\n")
+-        file(CHMOD "${wrapper}" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE
+-             GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+-        set(CMAKE_${lang}_COMPILER "${wrapper}")
+-        if(NOT TONIC_HOST_LIBC)
+-            set(CMAKE_${lang}_COMPILER_TARGET "${TONIC_TARGET}")
+-        endif()
+-    endforeach()
+-    set(_CMAKE_TOOLCHAIN_LOCATION "${tonic_directory}")
+-    foreach(lang C CXX)
+-        set(CMAKE_${lang}_COMPILER_CLANG_SCAN_DEPS "${tonic_directory}/clang-scan-deps" CACHE FILEPATH "tonic clang-scan-deps")
+-    endforeach()
+-endif()

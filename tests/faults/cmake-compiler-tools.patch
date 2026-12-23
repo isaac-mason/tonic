@@ -1,0 +1,12 @@
+diff --git a/cmake/tonic.cmake b/cmake/tonic.cmake
+--- a/cmake/tonic.cmake
++++ b/cmake/tonic.cmake
+@@ -157,8 +157,4 @@
+             set(CMAKE_${lang}_COMPILER_TARGET "${TONIC_TARGET}")
+         endif()
+     endforeach()
+-    set(_CMAKE_TOOLCHAIN_LOCATION "${tonic_directory}")
+-    foreach(lang C CXX)
+-        set(CMAKE_${lang}_COMPILER_CLANG_SCAN_DEPS "${tonic_directory}/clang-scan-deps" CACHE FILEPATH "tonic clang-scan-deps")
+-    endforeach()
+ endif()

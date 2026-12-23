@@ -44,6 +44,26 @@ foreach(tool AR RANLIB OBJCOPY DLLTOOL)
         message(SEND_ERROR "${TONIC_TARGET}: CMAKE_${tool} is ${CMAKE_${tool}}")
     endif()
 endforeach()
+if(NOT CMAKE_HOST_WIN32)
+    execute_process(COMMAND "${CMAKE_C_COMPILER}" -E -dM "${CMAKE_SOURCE_DIR}/main.c"
+        OUTPUT_VARIABLE macros ERROR_VARIABLE errors RESULT_VARIABLE status)
+    if(status OR (WIN32 AND NOT macros MATCHES "define _WIN32 ") OR (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT macros MATCHES "define __linux__ "))
+        message(SEND_ERROR "${TONIC_TARGET}: CMAKE_C_COMPILER alone is no compiler for the target: ${errors}")
+    endif()
+endif()
+get_filename_component(tonic_directory "${TONIC_EXECUTABLE}" REALPATH)
+get_filename_component(tonic_directory "${tonic_directory}" DIRECTORY)
+set(beside CMAKE_C_COMPILER_CLANG_SCAN_DEPS)
+if(NOT APPLE)
+    list(APPEND beside CMAKE_LINKER)
+endif()
+foreach(tool IN LISTS beside)
+    get_filename_component(directory "${${tool}}" DIRECTORY)
+    get_filename_component(directory "${directory}" REALPATH)
+    if(NOT directory STREQUAL tonic_directory)
+        message(SEND_ERROR "${TONIC_TARGET}: ${tool} is not the one beside tonic: ${${tool}}")
+    endif()
+endforeach()
 if(WIN32)
     enable_language(RC)
     add_executable(resource main.c resource.rc)
@@ -194,6 +214,36 @@ else
     failed=1
     cat "$work/log" >&2
     echo "a program for the default target is not the one tonic cc makes, or does not run"
+fi
+
+mkdir "$work/modules"
+cat > "$work/modules/CMakeLists.txt" <<'EOF'
+cmake_minimum_required(VERSION 3.28)
+project(modules CXX)
+set(CMAKE_CXX_STANDARD 20)
+add_library(modules STATIC use.cpp)
+target_sources(modules PUBLIC FILE_SET CXX_MODULES FILES answer.cppm)
+EOF
+echo 'export module answer;
+export int answer() { return 42; }' > "$work/modules/answer.cppm"
+case $host_os in
+windows) scanned=x86_64-linux-musl macro=__linux__ ;;
+*) scanned=x86_64-windows-gnu macro=_WIN32 ;;
+esac
+echo "#ifdef $macro
+import answer;
+int use() { return answer(); }
+#endif" > "$work/modules/use.cpp"
+if ! printf '3.28\n%s\n' "$(cmake --version | sed -n 's/^cmake version //p')" | sort -c -V 2> /dev/null; then
+    echo "modules not checked: they need CMake 3.28"
+elif cmake -G Ninja -S "$work/modules" -B "$work/modules/build" -DCMAKE_TOOLCHAIN_FILE="$root/cmake/tonic.cmake" \
+    -DTONIC_EXECUTABLE="$tonic" -DTONIC_TARGET=$scanned > "$work/log" 2>&1 &&
+    cmake --build "$work/modules/build" >> "$work/log" 2>&1; then
+    echo "modules are scanned for the target"
+else
+    failed=1
+    cat "$work/log" >&2
+    echo "modules are not scanned for the target"
 fi
 
 mkdir "$work/tools"
