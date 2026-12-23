@@ -462,6 +462,41 @@ c++ -std=c++17 tools/update_mingw.cpp -o windows/update_mingw
     exit "$status"
 ) || failed=1
 
+(
+    mkdir -p downloads/bin
+    cat > downloads/bin/curl <<'EOF'
+#!/bin/sh
+while [ "$1" != -o ]; do shift; done
+case $3 in *"$lost"*) exit 22 ;; esac
+echo "$3" > "$2"
+EOF
+    chmod +x downloads/bin/curl
+    export PATH="$work/downloads/bin:$PATH"
+    cp pins downloads/pins
+    status=0
+    for case in "https sqlite 9990000 2031" "amalgamation sqlite 9990000 2031" "https box2d 9.9.9" "https macos 99.9 https://example.org/sdk.pkg" "none macos 99.9 https://example.org/sdk.pkg"; do
+        # shellcheck disable=SC2086
+        set -- $case
+        export lost=$1
+        shift
+        if ./update "$@" > log 2>&1 || ! cmp pins downloads/pins; then
+            echo "$*: an update that lost $lost changed the pins or passed" >&2
+            cat log >&2
+            status=1
+        fi
+        cp downloads/pins pins
+    done
+    lost=none ./update sqlite 9990000 2031
+    (
+        . ./pins
+        [ "$sqlite_version $sqlite_amalgamation_version $sqlite_year" = "9990000 9990000 2031" ]
+        [ "$sqlite_sha256" = "$(echo https://sqlite.org/2031/sqlite-src-9990000.zip | sha256sum | cut -d' ' -f1)" ]
+        [ "$sqlite_amalgamation_sha256" = "$(echo https://sqlite.org/2031/sqlite-amalgamation-9990000.zip | sha256sum | cut -d' ' -f1)" ]
+    ) || { echo "sqlite: the new pins are wrong" >&2; status=1; }
+    cp downloads/pins pins
+    exit "$status"
+) || failed=1
+
 mkdir full
 cat > full/write_file.cpp <<'EOF'
 #include "tool_support.h"
