@@ -27,7 +27,7 @@ cmake-compiler-tools | x86_64-linux | tests/cmake-checks.sh "$tonic" | x86_64-li
 cmake-module-target | any | tests/cmake-checks.sh "$tonic" | modules are not scanned for the target
 cmake-tool-wrappers | any | tests/cmake-checks.sh "$tonic" | x86_64-linux-musl: CMAKE_OBJCOPY is
 cmake-host-libc | x86_64-linux | tests/cmake-checks.sh "$tonic" | a program for the default target is not the one tonic cc makes, or does not run
-cmake-named-sdk | aarch64-macos | tests/cmake-checks.sh "$tonic" | aarch64-macos SDK path: the wrong libraries are found
+cmake-named-sdk | macos | tests/cmake-checks.sh "$tonic" | aarch64-macos SDK path: the wrong libraries are found
 compile-database | any | python3 -B tests/compile-database.py "$tonic" | compile-database: host: recorded ['-xc'
 compile-database-windows | any | python3 -B tests/compile-database.py "$tonic" | compile-database: x86_64-windows.win7-gnu: the recorded command does not build the same object
 hardening-mode | x86_64-linux | TONIC_CXX_TARGETS=x86_64-linux-musl tests/cxx.sh "$tonic" "$work/cxx" | x86_64-linux-musl hardening-FAST failed(
