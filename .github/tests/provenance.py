@@ -404,7 +404,7 @@ class Release(Fixture):
                 "host": host, "new": {key: self.manifests[host][key] for key in ("id", "head_sha", "archive")},
                 "old": {"id": 55, "head_sha": "d" * 40, "archive": "e" * 64},
                 "times": {name: {"new": [1.0] * count, "old": [1.0] * count}
-                          for name, count in (("startup", 400), ("host", 400), ("sqlite", 40), ("cxx", 20), ("real", 10))}}
+                          for name, count in (("startup", 1600), ("host", 1600), ("sqlite", 40), ("cxx", 20), ("real", 10))}}
         self.starts, self.tested, self.results, self.features = [{}], {}, {}, {}
 
     speed_run = "88"
@@ -593,7 +593,7 @@ class Release(Fixture):
         self.assertIn("| cxx | 1.00 s | 1.01 s | +0.9% |", proc.stdout)
 
     def test_ignores_which_build_ran_first(self):
-        self.speeds["x86_64-linux"]["times"]["startup"] = {"new": [1.0, 1.1] * 200, "old": [1.1, 1.0] * 200}
+        self.speeds["x86_64-linux"]["times"]["startup"] = {"new": [1.0, 1.1] * 800, "old": [1.1, 1.0] * 800}
         proc = self.release()
         self.accept(proc)
         self.assertNotIn("title=x86_64-linux is slower", proc.stdout)

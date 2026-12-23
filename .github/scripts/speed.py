@@ -8,7 +8,7 @@ from statistics import median
 ROOT = Path(__file__).resolve().parents[2]
 LIMIT = 1.03
 NOTICE = 1.01
-MEASURED = {"startup": 400, "host": 400, "sqlite": 40, "cxx": 20, "real": 10}
+MEASURED = {"startup": 1600, "host": 1600, "sqlite": 40, "cxx": 20, "real": 10}
 
 
 def positive(samples):
