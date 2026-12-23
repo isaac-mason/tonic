@@ -79,5 +79,5 @@ if [ $# -gt 0 ]; then
         fi
     done
 fi
-tar -xf "$scratch/$name.tar" -C "$directory" "$@"
+(cd "$directory" && tar -xf "$scratch/$name.tar" "$@")
 echo "$name from stage 1 run $run at $revision"
