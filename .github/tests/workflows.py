@@ -105,7 +105,7 @@ def expand(documents, name, inputs, prefix="", outer=frozenset()):
                 ends |= set(called)
             else:
                 result[key] = {"before": before, "scope": scope, "job": resolve(job, scope),
-                               "steps": [resolve(step, scope) for step in job["steps"] if runs(step, scope)]}
+                               "steps": [resolve(step, scope) for step in job.get("steps", []) if runs(step, scope)]}
                 ends.add(key)
         instances[job_id] = ends | before
         return instances[job_id]
