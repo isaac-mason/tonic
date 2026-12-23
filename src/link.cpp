@@ -201,6 +201,8 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
         if (!resolve(options.unwindLink == UnwindLink::Archive ? "libunwind.a" : "libgcc_s.so", piece)) {
             return 1;
         }
+        if (options.unwindLink != UnwindLink::Archive)
+            trailing.push_back("-Bdynamic");
         if (options.unwindLink == UnwindLink::AsNeeded)
             trailing.push_back("--as-needed");
         addLibrary(piece);
