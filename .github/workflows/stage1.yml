@@ -1,22 +1,68 @@
 name: stage1
-
 on:
   workflow_dispatch:
-    inputs:
-      llvm:
-        description: Build LLVM from source, or take it from the newest stage 1 run that did, on main or this branch
-        type: choice
-        options:
-          - build
-          - prebuilt
-        default: build
-
 permissions:
   contents: read
   actions: read
-
+env:
+  GH_TOKEN: ${{ github.token }}
+  TONIC_LLVM: prebuilt
 jobs:
-  build:
-    uses: ./.github/workflows/build.yml
-    with:
-      llvm: ${{ inputs.llvm }}
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          command -v ninja || brew install ninja
+          export TONIC_JOBS=$(sysctl -n hw.ncpu)
+          GITHUB_REF_NAME=next .github/scripts/prebuilt.sh llvm-aarch64-macos build/stage1/llvm
+          TONIC_KEEP_BUILD=1 ./bootstrap
+          cmake --build build/stage1/tonic-build --target piece-runner-exe
+      - name: Native
+        run: tests/shared-cxx.sh build/stage1/out/tonic build/stage1/tonic-build/test-bin/piece-runner native aarch64-macos
+      - uses: actions/download-artifact@v4
+        with:
+          name: shared-aarch64
+          run-id: 51269867038
+          github-token: ${{ github.token }}
+          path: dist
+      - name: Linux-built
+        run: |
+          tar -xf dist/aarch64.tar shared/aarch64-macos
+          tests/shared-cxx/run.sh shared/aarch64-macos aarch64-macos
+      - name: Intel compiler
+        run: |
+          export TONIC_JOBS=$(sysctl -n hw.ncpu)
+          GITHUB_REF_NAME=next .github/scripts/prebuilt.sh llvm-cross-x86_64-macos build/cross/x86_64-macos/prefix
+          TONIC_KEEP_BUILD=1 ./cross x86_64-macos
+          cmake --build build/cross/x86_64-macos/tonic-build --target piece-runner-exe
+          tar -cf intel.tar -C build/cross/x86_64-macos out tonic-build/test-bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: intel
+          path: intel.tar
+  intel:
+    needs: macos
+    runs-on: macos-15-intel
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: intel
+      - name: Native
+        run: |
+          tar -xf intel.tar
+          tests/shared-cxx.sh out/tonic tonic-build/test-bin/piece-runner native x86_64-macos
+      - uses: actions/download-artifact@v4
+        with:
+          name: shared-x86_64
+          run-id: 51269867038
+          github-token: ${{ github.token }}
+          path: dist
+      - name: Linux-built
+        run: |
+          tar -xf dist/x86_64.tar shared/x86_64-macos
+          tests/shared-cxx/run.sh shared/x86_64-macos x86_64-macos
