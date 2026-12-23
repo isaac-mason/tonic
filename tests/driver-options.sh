@@ -431,14 +431,14 @@ for target in x86_64-linux-musl aarch64-macos x86_64-windows-gnu; do
     grep -q 'fmodule-map-file=.*module.modulemap' log || fail "$target -fbuiltin-module-map names no map"
 done
 
-refuses 'x86_64-linux-gnu -m32' "unsupported target 'i386-linux-gnu' chosen by '-m32'" cc -target x86_64-linux-gnu -m32 -c main.c -o refused
+runs 'x86_64-linux-gnu -m32' cc -target x86_64-linux-gnu -m32 -c main.c -o main.o
 refuses 'x86_64-windows-gnu -m32' "unsupported target 'i386-windows-gnu' chosen by '-m32'" cc -target x86_64-windows-gnu -m32 -c main.c -o refused
 refuses 'aarch64-macos -m32' "unsupported target 'arm-macos' chosen by '-m32'" cc -target aarch64-macos -m32 -c main.c -o refused
 refuses 'x86_64-macos -m16' "unsupported target 'i386-macos' chosen by '-m16'" cc -target x86_64-macos -m16 -c main.c -o refused
 runs 'x86_64-macos -m16 -m64' cc -target x86_64-macos -m16 -m64 -c main.c -o main.o
 runs 'x86_64-linux-gnu -m16' cc -target x86_64-linux-gnu -m16 -ffreestanding -c main.c -o main.o
-refuses 'x86_64-linux-musl -mx32' "unsupported target 'x86_64-linux-muslx32' chosen by '-mx32'" cc -target x86_64-linux-musl -mx32 -c main.c -o refused
-refuses 'x86_64-linux-gnu -mx32' "unsupported target 'x86_64-linux-gnux32' chosen by '-mx32'" cc -target x86_64-linux-gnu -mx32 -c main.c -o refused
+runs 'x86_64-linux-musl -mx32' cc -target x86_64-linux-musl -mx32 -c main.c -o main.o
+runs 'x86_64-linux-gnu -mx32' cc -target x86_64-linux-gnu -mx32 -c main.c -o main.o
 runs 'x86_64-linux-gnu -m32 -m64' cc -target x86_64-linux-gnu -m32 -m64 -c main.c -o main.o
 runs 'aarch64-macos -m64' cc -target aarch64-macos -m64 -c main.c -o main.o
 for pair in 32:64 64:32; do

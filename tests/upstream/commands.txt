@@ -163,6 +163,6 @@ refuse-bfd              c        x86_64-linux-gnu          -fuse-ld=bfd a.c => i
 refuse-mold             c        aarch64-linux-musl        -fuse-ld=mold a.c => invalid linker name in argument '-fuse-ld=mold'
 refuse-glibc-new        c        x86_64-linux-gnu.9.99     a.c => glibc
 refuse-glibc-static     c        x86_64-linux-gnu          -static a.c => glibc requires dynamic linking
-refuse-riscv            c        riscv64-linux-gnu         -c a.c => unsupported target 'riscv64-linux-gnu'
+refuse-riscv            c        riscv64-linux-android     -c a.c => unsupported target 'riscv64-linux-android'
 refuse-msvc             c        x86_64-pc-windows-msvc    -c a.c => x86_64-pc-windows-msvc
 refuse-android          c        aarch64-linux-android     -c a.c => unsupported target 'aarch64-linux-android'

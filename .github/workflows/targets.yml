@@ -1,0 +1,232 @@
+name: targets
+
+on:
+  workflow_dispatch:
+    inputs:
+      run-id:
+        description: Stage 2 run containing the six packages
+        type: string
+        required: true
+      all-hosts:
+        description: Also build every row on all six hosts and compare the bytes
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  RUN_ID: ${{ inputs.run-id }}
+
+jobs:
+  check:
+    name: check (${{ matrix.shard }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { shard: 1/8, name: check-1 }
+          - { shard: 2/8, name: check-2 }
+          - { shard: 3/8, name: check-3 }
+          - { shard: 4/8, name: check-4 }
+          - { shard: 5/8, name: check-5 }
+          - { shard: 6/8, name: check-6 }
+          - { shard: 7/8, name: check-7 }
+          - { shard: 8/8, name: check-8 }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+      - name: Fetch tonic and the reference clang
+        run: |
+          python3 -B .github/scripts/provenance.py fetch "$RUN_ID" tonic-x86_64-linux dist
+          mkdir -p dist/tree
+          (cd dist/tree && cmake -E tar xf ../*.tar.xz)
+          echo "TONIC=$(find "$PWD/dist/tree" -maxdepth 2 -type f -name tonic | head -n 1)" >> "$GITHUB_ENV"
+          tests/bar/clang.sh x86_64-linux "" "$RUNNER_TEMP/clang"
+          echo "CLANG=$(cat "$RUNNER_TEMP/clang/path")" >> "$GITHUB_ENV"
+      - name: Fetch the systems' libraries
+        run: |
+          python3 -B tests/targets.py --list --shard ${{ matrix.shard }} |
+              python3 -B tests/targets/fetch.py "$RUNNER_TEMP/systems" --rows
+      - name: Build and check
+        run: |
+          set -o pipefail
+          python3 -B tests/targets.py "$TONIC" --clang "$CLANG" --sysroots "$RUNNER_TEMP/systems" --shard ${{ matrix.shard }} \
+              --work "$RUNNER_TEMP/work" --digests digests.txt | tee results.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: targets-${{ matrix.name }}
+          path: |
+            results.txt
+            digests.txt
+          if-no-files-found: error
+
+  qemu:
+    name: qemu (${{ matrix.shard }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { shard: 1/4, name: qemu-1 }
+          - { shard: 2/4, name: qemu-2 }
+          - { shard: 3/4, name: qemu-3 }
+          - { shard: 4/4, name: qemu-4 }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+      - name: Install qemu
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-user
+      - name: Fetch tonic and the systems' libraries
+        run: |
+          python3 -B .github/scripts/provenance.py fetch "$RUN_ID" tonic-x86_64-linux dist
+          mkdir -p dist/tree
+          (cd dist/tree && cmake -E tar xf ../*.tar.xz)
+          echo "TONIC=$(find "$PWD/dist/tree" -maxdepth 2 -type f -name tonic | head -n 1)" >> "$GITHUB_ENV"
+          python3 -B tests/targets.py --list --group qemu --shard ${{ matrix.shard }} |
+              python3 -B tests/targets/fetch.py "$RUNNER_TEMP/systems" --rows
+      - name: Run
+        run: |
+          set -o pipefail
+          python3 -B tests/targets.py "$TONIC" --group qemu --run qemu --skip compare --sysroots "$RUNNER_TEMP/systems" \
+              --shard ${{ matrix.shard }} --work "$RUNNER_TEMP/work" | tee results.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: targets-${{ matrix.name }}
+          path: results.txt
+          if-no-files-found: error
+
+  machines:
+    name: ${{ matrix.group }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { group: freebsd-x86_64 }
+          - { group: freebsd-aarch64 }
+          - { group: freebsd-riscv64 }
+          - { group: netbsd-x86_64 }
+          - { group: openbsd-x86_64 }
+          - { group: openbsd-aarch64 }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+      - name: Install qemu
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system qemu-efi-aarch64 u-boot-qemu
+          sudo chmod 666 /dev/kvm
+      - name: Fetch tonic, the machine and its libraries
+        env:
+          GROUP: ${{ matrix.group }}
+        run: |
+          python3 -B .github/scripts/provenance.py fetch "$RUN_ID" tonic-x86_64-linux dist
+          mkdir -p dist/tree
+          (cd dist/tree && cmake -E tar xf ../*.tar.xz)
+          echo "TONIC=$(find "$PWD/dist/tree" -maxdepth 2 -type f -name tonic | head -n 1)" >> "$GITHUB_ENV"
+          python3 -B tests/targets.py --list --group "$GROUP" |
+              python3 -B tests/targets/fetch.py "$RUNNER_TEMP/systems" --rows "vm-$GROUP"
+      - name: Run
+        env:
+          GROUP: ${{ matrix.group }}
+        run: |
+          set -o pipefail
+          python3 -B tests/targets.py "$TONIC" --group "$GROUP" --run "$GROUP=$RUNNER_TEMP/systems/vm-$GROUP" --skip compare \
+              --sysroots "$RUNNER_TEMP/systems" --work "$RUNNER_TEMP/work" | tee results.txt
+      - name: Keep the console
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/work/vm/${{ matrix.group }}/console.log" ]; then
+              cp "$RUNNER_TEMP/work/vm/${{ matrix.group }}/console.log" .
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: targets-${{ matrix.group }}
+          path: |
+            results.txt
+            console.log
+          if-no-files-found: error
+
+  hosts:
+    name: bytes (${{ matrix.host }}, ${{ matrix.shard }})
+    if: inputs.all-hosts
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [aarch64-linux, x86_64-linux, aarch64-macos, x86_64-macos, aarch64-windows, x86_64-windows]
+        shard: [1, 2, 3, 4]
+        include:
+          - { host: aarch64-linux, runner: ubuntu-24.04-arm }
+          - { host: x86_64-linux, runner: ubuntu-24.04 }
+          - { host: aarch64-macos, runner: macos-15 }
+          - { host: x86_64-macos, runner: macos-15-intel }
+          - { host: aarch64-windows, runner: windows-11-arm }
+          - { host: x86_64-windows, runner: windows-2025 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 340
+    defaults:
+      run:
+        shell: bash
+    env:
+      GIT_CONFIG_COUNT: 1
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: "false"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+      - name: Fetch tonic
+        env:
+          HOST: ${{ matrix.host }}
+        run: |
+          python=$(command -v python3 || command -v python)
+          "$python" -B .github/scripts/provenance.py fetch "$RUN_ID" "tonic-$HOST" dist
+          mkdir -p dist/tree
+          (cd dist/tree && cmake -E tar xf ../tonic-*)
+          echo "TONIC=$(find "$PWD/dist/tree" -maxdepth 2 -type f \( -name tonic -o -name tonic.exe \) | head -n 1)" >> "$GITHUB_ENV"
+      - name: Build
+        run: |
+          python=$(command -v python3 || command -v python)
+          "$python" -B tests/targets.py "$TONIC" --bytes-only --shard ${{ matrix.shard }}/4 --work "$RUNNER_TEMP/work" \
+              --digests digests.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: bytes-${{ matrix.host }}-${{ matrix.shard }}
+          path: digests.txt
+          if-no-files-found: error
+
+  compare:
+    needs: hosts
+    if: ${{ !cancelled() && inputs.all-hosts }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: bytes-*
+          path: bytes
+      - name: Require the same bytes from all six hosts
+        run: |
+          hosts="aarch64-linux x86_64-linux aarch64-macos x86_64-macos aarch64-windows x86_64-windows"
+          for host in $hosts; do
+              sort bytes/bytes-"$host"-*/digests.txt > "$host.txt"
+              test -s "$host.txt"
+          done
+          for host in $hosts; do
+              diff x86_64-linux.txt "$host.txt"
+          done
