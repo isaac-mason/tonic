@@ -41,6 +41,10 @@ jobs:
         with:
           ref: ${{ github.sha }}
 
+      - name: Test LLVM tool extraction on Windows
+        if: inputs.host == 'x86_64-windows' && matrix.part == 'test'
+        run: python -B .github/tests/provenance.py Prebuilt Tools
+
       - name: Fetch tonic
         id: fetch
         env:
