@@ -37,6 +37,7 @@ static sigjmp_buf here;
 
 int exported_by_name(void) { return 41; }
 int not_exported(void) { return 40; }
+int main(void);
 
 static void *wake(void *unused) {
     __atomic_store_n(&word, 1, __ATOMIC_RELEASE);
@@ -54,6 +55,14 @@ static void on_fault(int signal, siginfo_t *information, void *context) {
     fault_counter = (uintptr_t)arm_thread_state64_get_pc(state->uc_mcontext->__ss);
 #endif
     siglongjmp(here, 1);
+}
+
+__attribute__((noinline)) static int finds_caller(void) {
+    unw_context_t context;
+    unw_cursor_t cursor;
+    unw_proc_info_t caller;
+    if (unw_getcontext(&context) || unw_init_local(&cursor, &context) || unw_step(&cursor) <= 0) return 0;
+    return !unw_get_proc_info(&cursor, &caller) && caller.start_ip == (unw_word_t)(uintptr_t)main;
 }
 
 int main(void) {
@@ -130,9 +139,7 @@ int main(void) {
     int folder = open("/usr", O_RDONLY | O_DIRECTORY);
     if (folder < 0 || __getdirentries64(folder, entries, sizeof entries, &position) <= 0 || close(folder)) return 20;
 
-    unw_context_t context;
-    unw_cursor_t cursor;
-    if (unw_getcontext(&context) || unw_init_local(&cursor, &context) || unw_step(&cursor) <= 0) return 18;
+    if (!finds_caller()) return 18;
 
     int (*found)(void) = (int (*)(void))dlsym(RTLD_MAIN_ONLY, "exported_by_name");
     if (!found || found() != 41 || dlsym(RTLD_MAIN_ONLY, "not_exported")) return 19;
