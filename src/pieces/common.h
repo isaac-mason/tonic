@@ -85,6 +85,15 @@ inline bool readSourceList(const std::string &path, std::vector<std::string> &na
     return true;
 }
 
+inline std::string bsdCompileTarget(const Target &target) {
+    std::string name = target.name;
+    size_t system = name.find('-');
+    size_t suffix = name.find('-', system + 1);
+    std::string version = "." + std::to_string(target.osVersion.major) + "." + std::to_string(target.osVersion.minor);
+    name.insert(suffix == std::string::npos ? name.size() : suffix, version);
+    return name;
+}
+
 inline std::vector<std::string> commonFlags(const Target &target, bool pic, bool functionSections = true) {
     std::vector<std::string> flags;
     flags.push_back(pic ? "-fPIE" : "-fno-PIE");

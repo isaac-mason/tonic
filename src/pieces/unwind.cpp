@@ -3,7 +3,9 @@
 #include "pieces/registry.h"
 #include "sysroot.h"
 #include "target.h"
+#include "target_names.h"
 
+#include <algorithm>
 #include <set>
 #include <string>
 #include <vector>
@@ -12,7 +14,18 @@ namespace {
 
 bool isUnwindTarget(const Target &target) {
     return (target.os == Os::Linux && (target.libc == Libc::Musl || target.libc == Libc::Glibc)) ||
-           (target.os == Os::Windows && target.libc == Libc::Mingw);
+           (target.os == Os::Windows && target.libc == Libc::Mingw) || isBsd(target);
+}
+
+std::string unwindTarget(const Target &target) {
+    if (isBsd(target))
+        return bsdCompileTarget(target);
+    if (target.libc != Libc::Glibc)
+        return target.name;
+    unsigned minor = 35;
+    if (const LibcTarget *row = findLibcTarget(target.arch, Os::Linux, target.abi))
+        minor = std::max(minor, row->oldestGlibc.minor);
+    return target.name + ".2." + std::to_string(minor);
 }
 
 }
@@ -26,7 +39,7 @@ bool buildUnwind(const PieceContext &context, const PieceRequest &request, Cache
     const Target &target = request.target;
     PieceRecipe recipe;
     recipe.kind = "unwind-libunwind";
-    recipe.target = target.libc == Libc::Glibc ? target.name + ".2.35" : target.name;
+    recipe.target = unwindTarget(target);
     recipe.sourceRoot = context.sysroot.library;
     recipe.identity = pieceIdentity();
 
@@ -36,9 +49,16 @@ bool buildUnwind(const PieceContext &context, const PieceRequest &request, Cache
     if (request.name == "libgcc_s.so") {
         recipe.kind = "unwind-glibc-stub";
         recipe.compiles.push_back({"@root@/pieces/unwind.S", "unwind.o", commonFlags(target, true)});
-        recipe.dependencies.push_back({"unwind.map", context.sysroot.library + "/pieces/unwind.map"});
-        recipe.commands.push_back({{"ld.lld", "-shared", "-soname", "libgcc_s.so.1", "--version-script", "@unwind.map@",
-                                    "-o", "@work@/libgcc_s.so", "@work@/obj/unwind.o"}});
+        std::string map = archFamily(target.arch) == ArchFamily::Arm ? "unwind-arm.map" : "unwind.map";
+        recipe.dependencies.push_back({"unwind.map", context.sysroot.library + "/pieces/" + map});
+        PieceCommand command;
+        command.arguments = {"ld.lld", "-shared", "-soname", "libgcc_s.so.1", "--version-script", "@unwind.map@"};
+        if (target.arch == Arch::S390x || target.arch == Arch::Sparc64) {
+            recipe.dependencies.push_back({"unwind-glibc-2.2.map", context.sysroot.library + "/pieces/unwind-glibc-2.2.map"});
+            command.arguments.insert(command.arguments.end(), {"--version-script", "@unwind-glibc-2.2.map@"});
+        }
+        command.arguments.insert(command.arguments.end(), {"-o", "@work@/libgcc_s.so", "@work@/obj/unwind.o"});
+        recipe.commands.push_back(std::move(command));
         recipe.outputs.push_back(request.name);
         return runPiece(context.cache, recipe, options, entry, error);
     }
@@ -61,6 +81,8 @@ bool buildUnwind(const PieceContext &context, const PieceRequest &request, Cache
             compile.flags.push_back("-fno-rtti");
         }
         compile.flags.push_back("-w");
+        if (archFamily(target.arch) == ArchFamily::Arm && floatAbi(target.abi) != FloatAbi::Soft)
+            compile.flags.push_back("-DCOMPILER_RT_ARMHF_TARGET");
         compile.flags.push_back("-I");
         compile.flags.push_back("@root@/llvm/libunwind/include");
         for (const char *flag : {"-D_LIBUNWIND_HIDE_SYMBOLS", "-Wa,--noexecstack", "-fvisibility=hidden", "-fvisibility-inlines-hidden", "-fvisibility-global-new-delete=force-hidden", "-D_LIBUNWIND_IS_NATIVE_ONLY", "-nostdinc++"})

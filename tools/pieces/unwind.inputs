@@ -4,3 +4,5 @@ llvm:libunwind/include llvm/libunwind/include
 tools/pieces/libunwind-sources.txt pieces/libunwind-sources.txt
 tools/pieces/unwind.S pieces/unwind.S
 tools/pieces/unwind.map pieces/unwind.map
+tools/pieces/unwind-arm.map pieces/unwind-arm.map
+tools/pieces/unwind-glibc-2.2.map pieces/unwind-glibc-2.2.map

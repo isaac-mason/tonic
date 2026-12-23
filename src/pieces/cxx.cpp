@@ -19,7 +19,7 @@ bool isCxxTarget(const Target &target) {
         return target.libc == Libc::Mingw;
     if (target.os == Os::Linux)
         return target.libc == Libc::Musl || target.libc == Libc::Glibc;
-    return false;
+    return isBsd(target);
 }
 
 std::vector<std::string> cxxFlags(const Target &target) {
@@ -65,6 +65,8 @@ std::vector<std::string> cxxFlags(const Target &target) {
 std::string recipeTarget(const Target &target) {
     if (target.os == Os::Macos)
         return target.name + ".11.0";
+    if (isBsd(target))
+        return bsdCompileTarget(target);
     if (target.libc == Libc::Glibc && compareVersions(target.glibc, defaultGlibcVersion) != 0)
         return target.name + "." + versionText(target.glibc, '.');
     return target.name;
