@@ -167,6 +167,35 @@ else
     echo "a C source is not C++ where the project says so"
 fi
 
+mkdir "$work/default"
+cat > "$work/default/CMakeLists.txt" <<'EOF'
+cmake_minimum_required(VERSION 3.24)
+project(default C)
+add_library(answer SHARED answer.c)
+add_executable(default main.c)
+target_link_libraries(default PRIVATE answer)
+add_custom_target(run ALL COMMAND default DEPENDS default)
+EOF
+loader() {
+    LC_ALL=C grep -ao '/lib[0-9]*/ld-[a-z0-9_.-]*' "$1" | head -n 1
+}
+cp "$work/answer.c" "$work/default/answer.c"
+echo 'int answer(void);
+int main(void) { return answer() != 42; }' > "$work/default/main.c"
+if cmake -G Ninja -S "$work/default" -B "$work/default/build" -DCMAKE_TOOLCHAIN_FILE="$root/cmake/tonic.cmake" \
+    -DTONIC_EXECUTABLE="$tonic" > "$work/log" 2>&1 && cmake --build "$work/default/build" >> "$work/log" 2>&1 &&
+    { [ "$host_os" != linux ] || {
+        "$tonic" cc -shared "$work/answer.c" -o "$work/default/libanswer.so" &&
+        "$tonic" cc "$work/default/main.c" "$work/default/libanswer.so" -o "$work/default/plain" &&
+        [ "$(loader "$work/default/build/default")" = "$(loader "$work/default/plain")" ]
+    }; }; then
+    echo "a program for the default target is the one tonic cc makes and runs"
+else
+    failed=1
+    cat "$work/log" >&2
+    echo "a program for the default target is not the one tonic cc makes, or does not run"
+fi
+
 mkdir "$work/tools"
 cat > "$work/tools/CMakeLists.txt" <<'EOF'
 cmake_minimum_required(VERSION 3.24)

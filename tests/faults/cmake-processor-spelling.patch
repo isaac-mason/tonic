@@ -1,8 +1,8 @@
 diff --git a/cmake/tonic.cmake b/cmake/tonic.cmake
 --- a/cmake/tonic.cmake
 +++ b/cmake/tonic.cmake
-@@ -32,11 +32,6 @@
- list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES TONIC_EXECUTABLE TONIC_TARGET)
+@@ -37,11 +37,6 @@ if(TONIC_HOST_LIBC)
+ endif()
  
  string(REGEX MATCH "^[^-]+" tonic_arch "${TONIC_TARGET}")
 -if(tonic_arch STREQUAL "arm64")
