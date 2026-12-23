@@ -64,6 +64,15 @@ for target in $targets; do
     cmp "$scratch/first/$target.exe" "$scratch/few/$target.exe" || fail "$target: different output with few open files"
 done
 
+part=$(printf '%0100d' 0)
+(
+    export TONIC_GLOBAL_CACHE_DIR="$scratch/$part/$part/$part"
+    link aarch64-macos "$scratch/long/program"
+) || {
+    fail "a cache folder with a long name cannot be used"
+    cat "$scratch/long/program.trace" >&2
+}
+
 mkdir "$scratch/empty"
 (
     cd "$scratch/empty"

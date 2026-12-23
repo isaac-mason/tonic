@@ -414,7 +414,12 @@ bool buildRecipe(const PieceRecipe &recipe, const PieceRunnerOptions &options, c
             return false;
     }
 
-    std::error_code removeError = llvm::sys::fs::remove_directories(objectDirectory, false);
+    std::error_code removeError;
+    std::vector<std::string> removed{objectDirectory};
+    for (llvm::sys::fs::recursive_directory_iterator entry(objectDirectory, removeError), end; !removeError && entry != end; entry.increment(removeError))
+        removed.push_back(entry->path());
+    for (size_t index = removed.size(); !removeError && index-- > 0;)
+        removeError = llvm::sys::fs::remove(removed[index]);
     if (removeError) {
         error = "remove directory '" + objectDirectory + "': " + removeError.message();
         return false;
