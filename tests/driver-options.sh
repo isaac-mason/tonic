@@ -365,6 +365,16 @@ for option in -miphoneos-version-min=15 -mios-version-min=15 -mios-simulator-ver
     refuses "$option" "unsupported target 'aarch64-.*' chosen by '$option'" cc -target arm64-apple-darwin "$option" -c main.c -o refused
     refuses "aarch64-macos $option" "unsupported target 'aarch64-.*' chosen by '$option'" cc -target aarch64-macos "$option" -c main.c -o refused
 done
+stamp() {
+    od -An -tx1 -j4 -N4 "$1" | tr -d ' \r\n'
+}
+echo '.long 0' > stamp.s
+for source in stamp.s main.c; do
+    runs "$source without a time stamp" cc -target x86_64-windows-gnu -c "$source" -o stamp.o
+    [ "$(stamp stamp.o)" = 00000000 ] || fail "$source without a time stamp has $(stamp stamp.o)"
+    runs "$source with a time stamp" cc -target x86_64-windows-gnu -mincremental-linker-compatible -c "$source" -o stamp.o
+    [ "$(stamp stamp.o)" != 00000000 ] || fail "$source with -mincremental-linker-compatible has no time stamp"
+done
 runs '-mtargetos=macos14' cc -target arm64-apple-darwin -mtargetos=macos14 -c main.c -o main.o
 
 if [ "$failures" -ne 0 ]; then

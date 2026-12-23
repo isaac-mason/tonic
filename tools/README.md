@@ -28,7 +28,7 @@ After a change of version, compare the new licence with `NOTICES` and correct it
 ### LLVM
 
 1. `./update llvm <tag>` updates `llvm_tag` and `llvm_commit` in `pins` and the LLVM lists in `tools/pieces`. It needs a built `tonic` at `build/stage1/out/tonic` or `TONIC_EXECUTABLE`.
-2. Compare `src/cc1_main.cpp`, `src/cc1as_main.cpp`, `src/ar_main.cpp`, `src/driver.cpp` and `src/linkers.cpp` with the new tag's files, adjust `llvm_flags` in `bootstrap`, and update the digests in `tests/determinism.sh`.
+2. Compare `src/ar_main.cpp`, `src/driver.cpp` and `src/linkers.cpp` with the new tag's files, adjust `llvm_flags` in `bootstrap`, and update the digests in `tests/determinism.sh`.
 3. `./bootstrap`.
 
 ### glibc
