@@ -378,6 +378,21 @@ for target in x86_64-linux-gnu x86_64-windows-gnu; do
         runs "$target -unwindlib=$name" cc -target "$target" "-unwindlib=$name" -### main.c -o main
     done
 done
+for target in x86_64-linux-gnu x86_64-windows-gnu aarch64-macos wasm32-freestanding; do
+    unknown="invalid library name in argument '-stdlib=unknown'"
+    refuses "$target -stdlib=unknown" "$unknown" cc -target "$target" -stdlib=unknown -c other.cpp -o other.o
+    refuses "$target -stdlib=unknown and a link" "$unknown" c++ -target "$target" -stdlib=unknown -### other.o -o other
+    for option in -nostdinc -nostdlibinc -nostdinc++; do
+        runs "$target $option -stdlib=unknown" cc -target "$target" "$option" -stdlib=unknown -### -c other.cpp -o other.o
+    done
+    runs "$target -nostdlib++ -stdlib=unknown" c++ -target "$target" -nostdlib++ -stdlib=unknown -### other.o -o other
+    runs "$target C -stdlib=unknown" cc -target "$target" -stdlib=unknown -### -c main.c -o main.o
+    for name in libc++ libstdc++; do
+        runs "$target -stdlib=$name" cc -target "$target" -stdlib=unknown "-stdlib=$name" -### -c other.cpp -o other.o
+    done
+done
+runs '-stdlib=platform' cc -target x86_64-linux-gnu -stdlib=platform -### -c other.cpp -o other.o
+refuses 'wasm32-freestanding -stdlib=platform' 'invalid library name' cc -target wasm32-freestanding -stdlib=platform -### -c other.cpp -o other.o
 
 for option in -single_module -Wl,-single_module '-Xlinker -single_module' '-Wl,-undefined -Wl,dynamic_lookup -Wl,-single_module'; do
     # shellcheck disable=SC2086
