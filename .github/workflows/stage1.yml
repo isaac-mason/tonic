@@ -1,22 +1,53 @@
 name: stage1
-
-on:
-  workflow_dispatch:
-    inputs:
-      llvm:
-        description: Build LLVM from source, or take it from the newest stage 1 run that did, on main or this branch
-        type: choice
-        options:
-          - build
-          - prebuilt
-        default: build
-
-permissions:
-  contents: read
-  actions: read
-
+on: { workflow_dispatch: { inputs: { llvm: { default: prebuilt } } } }
+permissions: { contents: read, actions: read }
+env: { GH_TOKEN: "${{ github.token }}" }
 jobs:
-  build:
-    uses: ./.github/workflows/build.yml
-    with:
-      llvm: ${{ inputs.llvm }}
+  row:
+    strategy: { fail-fast: false, matrix: { part: [compare, faults, tests], runner: [ubuntu-24.04, ubuntu-24.04-arm] } }
+    name: ${{ matrix.part }} (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { fetch-depth: 10 }
+      - name: tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y zstd ninja-build musl lld
+          host=$(uname -m)-linux
+          for run in 51316867339 51421462524; do gh run download $run -n "tonic-$host" -D "p$run" && (cd "p$run" && tar xf ./*.tar.xz); done
+          { echo "OLD=$(ls "$PWD"/p51316867339/*/tonic)"; echo "TONIC=$(ls "$PWD"/p51421462524/*/tonic)"; echo "LLD=$(command -v ld.lld)"; echo "TONIC_JOBS=$(nproc)"; } >> "$GITHUB_ENV"
+          if [ "${{ matrix.part }}" != tests ]; then tests/bar/clang.sh "$host" 50973617097 "$PWD/reference" && echo "CLANG=$(cat reference/path)" >> "$GITHUB_ENV"; fi
+      - name: needed libraries, clang and tonic
+        if: matrix.part == 'compare'
+        run: sh needs.sh
+      - name: every row, and the row with the old behaviour
+        if: ${{ !cancelled() && matrix.part == 'compare' }}
+        run: |
+          python3 -B tests/upstream/commands.py "$TONIC" "$CLANG" > all.txt || { cat all.txt; exit 1; }
+          grep -E '^gcc-libraries|^commands:' all.txt
+          if python3 -B tests/upstream/commands.py "$OLD" "$CLANG" gcc-libraries; then echo "the old behaviour passes"; exit 1; fi
+      - name: the row and the test on two faults
+        if: matrix.part == 'faults'
+        run: |
+          GITHUB_REF_NAME=main .github/scripts/prebuilt.sh "llvm-$(uname -m)-linux" build/stage1/llvm
+          export TONIC_LLVM=prebuilt TONIC_KEEP_BUILD=1
+          ./bootstrap > /dev/null
+          python3 -B tests/upstream/commands.py "$PWD/build/stage1/out/tonic" "$CLANG" gcc-libraries
+          for fault in unwinder-needed thread-exit; do
+            git apply tests/faults/$fault.patch; ./bootstrap > /dev/null; git apply -R tests/faults/$fault.patch
+            echo "FAULT $fault"
+            if python3 -B tests/upstream/commands.py "$PWD/build/stage1/out/tonic" "$CLANG" gcc-libraries; then echo "MISSED by the row"; bad=1; fi
+            if sh tests/link-defaults.sh "$PWD/build/stage1/out/tonic" > log 2>&1; then echo "MISSED by the test"; bad=1; fi
+            grep 'link-defaults:' log | head -5
+            if [ $fault = unwinder-needed ]; then grep -qF 'link-defaults: x86_64-linux-gnu cc main.c -lgcc_s needs elf' log || { echo "the table's line is missing"; bad=1; }; fi
+          done
+          exit ${bad:-0}
+      - name: the test on the release package
+        if: matrix.part == 'tests'
+        run: sh tests/link-defaults.sh "$TONIC"
+      - name: script suite
+        if: ${{ !cancelled() && matrix.part == 'tests' }}
+        run: |
+          git show HEAD~1:.github/workflows/stage1.yml > .github/workflows/stage1.yml
+          .github/tests/run.sh
