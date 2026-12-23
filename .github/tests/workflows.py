@@ -300,6 +300,10 @@ def wiring_faults(documents):
             found.append(f"{name}: compare does not run after a failed test")
     if documents["machine.yml"]["jobs"]["test"].get("if") != "${{ !cancelled() }}":
         found.append("machine.yml: test does not run after a failed build")
+    sources = documents["machine.yml"]["jobs"].get("sources", {})
+    if sources.get("if") != "${{ !cancelled() }}" or sources.get("runs-on") != "${{ inputs.runner }}" or \
+            not any("tests/windows-compile.py" in text(step) and "if" not in step for step in sources.get("steps", [])):
+        found.append("machine.yml: may skip compiling the sources for Windows")
     for name, commands in COMPARED.items():
         compare = documents[name]["jobs"]["compare"]
         for index, wanted in enumerate(commands):
@@ -455,6 +459,13 @@ class Workflows(unittest.TestCase):
                 steps = jobs["profile.yml"]["build"]["steps"]
                 steps[:] = [step for step in steps if wanted not in text(step)]
             self.reject("trains without checking", drop)
+
+    def test_windows_sources(self):
+        message = "may skip compiling the sources for Windows"
+        self.reject(message, lambda _, jobs: jobs["machine.yml"].pop("sources"))
+        self.reject(message, lambda _, jobs: jobs["machine.yml"]["sources"].pop("if"))
+        self.reject(message, lambda _, jobs: jobs["machine.yml"]["sources"]["steps"].pop())
+        self.reject(message, lambda _, jobs: jobs["machine.yml"]["sources"]["steps"][-1].update({"if": "success()"}))
 
     def test_keep_going(self):
         def edit(value):
