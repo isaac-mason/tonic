@@ -255,5 +255,7 @@ pieces/ubsan-minimal-sources.txt
 pieces/ubsan-sources.txt
 pieces/ubsan-standalone-preinit-sources.txt
 pieces/ubsan-standalone-sources.txt
+pieces/unwind.S
+pieces/unwind.map
 share/asan_ignorelist.txt
 share/cfi_ignorelist.txt

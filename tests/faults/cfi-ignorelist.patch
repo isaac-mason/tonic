@@ -14,8 +14,8 @@ diff --git a/tools/pieces/staged.txt b/tools/pieces/staged.txt
 index 2cbea0f..d8a1e0f 100644
 --- a/tools/pieces/staged.txt
 +++ b/tools/pieces/staged.txt
-@@ -256,4 +256,3 @@ pieces/ubsan-sources.txt
- pieces/ubsan-standalone-preinit-sources.txt
- pieces/ubsan-standalone-sources.txt
+@@ -258,4 +258,3 @@ pieces/ubsan-standalone-sources.txt
+ pieces/unwind.S
+ pieces/unwind.map
  share/asan_ignorelist.txt
 -share/cfi_ignorelist.txt

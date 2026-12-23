@@ -198,10 +198,14 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
     }
     if (options.unwinder && target.libc != Libc::None && target.libc != Libc::Darwin) {
         std::string piece;
-        if (!resolve("libunwind.a", piece)) {
+        if (!resolve(options.unwindLink == UnwindLink::Archive ? "libunwind.a" : "libgcc_s.so", piece)) {
             return 1;
         }
+        if (options.unwindLink == UnwindLink::AsNeeded)
+            trailing.push_back("--as-needed");
         addLibrary(piece);
+        if (options.unwindLink == UnwindLink::AsNeeded)
+            trailing.push_back("--no-as-needed");
     }
 
     switch (target.libc) {

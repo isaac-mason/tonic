@@ -18,7 +18,8 @@ bool isUnwindTarget(const Target &target) {
 }
 
 bool providesUnwind(const PieceRequest &request) {
-    return request.name == "libunwind.a" && isUnwindTarget(request.target);
+    return (request.name == "libunwind.a" && isUnwindTarget(request.target)) ||
+           (request.name == "libgcc_s.so" && request.target.libc == Libc::Glibc);
 }
 
 bool buildUnwind(const PieceContext &context, const PieceRequest &request, CacheEntry &entry, std::string &error) {
@@ -28,6 +29,19 @@ bool buildUnwind(const PieceContext &context, const PieceRequest &request, Cache
     recipe.target = target.libc == Libc::Glibc ? target.name + ".2.35" : target.name;
     recipe.sourceRoot = context.sysroot.library;
     recipe.identity = pieceIdentity();
+
+    PieceRunnerOptions options;
+    options.tonic = context.self;
+    options.jobs = context.jobs < 1 ? 1 : context.jobs;
+    if (request.name == "libgcc_s.so") {
+        recipe.kind = "unwind-glibc-stub";
+        recipe.compiles.push_back({"@root@/pieces/unwind.S", "unwind.o", commonFlags(target, true)});
+        recipe.dependencies.push_back({"unwind.map", context.sysroot.library + "/pieces/unwind.map"});
+        recipe.commands.push_back({{"ld.lld", "-shared", "-soname", "libgcc_s.so.1", "--version-script", "@unwind.map@",
+                                    "-o", "@work@/libgcc_s.so", "@work@/obj/unwind.o"}});
+        recipe.outputs.push_back(request.name);
+        return runPiece(context.cache, recipe, options, entry, error);
+    }
 
     std::vector<std::string> names;
     if (!readSourceList(context.sysroot.library + "/pieces/libunwind-sources.txt", names, error))
@@ -61,9 +75,6 @@ bool buildUnwind(const PieceContext &context, const PieceRequest &request, Cache
     recipe.archives.push_back(std::move(archive));
     recipe.outputs.push_back("libunwind.a");
 
-    PieceRunnerOptions options;
-    options.tonic = context.self;
-    options.jobs = context.jobs < 1 ? 1 : context.jobs;
     return runPiece(context.cache, recipe, options, entry, error);
 }
 
