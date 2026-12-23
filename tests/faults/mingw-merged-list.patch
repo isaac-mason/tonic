@@ -1,0 +1,13 @@
+diff --git a/src/mingw_implibs.cpp b/src/mingw_implibs.cpp
+--- a/src/mingw_implibs.cpp
++++ b/src/mingw_implibs.cpp
+@@ -70,8 +70,7 @@
+     std::string path = sysroot.libc + "/mingw/merged-import-libs.txt";
+     auto buffer = llvm::MemoryBuffer::getFile(path);
+     if (!buffer) {
+-        error = "read '" + path + "': " + buffer.getError().message();
+-        return false;
++        return true;
+     }
+     std::istringstream lines((*buffer)->getBuffer().str());
+     std::string line;

@@ -116,7 +116,7 @@ index 363a073..554827c 100644
  #include <algorithm>
  #include <map>
 @@ -98,27 +95,6 @@ std::vector<std::string> definitionNames(const Sysroot &sysroot, const std::stri
-     return {name};
+     return true;
  }
  
 -bool writeLibrary(const std::string &dllName, const std::string &path, llvm::ArrayRef<llvm::object::COFFShortExport> exports, llvm::COFF::MachineTypes machine, std::string &error) {

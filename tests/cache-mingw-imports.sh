@@ -74,6 +74,14 @@ for file in shell32.def api-ms-win-crt-convert-l1-1-0.def.in; do
     echo "edited: a change to $file rebuilds its library"
 done
 
+list=$install/lib/libc/mingw/merged-import-libs.txt
+mv "$list" "$scratch/merged"
+if cached_link unlisted cc -target x86_64-windows-gnu "$hello_source" -lruntimeobject || ! grep -Fq "read '" "$out/unlisted/trace"; then
+    echo "cache-mingw-imports: a missing merged-import-libs.txt is not named" >&2
+    exit 1
+fi
+mv "$scratch/merged" "$list"
+
 move_install
 moved_link edited "$names" cc -target x86_64-windows-gnu "$hello_source"
 cat > "$scratch/exit.c" <<'SOURCE'

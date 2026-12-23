@@ -66,11 +66,12 @@ bool findDefinition(const Target &target, const Sysroot &sysroot, const std::str
     return false;
 }
 
-std::map<std::string, std::vector<std::string>> mergedLibraries(const Sysroot &sysroot) {
-    std::map<std::string, std::vector<std::string>> merged;
-    auto buffer = llvm::MemoryBuffer::getFile(sysroot.libc + "/mingw/merged-import-libs.txt");
+bool mergedLibraries(const Sysroot &sysroot, std::map<std::string, std::vector<std::string>> &merged, std::string &error) {
+    std::string path = sysroot.libc + "/mingw/merged-import-libs.txt";
+    auto buffer = llvm::MemoryBuffer::getFile(path);
     if (!buffer) {
-        return merged;
+        error = "read '" + path + "': " + buffer.getError().message();
+        return false;
     }
     std::istringstream lines((*buffer)->getBuffer().str());
     std::string line;
@@ -86,16 +87,17 @@ std::map<std::string, std::vector<std::string>> mergedLibraries(const Sysroot &s
             merged[name].push_back(part);
         }
     }
-    return merged;
+    return true;
 }
 
-std::vector<std::string> definitionNames(const Sysroot &sysroot, const std::string &name) {
-    std::map<std::string, std::vector<std::string>> merged = mergedLibraries(sysroot);
-    auto found = merged.find(name);
-    if (found != merged.end()) {
-        return found->second;
+bool definitionNames(const Sysroot &sysroot, const std::string &name, std::vector<std::string> &names, std::string &error) {
+    std::map<std::string, std::vector<std::string>> merged;
+    if (!mergedLibraries(sysroot, merged, error)) {
+        return false;
     }
-    return {name};
+    auto found = merged.find(name);
+    names = found != merged.end() ? found->second : std::vector<std::string>{name};
+    return true;
 }
 
 bool writeLibrary(const std::string &dllName, const std::string &path, llvm::ArrayRef<llvm::object::COFFShortExport> exports, llvm::COFF::MachineTypes machine, std::string &error) {
@@ -122,7 +124,12 @@ bool writeLibrary(const std::string &dllName, const std::string &path, llvm::Arr
 }
 
 bool mingwImportLibraryAvailable(const Target &target, const Sysroot &sysroot, const std::string &name) {
-    for (const std::string &part : definitionNames(sysroot, name)) {
+    std::vector<std::string> parts;
+    std::string ignored;
+    if (!definitionNames(sysroot, name, parts, ignored)) {
+        return false;
+    }
+    for (const std::string &part : parts) {
         std::string path;
         if (!findDefinition(target, sysroot, part, path)) {
             return false;
@@ -138,7 +145,10 @@ bool generateMingwImportLibrary(PieceSession &session, const Target &target, con
 
     COFF::MachineTypes machine = target.arch == Arch::Aarch64 ? COFF::IMAGE_FILE_MACHINE_ARM64 : COFF::IMAGE_FILE_MACHINE_AMD64;
 
-    std::vector<std::string> parts = definitionNames(sysroot, name);
+    std::vector<std::string> parts;
+    if (!definitionNames(sysroot, name, parts, error)) {
+        return false;
+    }
     std::vector<std::string> definitions;
     for (const std::string &part : parts) {
         std::string definition;
