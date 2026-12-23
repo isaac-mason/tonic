@@ -4,7 +4,7 @@ import sys
 import time
 
 ROUNDS = 200
-LIMIT = 1.15
+LIMIT = 1.08
 
 
 def timed(command):

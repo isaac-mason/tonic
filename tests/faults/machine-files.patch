@@ -1,0 +1,19 @@
+diff --git a/src/driver.cpp b/src/driver.cpp
+--- a/src/driver.cpp
++++ b/src/driver.cpp
+@@ -399,13 +399,9 @@ int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<st
+         if (llvm::Triple(triple).isOSLinux() && parseTarget(hostTargetName(false), host, error)) {
+             triple = host.clangTriple;
+         }
+-        bool linuxHost = llvm::Triple(triple).isOSLinux();
+-        if (linuxHost) {
+-            fileSystem = llvm::makeIntrusiveRefCnt<LinuxDriverFileSystem>(fileSystem);
+-        }
+-        Driver driver(self, triple, diagnostics, "tonic", fileSystem);
++        Driver driver(self, triple, diagnostics, "tonic");
+         // Even --version constructs the default toolchain.
+-        if (linuxHost || llvm::Triple(driver.getTargetTriple()).isWindowsGNUEnvironment()) {
++        if (llvm::Triple(driver.getTargetTriple()).isWindowsGNUEnvironment()) {
+             driver.SysRoot = libraryDirectory(self);
+         }
+         std::unique_ptr<Compilation> compilation(driver.BuildCompilation({program, "--no-default-config", "--version"}));

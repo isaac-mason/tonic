@@ -399,9 +399,13 @@ int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<st
         if (llvm::Triple(triple).isOSLinux() && parseTarget(hostTargetName(false), host, error)) {
             triple = host.clangTriple;
         }
-        Driver driver(self, triple, diagnostics, "tonic");
+        bool linuxHost = llvm::Triple(triple).isOSLinux();
+        if (linuxHost) {
+            fileSystem = llvm::makeIntrusiveRefCnt<LinuxDriverFileSystem>(fileSystem);
+        }
+        Driver driver(self, triple, diagnostics, "tonic", fileSystem);
         // Even --version constructs the default toolchain.
-        if (llvm::Triple(driver.getTargetTriple()).isWindowsGNUEnvironment()) {
+        if (linuxHost || llvm::Triple(driver.getTargetTriple()).isWindowsGNUEnvironment()) {
             driver.SysRoot = libraryDirectory(self);
         }
         std::unique_ptr<Compilation> compilation(driver.BuildCompilation({program, "--no-default-config", "--version"}));
