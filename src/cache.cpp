@@ -1876,6 +1876,11 @@ bool Manifest::downgradeToShared(std::string &error) {
     if (!impl->lock.valid() || !impl->lock.exclusive)
         return true;
     std::error_code ec = llvm::sys::fs::lockFile(impl->lock.fd, llvm::sys::fs::LockKind::Shared);
+#ifdef _WIN32
+    if (!ec) {
+        ec = llvm::sys::fs::unlockFile(impl->lock.fd);
+    }
+#endif
     if (ec) {
         error = "downgrade manifest lock '" + impl->manifestPath + "' to shared: " + ec.message();
         return false;
