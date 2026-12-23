@@ -66,6 +66,50 @@ static const LibcTarget musl_targets[] = {
     {"x32", "x86_64-linux-muslx32"},
 };
 
+static const LibcTarget freebsd_targets[] = {
+    {"armv7", "arm-freebsd-none"},
+    {"aarch64", "aarch64-freebsd-none"},
+    {"powerpc64", "powerpc64-freebsd-none"},
+    {"riscv64", "riscv64-freebsd-none"},
+    {"amd64", "x86_64-freebsd-none"},
+};
+
+static const LibcTarget netbsd_targets[] = {
+    {"evbarmv7hf", "arm-netbsd-none"},
+    {"evbarm64", "aarch64-netbsd-none"},
+    {"mac68k", "m68k-netbsd-none"},
+    {"evbmips", "mips-netbsd-none"},
+    {"evbppc", "powerpc-netbsd-none"},
+    {"riscv32", "riscv32-netbsd-none"},
+    {"riscv64", "riscv64-netbsd-none"},
+    {"sparc", "sparc-netbsd-none"},
+    {"sparc64", "sparc64-netbsd-none"},
+    {"i386", "x86-netbsd-none"},
+    {"amd64", "x86_64-netbsd-none"},
+};
+
+static const LibcTarget openbsd_targets[] = {
+    {"armv7", "arm-openbsd-none"},
+    {"arm64", "aarch64-openbsd-none"},
+    {"octeon", "mips64-openbsd-none"},
+    {"macppc", "powerpc-openbsd-none"},
+    {"powerpc64", "powerpc64-openbsd-none"},
+    {"riscv64", "riscv64-openbsd-none"},
+    {"sparc64", "sparc64-openbsd-none"},
+    {"i386", "x86-openbsd-none"},
+    {"amd64", "x86_64-openbsd-none"},
+};
+
+struct Libc {
+    const char *name;
+    const LibcTarget *targets;
+    size_t target_count;
+};
+
+#define LIBC(name) {#name, name##_targets, sizeof(name##_targets) / sizeof(name##_targets[0])}
+
+static const Libc libcs[] = {LIBC(glibc), LIBC(musl), LIBC(freebsd), LIBC(netbsd), LIBC(openbsd)};
+
 struct Contents {
     std::string bytes;
     size_t hit_count = 0;
@@ -85,7 +129,7 @@ static void usage(const char *program) {
     std::fprintf(stderr, "--search-path can be used any number of times.\n");
     std::fprintf(stderr, "    subdirectories of search paths look like, e.g. x86_64-linux-gnu\n");
     std::fprintf(stderr, "--out is a dir that will be created, and populated with the results\n");
-    std::fprintf(stderr, "--abi is either glibc or musl\n");
+    std::fprintf(stderr, "--abi is either glibc, musl, freebsd, netbsd or openbsd\n");
     std::exit(1);
 }
 
@@ -112,15 +156,17 @@ int main(int argc, char **argv) {
         }
     }
     if (out_dir.empty() || abi_name.empty()) usage(argv[0]);
-    bool is_glibc = abi_name == "glibc";
-    if (!is_glibc && abi_name != "musl") {
+    const Libc *libc = std::find_if(std::begin(libcs), std::end(libcs), [&](const Libc &item) { return abi_name == item.name; });
+    if (libc == std::end(libcs)) {
         std::fprintf(stderr, "unrecognized C ABI: %s\n", abi_name.c_str());
         usage(argv[0]);
     }
+    bool is_glibc = abi_name == "glibc";
+    bool is_musl = abi_name == "musl";
     std::string generic_name = "generic-" + abi_name;
 
-    const LibcTarget *targets = is_glibc ? glibc_targets : musl_targets;
-    size_t target_count = is_glibc ? sizeof(glibc_targets) / sizeof(glibc_targets[0]) : sizeof(musl_targets) / sizeof(musl_targets[0]);
+    const LibcTarget *targets = libc->targets;
+    size_t target_count = libc->target_count;
 
     std::map<std::string, Contents> hash_to_contents;
     std::map<std::string, std::vector<std::pair<std::string, std::string>>> path_table;
@@ -132,8 +178,8 @@ int main(int argc, char **argv) {
         bool unified = is_glibc && std::string(target.directory) != target.destination;
         bool found = false;
         for (const std::string &search_path : search_paths) {
-            fs::path include_dir = is_glibc ? fs::path(search_path) / target.directory / "usr" / "include"
-                                            : fs::path(search_path) / target.directory / "usr" / "local" / "musl" / "include";
+            fs::path include_dir = is_musl ? fs::path(search_path) / target.directory / "usr" / "local" / "musl" / "include"
+                                           : fs::path(search_path) / target.directory / "usr" / "include";
             if (!fs::is_directory(include_dir)) continue;
             found = true;
             for (const fs::directory_entry &entry : fs::recursive_directory_iterator(include_dir)) {

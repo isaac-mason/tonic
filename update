@@ -15,11 +15,15 @@ usage() {
 usage: ./update <component> [version]
        ./update --check [component]
 
-components: llvm glibc musl mingw linux macos zlib zstd sqlite box2d
+components: llvm glibc musl freebsd netbsd openbsd mingw linux macos zlib zstd sqlite box2d
 
   llvm <tag>        for example llvmorg-23.1.9
   glibc <version>   for example 2.44
   musl <commit>     a musl git commit
+  freebsd <release> <armv7 package version>
+                    for example 15.1 and 15.1p3; armv7 has no release set, only the clibs-dev package
+  netbsd <release>  for example 11.1
+  openbsd <release> for example 8.0
   mingw <commit>    a mingw-w64 commit
   linux <tag>       for example v7.4
   macos <version> <url>
@@ -81,7 +85,34 @@ build_tools() {
     cmake --build "$build/tools" --target "$@" > /dev/null
 }
 
-builtins_targets="x86_64-linux-none aarch64-linux-none x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linux-gnu x86_64-macos aarch64-macos x86_64-windows-gnu aarch64-windows-gnu wasm32-freestanding wasm64-freestanding"
+builtins_targets="x86_64-linux-none aarch64-linux-none x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linux-gnu x86_64-macos aarch64-macos x86_64-windows-gnu aarch64-windows-gnu wasm32-freestanding wasm64-freestanding
+aarch64-freebsd aarch64-netbsd aarch64-openbsd aarch64be-linux-gnu aarch64be-linux-musl aarch64be-netbsd arm-freebsd arm-linux-gnu
+arm-linux-gnusf arm-linux-musl arm-linux-muslsf arm-netbsd arm-netbsd-sf arm-openbsd-sf armeb-linux-gnu armeb-linux-gnusf
+armeb-linux-musl armeb-linux-muslsf armeb-netbsd armeb-netbsd-sf hexagon-linux-musl loongarch32-linux-gnu loongarch32-linux-gnusf
+loongarch64-linux-gnu loongarch64-linux-gnusf loongarch64-linux-musl loongarch64-linux-muslf32 loongarch64-linux-muslsf
+mips-linux-gnu mips-linux-gnusf mips-linux-musl mips-linux-muslsf mips-netbsd mips-netbsd-sf mipsel-linux-gnu mipsel-linux-gnusf
+mipsel-linux-musl mipsel-linux-muslsf mipsel-netbsd mipsel-netbsd-sf mipsf32-linux-gnu mipsf32-linux-musl mipsf32-netbsd
+mipsf32el-linux-gnu mipsf32el-linux-musl mipsf32el-netbsd mipsf64-linux-gnu mipsf64-linux-musl mipsf64el-linux-gnu
+mipsf64el-linux-musl mipsf64n8-linux-gnu mipsf64n8-linux-musl mipsf64n8el-linux-gnu mipsf64n8el-linux-musl mipsn8-linux-gnu
+mipsn8-linux-gnusf mipsn8-linux-musl mipsn8-linux-muslsf mipsn8el-linux-gnu mipsn8el-linux-gnusf mipsn8el-linux-musl
+mipsn8el-linux-muslsf mipsr6-linux-gnu mipsr6-linux-gnusf mipsr6-linux-musl mipsr6-linux-muslsf mipsr6el-linux-gnu
+mipsr6el-linux-gnusf mipsr6el-linux-musl mipsr6el-linux-muslsf mips64-linux-gnu mips64-linux-gnun32 mips64-linux-gnun32sf
+mips64-linux-gnusf mips64-linux-musl mips64-linux-musln32 mips64-linux-musln32sf mips64-linux-muslsf mips64-netbsd-n32sf
+mips64-netbsd-sf mips64-openbsd mips64el-linux-gnu mips64el-linux-gnun32 mips64el-linux-gnun32sf mips64el-linux-gnusf
+mips64el-linux-musl mips64el-linux-musln32 mips64el-linux-musln32sf mips64el-linux-muslsf mips64el-netbsd-n32sf mips64el-netbsd-sf
+mips64n8-linux-gnu mips64n8-linux-gnun32 mips64n8-linux-gnun32sf mips64n8-linux-gnusf mips64n8-linux-musl mips64n8-linux-musln32
+mips64n8-linux-musln32sf mips64n8-linux-muslsf mips64n8el-linux-gnu mips64n8el-linux-gnun32 mips64n8el-linux-gnun32sf
+mips64n8el-linux-gnusf mips64n8el-linux-musl mips64n8el-linux-musln32 mips64n8el-linux-musln32sf mips64n8el-linux-muslsf
+mips64r6-linux-gnu mips64r6-linux-gnun32 mips64r6-linux-gnun32sf mips64r6-linux-gnusf mips64r6-linux-musl mips64r6-linux-musln32
+mips64r6-linux-musln32sf mips64r6-linux-muslsf mips64r6el-linux-gnu mips64r6el-linux-gnun32 mips64r6el-linux-gnun32sf
+mips64r6el-linux-gnusf mips64r6el-linux-musl mips64r6el-linux-musln32 mips64r6el-linux-musln32sf mips64r6el-linux-muslsf
+powerpc-linux-musl powerpc-linux-muslsf powerpc-netbsd powerpc-openbsd powerpc64-freebsd powerpc64-linux-musl powerpc64-openbsd
+powerpc64le-freebsd powerpc64le-linux-gnu powerpc64le-linux-musl riscv32-linux-gnu riscv32-linux-gnusf riscv32-linux-musl
+riscv32-linux-muslf32 riscv32-linux-muslsf riscv32-netbsd riscv64-freebsd riscv64-linux-gnu riscv64-linux-gnusf riscv64-linux-musl
+riscv64-linux-muslf32 riscv64-linux-muslsf riscv64-netbsd riscv64-openbsd s390x-linux-gnu s390x-linux-musl sparc-linux-gnu
+sparc-netbsd sparc64-linux-gnu sparc64-netbsd sparc64-openbsd thumb-linux-musl thumb-linux-muslsf thumbeb-linux-musl
+thumbeb-linux-muslsf x86-linux-gnu x86-linux-musl x86-netbsd x86-openbsd x86_64-freebsd x86_64-linux-gnux32 x86_64-linux-muslx32
+x86_64-netbsd x86_64-openbsd"
 
 wait_for_captures() {
     for capture in $captures; do
@@ -106,6 +137,15 @@ generate_builtins() {
     done
     wait_for_captures
     [ -z "$captures_failed" ] || fail "capture-builtins failed for$captures_failed"
+}
+
+write_builtins_inputs() {
+    inputs=$root/tools/pieces/builtins.inputs
+    sed -n '/^llvm:/p' "$inputs" > "$inputs.new"
+    for builtins_target in $builtins_targets; do
+        echo "tools/pieces/builtins-$builtins_target.txt pieces/builtins-$builtins_target.txt" >> "$inputs.new"
+    done
+    mv "$inputs.new" "$inputs"
 }
 
 generate_source_lists() {
@@ -525,6 +565,229 @@ component_musl() {
     set_pin musl_files_sha256 "$digest"
 }
 
+bsd_sets() {
+    case $1 in
+        freebsd)
+            base=https://download.freebsd.org/releases
+            echo "armv7 https://pkg.freebsd.org/FreeBSD:${2%%.*}:armv7/base_release_${2#*.}/FreeBSD-clibs-dev-$3.pkg --cpu-headers"
+            for set in aarch64:arm64/aarch64 powerpc64:powerpc/powerpc64 riscv64:riscv/riscv64 amd64:amd64; do
+                echo "${set%%:*} $base/${set#*:}/$2-RELEASE/base.txz -"
+            done
+            ;;
+        netbsd)
+            base=https://cdn.netbsd.org/pub/NetBSD/NetBSD-$2
+            for set in evbarmv7hf:evbarm-earmv7hf:tgz:arm evbarm64:evbarm-aarch64:tar.xz:aarch64 mac68k:mac68k:tgz:mac68k \
+                evbmips:evbmips-mipseb:tgz:evbmips evbppc:evbppc:tgz:evbppc riscv32:riscv-riscv32:tgz:riscv \
+                riscv64:riscv-riscv64:tgz:riscv sparc:sparc:tgz:sparc sparc64:sparc64:tgz:sparc64 i386:i386:tgz:i386 amd64:amd64:tar.xz:amd64; do
+                IFS=: read -r set_name set_port set_type set_machine <<EOF
+$set
+EOF
+                echo "$set_name $base/$set_port/binary/sets/comp.$set_type $set_machine"
+            done
+            ;;
+        openbsd)
+            for set in armv7 arm64 octeon macppc powerpc64 riscv64 sparc64 i386 amd64; do
+                echo "$set https://cdn.openbsd.org/pub/OpenBSD/$2/$set/comp$(echo "$2" | tr -d .).tgz -"
+            done
+            ;;
+    esac
+}
+
+# Fetches a new release's file, checks it against the project's published checksum and prints its SHA-256.
+bsd_new_sha256() {
+    system=$1
+    url=$2
+    part=$3
+    curl -fsSL --retry 6 --retry-all-errors --connect-timeout 20 -o "$part" "$url" || fail "could not fetch $url"
+    actual=$(archive_sha256 "$part")
+    directory=${url%/*}
+    name=${url##*/}
+    case $system:$name in
+        freebsd:*.pkg) ;;
+        freebsd:*)
+            published=$(curl -fsSL "$directory/MANIFEST" | awk -v name="$name" '$1 == name { print $2 }')
+            [ "$published" = "$actual" ] || fail "$url is $actual, its published checksum is $published"
+            ;;
+        openbsd:*)
+            published=$(curl -fsSL "$directory/SHA256" | awk -v name="($name)" '$2 == name { print $4 }')
+            [ "$published" = "$actual" ] || fail "$url is $actual, its published checksum is $published"
+            ;;
+        netbsd:*)
+            published=$(curl -fsSL "$directory/SHA512" | awk -v name="($name)" '$2 == name { print $4 }')
+            if command -v sha512sum > /dev/null 2>&1; then
+                digest=$(sha512sum < "$part")
+            else
+                digest=$(shasum -a 512 < "$part")
+            fi
+            [ "$published" = "${digest%% *}" ] || fail "$url differs from its published checksum"
+            ;;
+    esac
+    printf '%s\n' "$actual"
+}
+
+# Sets fetched to the path of a checked upstream file, and stages its pin when the release is new.
+bsd_fetch() {
+    system=$1
+    key=$2
+    url=$3
+    fetched=$upstream/$key-${url##*/}
+    mkdir -p "$upstream"
+    if [ "$bsd_new" = 1 ]; then
+        sha256=$(bsd_new_sha256 "$system" "$url" "$fetched")
+        staged_pins="$staged_pins ${key}_sha256=$sha256"
+    else
+        sha256=$(eval printf '%s' "\${${key}_sha256}")
+        fetch_archive "${fetched##*/}" "$sha256" "$url" || fail "$url is not the pinned file"
+    fi
+}
+
+bsd_start_files() {
+    dest=$1
+    system=$2
+    version=$3
+    build_tools update_bsd
+    work=$(mktemp -d "$TMPDIR/tonic.XXXXXX")
+    case $system in
+        freebsd)
+            commit=$freebsd_commit
+            if [ "$bsd_new" = 1 ]; then
+                commit=$(resolve_tag https://git.freebsd.org/src.git "release/$version.0")
+                staged_pins="$staged_pins freebsd_commit=$commit"
+            fi
+            git init -q "$work/git"
+            git -C "$work/git" remote add origin https://git.freebsd.org/src.git
+            git -C "$work/git" fetch -q --depth 1 --filter=blob:none origin "refs/tags/release/$version.0"
+            [ "$(git -C "$work/git" rev-parse 'FETCH_HEAD^{commit}')" = "$commit" ] || fail "FreeBSD $version is not $commit"
+            mkdir "$work/source"
+            git -C "$work/git" archive --output="$work/source.tar" FETCH_HEAD -- COPYRIGHT lib/csu lib/libc/include/libc_private.h lib/libsys/libsys.h
+            tar -x -C "$work/source" -f "$work/source.tar"
+            source=$work/source
+            ;;
+        netbsd)
+            bsd_fetch netbsd netbsd_src "https://cdn.netbsd.org/pub/NetBSD/NetBSD-$version/source/sets/src.tgz"
+            tar -xzf "$fetched" -C "$work" --exclude=CVS usr/src/lib/csu usr/src/usr.bin/genassym/genassym.sh
+            rm "$fetched"
+            source=$work/usr/src
+            cp "$source/usr.bin/genassym/genassym.sh" "$source/lib/csu/common/sysident_assym.cf" "$upstream/"
+            ;;
+        openbsd)
+            bsd_fetch openbsd openbsd_src "https://cdn.openbsd.org/pub/OpenBSD/$version/src.tar.gz"
+            mkdir "$work/source"
+            tar -xzf "$fetched" -C "$work/source" --exclude=CVS lib/csu
+            rm "$fetched"
+            source=$work/source
+            ;;
+    esac
+    "$build/tools/update_bsd" start "$system" "$source" "$dest"
+    rm -rf "${work:?}"
+}
+
+bsd_header_sets() {
+    (cd "$1/$libc" && find include -mindepth 1 -maxdepth 1 \( -name "generic-$2" -o -name "*-$2-none" \) | LC_ALL=C sort)
+}
+
+bsd_headers() {
+    dest=$1
+    system=$2
+    version=$3
+    package=$4
+    build_tools update_bsd process_headers
+    work=$(mktemp -d "$TMPDIR/tonic.XXXXXX")
+    bsd_sets "$system" "$version" "$package" > "$work/sets"
+    while read -r set_name set_url set_machine; do
+        bsd_fetch "$system" "${system}_$set_name" "$set_url" < /dev/null
+        mkdir "$work/set"
+        tar -xf "$fetched" -C "$work/set" ./usr/include 2> /dev/null ||
+            tar -xf "$fetched" -C "$work/set" /usr/include || fail "no usr/include in $set_url"
+        rm "$fetched"
+        [ "$set_machine" != - ] || set_machine=
+        # shellcheck disable=SC2086
+        "$build/tools/update_bsd" headers "$system" "$work/set" "$work/headers/$set_name/usr/include" $set_machine
+        rm -rf "${work:?}/set"
+    done < "$work/sets"
+    run_generator "$build/tools/process_headers" --abi "$system" --search-path "$work/headers" --out "$work/include"
+    rm -f "$generator_log"
+    (cd "$work/include" && GIT_CEILING_DIRECTORIES=$work git -c core.autocrlf=false apply --whitespace=nowarn "$root/tools/$system-headers.patch") ||
+        fail "tools/$system-headers.patch does not apply"
+    mkdir -p "$dest/$libc/include"
+    for entry in $(bsd_header_sets "$dest" "$system"); do rm -rf "${dest:?}/$libc/${entry:?}"; done
+    cp -R "$work/include"/. "$dest/$libc/include/"
+    rm -rf "${work:?}"
+}
+
+# genassym reads the merged headers, so it runs after them.
+netbsd_assym() {
+    dest=$1
+    tonic=${TONIC_EXECUTABLE:-$build/stage1/out/tonic}
+    [ -x "$tonic" ] || fail "$tonic is missing; run ./bootstrap first, or set TONIC_EXECUTABLE"
+    work=$(mktemp -d "$TMPDIR/tonic.XXXXXX")
+    sh "$upstream/genassym.sh" -- "$tonic" cc -target x86_64-netbsd -fno-integrated-as -nostdinc \
+        -isystem "$dest/$libc/include/x86_64-netbsd-none" -isystem "$dest/$libc/include/generic-netbsd" \
+        -D__NetBSD_Version__=0 '-DELF_NOTE_MARCH_DESC="-"' < "$upstream/sysident_assym.cf" > "$work/assym" ||
+        fail "genassym failed"
+    "$build/tools/update_bsd" assym "$work/assym" "$dest"
+    rm -rf "${work:?}"
+}
+
+bsd_files_digest() {
+    files_digest . "./$1 ./include/generic-$1 ./include/*-$1-none" "$2"
+}
+
+generate_bsd() {
+    bsd_start_files "$1" "$2" "$3"
+    bsd_headers "$1" "$2" "$3" "$4"
+    if [ "$2" = netbsd ]; then netbsd_assym "$1"; fi
+}
+
+component_bsd() {
+    system=$1
+    mode=$2
+    pinned=$(eval printf '%s' "\${${system}_version}")
+    version=${3:-$pinned}
+    package=
+    if [ "$system" = freebsd ]; then package=${4:-$freebsd_armv7_package}; fi
+    bsd_new=0
+    if [ "$mode" = check ]; then
+        scratch=$(mktemp -d "$TMPDIR/tonic.XXXXXX")
+        pinned_sets=$(bsd_header_sets "$root" "$system")
+        copy_into "$root" "$scratch" "$system $pinned_sets"
+        generate_bsd "$scratch" "$system" "$pinned" "$package"
+        result=0
+        differences "$root" "$scratch" "$system $pinned_sets" || result=1
+        [ "$(bsd_header_sets "$scratch" "$system")" = "$pinned_sets" ] ||
+            fail "$system's header sets are $(bsd_header_sets "$scratch" "$system" | tr '\n' ' ')"
+        rm -rf "${scratch:?}"
+        actual=$(bsd_files_digest "$system" "$pinned")
+        expected=$(eval printf '%s' "\${${system}_files_sha256}")
+        [ "$actual" = "$expected" ] || fail "$system's files are $actual, pinned $expected"
+        return $result
+    fi
+    if [ "$version" != "$pinned" ]; then
+        bsd_new=1
+        staged_pins="${system}_version=$version"
+        if [ "$system" = freebsd ]; then
+            [ -n "${4:-}" ] || usage
+            staged_pins="$staged_pins freebsd_armv7_package=$package"
+        fi
+    fi
+    generate_bsd "$root" "$system" "$version" "$package"
+    set_staged_pins
+    digest=$(bsd_files_digest "$system" "$version")
+    set_pin "${system}_files_sha256" "$digest"
+}
+
+component_freebsd() {
+    component_bsd freebsd "$@"
+}
+
+component_netbsd() {
+    component_bsd netbsd "$@"
+}
+
+component_openbsd() {
+    component_bsd openbsd "$@"
+}
+
 component_mingw() {
     mode=$1
     ref=${2:-$mingw_commit}
@@ -662,8 +925,9 @@ component_llvm() {
     scratch=$(mktemp -d "$TMPDIR/tonic.XXXXXX")
     generate_builtins "$scratch" "$source"
     generate_source_lists "$scratch" "$source"
-    write_staged "$scratch"
     cp "$scratch"/*.txt "$root/tools/pieces/"
+    write_builtins_inputs
+    write_staged "$root/tools/pieces"
     set_pin llvm_tag "$tag"
     set_pin llvm_commit "$commit"
     undo=:
@@ -734,7 +998,7 @@ check_all() {
     # Calling a shell function in an if condition disables errexit throughout
     # that function. Each component must fail independently before comparison.
     status=0
-    for component in llvm glibc musl mingw linux macos zlib zstd sqlite box2d; do
+    for component in llvm glibc musl freebsd netbsd openbsd mingw linux macos zlib zstd sqlite box2d; do
         if ! "$root/update" --check "$component"; then
             echo "failed: $component"
             status=1
@@ -758,7 +1022,7 @@ case $1 in
             check_all
         else
             case $1 in
-                llvm | glibc | musl | mingw | linux | macos | zlib | zstd | sqlite | box2d) ;;
+                llvm | glibc | musl | freebsd | netbsd | openbsd | mingw | linux | macos | zlib | zstd | sqlite | box2d) ;;
                 *) usage ;;
             esac
             "component_$1" check
@@ -775,7 +1039,12 @@ case $1 in
         shift
         component_macos update "$@"
         ;;
-    llvm | glibc | musl | mingw | linux | zlib | zstd | box2d)
+    freebsd)
+        [ $# -le 3 ] || usage
+        shift
+        component_freebsd update "$@"
+        ;;
+    llvm | glibc | musl | netbsd | openbsd | mingw | linux | zlib | zstd | box2d)
         [ $# -le 2 ] || usage
         "component_$1" update "${2:-}"
         ;;

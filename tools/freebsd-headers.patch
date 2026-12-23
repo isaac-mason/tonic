@@ -1,0 +1,417 @@
+--- a/generic-freebsd/osreldate.h
++++ b/generic-freebsd/osreldate.h
+@@ -28,6 +28,5 @@
+ #ifdef _KERNEL
+ #error "<osreldate.h> cannot be used in the kernel, use <sys/param.h>"
+ #else
+-#undef __FreeBSD_version
+-#define __FreeBSD_version 1500068
++/* zig patch: the compiler defines __FreeBSD_version */
+ #endif
+\ No newline at end of file
+--- a/generic-freebsd/poll.h
++++ b/generic-freebsd/poll.h
+@@ -109,9 +109,12 @@
+ 
+ #endif
+ 
++// zig patch: ssp/poll.h header was added in FreeBSD 15
++#if __FreeBSD_version >= 1500500
+ #if defined(_FORTIFY_SOURCE) && _FORTIFY_SOURCE > 0
+ #include <ssp/poll.h>
+ #endif
++#endif
+ 
+ __BEGIN_DECLS
+ int	poll(struct pollfd _pfd[], nfds_t _nfds, int _timeout);
+--- a/generic-freebsd/signal.h
++++ b/generic-freebsd/signal.h
+@@ -72,9 +72,12 @@
+ #endif
+ #endif /* __POSIX_VISIBLE || __XSI_VISIBLE */
+ 
++// zig patch: ssp/signal.h header was added in FreeBSD 15
++#if __FreeBSD_version >= 1500500
+ #if !defined(_STANDALONE) && defined(_FORTIFY_SOURCE) && _FORTIFY_SOURCE > 0
+ #include <ssp/signal.h>
+ #endif
++#endif
+ 
+ __BEGIN_DECLS
+ int	raise(int);
+--- a/generic-freebsd/ssp/poll.h
++++ b/generic-freebsd/ssp/poll.h
+@@ -24,6 +24,12 @@
+  * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+  * POSSIBILITY OF SUCH DAMAGE.
+  */
++
++// zig patch: ssp/poll.h header was added in FreeBSD 15
++#if __FreeBSD_version < 1500500
++	#error "ssp/poll.h did not exist before FreeBSD 15"
++#endif /* error for FreeBSD before 15 */
++
+ #ifndef _SSP_POLL_H_
+ #define _SSP_POLL_H_
+ 
+--- a/generic-freebsd/ssp/random.h
++++ b/generic-freebsd/ssp/random.h
+@@ -24,6 +24,12 @@
+  * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+  * POSSIBILITY OF SUCH DAMAGE.
+  */
++
++// zig patch: ssp/random.h header was added in FreeBSD 15
++#if __FreeBSD_version < 1500500
++	#error "ssp/random.h did not exist before FreeBSD 15"
++#endif /* error for FreeBSD before 15 */
++
+ #ifndef _SSP_RANDOM_H_
+ #define _SSP_RANDOM_H_
+ 
+--- a/generic-freebsd/ssp/signal.h
++++ b/generic-freebsd/ssp/signal.h
+@@ -24,6 +24,12 @@
+  * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+  * POSSIBILITY OF SUCH DAMAGE.
+  */
++
++// zig patch: ssp/signal.h header was added in FreeBSD 15
++#if __FreeBSD_version < 1500500
++	#error "ssp/signal.h did not exist before FreeBSD 15"
++#endif /* error for FreeBSD before 15 */
++
+ #ifndef _SSP_SIGNAL_H_
+ #define _SSP_SIGNAL_H_
+ 
+--- a/generic-freebsd/ssp/socket.h
++++ b/generic-freebsd/ssp/socket.h
+@@ -24,6 +24,12 @@
+  * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+  * POSSIBILITY OF SUCH DAMAGE.
+  */
++
++// zig patch: ssp/socket.h header was added in FreeBSD 15
++#if __FreeBSD_version < 1500500
++	#error "ssp/socket.h did not exist before FreeBSD 15"
++#endif /* error for FreeBSD before 15 */
++
+ #ifndef _SSP_SOCKET_H_
+ #define _SSP_SOCKET_H_
+ 
+--- a/generic-freebsd/ssp/ssp.h
++++ b/generic-freebsd/ssp/ssp.h
+@@ -31,6 +31,12 @@
+  * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+  * POSSIBILITY OF SUCH DAMAGE.
+  */
++
++// zig patch: ssp/ssp.h header was added in FreeBSD 15
++#if __FreeBSD_version < 1500500
++	#error "ssp/ssp.h did not exist before FreeBSD 15"
++#endif /* error for FreeBSD before 15 */
++
+ #ifndef _SSP_SSP_H_
+ #define _SSP_SSP_H_
+ 
+--- a/generic-freebsd/ssp/stdio.h
++++ b/generic-freebsd/ssp/stdio.h
+@@ -31,6 +31,12 @@
+  * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+  * POSSIBILITY OF SUCH DAMAGE.
+  */
++
++// zig patch: ssp/stdio.h header was added in FreeBSD 15
++#if __FreeBSD_version < 1500500
++	#error "ssp/stdio.h did not exist before FreeBSD 15"
++#endif /* error for FreeBSD before 15 */
++
+ #ifndef _SSP_STDIO_H_
+ #define _SSP_STDIO_H_
+ 
+--- a/generic-freebsd/ssp/stdlib.h
++++ b/generic-freebsd/ssp/stdlib.h
+@@ -24,6 +24,12 @@
+  * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+  * POSSIBILITY OF SUCH DAMAGE.
+  */
++
++// zig patch: ssp/stdlib.h header was added in FreeBSD 15
++#if __FreeBSD_version < 1500500
++	#error "ssp/stdlib.h did not exist before FreeBSD 15"
++#endif /* error for FreeBSD before 15 */
++
+ #ifndef _SSP_STDLIB_H_
+ #define _SSP_STDLIB_H_
+ 
+--- a/generic-freebsd/ssp/string.h
++++ b/generic-freebsd/ssp/string.h
+@@ -31,6 +31,12 @@
+  * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+  * POSSIBILITY OF SUCH DAMAGE.
+  */
++
++// zig patch: ssp/string.h header was added in FreeBSD 15
++#if __FreeBSD_version < 1500500
++	#error "ssp/string.h did not exist before FreeBSD 15"
++#endif /* error for FreeBSD before 15 */
++
+ #ifndef _SSP_STRING_H_
+ #define _SSP_STRING_H_
+ 
+--- a/generic-freebsd/ssp/strings.h
++++ b/generic-freebsd/ssp/strings.h
+@@ -31,6 +31,12 @@
+  * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+  * POSSIBILITY OF SUCH DAMAGE.
+  */
++
++// zig patch: ssp/strings.h header was added in FreeBSD 15
++#if __FreeBSD_version < 1500500
++	#error "ssp/strings.h did not exist before FreeBSD 15"
++#endif /* error for FreeBSD before 15 */
++
+ #ifndef _SSP_STRINGS_H_
+ #define _SSP_STRINGS_H_
+ 
+--- a/generic-freebsd/ssp/uio.h
++++ b/generic-freebsd/ssp/uio.h
+@@ -24,6 +24,12 @@
+  * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+  * POSSIBILITY OF SUCH DAMAGE.
+  */
++
++// zig patch: ssp/uio.h header was added in FreeBSD 15
++#if __FreeBSD_version < 1500500
++	#error "ssp/uio.h did not exist before FreeBSD 15"
++#endif /* error for FreeBSD before 15 */
++
+ #ifndef _SSP_UIO_H_
+ #define _SSP_UIO_H_
+ 
+--- a/generic-freebsd/ssp/unistd.h
++++ b/generic-freebsd/ssp/unistd.h
+@@ -31,6 +31,12 @@
+  * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+  * POSSIBILITY OF SUCH DAMAGE.
+  */
++
++// zig patch: ssp/unistd.h header was added in FreeBSD 15
++#if __FreeBSD_version < 1500500
++	#error "ssp/unistd.h did not exist before FreeBSD 15"
++#endif /* error for FreeBSD before 15 */
++
+ #ifndef _SSP_UNISTD_H_
+ #define _SSP_UNISTD_H_
+ 
+--- a/generic-freebsd/ssp/wchar.h
++++ b/generic-freebsd/ssp/wchar.h
+@@ -24,6 +24,12 @@
+  * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+  * POSSIBILITY OF SUCH DAMAGE.
+  */
++
++// zig patch: ssp/wchar.h header was added in FreeBSD 15
++#if __FreeBSD_version < 1500500
++	#error "ssp/wchar.h did not exist before FreeBSD 15"
++#endif /* error for FreeBSD before 15 */
++
+ #ifndef _SSP_WCHAR_H_
+ #define _SSP_WCHAR_H_
+ 
+--- a/generic-freebsd/stdio.h
++++ b/generic-freebsd/stdio.h
+@@ -252,9 +252,12 @@
+ #define	L_ctermid	1024	/* size for ctermid(3); PATH_MAX */
+ #endif /* __POSIX_VISIBLE */
+ 
++// zig patch: ssp/stdio.h header was added in FreeBSD 15
++#if __FreeBSD_version >= 1500500
+ #if !defined(_STANDALONE) && defined(_FORTIFY_SOURCE) && _FORTIFY_SOURCE > 0
+ #include <ssp/stdio.h>
+ #endif
++#endif
+ 
+ __BEGIN_DECLS
+ #ifdef _XLOCALE_H_
+--- a/generic-freebsd/stdlib.h
++++ b/generic-freebsd/stdlib.h
+@@ -69,9 +69,12 @@
+  */
+ #define	RAND_MAX	0x7fffffff
+ 
++// zig patch: ssp/stdlib.h header was added in FreeBSD 15
++#if __FreeBSD_version >= 1500500
+ #if !defined(_STANDALONE) && defined(_FORTIFY_SOURCE) && _FORTIFY_SOURCE > 0
+ #include <ssp/stdlib.h>
+ #endif
++#endif
+ 
+ __BEGIN_DECLS
+ #ifdef _XLOCALE_H_
+--- a/generic-freebsd/string.h
++++ b/generic-freebsd/string.h
+@@ -49,9 +49,12 @@
+ #define	_SIZE_T_DECLARED
+ #endif
+ 
++// zig patch: ssp/string.h header was added in FreeBSD 15
++#if __FreeBSD_version >= 1500500
+ #if !defined(_STANDALONE) && defined(_FORTIFY_SOURCE) && _FORTIFY_SOURCE > 0
+ #include <ssp/string.h>
+ #endif
++#endif
+ 
+ __BEGIN_DECLS
+ #if __XSI_VISIBLE >= 600 || __ISO_C_VISIBLE >= 2023
+--- a/generic-freebsd/strings.h
++++ b/generic-freebsd/strings.h
+@@ -37,9 +37,12 @@
+ #define	_SIZE_T_DECLARED
+ #endif
+ 
++// zig patch: ssp/strings.h header was added in FreeBSD 15
++#if __FreeBSD_version >= 1500500
+ #if !defined(_STANDALONE) && defined(_FORTIFY_SOURCE) && _FORTIFY_SOURCE > 0
+ #include <ssp/strings.h>
+ #endif
++#endif
+ 
+ __BEGIN_DECLS
+ #if __BSD_VISIBLE || __POSIX_VISIBLE <= 200112
+--- a/generic-freebsd/sys/libkern.h
++++ b/generic-freebsd/sys/libkern.h
+@@ -334,10 +334,13 @@
+ #define	FNM_IGNORECASE	FNM_CASEFOLD
+ #define	FNM_FILE_NAME	FNM_PATHNAME
+ 
++// zig patch: ssp/ssp.h header and __ssp_real were added in FreeBSD 15
++#if __FreeBSD_version >= 1500500
+ #if !defined(_KERNEL) && __has_include(<ssp/ssp.h>)
+ #include <ssp/ssp.h>	/* __ssp_real */
+ #else
+ #define __ssp_real(fun)		fun
+ #endif
++#endif
+ 
+ #endif /* !_SYS_LIBKERN_H_ */
+\ No newline at end of file
+--- a/generic-freebsd/sys/param.h
++++ b/generic-freebsd/sys/param.h
+@@ -73,8 +73,7 @@
+  * was introduced. This number is propagated to other places needing it that
+  * cannot include sys/param.h and should only be updated here.
+  */
+-#undef __FreeBSD_version
+-#define __FreeBSD_version 1500068
++/* zig patch: __FreeBSD_version is defined by the compiler */
+ 
+ /*
+  * __FreeBSD_kernel__ indicates that this system uses the kernel of FreeBSD,
+--- a/generic-freebsd/sys/poll.h
++++ b/generic-freebsd/sys/poll.h
+@@ -109,9 +109,12 @@
+ 
+ #endif
+ 
++// zig patch: ssp/poll.h header was added in FreeBSD 15
++#if __FreeBSD_version >= 1500500
+ #if defined(_FORTIFY_SOURCE) && _FORTIFY_SOURCE > 0
+ #include <ssp/poll.h>
+ #endif
++#endif
+ 
+ __BEGIN_DECLS
+ int	poll(struct pollfd _pfd[], nfds_t _nfds, int _timeout);
+--- a/generic-freebsd/sys/random.h
++++ b/generic-freebsd/sys/random.h
+@@ -156,9 +156,12 @@
+ 
+ #else /* !_KERNEL */
+ 
++// zig patch: ssp/random.h header was added in FreeBSD 15
++#if __FreeBSD_version >= 1500500
+ #if defined(_FORTIFY_SOURCE) && _FORTIFY_SOURCE > 0
+ #include <ssp/random.h>
+ #endif
++#endif
+ 
+ #endif /* _KERNEL */
+ 
+--- a/generic-freebsd/sys/select.h
++++ b/generic-freebsd/sys/select.h
+@@ -49,11 +49,14 @@
+ typedef	__sigset_t	sigset_t;
+ #endif
+ 
++// zig patch: ssp/ssp.h header and __SSP_FORTIFY_LEVEL were added in FreeBSD 15
++#if __FreeBSD_version >= 1500500
+ #if !defined(_KERNEL) && defined(_FORTIFY_SOURCE) && _FORTIFY_SOURCE > 0
+ #include <ssp/ssp.h>
+ #else
+ #define	__SSP_FORTIFY_LEVEL	0
+ #endif
++#endif
+ 
+ /*
+  * Select uses bit masks of file descriptors in longs.  These macros
+--- a/generic-freebsd/sys/socket.h
++++ b/generic-freebsd/sys/socket.h
+@@ -691,9 +691,12 @@
+ 
+ #ifndef	_KERNEL
+ 
++// zig patch: ssp/socket.h header was added in FreeBSD 15
++#if __FreeBSD_version >= 1500500
+ #if defined(_FORTIFY_SOURCE) && _FORTIFY_SOURCE > 0
+ #include <ssp/socket.h>
+ #endif
++#endif
+ 
+ #include <sys/cdefs.h>
+ 
+--- a/generic-freebsd/sys/uio.h
++++ b/generic-freebsd/sys/uio.h
+@@ -101,9 +101,12 @@
+ 
+ #else /* !_KERNEL */
+ 
++// zig patch: ssp/uio.h header was added in FreeBSD 15
++#if __FreeBSD_version >= 1500500
+ #if defined(_FORTIFY_SOURCE) && _FORTIFY_SOURCE > 0
+ #include <ssp/uio.h>
+ #endif
++#endif
+ 
+ __BEGIN_DECLS
+ ssize_t	readv(int, const struct iovec *, int);
+--- a/generic-freebsd/unistd.h
++++ b/generic-freebsd/unistd.h
+@@ -37,9 +37,12 @@
+ #include <sys/_null.h>
+ #include <sys/_types.h>
+ 
++// zig patch: ssp/unistd.h header was added in FreeBSD 15
++#if __FreeBSD_version >= 1500500
+ #if !defined(_STANDALONE) && defined(_FORTIFY_SOURCE) && _FORTIFY_SOURCE > 0
+ #include <ssp/unistd.h>
+ #endif
++#endif
+ 
+ #ifndef _GID_T_DECLARED
+ typedef	__gid_t		gid_t;
+--- a/generic-freebsd/wchar.h
++++ b/generic-freebsd/wchar.h
+@@ -112,9 +112,12 @@
+ size_t	wcslen(const wchar_t *) __pure;
+ __END_DECLS
+ 
++// zig patch: ssp/wchar.h header was added in FreeBSD 15
++#if __FreeBSD_version >= 1500500
+ #if !defined(_STANDALONE) && defined(_FORTIFY_SOURCE) && _FORTIFY_SOURCE > 0
+ #include <ssp/wchar.h>
+ #endif
++#endif
+ 
+ __BEGIN_DECLS
+ wint_t	btowc(int);
