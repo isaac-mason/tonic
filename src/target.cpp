@@ -143,7 +143,7 @@ bool fromTriple(const std::string &name, std::string &result, bool &usesDarwinVe
         }
         return false;
     }
-    if (triple.isWindowsGNUEnvironment() && environment == "gnu" && !triple.getOSName().starts_with("windows.")) {
+    if (triple.isWindowsGNUEnvironment() && environment == "gnu" && !llvm::StringRef(name).contains("-windows.")) {
         result += "-windows-gnu";
         return true;
     }

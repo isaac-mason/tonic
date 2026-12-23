@@ -55,7 +55,7 @@ index 7b5283b..b535d85 100644
          }
          return false;
      }
--    if (triple.isWindowsGNUEnvironment() && environment == "gnu" && !triple.getOSName().starts_with("windows.")) {
+-    if (triple.isWindowsGNUEnvironment() && environment == "gnu" && !llvm::StringRef(name).contains("-windows.")) {
 +    if (triple.isWindowsGNUEnvironment() && environment == "gnu") {
          result += "-windows-gnu";
          return true;

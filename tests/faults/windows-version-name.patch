@@ -1,12 +1,12 @@
 diff --git a/src/target.cpp b/src/target.cpp
-index 13c7a5e..3b33de9 100644
+index c92df49..3b33de9 100644
 --- a/src/target.cpp
 +++ b/src/target.cpp
 @@ -143,7 +143,7 @@ bool fromTriple(const std::string &name, std::string &result, bool &usesDarwinVe
          }
          return false;
      }
--    if (triple.isWindowsGNUEnvironment() && environment == "gnu" && !triple.getOSName().starts_with("windows.")) {
+-    if (triple.isWindowsGNUEnvironment() && environment == "gnu" && !llvm::StringRef(name).contains("-windows.")) {
 +    if (triple.isWindowsGNUEnvironment() && environment == "gnu") {
          result += "-windows-gnu";
          return true;
