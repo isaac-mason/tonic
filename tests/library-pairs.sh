@@ -43,5 +43,21 @@ for arch in x86_64 aarch64; do
     for option in -nostdlib -nodefaultlibs -c; do
         check "$skipped" cc -target "$target" "$option" -rtlib=unknown main.c
     done
+    for abi in gnu musl none; do
+        target=$arch-linux-$abi
+        conflict='--rtlib=libgcc requires --unwindlib=libgcc'
+        check "$conflict" cc -target "$target" -rtlib=platform -unwindlib=libunwind main.c
+        check "$conflict" c++ -target "$target" --unwindlib=libunwind --rtlib=platform -stdlib=libc++ main.cpp
+        check '' cc -target "$target" -rtlib=platform -unwindlib=libunwind -rtlib=compiler-rt main.c
+        check '' cc -target "$target" -rtlib=platform -unwindlib=libunwind -unwindlib=libgcc main.c
+        check '' cc -target "$target" --rtlib=libgcc main.c
+        check '' cc -target "$target" -unwindlib=libunwind main.c
+        for option in -nostdlib -nodefaultlibs -r -c; do
+            check '' cc -target "$target" "$option" -rtlib=platform -unwindlib=libunwind main.c
+        done
+    done
+done
+for target in x86_64-windows-gnu aarch64-windows-gnu wasm32-freestanding wasm64-freestanding; do
+    check '' cc -target "$target" -rtlib=platform -unwindlib=libunwind main.c
 done
 exit "$failed"
