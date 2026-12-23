@@ -291,6 +291,37 @@ int driverCommand(const char *argv0, int argc, char **argv, bool cpp, std::vecto
 
 namespace {
 
+void addDebugFolders(std::vector<std::string> &arguments, const CommandLine &line, const std::string &library) {
+    if (!llvm::StringRef(library).contains('=')) {
+        arguments.push_back("-fdebug-prefix-map=" + library + "/=lib/");
+    }
+    llvm::SmallString<256> workingDirectory;
+    if (llvm::sys::fs::current_path(workingDirectory) || llvm::sys::path::root_path(workingDirectory) == workingDirectory) return;
+
+    std::vector<std::string> assemblerMaps;
+    std::vector<std::string> folders = workingDirectoryAliases(workingDirectory, line.remaining());
+    folders.push_back(workingDirectory.str().str());
+    for (const std::string &folder : folders) {
+        if (llvm::StringRef(folder).contains('=')) continue;
+        arguments.push_back("-fdebug-prefix-map=" + folder + "/=./");
+        assemblerMaps.push_back(folder + "=.");
+    }
+    bool named = line.parsed.hasArg(options::OPT_ffile_compilation_dir_EQ, options::OPT_fdebug_compilation_dir_EQ);
+    for (const llvm::opt::Arg *argument : line.parsed.filtered(options::OPT_ffile_prefix_map_EQ, options::OPT_fdebug_prefix_map_EQ)) {
+        llvm::StringRef map = argument->getValue();
+        if (!map.contains('=')) continue;
+        assemblerMaps.push_back(map.str());
+        llvm::SmallString<256> mapped = workingDirectory;
+        named = llvm::sys::path::replace_path_prefix(mapped, map.split('=').first, map.split('=').second) || named;
+    }
+    if (!named) {
+        arguments.insert(arguments.end(), {"-Xclang", "-fdebug-compilation-dir=."});
+    }
+    for (const std::string &map : assemblerMaps) {
+        arguments.insert(arguments.end(), {"-Xclangas", "-fdebug-prefix-map=" + map});
+    }
+}
+
 int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<std::string> *command) {
     noteBottomOfStack();
     clearHostEnvironment();
@@ -385,9 +416,6 @@ int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<st
         }
     }
 
-    llvm::SmallString<256> workingDirectory;
-    llvm::sys::fs::current_path(workingDirectory);
-
     std::vector<std::string> arguments;
     arguments.push_back(program);
     if (cpp) {
@@ -403,9 +431,7 @@ int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<st
         arguments.push_back("--sysroot=" + sysroot.library);
     }
     arguments.push_back("-no-canonical-prefixes");
-    arguments.push_back("-fdebug-prefix-map=" + std::string(workingDirectory) + "=.");
-    addWorkingDirectoryAliases(arguments, workingDirectory, line.remaining());
-    arguments.push_back("-fdebug-prefix-map=" + sysroot.library + "=lib");
+    addDebugFolders(arguments, line, sysroot.library);
     if (target.isWindows) {
         // MinGW.cpp checks for an explicit sysroot before searching PATH for
         // GCC in both testTriple and the toolchain constructor.

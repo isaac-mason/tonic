@@ -5,4 +5,4 @@
 #include <string>
 #include <vector>
 
-void addWorkingDirectoryAliases(std::vector<std::string> &arguments, llvm::StringRef workingDirectory, const std::vector<std::string> &inputs);
+std::vector<std::string> workingDirectoryAliases(llvm::StringRef workingDirectory, const std::vector<std::string> &inputs);
