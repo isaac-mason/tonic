@@ -646,11 +646,16 @@ def test_pruning():
         age(stamp, 8)
         if os.name == "posix":
             import fcntl
-            locked_name = [name for name in manifests() if name not in used_manifest][0]
-            with open(os.path.join(root, "h", locked_name), "r+b") as locked:
-                fcntl.lockf(locked, fcntl.LOCK_EX)
-                run_get(root, used)
-                check(locked_name in manifests(), "pruned a locked manifest")
+            locked_names = [name for name in manifests() if name not in used_manifest]
+            before = outputs()
+            locked = [open(os.path.join(root, "h", name), "r+b") for name in locked_names]
+            for handle in locked:
+                fcntl.lockf(handle, fcntl.LOCK_EX)
+            run_get(root, used)
+            for handle in locked:
+                handle.close()
+            check(set(locked_names) <= set(manifests()), "pruned a locked manifest")
+            check(outputs() == before, "pruned the output of a locked manifest")
             age(stamp, 8)
         run_get(root, used)
         check(manifests() == used_manifest, "manifests after pruning: %s" % manifests())

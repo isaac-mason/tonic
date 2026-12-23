@@ -17,6 +17,7 @@
 #include <map>
 #include <mutex>
 #include <optional>
+#include <set>
 
 namespace {
 
@@ -1044,39 +1045,48 @@ bool isUnused(const std::string &path) {
     return !llvm::sys::fs::status(path, status) && isOlderThan(status, PRUNE_AFTER);
 }
 
-void pruneManifest(const Cache &cache, const Digest &inputDigest) {
-    const std::string path = joinPath(cache.manifests, inputDigest.hex());
-    std::mutex &processMutex = processMutexFor(path);
-    if (!processMutex.try_lock())
-        return;
-    CacheLock lock;
-    lock.processMutex = &processMutex;
-    int fd = -1;
-    if (llvm::sys::fs::openFileForReadWrite(path, fd, llvm::sys::fs::CD_OpenExisting, llvm::sys::fs::OF_None))
-        return;
-    lock.fd = fd;
-    if (llvm::sys::fs::tryLockFile(fd, std::chrono::milliseconds(0), llvm::sys::fs::LockKind::Exclusive))
-        return;
-    if (!isUnused(path) || !isSameFile(fd, path))
-        return;
-    std::string content;
-    std::string ignored;
-    if (!readWholeFile(fd, content, ignored))
-        return;
-    std::vector<FileRecord> records;
-    Manifest::CheckResult failure;
-    if (parseManifest(content, records, failure))
-        setAside(cache, joinPath(cache.outputs, outputDigest(inputDigest, records).hex()),
-                 [](const std::string &) { return true; });
-    setAside(cache, path, [](const std::string &) { return true; });
-}
-
 std::vector<std::string> directoryEntries(const std::string &directory) {
     std::vector<std::string> paths;
     std::error_code ec;
     for (llvm::sys::fs::directory_iterator it(directory, ec, false), end; it != end && !ec; it.increment(ec))
         paths.push_back(it->path());
     return paths;
+}
+
+bool lockUnusedManifest(const std::string &path, CacheLock &lock) {
+    std::mutex &processMutex = processMutexFor(path);
+    if (!processMutex.try_lock())
+        return false;
+    lock.processMutex = &processMutex;
+    if (llvm::sys::fs::openFileForReadWrite(path, lock.fd, llvm::sys::fs::CD_OpenExisting, llvm::sys::fs::OF_None)) {
+        lock.fd = -1;
+        return false;
+    }
+    return !llvm::sys::fs::tryLockFile(lock.fd, std::chrono::milliseconds(0), llvm::sys::fs::LockKind::Exclusive) &&
+           isSameFile(lock.fd, path);
+}
+
+bool pruneManifest(const Cache &cache, const Digest &inputDigest, std::set<std::string> &named) {
+    const std::string path = joinPath(cache.manifests, inputDigest.hex());
+    CacheLock lock;
+    if (!lockUnusedManifest(path, lock))
+        return !llvm::sys::fs::exists(path);
+    std::string content;
+    std::string ignored;
+    if (!readWholeFile(lock.fd, content, ignored))
+        return false;
+    std::vector<FileRecord> records;
+    Manifest::CheckResult failure;
+    const bool complete = parseManifest(content, records, failure);
+    const std::string output = complete ? joinPath(cache.outputs, outputDigest(inputDigest, records).hex()) : "";
+    if (!isUnused(path)) {
+        named.insert(output);
+        return true;
+    }
+    if (complete)
+        setAside(cache, output, [](const std::string &) { return true; });
+    setAside(cache, path, [](const std::string &) { return true; });
+    return true;
 }
 
 void pruneCache(const Cache &cache) {
@@ -1096,12 +1106,15 @@ void pruneCache(const Cache &cache) {
         return;
 
     Digest digest;
+    std::set<std::string> named;
+    bool complete = true;
     for (const std::string &path : directoryEntries(cache.manifests)) {
-        if (parseDigest(llvm::sys::path::filename(path), digest) && isUnused(path))
-            pruneManifest(cache, digest);
+        if (parseDigest(llvm::sys::path::filename(path), digest) && !pruneManifest(cache, digest, named))
+            complete = false;
     }
     for (const std::string &path : directoryEntries(cache.outputs)) {
-        if (parseDigest(llvm::sys::path::filename(path), digest) && isUnused(path))
+        if (complete && parseDigest(llvm::sys::path::filename(path), digest) && isUnused(path) &&
+            !named.count(joinPath(cache.outputs, digest.hex())))
             setAside(cache, path, isUnused);
     }
     for (const std::string &path : directoryEntries(cache.temporary)) {

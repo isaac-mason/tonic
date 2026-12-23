@@ -40,7 +40,7 @@ fi
 build() {
     cmake -C "$work/libraries.cmake" -S "$work/source" -B "$work/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_PREFIX_PATH="$llvm" -DTONIC_PINNED_LLVM=ON -DCMAKE_INSTALL_PREFIX="$work/out" &&
-        cmake --build "$work/build" --target tonic piece-runner-exe ${TONIC_JOBS:+-j "$TONIC_JOBS"} &&
+        cmake --build "$work/build" --target tonic piece-runner-exe cache-test-exe ${TONIC_JOBS:+-j "$TONIC_JOBS"} &&
         find "$work/out" -mindepth 1 -maxdepth 1 ! -name lib ! -name LICENSE ! -name NOTICES -exec rm -f {} + &&
         cmake --install "$work/build"
 }
