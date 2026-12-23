@@ -1,22 +1,36 @@
 name: stage1
-
 on:
   workflow_dispatch:
-    inputs:
-      llvm:
-        description: Build LLVM from source, or take it from the newest stage 1 run that did, on main or this branch
-        type: choice
-        options:
-          - build
-          - prebuilt
-        default: build
-
 permissions:
   contents: read
   actions: read
-
 jobs:
-  build:
-    uses: ./.github/workflows/build.yml
-    with:
-      llvm: ${{ inputs.llvm }}
+  windows:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 14
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: windows-2025 }
+          - { arch: aarch64, runner: windows-11-arm }
+    env:
+      ARCH: ${{ matrix.arch }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: compiler-${{ matrix.arch }}
+          run-id: 51316034269
+          github-token: ${{ github.token }}
+      - name: Unpack
+        run: mkdir compiler && tar -xf compiler.tar -C compiler
+      - name: Link both targets and execute native programs
+        timeout-minutes: 11
+        run: |
+          set -o pipefail
+          tests/library-pairs.sh compiler/tonic.exe | tee pairs.log
+          test "$(grep -c "^library-pairs: $ARCH-windows-gnu .* ran" pairs.log)" = 6
