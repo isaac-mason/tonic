@@ -1,22 +1,82 @@
-name: stage1
-
+name: projects
 on:
   workflow_dispatch:
     inputs:
-      llvm:
-        description: Build LLVM from source, or take it from the newest stage 1 run that did, on main or this branch
-        type: choice
-        options:
-          - build
-          - prebuilt
-        default: build
-
+      matrix:
+        description: JSON list of {name, host, runner, projects, targets, compilers}
+        required: true
+      seconds:
+        description: Longest build of one project
+        default: "5400"
 permissions:
   contents: read
   actions: read
-
 jobs:
-  build:
-    uses: ./.github/workflows/build.yml
-    with:
-      llvm: ${{ inputs.llvm }}
+  projects:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        include: ${{ fromJSON(inputs.matrix) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 350
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      HOST: ${{ matrix.host }}
+      PROJECTS: ${{ matrix.projects }}
+      TARGETS: ${{ matrix.targets }}
+      COMPILERS: ${{ matrix.compilers }}
+      WIDE_BUILD_SECONDS: ${{ inputs.seconds }}
+      GIT_CONFIG_COUNT: 1
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch tonic
+        run: |
+          case $HOST in
+          *windows) W=D:/w; mkdir -p /d/w ;;
+          *) W=$HOME/w; sudo mkdir -p /opt/tonic; sudo chown "$(id -u):$(id -g)" /opt/tonic ;;
+          esac
+          mkdir -p "$W/dist" "$W/tree"
+          gh run download 51127370940 --repo "$GITHUB_REPOSITORY" --name "practice-tonic-$HOST" --dir "$W/dist"
+          archive=$(find "$W/dist" -name '*.tar.xz' -o -name '*.zip' | head -1)
+          (cd "$W/tree" && cmake -E tar xf "$archive")
+          case $HOST in
+          *windows)
+              mkdir -p /d/opt
+              mv "$(dirname "$(find "$W/tree" -maxdepth 2 -name tonic.exe)")" /d/opt/tonic
+              echo "TONIC=D:/opt/tonic/tonic.exe" >> "$GITHUB_ENV"; echo "TONIC_ROOT=D:/opt/tonic" >> "$GITHUB_ENV" ;;
+          *)
+              cp -R "$(dirname "$(find "$W/tree" -maxdepth 2 -name tonic -type f)")/." /opt/tonic/
+              echo "TONIC=/opt/tonic/tonic" >> "$GITHUB_ENV"; echo "TONIC_ROOT=/opt/tonic" >> "$GITHUB_ENV" ;;
+          esac
+          rm -rf "$W/dist" "$W/tree"
+          echo "W=$W" >> "$GITHUB_ENV"
+      - name: Prepare the machine
+        run: |
+          "$TONIC" --version
+          if [ "$RUNNER_OS" = Windows ]; then
+              PY=$(cygpath -m "$(command -v python)") MSYSTEM=MSYS CHERE_INVOKING=1 MSYS2_PATH_TYPE=inherit /c/msys64/usr/bin/bash.exe -l wide/wide/setup.sh "$PROJECTS" "$TARGETS" "$COMPILERS"
+          else
+              bash wide/wide/setup.sh "$PROJECTS" "$TARGETS" "$COMPILERS"
+          fi
+      - name: Build and test
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+              PY=$(cygpath -m "$(command -v python)") MSYSTEM=MSYS CHERE_INVOKING=1 MSYS2_PATH_TYPE=inherit /c/msys64/usr/bin/bash.exe -l wide/wide/run.sh "$PROJECTS" "$TARGETS" "$COMPILERS"
+          else
+              bash wide/wide/run.sh "$PROJECTS" "$TARGETS" "$COMPILERS"
+          fi
+      - name: Name the results
+        if: always()
+        run: echo "RESULTS=${W:-.}/results" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: projects-${{ matrix.name }}
+          path: ${{ env.RESULTS }}
