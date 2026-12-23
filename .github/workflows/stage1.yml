@@ -1,22 +1,82 @@
-name: stage1
-
+name: stranger
 on:
   workflow_dispatch:
     inputs:
-      llvm:
-        description: Build LLVM from source, or take it from the newest stage 1 run that did, on main or this branch
-        type: choice
-        options:
-          - build
-          - prebuilt
-        default: build
-
+      hosts:
+        description: linux, windows, aarch64-windows or all
+        type: string
+        default: all
 permissions:
   contents: read
   actions: read
-
 jobs:
-  build:
-    uses: ./.github/workflows/build.yml
-    with:
-      llvm: ${{ inputs.llvm }}
+  linux:
+    if: inputs.hosts == 'linux' || inputs.hosts == 'all'
+    name: ${{ matrix.host }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { host: x86_64-linux, runner: ubuntu-24.04 }
+          - { host: aarch64-linux, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: gh run download 51127370940 --repo "$GITHUB_REPOSITORY" --name "practice-tonic-${{ matrix.host }}" --dir dl
+      - run: bash stranger/linux.sh dl out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stranger-${{ matrix.host }}
+          path: out
+  windows:
+    if: inputs.hosts != 'linux'
+    name: ${{ matrix.host }}
+    strategy:
+      fail-fast: false
+      matrix:
+        host: ${{ fromJSON(inputs.hosts == 'aarch64-windows' && '["aarch64-windows"]' || '["x86_64-windows", "aarch64-windows"]') }}
+    runs-on: ${{ matrix.host == 'aarch64-windows' && 'windows-11-arm' || 'windows-2025' }}
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: gh run download 51127370940 --repo $env:GITHUB_REPOSITORY --name practice-tonic-${{ matrix.host }} --dir dl
+      - shell: powershell
+        run: stranger\windows.ps1 dl out -SkipUnpack
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stranger-${{ matrix.host }}
+          path: out
+  results:
+    needs: [linux, windows]
+    if: ${{ !cancelled() }}
+    name: results on ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: stranger-*
+          path: from
+      - if: runner.os == 'Linux'
+        run: bash stranger/run-linux.sh from ran
+      - if: runner.os == 'Windows'
+        shell: powershell
+        run: stranger\run-windows.ps1 from ran
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ran-${{ matrix.runner }}
+          path: ran
