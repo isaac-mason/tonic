@@ -83,16 +83,29 @@ build_tools() {
 
 builtins_targets="x86_64-linux-none aarch64-linux-none x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linux-gnu x86_64-macos aarch64-macos x86_64-windows-gnu aarch64-windows-gnu wasm32-freestanding wasm64-freestanding"
 
+wait_for_captures() {
+    for capture in $captures; do
+        wait "${capture%%:*}" || captures_failed="$captures_failed ${capture#*:}"
+    done
+    captures=
+}
+
 generate_builtins() {
     destination=$1
     source=$2
     tonic=${TONIC_EXECUTABLE:-$build/stage1/out/tonic}
     [ -x "$tonic" ] || fail "$tonic is missing; run ./bootstrap first, or set TONIC_EXECUTABLE"
+    capture_jobs=$(nproc 2> /dev/null || sysctl -n hw.ncpu 2> /dev/null || echo 2)
+    captures=
+    captures_failed=
     for builtins_target in $builtins_targets; do
         sh "$root/tools/capture-builtins.sh" --tonic "$tonic" --llvm-source "$source" \
-            --target "$builtins_target" --out "$destination/builtins-$builtins_target.txt" ||
-            fail "capture-builtins failed for $builtins_target"
+            --target "$builtins_target" --out "$destination/builtins-$builtins_target.txt" &
+        captures="$captures $!:$builtins_target"
+        if [ "$(echo $captures | wc -w)" -ge "$capture_jobs" ]; then wait_for_captures; fi
     done
+    wait_for_captures
+    [ -z "$captures_failed" ] || fail "capture-builtins failed for$captures_failed"
 }
 
 generate_source_lists() {

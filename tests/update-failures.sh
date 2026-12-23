@@ -338,6 +338,47 @@ EOF
     done
 )
 
+(
+    root=$work/captures
+    mkdir -p "$root/tools" "$root/bin"
+    printf '#!/bin/sh\necho 4\n' > "$root/bin/nproc"
+    chmod +x "$root/bin/nproc"
+    cat > "$root/tools/capture-builtins.sh" <<'EOF'
+while [ "$#" -gt 0 ]; do
+    case $1 in
+    --target) target=$2 ;;
+    --out) out=$2 ;;
+    esac
+    shift
+done
+tries=0
+while [ "$target" = "$first" ] && [ ! -f "${out%/*}/builtins-$second.txt" ]; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 300 ] || exit 1
+    sleep 0.1
+done
+case " $broken " in *" $target "*) exit 1 ;; esac
+echo "$target" > "$out"
+EOF
+    eval "$(sed -n -e '/^builtins_targets=/p' -e '/^wait_for_captures() {/,/^}/p' -e '/^generate_builtins() {/,/^}/p' "$work/update")"
+    fail() { echo "$*" >&2; exit 1; }
+    set -- $builtins_targets
+    export PATH="$root/bin:$PATH" TONIC_EXECUTABLE="$root/bin/nproc" first=$1 second=$2
+    for broken in "" "$3 ${12}"; do
+        export broken
+        rm -rf "$root/lists"
+        mkdir "$root/lists"
+        status=0
+        (generate_builtins "$root/lists" "$root") 2> "$root/log" || status=$?
+        [ "$status" = "${broken:+1}" ] || [ "$status${broken:+failed}" = 0 ]
+        [ -z "$broken" ] || grep -Fxq "capture-builtins failed for $broken" "$root/log"
+        for target do
+            case " $broken " in *" $target "*) continue ;; esac
+            [ "$(cat "$root/lists/builtins-$target.txt")" = "$target" ]
+        done
+    done
+)
+
 # On macOS mktemp uses TMPDIR only when the template names it.
 mkdir temporary recorded
 cat > recorded/mktemp <<EOF
