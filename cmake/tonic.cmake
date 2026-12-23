@@ -105,6 +105,7 @@ foreach(lang C CXX ASM)
 endforeach()
 
 if(tonic_system STREQUAL "Darwin")
+    unset(ENV{SDKROOT})
     set(CMAKE_OSX_SYSROOT "" CACHE STRING "")
     set(CMAKE_OSX_ARCHITECTURES "" CACHE STRING "")
     set(tonic_sdk "${CMAKE_OSX_SYSROOT}")

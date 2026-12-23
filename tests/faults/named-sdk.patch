@@ -1,8 +1,8 @@
 diff --git a/src/command_line.cpp b/src/command_line.cpp
-index fdd8081..828fb71 100644
+index a7d738e..6773868 100644
 --- a/src/command_line.cpp
 +++ b/src/command_line.cpp
-@@ -481,7 +481,7 @@ SystemHeaders systemHeaders(const CommandLine &line) {
+@@ -483,7 +483,7 @@ SystemHeaders systemHeaders(const CommandLine &line) {
  }
  
  std::string namedSdk(const CommandLine &line, const Target &target, SdkUse use) {
@@ -10,4 +10,4 @@ index fdd8081..828fb71 100644
 +    if (true) {
          return "";
      }
-     const Arg *headers = line.parsed.getLastArg(options::OPT_isysroot);
+     llvm::StringRef headers = line.parsed.getLastArgValue(options::OPT_isysroot);

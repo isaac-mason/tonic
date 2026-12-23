@@ -281,8 +281,10 @@ CommandLine parseCommandLine(llvm::ArrayRef<const char *> arguments, bool clMode
     for (const char *argument : arguments) {
         line.words.push_back({argument ? argument : "", argument == nullptr, false});
     }
-    if (line.parsed.getLastArgValue(options::OPT__sysroot_EQ).empty()) {
-        line.drop({options::OPT__sysroot_EQ});
+    for (unsigned id : {options::OPT__sysroot_EQ, options::OPT_isysroot}) {
+        if (line.parsed.getLastArgValue(id).empty()) {
+            line.drop({id});
+        }
     }
     return line;
 }
@@ -489,10 +491,12 @@ std::string namedSdk(const CommandLine &line, const Target &target, SdkUse use) 
     if (!target.isDarwin) {
         return "";
     }
-    const Arg *headers = line.parsed.getLastArg(options::OPT_isysroot);
-    const Arg *linking = line.parsed.getLastArg(options::OPT__sysroot_EQ);
-    const Arg *named = use == SdkUse::Headers ? (headers ? headers : linking) : (linking ? linking : headers);
-    return named ? named->getValue() : "";
+    llvm::StringRef headers = line.parsed.getLastArgValue(options::OPT_isysroot);
+    llvm::StringRef linking = line.parsed.getLastArgValue(options::OPT__sysroot_EQ);
+    if (use == SdkUse::Headers ? headers.empty() : !linking.empty()) {
+        return linking.str();
+    }
+    return headers.str();
 }
 
 void applyMacosMinimum(const CommandLine &line, Target &target, bool usesHost) {
