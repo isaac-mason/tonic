@@ -40,6 +40,7 @@ macos-gprof | any | tests/driver-options.sh "$tonic" | driver-options: -target x
 static-sanitizer | any | tests/driver-options.sh "$tonic" | driver-options: -target aarch64-macos -fsanitize=address -static-libsan -###: accepted
 static-libsan-without-runtime | any | tests/driver-options.sh "$tonic" | driver-options: aarch64-macos -static -static-libsan: tonic: static UndefinedBehaviorSanitizer runtime is not supported on darwin
 static-libgcc | any | tests/driver-options.sh "$tonic" | driver-options: aarch64-macos -static-libgcc -O0: accepted
+library-names | any | tests/driver-options.sh "$tonic" | driver-options: x86_64-linux-gnu -rtlib=unknown: accepted
 silent-dry-run | any | tests/driver-options.sh "$tonic" | driver-options: -target x86_64-linux-gnu -fsanitize=memory -###: accepted
 macos-minimum | any | tests/driver-options.sh "$tonic" | driver-options: arm64-apple-darwin23 -mmacosx-version-min=12.0 gives
 header-order | any | tests/driver-options.sh "$tonic" | driver-options: x86_64-linux-musl -isystem:

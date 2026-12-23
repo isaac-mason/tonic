@@ -1,9 +1,9 @@
 diff --git a/src/command_line.cpp b/src/command_line.cpp
 --- a/src/command_line.cpp
 +++ b/src/command_line.cpp
-@@ -545,7 +545,7 @@
-     link.cxx = link.cxxLibrary && compilesCxx(line);
-     link.staticLibgcc = !noLibraries && parsed.hasArg(options::OPT_static_libgcc);
+@@ -562,7 +562,7 @@
+         return false;
+     }
      bool omitsUnwinder = parsed.getLastArgValue(options::OPT_unwindlib_EQ) == "none";
 -    link.unwinder = !noLibraries && !link.relocatable && !omitsUnwinder;
 +    link.unwinder = !noLibraries && !link.relocatable && parsed.getLastArgValue(options::OPT_unwindlib_EQ) == "libunwind";

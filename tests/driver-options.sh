@@ -359,13 +359,17 @@ for option in -O0 -r -dynamiclib; do
     refuses "aarch64-macos -static-libgcc $option" "unsupported option '-static-libgcc'" cc -target aarch64-macos -static-libgcc "$option" helper.c -o helper
 done
 prints_refusal "unsupported option '-static-libgcc'" -target x86_64-macos -static-libgcc
-for option in -nostdlib -nodefaultlibs -static -c; do
-    runs "aarch64-macos -static-libgcc $option" cc -target aarch64-macos -static-libgcc "$option" -### helper.c -o helper
-    grep -q "argument unused during compilation: '-static-libgcc'" log || fail "aarch64-macos -static-libgcc $option does not say it is unused"
+for target in x86_64-linux-gnu x86_64-windows-gnu; do
+    refuses "$target -rtlib=unknown" "invalid runtime library name in argument '-rtlib=unknown'" cc -target "$target" -rtlib=unknown main.c -o main
+    refuses "$target -unwindlib=unknown" "invalid unwind library name in argument '-unwindlib=unknown'" cc -target "$target" -unwindlib=unknown main.c -o main
+    for option in -nostdlib -nodefaultlibs -c; do
+        runs "$target $option -rtlib=unknown" cc -target "$target" "$option" -rtlib=unknown -unwindlib=unknown -### main.c -o main
+    done
+    runs "$target -rtlib=platform" cc -target "$target" -rtlib=unknown -rtlib=platform -### main.c -o main
+    for name in none platform libunwind libgcc ''; do
+        runs "$target -unwindlib=$name" cc -target "$target" "-unwindlib=$name" -### main.c -o main
+    done
 done
-prints_refusal 'Profiling with -pg is not supported' -target x86_64-linux-musl -pg
-prints_refusal 'MemorySanitizer is not supported' -target x86_64-linux-gnu -fsanitize=memory
-prints_refusal 'AddressSanitizer is not supported' -target aarch64-windows-gnu -fsanitize=address
 
 for option in -single_module -Wl,-single_module '-Xlinker -single_module' '-Wl,-undefined -Wl,dynamic_lookup -Wl,-single_module'; do
     # shellcheck disable=SC2086

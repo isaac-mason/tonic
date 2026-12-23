@@ -520,6 +520,20 @@ static bool chooseOpenMp(const llvm::opt::InputArgList &parsed, const Target &ta
     return true;
 }
 
+static bool checkLibraryNames(const llvm::opt::InputArgList &parsed, std::string &error) {
+    const Arg *runtime = parsed.getLastArg(options::OPT_rtlib_EQ);
+    if (runtime && !llvm::is_contained({"compiler-rt", "libgcc", "platform"}, llvm::StringRef(runtime->getValue()))) {
+        error = "invalid runtime library name in argument '" + runtime->getAsString(parsed) + "'";
+        return false;
+    }
+    const Arg *unwinder = parsed.getLastArg(options::OPT_unwindlib_EQ);
+    if (unwinder && !llvm::is_contained({"", "none", "platform", "libunwind", "libgcc"}, llvm::StringRef(unwinder->getValue()))) {
+        error = "invalid unwind library name in argument '" + unwinder->getAsString(parsed) + "'";
+        return false;
+    }
+    return true;
+}
+
 bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &sysroot, bool linking, LinkOptions &link, std::string &error) {
     const llvm::opt::InputArgList &parsed = line.parsed;
     if (!linking) {
@@ -544,6 +558,9 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
     link.cxxLibrary = !noLibraries && !parsed.hasArg(options::OPT_nostdlibxx);
     link.cxx = link.cxxLibrary && compilesCxx(line);
     link.staticLibgcc = !noLibraries && parsed.hasArg(options::OPT_static_libgcc);
+    if (!target.isDarwin && !noLibraries && !parsed.hasArg(options::OPT_r) && !checkLibraryNames(parsed, error)) {
+        return false;
+    }
     bool omitsUnwinder = parsed.getLastArgValue(options::OPT_unwindlib_EQ) == "none";
     link.unwinder = !noLibraries && !link.relocatable && !omitsUnwinder;
     if (target.libc == Libc::Mingw && link.libc && parsed.hasArg(options::OPT_mwindows) &&
