@@ -93,6 +93,8 @@ debug-folders | any | tests/driver-options.sh "$tonic" | driver-options: a folde
 assembler-options | any | tests/driver-options.sh "$tonic" | driver-options: stamp.s with -mincremental-linker-compatible has no time stamp
 runtime-line-paths | macos | TONIC_UBSAN_TARGETS="$native x86_64-windows-gnu" tests/ubsan.sh "$tonic" "$work/ubsan" | names llvm-project/compiler-rt/lib/interception\interception_win.cpp in its debug information
 runtime-exports | macos | TONIC_UBSAN_TARGETS="$native x86_64-linux-gnu" tests/ubsan.sh "$tonic" "$work/ubsan" | x86_64-linux-gnu undefined: the program exports its own functions
+windows-target-version | any | tests/driver-options.sh "$tonic" | driver-options: -target x86_64-windows.win7-gnu gives _WIN32_WINNT 0x0a00
+windows-version-name | any | tests/driver-options.sh "$tonic" | driver-options: -target x86_64-windows.win9-gnu: accepted
 driver-mode | any | tests/driver-options.sh "$tonic" | driver-options: cc --driver-mode=g++ and an object: ld.lld: error: undefined symbol
 asan-ignorelist | macos | TONIC_ASAN_TARGETS=$native tests/asan.sh "$tonic" "$work/asan" | $native: asan's own ignore list is not used
 scan-headers | any | python3 -B tests/scan-deps.py "$tonic" | fatal error: 'vector' file not found

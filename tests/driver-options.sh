@@ -217,6 +217,21 @@ actual=$(MACOSX_DEPLOYMENT_TARGET=12.0 && export MACOSX_DEPLOYMENT_TARGET && tri
 [ "$actual" = "$expected" ] || fail "arm64-apple-darwin23 with MACOSX_DEPLOYMENT_TARGET=12.0 gives $actual"
 runs 'x86_64-unknown-linux-gnu.2.28' cc -target x86_64-unknown-linux-gnu.2.28 -c empty.c -o empty.o
 refuses 'x86_64-unknown-linux-gnu.9.99' 'glibc 9.99' cc -target x86_64-unknown-linux-gnu.9.99 -c empty.c -o empty.o
+while read -r name expected; do
+    echo _WIN32_WINNT > winnt.c
+    runs "-target $name" cc -target "$name" -E -P winnt.c
+    [ "$(tr -d '\r\n' < out)" = "$expected" ] || fail "-target $name gives _WIN32_WINNT $(tail -n 1 out)"
+done <<'EOS'
+x86_64-windows-gnu 0x0a00
+x86_64-windows.win7-gnu 0x0601
+aarch64-windows.win8_1...win11_kr 0x0603
+x86_64-windows.0x06000000-gnu 0x0600
+x86_64-windows.win10_rs5-gnu 0x0a00
+x86_64-w64-windows10.0-gnu 0x0a00
+EOS
+for version in win9 7 10.0 Win7 win7... win7...win9; do
+    refuses "-target x86_64-windows.$version-gnu" "'$version' is not a windows version range" cc -target "x86_64-windows.$version-gnu" -c empty.c -o empty.o
+done
 for name in aarch64-macos.0 aarch64-macos.0.0; do
     refuses "-target $name" 'is not a macos version range' cc -target "$name" -c empty.c -o empty.o
 done

@@ -84,7 +84,7 @@ std::vector<std::string> libcDefines(const Target &target) {
         defines.push_back("-D__GLIBC_MINOR__=" + std::to_string(target.glibc.minor));
     } else if (target.libc == Libc::Mingw) {
         defines.push_back("-D__MSVCRT_VERSION__=0xE00");
-        defines.push_back("-D_WIN32_WINNT=0x" + hex4(0x0A00));
+        defines.push_back("-D_WIN32_WINNT=0x" + hex4(target.windowsVersion));
         defines.push_back("-D__CRT__NO_INLINE");
     }
     return defines;

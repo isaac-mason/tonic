@@ -1,6 +1,7 @@
 #include "target.h"
 
 #include "llvm/ADT/StringRef.h"
+#include "llvm/ADT/StringSwitch.h"
 #include "llvm/Support/VersionTuple.h"
 #include "llvm/TargetParser/Triple.h"
 
@@ -85,6 +86,27 @@ bool parseVersionRange(const std::string &text, Version &minimum, Version &maxim
     return !hasMaximum || parseSemanticVersion(text.substr(range + 3), maximum);
 }
 
+bool parseWindowsVersion(llvm::StringRef text, unsigned &version) {
+    unsigned full = 0;
+    version = llvm::StringSwitch<unsigned>(text)
+                  .Case("nt4", 0x0400)
+                  .Case("win2k", 0x0500)
+                  .Case("xp", 0x0501)
+                  .Case("ws2003", 0x0502)
+                  .Case("vista", 0x0600)
+                  .Case("win7", 0x0601)
+                  .Case("win8", 0x0602)
+                  .Case("win8_1", 0x0603)
+                  .Cases({"win10", "win10_th2", "win10_rs1", "win10_rs2", "win10_rs3", "win10_rs4", "win10_rs5"}, 0x0A00)
+                  .Cases({"win10_19h1", "win10_vb", "win10_mn", "win10_fe", "win10_co", "win10_ni", "win10_cu"}, 0x0A00)
+                  .Cases({"win11_zn", "win11_ga", "win11_ge", "win11_dt", "win11_br", "win11_kr"}, 0x0A00)
+                  .Default(0);
+    if (version == 0 && !text.getAsInteger(0, full)) {
+        version = full >> 16;
+    }
+    return version != 0;
+}
+
 bool fromTriple(const std::string &name, std::string &result, bool &usesDarwinVersion) {
     llvm::Triple triple(llvm::Triple::normalize(name));
     llvm::StringRef arch = triple.getArchName();
@@ -123,7 +145,7 @@ bool fromTriple(const std::string &name, std::string &result, bool &usesDarwinVe
         }
         return false;
     }
-    if (triple.isWindowsGNUEnvironment() && environment == "gnu") {
+    if (triple.isWindowsGNUEnvironment() && environment == "gnu" && !triple.getOSName().starts_with("windows.")) {
         result += "-windows-gnu";
         return true;
     }
@@ -174,11 +196,12 @@ static bool parseTonicTarget(const std::string &name, Target &target, std::strin
         abiVersion = abi.substr(dot + 1);
     }
 
-    if (!osVersion.empty() && os != "macos") {
-        error = "target '" + name + "' has an operating system version, which tonic accepts only for macos";
+    if (!osVersion.empty() && os != "macos" && os != "windows") {
+        error = "target '" + name + "' has an operating system version, which tonic accepts only for macos and windows";
         return false;
     }
     target.glibc = {0, 0, 0};
+    target.windowsVersion = defaultWindowsVersion;
     target.isDarwin = false;
     target.hasOsVersion = !osVersion.empty();
     target.isWindows = false;
@@ -234,6 +257,13 @@ static bool parseTonicTarget(const std::string &name, Target &target, std::strin
         return true;
     }
     if (os == "windows" && isHostArch(arch) && (abi.empty() || abi == "gnu")) {
+        unsigned maximum;
+        size_t range = osVersion.find("...");
+        if (!osVersion.empty() && (!parseWindowsVersion(osVersion.substr(0, range), target.windowsVersion) ||
+                                   (range != std::string::npos && !parseWindowsVersion(osVersion.substr(range + 3), maximum)))) {
+            error = "'" + osVersion + "' is not a windows version range";
+            return false;
+        }
         target.os = Os::Windows;
         target.arch = arch;
         target.libc = Libc::Mingw;

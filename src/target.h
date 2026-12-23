@@ -21,6 +21,7 @@ struct Target {
     Os os;
     Libc libc;
     Version glibc;
+    unsigned windowsVersion;
     bool isDarwin;
     bool hasOsVersion;
     bool usesDarwinVersion;
@@ -28,6 +29,7 @@ struct Target {
 };
 
 const Version defaultGlibcVersion = {2, 31, 0};
+const unsigned defaultWindowsVersion = 0x0A00;
 const Version defaultMacosVersion = {15, 0, 0};
 
 bool parseTarget(const std::string &name, Target &target, std::string &error);
