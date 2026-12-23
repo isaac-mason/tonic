@@ -54,14 +54,14 @@ def check(label, command, options, expected, source="main.c", kind="c"):
 with tempfile.TemporaryDirectory() as work:
     os.chdir(work)
     with open("main.c", "w", encoding="utf-8") as stream:
-        stream.write("#include <stdlib.h>\n#ifdef __GLIBC_MINOR__\nint minor = __GLIBC_MINOR__;\n#endif\nint main(void) { return VALUE; }\n")
+        stream.write("#include <stdlib.h>\n#ifdef __GLIBC_MINOR__\nint minor = __GLIBC_MINOR__;\n#endif\n#ifdef _WIN32_WINNT\nint version = _WIN32_WINNT;\n#endif\nint main(void) { return VALUE; }\n")
     with open("main.cpp", "w", encoding="utf-8") as stream:
         stream.write("#include <string>\nstd::string text;\nint main() { return VALUE; }\n")
 
     define = ["-D", "VALUE=0"]
     check("host", "cc", ["-DVALUE=0"], define)
     check("host C++", "c++", ["-DVALUE=0", "-std=c++20"], define + ["-std=c++20"], "main.cpp", "c++")
-    for target in ["x86_64-linux-gnu.2.28", "aarch64-linux-gnu", "x86_64-linux-musl", "x86_64-windows-gnu", "aarch64-macos", "x86_64-macos.13.0"]:
+    for target in ["x86_64-linux-gnu.2.28", "aarch64-linux-gnu", "x86_64-linux-musl", "x86_64-windows-gnu", "x86_64-windows.win7-gnu", "aarch64-macos", "x86_64-macos.13.0"]:
         check(target, "cc", ["-target", target, "-DVALUE=0", "-O2"], ["--target=" + target] + define + ["-O2"])
     check("minimum version", "cc", ["-target", "aarch64-macos", "-mmacosx-version-min=12", "-DVALUE=0"], ["--target=aarch64-macos", "-mmacos-version-min=12"] + define)
 

@@ -8,6 +8,7 @@
 #include "clang/Options/Options.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallString.h"
+#include "llvm/ADT/StringExtras.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/VirtualFileSystem.h"
@@ -31,6 +32,9 @@ std::string recordedTarget(const Command &job, const Target &target) {
     std::string name = option == arguments.end() ? target.clangTriple : *std::next(option);
     if (target.libc == Libc::Glibc) {
         name += "." + versionText(target.glibc, '.');
+    }
+    if (target.isWindows && target.windowsVersion != defaultWindowsVersion) {
+        name = std::string(archName(target.arch)) + "-windows.0x" + llvm::utohexstr(static_cast<uint64_t>(target.windowsVersion) << 16, false, 8) + "-gnu";
     }
     return name;
 }

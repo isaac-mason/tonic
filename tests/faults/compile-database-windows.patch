@@ -1,0 +1,22 @@
+diff --git a/src/compile_database.cpp b/src/compile_database.cpp
+index 5655b70..706076b 100644
+--- a/src/compile_database.cpp
++++ b/src/compile_database.cpp
+@@ -8,7 +8,6 @@
+ #include "clang/Options/Options.h"
+ #include "llvm/ADT/STLExtras.h"
+ #include "llvm/ADT/SmallString.h"
+-#include "llvm/ADT/StringExtras.h"
+ #include "llvm/Support/FileSystem.h"
+ #include "llvm/Support/Path.h"
+ #include "llvm/Support/VirtualFileSystem.h"
+@@ -33,9 +32,6 @@ std::string recordedTarget(const Command &job, const Target &target) {
+     if (target.libc == Libc::Glibc) {
+         name += "." + versionText(target.glibc, '.');
+     }
+-    if (target.isWindows && target.windowsVersion != defaultWindowsVersion) {
+-        name = std::string(archName(target.arch)) + "-windows.0x" + llvm::utohexstr(static_cast<uint64_t>(target.windowsVersion) << 16, false, 8) + "-gnu";
+-    }
+     return name;
+ }
+ 
