@@ -52,8 +52,8 @@ bool runRecipe(const PieceContext &context, PieceRecipe &recipe, CacheEntry &ent
     return runPiece(context.cache, recipe, options, entry, error);
 }
 
-void addCompiles(const std::string &listRoot, const std::vector<std::string> &names, const std::vector<std::string> &flags,
-                 PieceRecipe &recipe, std::vector<std::string> &objects, std::set<std::string> &used) {
+void addCompiles(const std::vector<std::string> &names, const std::vector<std::string> &flags, PieceRecipe &recipe,
+                 std::vector<std::string> &objects, std::set<std::string> &used) {
     for (const std::string &name : names) {
         PieceCompile compile;
         compile.source = "@root@/llvm/compiler-rt/lib/" + name;
@@ -79,7 +79,7 @@ bool buildArchive(const PieceContext &context, const PieceRequest &request, cons
 
     std::set<std::string> used;
     std::vector<std::string> objects;
-    addCompiles(context.sysroot.library + "/pieces", names, flags, recipe, objects, used);
+    addCompiles(names, flags, recipe, objects, used);
 
     PieceArchive archive;
     archive.name = request.name;
@@ -120,9 +120,9 @@ bool buildDarwin(const PieceContext &context, const PieceRequest &request, Cache
     std::set<std::string> used;
     std::vector<std::string> mainObjects;
     std::vector<std::string> cxxObjects;
-    addCompiles(listRoot, mainNames, flags, recipe, mainObjects, used);
+    addCompiles(mainNames, flags, recipe, mainObjects, used);
     flags.push_back("-fvisibility=default");
-    addCompiles(listRoot, cxxNames, flags, recipe, cxxObjects, used);
+    addCompiles(cxxNames, flags, recipe, cxxObjects, used);
 
     std::vector<std::string> objects = std::move(mainObjects);
     objects.insert(objects.end(), cxxObjects.begin(), cxxObjects.end());
@@ -181,7 +181,7 @@ bool buildWindowsDynamic(const PieceContext &context, const PieceRequest &reques
     addLineTables(flags, target);
     flags.push_back("-DASAN_DYNAMIC=1");
     flags.push_back("-DINTERCEPTION_DYNAMIC_CRT");
-    addCompiles(listRoot, names, flags, recipe, objects, used);
+    addCompiles(names, flags, recipe, objects, used);
 
     std::string dynamicName = std::string("libclang_rt.asan_dynamic-") + archName(target.arch);
     std::string dll = dynamicName + ".dll";
@@ -225,9 +225,9 @@ bool buildWindowsThunk(const PieceContext &context, const PieceRequest &request,
     std::vector<std::string> flags = runtimeFlags(target);
     addLineTables(flags, target);
     flags.push_back("-DSANITIZER_DYNAMIC_RUNTIME_THUNK");
-    addCompiles(listRoot, asanThunkNames, flags, recipe, thunkObjects, used);
+    addCompiles(asanThunkNames, flags, recipe, thunkObjects, used);
     flags.push_back("-DSANITIZER_STATIC_RUNTIME_THUNK");
-    addCompiles(listRoot, sanitizerThunkNames, flags, recipe, thunkObjects, used);
+    addCompiles(sanitizerThunkNames, flags, recipe, thunkObjects, used);
 
     std::string thunk = std::string("libclang_rt.asan_dynamic_runtime_thunk-") + archName(target.arch) + ".a";
     PieceArchive archive;
