@@ -449,8 +449,9 @@ dry_run() {
 
 verbose_libraries() {
     target=$1
+    shift
     links "$target object" c++ -target "$target" -fPIC -c export.cpp -o export.o
-    "$tonic" c++ -target "$target" -shared -v export.o -o whole.so 2>&1 | grep -- '-L' > printed || fail "$target -v prints no link"
+    "$tonic" c++ -target "$target" "$@" -shared -v export.o -o whole.so 2>&1 | grep -- '-L' > printed || fail "$target -v prints no link"
     startup=
     libraries=
     seen=
@@ -473,7 +474,11 @@ verbose_libraries() {
     shared=libexport.so
     case $target in
     *-musl) expected=' -lc++abi -lc++ -lunwind -lc -lcompiler_rt' ;;
-    *-linux-gnu) expected=' -lc++abi -lc++ -lunwind -lm -lc -lresolv -lpthread -ldl -lrt -lutil -lcompiler_rt' ;;
+    *-linux-gnu)
+        unwinder=-lgcc_s
+        if [ "${1:-}" = -static-libgcc ]; then unwinder=-lunwind; fi
+        expected=" -lc++abi -lc++ $unwinder -lm -lc -lresolv -lpthread -ldl -lrt -lutil -lcompiler_rt"
+        ;;
     *-windows-*)
         shared=libexport.dll
         expected=' -lc++abi -lc++ -lunwind -lmingw32 -lcompiler_rt'
@@ -485,6 +490,11 @@ verbose_libraries() {
     # shellcheck disable=SC2086
     links "$target from the libraries -v names" c++ -target "$target" -shared -nostdlib $startup export.o $libraries -o "$shared"
     links "$target with that library" c++ -target "$target" import.cpp "$shared" -o import
+    case $target in
+    *-linux-gnu)
+        links "$target -nostdlib++ from -v" c++ -target "$target" -shared -nostdlib++ export.o $libraries -o again.so
+        ;;
+    esac
     case $target in
     *-linux-*) grep -aq 'libc\.so' libexport.so || fail "$target library does not name libc" ;;
     esac
@@ -758,6 +768,7 @@ for target in x86_64-linux-musl aarch64-linux-gnu; do check distributed "$target
 for target in x86_64-linux-musl aarch64-linux-gnu x86_64-windows-gnu aarch64-macos wasm32-freestanding wasm64-freestanding; do check searches "$target"; done
 for target in x86_64-linux-musl aarch64-linux-gnu x86_64-windows-gnu aarch64-macos wasm32-freestanding; do check dry_run "$target"; done
 for target in x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linux-gnu x86_64-windows-gnu aarch64-windows-gnu aarch64-macos; do check verbose_libraries "$target"; done
+for target in x86_64-linux-gnu aarch64-linux-gnu; do check verbose_libraries "$target" -static-libgcc; done
 for target in x86_64-linux-gnu aarch64-linux-musl x86_64-windows-gnu aarch64-macos; do check own_folder "$target"; done
 for target in wasm32-freestanding wasm64-freestanding; do check optimizer "$target"; done
 for target in x86_64-linux-gnu aarch64-linux-gnu x86_64-linux-musl aarch64-linux-musl x86_64-windows-gnu aarch64-windows-gnu aarch64-macos; do check unwinder_and_openmp "$target"; done
