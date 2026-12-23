@@ -145,8 +145,6 @@ bool buildCxx(const PieceContext &context, const PieceRequest &request, CacheEnt
     if (shared) {
         if (!addObjects(context, request, recipe, used, true, true, error))
             return false;
-        if (target.os == Os::Linux && !addUnwindObjects(context, target, recipe, used, true, error))
-            return false;
         std::string output = sharedName(target);
         recipe.outputs.push_back(output);
         std::vector<std::string> flags = {"-o", "@work@/" + output};

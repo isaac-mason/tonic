@@ -1,51 +1,33 @@
 #!/bin/sh
 set -eu
-test "$#" -ge 4 || exit 2
+here=$(cd "$(dirname "$0")" && pwd)
+. "$here/host.sh"
 tonic=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 runner=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
 mkdir -p "$3"
-cd "$3"
-cat > types.h <<'END'
-#include <iostream>
-#include <stdexcept>
-struct Base { virtual ~Base() = default; };
-struct Derived : Base {};
-#if defined(_WIN32) && defined(BUILD_LIBRARY)
-#define API __declspec(dllexport)
-#elif defined(_WIN32)
-#define API __declspec(dllimport)
-#else
-#define API
-#endif
-API Base *object();
-API void raise_error();
-END
-cat > library.cpp <<'END'
-#include "types.h"
-Base *object() {
-    static Derived value;
-    std::cout << "library " << std::hex;
-    return &value;
-}
-void raise_error() { throw std::runtime_error("caught"); }
-END
-cat > main.cpp <<'END'
-#include "types.h"
-int main() {
-    if (!dynamic_cast<Derived *>(object())) return 1;
-    try { raise_error(); }
-    catch (const std::runtime_error &e) {
-        std::cout << 42 << ' ' << e.what() << '\n';
-        return 0;
-    }
-    return 2;
-}
-END
-copy_piece() {
+output=$(cd "$3" && pwd)
+shift 3
+if test "$#" = 0; then
+    case $host_os in
+    linux) set -- "$host_arch-linux-gnu" "$host_arch-linux-musl" ;;
+    windows) set -- "$host_arch-windows-gnu" ;;
+    macos) set -- "$host_arch-macos" ;;
+    *) exit 1 ;;
+    esac
+fi
+piece() {
     path=$("$runner" resolve "$tonic" "$target" "$1")
-    test "$path" != "$1" && test -f "$path" || { echo "missing piece $1"; exit 1; }
     again=$("$runner" resolve "$tonic" "$target" "$1")
+    if test "$host_os" = windows; then
+        path=$(printf '%s' "$path" | tr -d '\r')
+        again=$(printf '%s' "$again" | tr -d '\r')
+    fi
+    test "$path" != "$1" && test -f "$path" || { echo "missing piece $1"; exit 1; }
     test "$again" = "$path"
+    printf '%s\n' "$path"
+}
+copy_piece() {
+    path=$(piece "$1") || { echo "$path"; exit 1; }
     cp "$path" .
 }
 link() {
@@ -54,46 +36,72 @@ link() {
 check() (
     target=$1
     echo "building $target"
-    mkdir -p "$target"
-    cd "$target"
+    mkdir -p "$output/$target"
+    cd "$output/$target"
+    src=$here/shared-cxx
+    extension=
+    dynamic=
     case $target in
     *linux*)
         copy_piece libc++_shared.so
-        readelf -d libc++_shared.so
-        rpath='-Wl,-rpath,$ORIGIN'
-        link -shared -DBUILD_LIBRARY ../library.cpp ./libc++_shared.so "$rpath" -Wl,-soname,libboundary.so -o libboundary.so
-        link -dynamic ../main.cpp ./libboundary.so ./libc++_shared.so "$rpath" -o program
-        readelf -d program
+        readelf -d libc++_shared.so > dynamic
+        grep -F 'Library soname: [libc++_shared.so]' dynamic || { echo "wrong shared soname"; exit 1; }
+        readelf --dyn-syms -W libc++_shared.so > exports
+        if grep -E ' (GLOBAL|WEAK) +DEFAULT +[0-9]+ _Unwind_' exports; then
+            echo "exported unwinder"
+            exit 1
+        fi
+        grep -E ' DEFAULT +[0-9]+ __cxa_throw$' exports || { echo "hidden exception interface"; exit 1; }
         case $target in
-        x86_64-*)
-            result=$(./program)
-            echo "$target $result"
-            test "$result" = 'library 2a caught'
-            ;;
+        *musl*) unwind=$(piece libunwind.a) ;;
+        *) grep -F 'Shared library: [libgcc_s.so.1]' dynamic || { echo "wrong glibc unwinder"; exit 1; }
+           unwind=$(piece libgcc_s.so) ;;
         esac
+        dynamic=-dynamic
+        set -- "$unwind" ./libc++_shared.so '-Wl,-rpath,$ORIGIN'
+        link -shared -DBUILD_LIBRARY "$src/library.cpp" "$@" -Wl,-soname,libboundary.so -o libboundary.so
+        link -dynamic "$src/main.cpp" ./libboundary.so "$@" -o program
+        for file in libboundary.so program; do
+            readelf -Ws "$file" > symbols
+            if grep -E ' +[0-9]+ __cxa_(throw|begin_catch)$' symbols; then
+                echo "private exception runtime in $file"
+                exit 1
+            fi
+        done
         ;;
     *macos)
         copy_piece libc++_shared.dylib
-        llvm-nm -gU libc++_shared.dylib > exports
-        llvm-objdump --macho --dylibs-used libc++_shared.dylib
-        link -shared -DBUILD_LIBRARY ../library.cpp ./libc++_shared.dylib -Wl,-install_name,@rpath/libboundary.dylib -o libboundary.dylib
-        link ../main.cpp ./libboundary.dylib ./libc++_shared.dylib -Wl,-rpath,@executable_path -o program
+        if test "$host_os" = macos; then
+            nm -gU libc++_shared.dylib > exports
+            otool -D libc++_shared.dylib > install-name
+        else
+            llvm-nm -gU libc++_shared.dylib > exports
+            llvm-objdump --macho --dylib-id libc++_shared.dylib > install-name
+        fi
+        grep -Fx '@rpath/libc++_shared.dylib' install-name || { echo "wrong shared install name"; exit 1; }
+        set -- ./libc++_shared.dylib -Wl,-rpath,@executable_path
+        link -shared -DBUILD_LIBRARY "$src/library.cpp" "$@" -Wl,-install_name,@rpath/libboundary.dylib -o libboundary.dylib
+        link "$src/main.cpp" ./libboundary.dylib "$@" -o program
         ;;
     *windows*)
+        extension=.exe
         for file in libc++.dll libunwind.dll libc++.dll.a libunwind.dll.a; do copy_piece "$file"; done
         llvm-readobj --coff-exports libc++.dll libunwind.dll > exports
-        link -shared -DBUILD_LIBRARY ../library.cpp ./libc++.dll.a ./libunwind.dll.a -Wl,--out-implib,libboundary.dll.a -o boundary.dll
-        link ../main.cpp ./libboundary.dll.a ./libc++.dll.a ./libunwind.dll.a -o program.exe
+        set -- ./libc++.dll.a ./libunwind.dll.a
+        link -shared -DBUILD_LIBRARY "$src/library.cpp" "$@" -Wl,--out-implib,libboundary.dll.a -o boundary.dll
+        link "$src/main.cpp" ./libboundary.dll.a "$@" -o program.exe
         ;;
+    *) exit 1 ;;
     esac
-    if test -f exports; then
-        grep __cxa_throw exports
-        grep -E ' _?__dynamic_cast$' exports
-        grep '4coutE' exports
-    fi
+    grep -E ' _?__cxa_throw$' exports
+    grep -E ' _?__dynamic_cast$' exports
+    grep '4coutE' exports
+    link $dynamic -DBUILD_LIBRARY "$src/main.cpp" "$src/library.cpp" "$@" -o "together$extension"
     echo "linked $target"
+    case $target in
+    "$host_arch"-"$host_os"*) "$src/run.sh" "$PWD" "$target" ;;
+    esac
 )
-shift 3
 for target in "$@"; do
     check "$target"
 done

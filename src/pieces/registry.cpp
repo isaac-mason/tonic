@@ -171,9 +171,11 @@ bool addSharedLink(const PieceContext &context, const Target &target, const std:
         if (!addPieces({"libmingw32.a"}))
             return false;
     } else if (target.libc == Libc::Musl) {
-        if (!addPieces({"libc.so"}))
+        if (!addPieces({"libunwind.a", "libc.so"}))
             return false;
     } else if (target.libc == Libc::Glibc) {
+        if (!addPieces({"libgcc_s.so"}))
+            return false;
         std::vector<std::string> stubs;
         if (!generateGlibcStubs(context.session, target, context.sysroot, context.self, "", stubs, error))
             return false;

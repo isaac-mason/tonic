@@ -19,12 +19,34 @@ bool isUnwindTarget(const Target &target) {
 
 bool providesUnwind(const PieceRequest &request) {
     return isUnwindTarget(request.target) &&
-           (request.name == "libunwind.a" || (request.target.isWindows &&
-            (request.name == "libunwind.dll" || request.name == "libunwind.dll.a")));
+           (request.name == "libunwind.a" ||
+            (request.target.libc == Libc::Glibc && request.name == "libgcc_s.so") ||
+            (request.target.isWindows && (request.name == "libunwind.dll" || request.name == "libunwind.dll.a")));
 }
 
-bool addUnwindObjects(const PieceContext &context, const Target &target, PieceRecipe &recipe,
-                      std::set<std::string> &used, bool shared, std::string &error) {
+bool buildUnwind(const PieceContext &context, const PieceRequest &request, CacheEntry &entry, std::string &error) {
+    const Target &target = request.target;
+    PieceRecipe recipe;
+    recipe.kind = "unwind-libunwind";
+    recipe.target = target.libc == Libc::Glibc ? target.name + ".2.35" : target.name;
+    recipe.sourceRoot = context.sysroot.library;
+    recipe.identity = pieceIdentity();
+
+    PieceRunnerOptions options;
+    options.tonic = context.self;
+    options.jobs = context.jobs < 1 ? 1 : context.jobs;
+    if (request.name == "libgcc_s.so") {
+        recipe.kind = "unwind-glibc-stub";
+        recipe.compiles.push_back({"@root@/pieces/unwind.S", "unwind.o", commonFlags(target, true)});
+        recipe.dependencies.push_back({"unwind.map", context.sysroot.library + "/pieces/unwind.map"});
+        recipe.commands.push_back({{"ld.lld", "-shared", "-soname", "libgcc_s.so.1", "--version-script", "@unwind.map@",
+                                    "-o", "@work@/libgcc_s.so", "@work@/obj/unwind.o"}});
+        recipe.outputs.push_back(request.name);
+        return runPiece(context.cache, recipe, options, entry, error);
+    }
+
+    bool shared = request.name != "libunwind.a";
+    std::set<std::string> used;
     std::vector<std::string> names;
     if (!readSourceList(context.sysroot.library + "/pieces/libunwind-sources.txt", names, error))
         return false;
@@ -47,7 +69,7 @@ bool addUnwindObjects(const PieceContext &context, const Target &target, PieceRe
         if (!shared)
             compile.flags.push_back("-D_LIBUNWIND_HIDE_SYMBOLS");
         compile.flags.push_back("-Wa,--noexecstack");
-        if (!shared || !target.isWindows) {
+        if (!shared) {
             compile.flags.push_back("-fvisibility=hidden");
             compile.flags.push_back("-fvisibility-inlines-hidden");
         }
@@ -57,21 +79,6 @@ bool addUnwindObjects(const PieceContext &context, const Target &target, PieceRe
         compile.flags.push_back("-nostdinc++");
         recipe.compiles.push_back(std::move(compile));
     }
-    return true;
-}
-
-bool buildUnwind(const PieceContext &context, const PieceRequest &request, CacheEntry &entry, std::string &error) {
-    const Target &target = request.target;
-    PieceRecipe recipe;
-    recipe.kind = "unwind-libunwind";
-    recipe.target = target.libc == Libc::Glibc ? target.name + ".2.35" : target.name;
-    recipe.sourceRoot = context.sysroot.library;
-    recipe.identity = pieceIdentity();
-
-    bool shared = request.name != "libunwind.a";
-    std::set<std::string> used;
-    if (!addUnwindObjects(context, target, recipe, used, shared, error))
-        return false;
     if (shared) {
         recipe.kind = "unwind-shared";
         std::vector<std::string> objects;
@@ -90,9 +97,6 @@ bool buildUnwind(const PieceContext &context, const PieceRequest &request, Cache
         recipe.outputs.push_back("libunwind.a");
     }
 
-    PieceRunnerOptions options;
-    options.tonic = context.self;
-    options.jobs = context.jobs < 1 ? 1 : context.jobs;
     return runPiece(context.cache, recipe, options, entry, error);
 }
 
