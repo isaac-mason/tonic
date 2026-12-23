@@ -6,6 +6,7 @@
 #include "pieces/registry.h"
 #include "sysroot.h"
 #include "target.h"
+#include "target_names.h"
 
 #include <algorithm>
 #include <set>
@@ -14,12 +15,8 @@
 
 namespace {
 
-bool isMuslTarget(const Target &target) {
-    return target.name == "x86_64-linux-musl" || target.name == "aarch64-linux-musl";
-}
-
 std::vector<std::string> muslFlags(const Target &target, bool optimizeThree) {
-    std::string arch = archName(target.arch);
+    std::string arch = muslArchName(target);
     std::vector<std::string> flags = {
         "-std=c99",
         "-ffreestanding",
@@ -40,13 +37,15 @@ std::vector<std::string> muslFlags(const Target &target, bool optimizeThree) {
         "-I",
         "@root@/libc/musl/include",
         "-I",
-        "@root@/libc/include/" + arch + "-linux-musl",
+        "@root@/libc/include/" + libcHeadersName(target),
         "-I",
         "@root@/libc/include/generic-musl",
         optimizeThree ? "-O3" : "-Os",
         "-Qunused-arguments",
         "-w",
     };
+    if (target.arch == Arch::Thumb || target.arch == Arch::Thumbeb)
+        flags.push_back("-mimplicit-it=always");
     return flags;
 }
 
@@ -61,6 +60,9 @@ bool selectSources(const std::string &muslRoot, const Target &target, std::vecto
             sourceDirectories.push_back("src/" + fileNameOf(entry));
     }
     sourceDirectories.push_back("src/malloc/mallocng");
+    if (usesMuslTime32(target))
+        sourceDirectories.push_back("compat/time32");
+    const std::string arch = muslArchName(target);
     std::sort(sourceDirectories.begin(), sourceDirectories.end());
 
     std::vector<std::string> baseSources;
@@ -80,23 +82,23 @@ bool selectSources(const std::string &muslRoot, const Target &target, std::vecto
         std::sort(base.begin(), base.end());
         baseSources.insert(baseSources.end(), base.begin(), base.end());
 
-        std::string archDirectory = muslRoot + "/" + directory + "/" + archName(target.arch);
+        std::string archDirectory = muslRoot + "/" + directory + "/" + arch;
         if (!llvm::sys::fs::is_directory(archDirectory))
             continue;
         std::vector<std::string> archEntries;
         if (!readDirectory(archDirectory, archEntries, error))
             return false;
-        std::vector<std::string> arch;
+        std::vector<std::string> replacements;
         for (const std::string &entry : archEntries) {
             std::string extension = llvm::sys::path::extension(entry).str();
             if (llvm::sys::fs::is_regular_file(entry) &&
                 (extension == ".c" || extension == ".s" || extension == ".S")) {
-                arch.push_back(directory + "/" + archName(target.arch) + "/" + fileNameOf(entry));
+                replacements.push_back(directory + "/" + arch + "/" + fileNameOf(entry));
                 replaced.insert(directory + "/" + llvm::sys::path::stem(entry).str());
             }
         }
-        std::sort(arch.begin(), arch.end());
-        archSources.insert(archSources.end(), arch.begin(), arch.end());
+        std::sort(replacements.begin(), replacements.end());
+        archSources.insert(archSources.end(), replacements.begin(), replacements.end());
     }
 
     for (const std::string &source : baseSources) {
@@ -178,16 +180,17 @@ bool buildMuslArchive(const PieceContext &context, const PieceRequest &request, 
 
 bool buildMuslStub(const PieceContext &context, const PieceRequest &request, CacheEntry &entry, std::string &error) {
     const Target &target = request.target;
-    std::string arch = archName(target.arch);
-    std::string family = target.arch == Arch::X86_64 ? "x86" : arch;
     PieceRecipe recipe = muslRecipe(context, request);
     PieceCompile compile;
     compile.source = "@root@/libc/musl/libc.S";
     compile.object = "libc_so.o";
     compile.flags = commonFlags(target, true);
-    compile.flags.push_back("-DPTR64");
-    compile.flags.push_back("-DARCH_" + arch);
-    compile.flags.push_back("-DFAMILY_" + family);
+    if (pointerBits(target) == 64)
+        compile.flags.push_back("-DPTR64");
+    else if (usesMuslTime32(target))
+        compile.flags.push_back("-DTIME32");
+    compile.flags.push_back("-DARCH_" + muslArchName(target));
+    compile.flags.push_back("-DFAMILY_" + muslFamilyName(target));
     recipe.compiles.push_back(std::move(compile));
     PieceCommand link;
     link.arguments = {"ld.lld", "-shared", "-soname", "libc.so", "-o", "@work@/libc.so", "@work@/obj/libc_so.o"};
@@ -199,7 +202,7 @@ bool buildMuslStub(const PieceContext &context, const PieceRequest &request, Cac
 } // namespace
 
 bool providesMusl(const PieceRequest &request) {
-    if (!isMuslTarget(request.target))
+    if (request.target.libc != Libc::Musl)
         return false;
     return request.name == "crt1.o" || request.name == "rcrt1.o" || request.name == "Scrt1.o" ||
            request.name == "libc.a" || request.name == "libc_pic.a" || request.name == "libc.so";
