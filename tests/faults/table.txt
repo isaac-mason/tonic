@@ -8,11 +8,11 @@ read-only-cache | any | tests/cache-use.sh "$tonic" | cache-use: x86_64-windows-
 cache-reuse | x86_64-linux | TONIC_LLVM_SOURCE=none tests/cache-all.sh "$tonic" "$work/out/lib" | cache: cxx-x86_64-linux-musl: built 1 and reused 0 of libunwind.a
 mingw-merged-list | any | tests/cache-mingw-imports.sh "$tonic" "$work/out/lib" | cache-mingw-imports: a missing merged-import-libs.txt is not named
 musl-hidden-files | any | TONIC_LLVM_SOURCE=none tests/cache-musl.sh "$tonic" "$work/out/lib" | ._strlen.c:1:1: error
-cache-locked-output | any | python3 -B tests/cache.py "$work/build/test-bin/cache-test" | FAIL test_pruning: pruned the output of a locked manifest
-cache-loaded-output | any | python3 -B tests/cache.py "$work/build/test-bin/cache-test" | FAIL test_runtimes_are_not_pruned: pruned libruntime.dylib
-cache-new-times | any | python3 -B tests/cache.py "$work/build/test-bin/cache-test" | FAIL test_new_times_are_recorded: the new time of an unchanged input was not recorded
-cache-pruning-time | any | python3 -B tests/cache.py "$work/build/test-bin/cache-test" | FAIL test_pruning_time: a pruning time in the future stops the pruning
-cache-rebuilt-output | any | python3 -B tests/cache.py "$work/build/test-bin/cache-test" | FAIL test_rebuild_keeps_a_current_output: a build replaced an output that another process may be reading
+cache-locked-output | any | python3 -B tests/cache.py "$work/build/test-bin/cache-test$extension" | FAIL test_pruning: pruned the output of a locked manifest
+cache-loaded-output | any | python3 -B tests/cache.py "$work/build/test-bin/cache-test$extension" | FAIL test_runtimes_are_not_pruned: pruned libruntime.dylib
+cache-new-times | any | python3 -B tests/cache.py "$work/build/test-bin/cache-test$extension" | FAIL test_new_times_are_recorded: the new time of an unchanged input was not recorded
+cache-pruning-time | any | python3 -B tests/cache.py "$work/build/test-bin/cache-test$extension" | FAIL test_pruning_time: a pruning time in the future stops the pruning
+cache-rebuilt-output | any | python3 -B tests/cache.py "$work/build/test-bin/cache-test$extension" | FAIL test_rebuild_keeps_a_current_output: a build replaced an output that another process may be reading
 cache-pruning | any | tests/cache-use.sh "$tonic" | cache-use: no pruning time was recorded
 cmake-find-packages | any | tests/cmake-checks.sh "$tonic" | x86_64-windows-gnu: tonic_prefix_FOUND is '1', expected FALSE
 cmake-macos-sdk | any | python3 -B tests/cmake-macos.py "$tonic" | aarch64-macos headers: CMake does not see that the compiler has an SDK
@@ -95,7 +95,7 @@ host-lipo | any | python3 -B tests/macos-images.py "$tonic" universal_host_lipo 
 macos-unwind-order | aarch64-macos | tests/macos-unwind.sh "$tonic" | aarch64-macos -O0 middle failed(134)
 identity-libc-sources | any | tests/piece-identity.sh "$tonic" | piece-identity: the identity does not cover every input
 identity-llvm | any | tests/piece-identity.sh "$tonic" | piece-identity: LLVM is not beside the identity of the sources
-piece-environment | any | python3 -B tests/pieces.py "$work/build/test-bin/piece-runner" | fake tonic: LINK reached a piece build
+piece-environment | any | python3 -B tests/pieces.py "$work/build/test-bin/piece-runner$extension" | fake tonic: LINK reached a piece build
 windows-gprof | any | TONIC_RUNTIMES=gprof TONIC_RUNTIMES_TARGETS=x86_64-windows-gnu tests/runtimes.sh "$tonic" "$work/runtimes" | x86_64-windows-gnu gprof failed(accepted)
 loop-detect-name | any | TONIC_RUNTIMES=loop-detect TONIC_RUNTIMES_TARGETS=x86_64-linux-musl tests/runtimes.sh "$tonic" "$work/runtimes" | x86_64-linux-musl loop-detect failed(accepted)
 missing-runtime | any | TONIC_RUNTIMES=memory TONIC_RUNTIMES_TARGETS=x86_64-linux-musl tests/runtimes.sh "$tonic" "$work/runtimes" | x86_64-linux-musl memory failed(accepted)
@@ -137,6 +137,6 @@ macos-alt-entry | aarch64-macos | tests/macos-unwind.sh "$tonic" | aarch64-macos
 asan-dll-line-tables | aarch64-macos | TONIC_ASAN_TARGETS="aarch64-macos x86_64-windows-gnu" tests/asan.sh "$tonic" "$work/asan" | libclang_rt.asan_dynamic-x86_64.dll has no line table for compiler-rt/lib/asan
 runtime-own-flags | any | TONIC_RUNTIMES=own-flags TONIC_RUNTIMES_TARGETS=aarch64-macos tests/runtimes.sh "$tonic" "$work/runtimes" | a flag of tysan alone
 windows-long-folder | windows | tests/cache-use.sh "$tonic" | cache-use: a cache folder with a long name cannot be used
-windows-cache-readers | windows | "$python" -B tests/cache.py "$work/build/test-bin/cache-test" | FAIL test_races: warm reader blocked for
-windows-piece-response | windows | "$python" -B tests/pieces.py "$work/build/test-bin/piece-runner" --tonic "$tonic" | FAIL test_response_file: piece runner failed (1)
+windows-cache-readers | windows | "$python" -B tests/cache.py "$work/build/test-bin/cache-test$extension" | FAIL test_races: warm reader blocked for
+windows-piece-response | windows | "$python" -B tests/pieces.py "$work/build/test-bin/piece-runner$extension" --tonic "$tonic" | FAIL test_response_file: piece runner failed (1)
 cmake-tool-folder | windows | tests/cmake-checks.sh "$tonic" | $native: tonic in '100% a%PATH%b' does not build a library and a resource
