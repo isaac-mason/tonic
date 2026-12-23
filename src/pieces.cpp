@@ -133,36 +133,13 @@ std::vector<std::string> collectEnvironment() {
 }
 
 std::string quoteResponseArgument(const std::string &argument) {
-    std::string out;
-#ifdef _WIN32
-    out.push_back('"');
-    size_t backslashes = 0;
-    for (char c : argument) {
-        if (c == '\\') {
-            ++backslashes;
-            continue;
-        }
-        if (c == '"') {
-            out.append(backslashes * 2 + 1, '\\');
-            out.push_back('"');
-            backslashes = 0;
-            continue;
-        }
-        out.append(backslashes, '\\');
-        backslashes = 0;
-        out.push_back(c);
-    }
-    out.append(backslashes * 2, '\\');
-    out.push_back('"');
-#else
-    out.push_back('"');
+    std::string out = "\"";
     for (char c : argument) {
         if (c == '"' || c == '\\')
             out.push_back('\\');
         out.push_back(c);
     }
     out.push_back('"');
-#endif
     return out;
 }
 
@@ -265,6 +242,8 @@ bool executeCommand(const PieceRunnerOptions &options, const std::string &workDi
         runCommand.clear();
         runCommand.push_back(options.tonic);
         runCommand.push_back(arguments[0]);
+        if (arguments[0] == "ar" || arguments[0] == "ld.lld")
+            runCommand.push_back("--rsp-quoting=posix");
         runCommand.push_back("@" + responsePath);
     }
 

@@ -138,4 +138,5 @@ asan-dll-line-tables | aarch64-macos | TONIC_ASAN_TARGETS="aarch64-macos x86_64-
 runtime-own-flags | any | TONIC_RUNTIMES=own-flags TONIC_RUNTIMES_TARGETS=aarch64-macos tests/runtimes.sh "$tonic" "$work/runtimes" | a flag of tysan alone
 windows-long-folder | windows | tests/cache-use.sh "$tonic" | cache-use: a cache folder with a long name cannot be used
 windows-cache-readers | windows | "$python" -B tests/cache.py "$work/build/test-bin/cache-test" | FAIL test_races: warm reader blocked for
+windows-piece-response | windows | "$python" -B tests/pieces.py "$work/build/test-bin/piece-runner" --tonic "$tonic" | FAIL test_response_file: piece runner failed (1)
 cmake-tool-folder | windows | tests/cmake-checks.sh "$tonic" | $native: tonic in '100% a%PATH%b' does not build a library and a resource

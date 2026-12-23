@@ -1,0 +1,50 @@
+diff --git a/src/pieces.cpp b/src/pieces.cpp
+--- a/src/pieces.cpp
++++ b/src/pieces.cpp
+@@ -133,13 +133,36 @@
+ }
+ 
+ std::string quoteResponseArgument(const std::string &argument) {
+-    std::string out = "\"";
++    std::string out;
++#ifdef _WIN32
++    out.push_back('"');
++    size_t backslashes = 0;
++    for (char c : argument) {
++        if (c == '\\') {
++            ++backslashes;
++            continue;
++        }
++        if (c == '"') {
++            out.append(backslashes * 2 + 1, '\\');
++            out.push_back('"');
++            backslashes = 0;
++            continue;
++        }
++        out.append(backslashes, '\\');
++        backslashes = 0;
++        out.push_back(c);
++    }
++    out.append(backslashes * 2, '\\');
++    out.push_back('"');
++#else
++    out.push_back('"');
+     for (char c : argument) {
+         if (c == '"' || c == '\\')
+             out.push_back('\\');
+         out.push_back(c);
+     }
+     out.push_back('"');
++#endif
+     return out;
+ }
+ 
+@@ -242,8 +265,6 @@
+         runCommand.clear();
+         runCommand.push_back(options.tonic);
+         runCommand.push_back(arguments[0]);
+-        if (arguments[0] == "ar" || arguments[0] == "ld.lld")
+-            runCommand.push_back("--rsp-quoting=posix");
+         runCommand.push_back("@" + responsePath);
+     }
+ 

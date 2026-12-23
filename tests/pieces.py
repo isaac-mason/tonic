@@ -20,7 +20,7 @@ elif args:
 FAKE_TONIC = None
 WINDOWS = os.name == "nt"
 
-FAKE_SCRIPT = r'''import os, re, sys
+FAKE_SCRIPT = r'''import os, re, sys, time
 
 if os.environ.get("SOURCE_DATE_EPOCH") != "0":
     sys.stderr.write("fake tonic: SOURCE_DATE_EPOCH is not 0\n")
@@ -40,8 +40,15 @@ args = sys.argv[2:]
 with open(sys.argv[1] + ".log", encoding="utf-8") as handle:
     log = handle.read()
 if log:
+    while True:
+        try:
+            os.mkdir(log + ".lock")
+            break
+        except OSError:
+            time.sleep(0.001)
     with open(log, "a", encoding="utf-8") as handle:
         handle.write(" ".join(args) + "\n")
+    os.rmdir(log + ".lock")
 
 def tokenize(text):
     tokens = []
@@ -52,21 +59,6 @@ def tokenize(text):
     n = len(text)
     while i < n:
         c = text[i]
-        if c == "\\" and os.name == "nt":
-            end = i
-            while end < n and text[end] == "\\":
-                end += 1
-            count = end - i
-            in_token = True
-            if end < n and text[end] == '"':
-                buf.append("\\" * (count // 2))
-                if count % 2:
-                    buf.append('"')
-                    end += 1
-            else:
-                buf.append("\\" * count)
-            i = end
-            continue
         if quote:
             if c == "\\" and i + 1 < n:
                 buf.append(text[i + 1])
@@ -103,9 +95,15 @@ def tokenize(text):
         tokens.append("".join(buf))
     return tokens
 
+posix = "--rsp-quoting=posix" in args[1:2]
+if posix:
+    del args[1]
 expanded = []
 for a in args:
     if a.startswith("@") and os.path.isfile(a[1:]):
+        if posix != (args[0] != "cc"):
+            sys.stderr.write("fake tonic: " + args[0] + " may read its response file with other quoting\n")
+            sys.exit(3)
         with open(a[1:], encoding="utf-8") as handle:
             expanded.extend(tokenize(handle.read()))
     else:
