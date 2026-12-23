@@ -1,22 +1,70 @@
 name: stage1
-
-on:
-  workflow_dispatch:
-    inputs:
-      llvm:
-        description: Build LLVM from source, or take it from the newest stage 1 run that did, on main or this branch
-        type: choice
-        options:
-          - build
-          - prebuilt
-        default: build
-
+on: workflow_dispatch
 permissions:
   contents: read
   actions: read
-
+env:
+  TONIC_LLVM: prebuilt
+  GIT_CONFIG_COUNT: 2
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: "false"
+  GIT_CONFIG_KEY_1: core.longpaths
+  GIT_CONFIG_VALUE_1: "true"
+defaults:
+  run:
+    shell: bash
 jobs:
-  build:
-    uses: ./.github/workflows/build.yml
-    with:
-      llvm: ${{ inputs.llvm }}
+  tests:
+    name: ${{ matrix.host }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { host: aarch64-macos, runner: macos-15 }
+          - { host: x86_64-macos, runner: macos-15-intel }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Stored compiler
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HOST: ${{ matrix.host }}
+        run: |
+          cmake --version
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get install -y musl ninja-build; fi
+          if [ "$RUNNER_OS" = macOS ]; then command -v ninja || brew install ninja; fi
+          ninja --version
+          python=$(command -v python3 || command -v python)
+          "$python" -B .github/scripts/provenance.py fetch 51245392302 "tonic-$HOST" dist
+          mkdir -p copies/clean/{out,test-bin} copies/cmake-darwin-rpath/{out,test-bin}
+          (cd copies/clean/out && cmake -E tar xf "../../../dist/tonic-$HOST.tar")
+          cp -R copies/clean/out/. copies/cmake-darwin-rpath/out/
+          ext=
+          if [ "$RUNNER_OS" = Windows ]; then ext=.exe; fi
+          .github/scripts/install.sh "$PWD/copies/clean/out/tonic$ext"
+        id: compiler
+      - name: CMake
+        env:
+          T: ${{ steps.compiler.outputs.tonic }}
+        run: |
+          bad=0
+          echo "tests/cmake-ar.sh $T"
+          tests/cmake-ar.sh "$T" || bad=1
+          echo "tests/cmake-checks.sh $T"
+          tests/cmake-checks.sh "$T" || bad=1
+          echo "tests/cmake-macos.py $T"
+          "$(command -v python3 || command -v python)" -B tests/cmake-macos.py "$T" || bad=1
+          exit "$bad"
+      - name: Fault
+        if: always() && steps.compiler.outcome == 'success'
+        run: |
+          work="$PWD/build/faults"
+          bad=0
+          tests/faults/run.sh --built copies "$work" cmake-darwin-rpath || bad=1
+          for log in "$work"/logs/* "$work"/clean/*; do
+            if [ -s "$log" ]; then tail -60 "$log"; fi
+          done
+          exit "$bad"

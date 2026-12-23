@@ -64,12 +64,23 @@ def example(target):
     build = work / f"example-{target}"
     source = root / "tests" / "build-systems" / "example"
     options = [] if target == "host" else [f"-DTONIC_TARGET={target}"]
+    if target == "host" and sys.platform == "darwin":
+        options.append("-DCMAKE_EXE_LINKER_FLAGS=-Wl,-rpath,@executable_path/../lib")
     run("cmake", "-G", "Ninja", "-S", source, "-B", build, f"-DCMAKE_TOOLCHAIN_FILE={root.as_posix()}/cmake/tonic.cmake",
         f"-DTONIC_EXECUTABLE={tonic}", *options)
     run("cmake", "--build", build)
     run("cmake", "--install", build, "--prefix", build / "out")
     if target == "host":
         run("ctest", "--test-dir", build, "--output-on-failure", "--no-tests=error")
+        if sys.platform == "darwin":
+            moved = work / "moved"
+            (build / "out").rename(moved)
+            shutil.rmtree(build)
+            client = moved / "bin/count_SHARED"
+            if b"@rpath/libtally_SHARED.dylib\0" not in client.read_bytes():
+                return "the installed client does not use @rpath"
+            if run(client).strip() != "too many digits: 3":
+                return "the moved client gave the wrong count"
         return ""
     library = build / "out/lib/libtally_SHARED.dylib"
     data = library.read_bytes()
@@ -93,6 +104,16 @@ def darwin(target, expected, *options):
     flags = (build / "darwin.txt").read_text()
     if flags != f"{expected} -Wl,-rpath,":
         return f"expected Darwin {expected} with rpath, got '{flags}'"
+    if "-DCMAKE_OSX_DEPLOYMENT_TARGET=13.0" in options:
+        run("cmake", "--build", build)
+        for program in ("c", "cxx"):
+            path = build / program
+            cpu = struct.unpack_from("<I", path.read_bytes(), 4)[0]
+            if cpu != (0x100000c if target.startswith("aarch64") else 0x1000007):
+                return f"{program} has the wrong CPU type {cpu:#x}"
+            found = stamp(path)
+            if not found.startswith("minimum 13.0 "):
+                return f"{program} is stamped {found}"
     return ""
 
 
@@ -119,6 +140,9 @@ def project(target, generator, way):
 (work / "main.c").write_text("#include <stdio.h>\nint main(void) { return puts(\"c\") < 0; }\n")
 (work / "main.cpp").write_text("#include <iostream>\nint main() { std::cout << \"c++\\n\"; }\n")
 (work / "CMakeLists.txt").write_text("""cmake_minimum_required(VERSION 3.24)
+if(DEFINED PROJECT_VERSION_OVERRIDE)
+    set(CMAKE_SYSTEM_VERSION "${PROJECT_VERSION_OVERRIDE}")
+endif()
 project(stamp C CXX)
 file(WRITE "${CMAKE_BINARY_DIR}/darwin.txt" "${CMAKE_SYSTEM_VERSION} ${CMAKE_SHARED_LIBRARY_RUNTIME_C_FLAG}")
 add_executable(c main.c)
@@ -129,15 +153,19 @@ try:
         target = f"{arch}-macos"
         check(f"{target} headers", lambda: finds_own_sdk(target))
         check(f"{target} program", lambda: direct(target))
+    cross = "x86_64-macos" if sys.platform == "darwin" and platform.machine() == "arm64" else "aarch64-macos"
+    check("macos.13 cross toolchain", lambda: darwin(cross + ".13", "22"))
+    check(f"{cross} toolchain default", lambda: darwin(cross, "24"))
+    check(f"{cross} user version", lambda: darwin(cross, "21.2", "-DCMAKE_SYSTEM_VERSION=21.2"))
+    check(f"{cross} project version", lambda: darwin(cross, "20.4", "-DPROJECT_VERSION_OVERRIDE=20.4"))
+    check(f"{cross} example", lambda: example(cross))
     if sys.platform.startswith("linux"):
         check("host example", lambda: example("host"))
-        check("aarch64-macos example", lambda: example("aarch64-macos"))
-        check("aarch64-macos.13 toolchain", lambda: darwin("aarch64-macos.13", "22"))
-        check("aarch64-macos toolchain", lambda: darwin("aarch64-macos", "24"))
         check("x86_64-apple-macosx10.15 toolchain", lambda: darwin("x86_64-apple-macosx10.15", "19"))
         check("arm64-apple-darwin23 toolchain", lambda: darwin("arm64-apple-darwin23", "23"))
-        check("aarch64-macos user version", lambda: darwin("aarch64-macos", "21.2", "-DCMAKE_SYSTEM_VERSION=21.2"))
     if sys.platform == "darwin":
+        check("moved macOS example", lambda: example("host"))
+        check(f"{cross} deployment target", lambda: darwin(cross, "22", "-DCMAKE_OSX_DEPLOYMENT_TARGET=13.0"))
         target = ("aarch64" if platform.machine() == "arm64" else "x86_64") + "-macos"
         version = run("cmake", "--version").splitlines()[0]
         print(version)
