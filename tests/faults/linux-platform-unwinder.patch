@@ -1,0 +1,10 @@
+diff --git a/src/command_line.cpp b/src/command_line.cpp
+--- a/src/command_line.cpp
++++ b/src/command_line.cpp
+@@ -555,5 +555,5 @@
+         return false;
+     }
+-    bool libgcc = name == "libgcc" || (name == "platform" && target.os == Os::Linux);
++    bool libgcc = name == "libgcc";
+     if (libgcc && unwinder && llvm::StringRef(unwinder->getValue()) == "libunwind") {
+         error = "--rtlib=libgcc requires --unwindlib=libgcc";
