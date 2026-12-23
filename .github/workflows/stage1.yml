@@ -2,21 +2,121 @@ name: stage1
 
 on:
   workflow_dispatch:
-    inputs:
-      llvm:
-        description: Build LLVM from source, or take it from the newest stage 1 run that did, on main or this branch
-        type: choice
-        options:
-          - build
-          - prebuilt
-        default: build
 
 permissions:
   contents: read
   actions: read
 
+env:
+  GH_TOKEN: ${{ github.token }}
+  TONIC_LLVM: prebuilt
+
 jobs:
-  build:
-    uses: ./.github/workflows/build.yml
-    with:
-      llvm: ${{ inputs.llvm }}
+  faults:
+    name: ${{ matrix.faults }}
+    strategy:
+      fail-fast: false
+      matrix:
+        faults: [code-page-name resource-full-disk, debug-folders assembler-options, link-temporary library-in-source]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build tonic
+        id: build
+        run: |
+          sudo apt-get install -y -qq ninja-build musl > /dev/null
+          echo "TONIC_JOBS=$(nproc)" >> "$GITHUB_ENV"
+          GITHUB_REF_NAME=next .github/scripts/prebuilt.sh llvm-x86_64-linux build/stage1/llvm
+          TONIC_JOBS=$(nproc) ./bootstrap
+      - name: Put each fault back
+        env:
+          FAULTS: ${{ matrix.faults }}
+        run: |
+          read -r -a faults <<< "$FAULTS"
+          tests/faults/run.sh build/stage1/out build/stage1/llvm llvm-project "$RUNNER_TEMP/faults" "${faults[@]}"
+      - name: Logs
+        if: always()
+        run: |
+          for log in "$RUNNER_TEMP"/faults/logs/* "$RUNNER_TEMP"/faults/clean/*; do
+            [ -s "$log" ] || continue
+            echo "::group::${log##*/}"
+            tail -n 60 "$log"
+            echo "::endgroup::"
+          done
+
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build tonic
+        id: build
+        run: |
+          sudo apt-get install -y -qq ninja-build musl > /dev/null
+          echo "TONIC_JOBS=$(nproc)" >> "$GITHUB_ENV"
+          GITHUB_REF_NAME=next .github/scripts/prebuilt.sh llvm-x86_64-linux build/stage1/llvm
+          TONIC_JOBS=$(nproc) ./bootstrap
+      - name: Clang's command lines
+        run: |
+          tests/bar/clang.sh x86_64-linux "" "$RUNNER_TEMP/reference"
+          python3 -B tests/upstream/commands.py build/stage1/out/tonic "$(cat "$RUNNER_TEMP/reference/path")"
+      - name: Tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          bad=0
+          tests/update-failures.sh > uf.log 2>&1 || { echo "FAILED update-failures"; tail -40 uf.log; bad=1; }
+          for t in tests/link-defaults.sh tests/driver-options.sh tests/rc.sh tests/small-disk.sh tests/driver-jobs.sh tests/frontend.sh tests/response.sh tests/cmake-checks.sh tests/cmake-ar.sh tests/determinism.sh tests/tools.sh tests/defaults.sh; do
+            echo "::group::$t"; $t build/stage1/out/tonic || { echo "FAILED $t"; bad=1; }; echo "::endgroup::"
+          done
+          for t in tests/scan-deps.py tests/unicode.py tests/compile-database.py tests/linker-wrapper.py tests/test_move.py; do python3 -B $t build/stage1/out/tonic || { echo "FAILED $t"; bad=1; }; done
+          exit $bad
+
+  cross:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build tonic for Windows
+        run: |
+          sudo apt-get install -y -qq ninja-build musl > /dev/null
+          export TONIC_JOBS=$(nproc)
+          GITHUB_REF_NAME=next .github/scripts/prebuilt.sh llvm-x86_64-linux build/stage1/llvm
+          GITHUB_REF_NAME=next .github/scripts/prebuilt.sh llvm-cross-x86_64-windows build/cross/x86_64-windows-gnu/prefix
+          ./bootstrap
+          ./cross x86_64-windows-gnu
+          tar -cf tonic-x86_64-windows.tar -C build/cross/x86_64-windows-gnu/out .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: review-tonic-x86_64-windows
+          path: tonic-x86_64-windows.tar
+
+  windows:
+    needs: cross
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      GIT_CONFIG_COUNT: 2
+      GIT_CONFIG_KEY_0: core.longpaths
+      GIT_CONFIG_VALUE_0: "true"
+      GIT_CONFIG_KEY_1: core.autocrlf
+      GIT_CONFIG_VALUE_1: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: review-tonic-x86_64-windows
+      - name: Tests
+        run: |
+          mkdir tree /d/t
+          export TMPDIR=/d/t
+          (cd tree && cmake -E tar xf ../tonic-x86_64-windows.tar)
+          bad=0
+          python review-repro/short.py tree/tonic.exe || { echo "FAILED short"; bad=1; }
+          for t in tests/rc.sh tests/driver-options.sh tests/link-defaults.sh; do
+            echo "::group::$t"; $t tree/tonic.exe || { echo "FAILED $t"; bad=1; }; echo "::endgroup::"
+          done
+          exit $bad
