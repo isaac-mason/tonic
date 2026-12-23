@@ -1,3 +1,4 @@
+#include "glibc_symbols.h"
 #include "pieces.h"
 #include "pieces/common.h"
 #include "pieces/registry.h"
@@ -62,7 +63,11 @@ std::vector<std::string> cxxFlags(const Target &target) {
 }
 
 std::string recipeTarget(const Target &target) {
-    return target.os == Os::Macos ? target.name + ".11.0" : target.name;
+    if (target.os == Os::Macos)
+        return target.name + ".11.0";
+    if (target.libc == Libc::Glibc && compareVersions(target.glibc, defaultGlibcVersion) != 0)
+        return target.name + "." + versionText(target.glibc, '.');
+    return target.name;
 }
 
 bool buildLibrary(const PieceContext &context, const PieceRequest &request, CacheEntry &entry,
@@ -83,7 +88,7 @@ bool buildLibrary(const PieceContext &context, const PieceRequest &request, Cach
         if (abi) {
             for (const char *flag : {"-D_LIBCXXABI_BUILDING_LIBRARY", "-fstrict-aliasing", "-funwind-tables", "-D_LIBCXXABI_ASSERT(expr,msg)=((void)0)"})
                 compile.flags.push_back(flag);
-            if (target.libc == Libc::Glibc)
+            if (target.libc == Libc::Glibc && compareVersions(target.glibc, {2, 18, 0}) >= 0)
                 compile.flags.push_back("-DHAVE___CXA_THREAD_ATEXIT_IMPL");
         } else {
             for (const char *flag : {"-DLIBC_NAMESPACE=__llvm_libc_common_utils", "-DLIBCXX_BUILDING_LIBCXXABI", "-D_LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER", "-faligned-allocation", "-I"}) {

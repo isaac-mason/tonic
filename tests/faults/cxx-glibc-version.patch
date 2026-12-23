@@ -1,0 +1,12 @@
+diff --git a/src/pieces/cxx.cpp b/src/pieces/cxx.cpp
+--- a/src/pieces/cxx.cpp
++++ b/src/pieces/cxx.cpp
+@@ -65,8 +65,6 @@
+ std::string recipeTarget(const Target &target) {
+     if (target.os == Os::Macos)
+         return target.name + ".11.0";
+-    if (target.libc == Libc::Glibc && compareVersions(target.glibc, defaultGlibcVersion) != 0)
+-        return target.name + "." + versionText(target.glibc, '.');
+     return target.name;
+ }
+ 

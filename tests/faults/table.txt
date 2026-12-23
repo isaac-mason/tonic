@@ -19,6 +19,7 @@ cmake-windows-processor | any | tests/cmake-checks.sh "$tonic" | x86_64-windows-
 cmake-processor-spelling | any | tests/cmake-checks.sh "$tonic" | arm64-linux-musl: CMAKE_SYSTEM_PROCESSOR is arm64
 cmake-static-checks | any | tests/cmake-checks.sh "$tonic" | x86_64-linux-musl: LINKS_UNDEFINED is '1', expected FALSE
 cmake-tool-wrappers | any | tests/cmake-checks.sh "$tonic" | x86_64-linux-musl: CMAKE_OBJCOPY is
+cmake-host-libc | x86_64-linux | tests/cmake-checks.sh "$tonic" | a program for the default target is not the one tonic cc makes, or does not run
 compile-database | any | python3 -B tests/compile-database.py "$tonic" | compile-database: host: recorded ['-xc'
 hardening-mode | x86_64-linux | TONIC_CXX_TARGETS=x86_64-linux-musl tests/cxx.sh "$tonic" "$work/cxx" | x86_64-linux-musl hardening-FAST failed(
 failed-output | any | tests/driver-jobs.sh "$tonic" | driver-jobs: x86_64-linux-musl broken compile leaves broken.o
@@ -49,6 +50,8 @@ glibc-hidden-symbols | any | tests/glibc-symbols.sh "$tonic" | glibc-symbols: x8
 glibc-version | any | tests/glibc-symbols.sh "$tonic" | glibc-symbols: aarch64-linux-gnu.2.16 was accepted with -c
 glibc-threads-header | any | tests/glibc-symbols.sh "$tonic" | glibc-symbols: x86_64-linux-gnu.2.27 accepts threads.h, which that glibc does not have
 glibc-single-threaded-header | any | tests/glibc-symbols.sh "$tonic" | glibc-symbols: x86_64-linux-gnu.2.31 accepts sys/single_threaded.h, which that glibc does not have
+cxx-glibc-version | any | tests/glibc-symbols.sh "$tonic" | glibc-symbols: x86_64-linux-gnu.2.17 does not link C++: ld.lld: error: undefined symbol: copy_file_range
+cxx-thread-atexit | any | tests/glibc-symbols.sh "$tonic" | glibc-symbols: x86_64-linux-gnu.2.17 does not link C++: ld.lld: error: undefined symbol: __cxa_thread_atexit_impl
 verbose-libraries | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-musl -v names, not -lc++abi -lc++ -lunwind -lc -lcompiler_rt
 unwind-library | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-gnu C with cleanups: ld.lld: error: undefined symbol: _Unwind_ForcedUnwind
 openmp-library | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-gnu OpenMP without its library: ld.lld: error: undefined symbol: __kmpc_fork_call

@@ -1,22 +1,35 @@
-name: stage1
-
+name: stranger fixes
 on:
   workflow_dispatch:
     inputs:
-      llvm:
-        description: Build LLVM from source, or take it from the newest stage 1 run that did, on main or this branch
-        type: choice
-        options:
-          - build
-          - prebuilt
-        default: build
-
+      hosts: { type: string, default: all }
 permissions:
   contents: read
   actions: read
-
 jobs:
-  build:
-    uses: ./.github/workflows/build.yml
-    with:
-      llvm: ${{ inputs.llvm }}
+  prove:
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - { host: x86_64-linux, runner: ubuntu-24.04, faults: cmake-host-libc }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TONIC_LLVM: prebuilt
+      HOST: ${{ matrix.host }}
+      FAULTS: ${{ matrix.faults }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get install -y ninja-build musl
+          echo "TONIC_JOBS=$(nproc)" >> "$GITHUB_ENV"
+          .github/scripts/prebuilt.sh --seed stranger/seed.json "llvm-$HOST" build/stage1/llvm
+          ./bootstrap
+      - run: |
+          read -r -a faults <<< "$FAULTS"
+          tests/faults/run.sh build/stage1/out build/stage1/llvm llvm-project "$RUNNER_TEMP/faults" "${faults[@]}"
+      - if: always()
+        run: tail -n 40 "$RUNNER_TEMP"/faults/logs/* || true
