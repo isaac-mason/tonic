@@ -39,6 +39,6 @@ int main(int argc, char **argv) {
     std::string output = "#define _XOPEN_SOURCE\n";
     for (const std::string &path : paths) output += "#include <" + path + ">\n";
     output += "int main(int argc, char **argv) {\n    return 0;\n}";
-    std::fwrite(output.data(), 1, output.size(), stdout);
+    write_output(output);
     return 0;
 }

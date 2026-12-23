@@ -499,6 +499,6 @@ int main(int argc, char **argv) {
     if (state != State::All) {
         out += "#endif\n";
     }
-    std::fwrite(out.data(), 1, out.size(), stdout);
+    write_output(out);
     return 0;
 }
