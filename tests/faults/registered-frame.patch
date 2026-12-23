@@ -1,0 +1,11 @@
+diff --git a/tools/pieces/unwind.S b/tools/pieces/unwind.S
+--- a/tools/pieces/unwind.S
++++ b/tools/pieces/unwind.S
+@@ -36,7 +36,6 @@
+ .symver \name, \name\()@@@\version
+ .endm
+ 
+-versioned __register_frame, FRAME
+ versioned __register_frame_info, FRAME
+ versioned __register_frame_info_table, FRAME
+ versioned __register_frame_table, FRAME

@@ -18,3 +18,16 @@ if nm --defined-only sanitized | grep -q ' _Unwind_Resume$'; then
     echo "thread-exit: sanitizer linked a private unwinder" >&2
     exit 1
 fi
+
+"$tonic" cc -target "$target" -O2 -fno-optimize-sibling-calls -fasynchronous-unwind-tables -c "$src/registered_frame.c" -o bridge.o
+"$tonic" objcopy --rename-section .eh_frame=registered bridge.o registered.o
+"$tonic" c++ -target "$target" -O2 registered.o "$src/registered_frame.cpp" -o registered || { echo "thread-exit: a registered frame does not link" >&2; exit 1; }
+./registered || { echo "thread-exit: no throw through a registered frame ($?)" >&2; exit 1; }
+
+exports() { readelf -W --dyn-syms "$1" | awk '$4 == "FUNC" && $7 != "UND" { print $8 }' | LC_ALL=C sort -u; }
+exports "$("$tonic" cc -target "$target" -print-file-name=libgcc_s.so)" > stub
+exports "$(gcc -print-file-name=libgcc_s.so.1)" > real
+if [ "$(wc -l < stub)" -lt 28 ] || LC_ALL=C comm -23 stub real | grep .; then
+    echo "thread-exit: the libgcc_s stub does not match the system's" >&2
+    exit 1
+fi

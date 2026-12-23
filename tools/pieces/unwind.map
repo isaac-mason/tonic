@@ -1,3 +1,5 @@
+GLIBC_2.0 {
+};
 GCC_3.0 {
     _Unwind_DeleteException;
     _Unwind_Find_FDE;
