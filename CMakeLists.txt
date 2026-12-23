@@ -189,6 +189,8 @@ if(APPLE)
 elseif(MINGW)
     # Match llvm/cmake/modules/HandleLLVMOptions.cmake for recursive templates.
     target_link_options(tonic PRIVATE "LINKER:--stack,16777216")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_link_options(tonic PRIVATE "LINKER:-z,stack-size=16777216")
 endif()
 
 llvm_map_components_to_libnames(LLVM_LIBRARIES all dlltooldriver libdriver windowsdriver)

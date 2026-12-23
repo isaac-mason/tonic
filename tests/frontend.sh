@@ -65,6 +65,41 @@ if [ "$code" -ne 1 ] || ! grep -Fq 'recursive template instantiation exceeded ma
     exit 1
 fi
 
+{
+    echo 'int g(int); int f(int x) {'
+    awk 'BEGIN { for (i = 0; i < 250; i++) print "if (g(" i ")) { x += g(x);"; for (i = 0; i < 250; i++) print "}" }'
+    echo 'return x; }'
+} > nested.c
+"$tonic" cc -target x86_64-linux-gnu -O2 -flto=thin -c nested.c -o nested.o
+code=0
+"$tonic" cc -target x86_64-linux-gnu -O2 -flto=thin -Wl,--thinlto-jobs=2 -nostdlib -shared nested.o -o nested.so || code=$?
+if [ "$code" -ne 0 ]; then
+    echo "frontend: a deep function in a ThinLTO link: exit $code" >&2
+    exit 1
+fi
+if [ "$host_os" = linux ]; then
+    stack=$("$python" -B - "$tonic" <<'EOF'
+import struct
+import sys
+
+with open(sys.argv[1], "rb") as file:
+    header = file.read(64)
+    table, = struct.unpack_from("<Q", header, 32)
+    size, count = struct.unpack_from("<2H", header, 54)
+    file.seek(table)
+    segments = file.read(size * count)
+for index in range(count):
+    segment = struct.unpack_from("<2I6Q", segments, size * index)
+    if segment[0] == 0x6474E551:
+        print(segment[6])
+EOF
+)
+    if [ "$stack" != 16777216 ]; then
+        echo "frontend: tonic asks for a stack of $stack bytes, not 16777216" >&2
+        exit 1
+    fi
+fi
+
 minimum() {
     arch=$1
     expected=$2

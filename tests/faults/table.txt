@@ -120,3 +120,4 @@ windows-arguments | windows | "$python" -B tests/unicode.py "$tonic" | unicode: 
 windows-short-folder | windows | "$python" -B tests/unicode.py "$tonic" | unicode: the short name of the working directory stays in the debug information
 windows-stack | windows | "$python" -B tests/linker-wrapper.py "$tonic" | linker-wrapper: tonic's stack:
 linker-wrapper-capitals | windows | "$python" -B tests/linker-wrapper.py "$tonic" | linker-wrapper: a name in capitals:
+linux-thread-stack | x86_64-linux | tests/frontend.sh "$tonic" | frontend: tonic asks for a stack of 0 bytes, not 16777216
