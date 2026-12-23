@@ -173,6 +173,12 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/headers"
           tar -xf "headers-artifact/headers-$TONIC_HOST.tar" -C "$RUNNER_TEMP/headers"
+      - name: Fetch the LLVM sources
+        if: matrix.part == 'test'
+        run: |
+          . ./pins
+          . tools/llvm_source.sh
+          llvm_checkout "$PWD/llvm-project" "$llvm_tag" "$llvm_commit"
       - id: test
         uses: ./.github/actions/test-host
         with:

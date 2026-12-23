@@ -48,3 +48,6 @@ Box2D | real.txt | box2d * | linux-musl linux-gnu.old macos windows-gnu |
 curl | real.txt | curl * | linux-musl linux-gnu.old macos |
 jq | real.txt | jq * | linux-musl linux-gnu.old macos |
 yaml-cpp | real.txt | yaml-cpp * | linux-musl linux-gnu.old macos windows-gnu |
+cache | cache-programs.txt | * cache | linux-musl macos windows-gnu |
+pieces with a fake compiler | cache-programs.txt | * pieces | linux-musl macos windows-gnu |
+pieces | cache-programs.txt | * pieces-tonic | linux-musl macos windows-gnu |

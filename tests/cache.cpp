@@ -1,10 +1,14 @@
 #include "cache.h"
 
+#include "llvm/Support/FileSystem.h"
+#include "llvm/Support/InitLLVM.h"
+#include "llvm/Support/MemoryBuffer.h"
+#include "llvm/Support/raw_ostream.h"
+
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <fstream>
 #include <string>
 #include <thread>
 #include <vector>
@@ -45,29 +49,28 @@ std::string join(const std::string &directory, const std::string &name) {
 }
 
 bool readText(const std::string &path, std::string &out) {
-    std::ifstream file(path, std::ios::binary);
+    auto file = llvm::MemoryBuffer::getFile(path);
     if (!file)
         return false;
-    out.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+    out = (*file)->getBuffer().str();
     return true;
 }
 
-bool writeText(const std::string &path, const std::string &contents) {
-    FILE *file = std::fopen(path.c_str(), "wb");
-    if (!file)
+bool writeText(const std::string &path, const std::string &contents, llvm::sys::fs::OpenFlags flags = llvm::sys::fs::OF_None) {
+    std::error_code ec;
+    llvm::raw_fd_ostream file(path, ec, flags);
+    if (ec)
         return false;
-    size_t written = contents.empty() ? 0 : std::fwrite(contents.data(), 1, contents.size(), file);
-    bool ok = written == contents.size() && std::fclose(file) == 0;
-    return ok;
+    file << contents;
+    file.close();
+    if (!file.has_error())
+        return true;
+    file.clear_error();
+    return false;
 }
 
 bool appendLine(const std::string &path) {
-    FILE *file = std::fopen(path.c_str(), "ab");
-    if (!file)
-        return false;
-    bool ok = std::fwrite("run\n", 1, 4, file) == 4 && std::fflush(file) == 0;
-    std::fclose(file);
-    return ok;
+    return writeText(path, "run\n", llvm::sys::fs::OF_Append);
 }
 
 bool splitAssignment(const std::string &arg, std::string &name, std::string &value) {
@@ -415,6 +418,7 @@ int commandGet(int argc, char **argv) {
 } // namespace
 
 int main(int argc, char **argv) {
+    llvm::InitLLVM init(argc, argv);
     if (argc < 2) {
         std::fprintf(stderr, "usage: cache-test <key|content-digest|get> ...\n");
         return 2;

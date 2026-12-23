@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 import os
 import shutil
-import signal
 import subprocess
 import sys
 import tempfile
 import time
 
 CACHE_TEST = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else ""
+WINDOWS = os.name == "nt"
 
 # Digests produced by a tiny reference program compiled against
 # llvm-project/third-party/siphash/include/siphash/SipHash.h. It feeds Zig's
@@ -39,7 +39,7 @@ def invoke(args, env=None, timeout=60, cwd=None):
     return subprocess.run(
         [CACHE_TEST] + args,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         env=base_env(env),
         timeout=timeout,
         cwd=cwd,
@@ -102,6 +102,38 @@ def check(condition, message):
         raise AssertionError(message)
 
 
+def mentions(text, path):
+    if WINDOWS:
+        return path.replace("\\", "/").lower() in text.replace("\\", "/").lower()
+    return path in text
+
+
+def lock(handle, exclusive=True):
+    if WINDOWS:
+        import msvcrt
+        handle.seek(0)
+        msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK if exclusive else msvcrt.LK_UNLCK, 1)
+    else:
+        import fcntl
+        fcntl.lockf(handle, fcntl.LOCK_EX if exclusive else fcntl.LOCK_UN)
+
+
+def open_removable(path):
+    if not WINDOWS:
+        return open(path, "r+b")
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+    create = ctypes.WinDLL("kernel32", use_last_error=True).CreateFileW
+    create.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    create.restype = wintypes.HANDLE
+    read_write, share_all, open_existing = 0xC0000000, 7, 3
+    handle = create(path, read_write, share_all, None, open_existing, 0, None)
+    if handle == wintypes.HANDLE(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    return os.fdopen(msvcrt.open_osfhandle(handle, os.O_RDWR | os.O_BINARY), "r+b")
+
+
 def test_fixed_vectors():
     check(run_key(["--bytes", "hello"]) == EXPECTED[("bytes", "hello")], "bytes vector")
     check(run_key(["--uint", "42"]) == EXPECTED[("uint", "42")], "uint vector")
@@ -141,7 +173,7 @@ def test_relocation():
         digest2, path2 = run_get(root2, args)
         check(digest1 == digest2, "relocation digest changed")
         check(read_count(count) == 1, "relocation rebuilt")
-        check(path2 == os.path.join(root2, "o", digest2), "relocation path")
+        check(os.path.normpath(path2) == os.path.join(root2, "o", digest2), "relocation path: %s" % path2)
         check(os.path.exists(os.path.join(path2, "out")), "relocation output after move")
 
 
@@ -186,7 +218,7 @@ def test_prefix_roots():
         manifests = [name for name in os.listdir(os.path.join(root, "h")) if name != "timestamp"]
         check(len(manifests) == 1, "prefix expected one manifest")
         data = open(os.path.join(root, "h", manifests[0]), "rb").read()
-        check(tree.encode() not in data, "manifest stored absolute prefix root")
+        check(not mentions(data.decode("utf-8", "replace"), tree), "manifest stored absolute prefix root")
 
         moved = os.path.join(temp, "moved")
         os.rename(tree, moved)
@@ -241,9 +273,9 @@ def test_prefix_roots():
         proc = invoke(["get", "--root", error_root, "--prefix", "1=" + other, "--prefixed-file", "1:" + outside] + base)
         check(proc.returncode != 0, "file outside prefix root unexpectedly succeeded")
         combined = proc.stdout + proc.stderr
-        check(outside in combined, "outside error missing file: %s" % combined)
+        check(mentions(combined, outside), "outside error missing file: %s" % combined)
         check("prefix 1" in combined, "outside error missing prefix: %s" % combined)
-        check(other in combined, "outside error missing root: %s" % combined)
+        check(mentions(combined, other), "outside error missing root: %s" % combined)
 
         proc = invoke([
             "get", "--root", error_root,
@@ -253,7 +285,7 @@ def test_prefix_roots():
         ])
         check(proc.returncode != 0, "duplicate prefix root unexpectedly succeeded")
         combined = proc.stdout + proc.stderr
-        check(other in combined and dep_moved in combined, "duplicate prefix error missing roots: %s" % combined)
+        check(mentions(combined, other) and mentions(combined, dep_moved), "duplicate prefix error missing roots: %s" % combined)
 
 
 def test_invalidation():
@@ -404,7 +436,7 @@ def test_races():
             "--count", count,
             "--sleep-ms", "300",
         ]
-        procs = [subprocess.Popen([CACHE_TEST] + args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=base_env()) for _ in range(8)]
+        procs = [subprocess.Popen([CACHE_TEST] + args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", env=base_env()) for _ in range(8)]
         results = []
         for proc in procs:
             stdout, stderr = proc.communicate(timeout=30)
@@ -425,7 +457,7 @@ def test_races():
         run_get(warm_root, warm_args)
         check(read_count(warm_count) == 1, "warm build")
         holder_args = ["get", "--root", warm_root, "--hold-ms", "1500"] + warm_args
-        holder = subprocess.Popen([CACHE_TEST] + holder_args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=base_env())
+        holder = subprocess.Popen([CACHE_TEST] + holder_args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", env=base_env())
         try:
             line = holder.stdout.readline()
             check(line.startswith("digest "), "holder did not publish result: %r" % line)
@@ -451,12 +483,12 @@ def test_races():
             "--count", kill_count,
             "--sleep-ms", "5000",
         ]
-        writer = subprocess.Popen([CACHE_TEST] + kill_args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=base_env())
+        writer = subprocess.Popen([CACHE_TEST] + kill_args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", env=base_env())
         deadline = time.monotonic() + 10
         while read_count(kill_count) == 0 and time.monotonic() < deadline:
             time.sleep(0.01)
         check(read_count(kill_count) == 1, "before-rename writer never started builder")
-        writer.send_signal(signal.SIGKILL)
+        writer.kill()
         writer.wait(timeout=10)
         repair_args = [
             "--bytes", "kill-before",
@@ -480,19 +512,19 @@ def test_races():
             "get", "--root", after_root,
             "--bytes", "kill-after",
             "--count", after_count,
-            "--many-outputs", "30000",
-            "--output-name-length", "220",
+            "--many-outputs", "5000" if WINDOWS else "30000",
+            "--output-name-length", "100" if WINDOWS else "220",
         ]
         killed_after = False
         for attempt in range(3):
             shutil.rmtree(after_root, ignore_errors=True)
             if os.path.exists(after_count):
                 os.remove(after_count)
-            writer = subprocess.Popen([CACHE_TEST] + after_write_args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=base_env())
+            writer = subprocess.Popen([CACHE_TEST] + after_write_args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", env=base_env())
             while writer.poll() is None and not os.path.exists(output_dir):
                 pass
             if writer.poll() is None:
-                writer.send_signal(signal.SIGKILL)
+                writer.kill()
                 writer.wait(timeout=10)
                 killed_after = True
                 break
@@ -517,8 +549,11 @@ def test_races():
 def test_unwritable_root():
     with tempfile.TemporaryDirectory() as temp:
         locked = os.path.join(temp, "locked")
-        os.mkdir(locked)
-        os.chmod(locked, 0o555)
+        if WINDOWS:
+            open(locked, "wb").close()
+        else:
+            os.mkdir(locked)
+            os.chmod(locked, 0o555)
         cache_root = os.path.join(locked, "tonic-cache")
         count = os.path.join(temp, "count")
         try:
@@ -532,7 +567,7 @@ def test_unwritable_root():
         check(proc.returncode != 0, "unwritable root unexpectedly succeeded")
         combined = (proc.stdout + proc.stderr).lower()
         check("create directory" in combined, "unwritable error missing operation: %s" % combined)
-        check(cache_root.lower() in combined, "unwritable error missing path: %s" % combined)
+        check(mentions(combined, cache_root.lower()), "unwritable error missing path: %s" % combined)
         check("tonic_global_cache_dir" in combined, "unwritable error missing variable: %s" % combined)
         check(not os.path.exists(count), "unwritable root built something")
 
@@ -543,7 +578,7 @@ def test_unwritable_root():
         proc = subprocess.run(
             [CACHE_TEST, "get", "--bytes", "missing-base", "--write", "out=no", "--output", "out"],
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             env=env,
             timeout=30,
         )
@@ -558,10 +593,25 @@ def age(path, days):
 
 
 def make_writable(root, writable):
+    if WINDOWS:
+        everyone = "*S-1-1-0"
+        rule = ["/remove:d", everyone] if writable else ["/deny", everyone + ":(OI)(CI)(WD,AD,WEA,WA,DC,DE)"]
+        subprocess.run(["icacls", root, *rule], check=True, stdout=subprocess.DEVNULL)
+        return
     for directory, _, names in os.walk(root):
         os.chmod(directory, 0o755 if writable else 0o555)
         for name in names:
             os.chmod(os.path.join(directory, name), 0o644 if writable else 0o444)
+
+
+def can_write(directory):
+    probe = os.path.join(directory, "probe")
+    try:
+        open(probe, "xb").close()
+    except OSError:
+        return False
+    os.remove(probe)
+    return True
 
 
 def test_read_only_cache():
@@ -577,12 +627,13 @@ def test_read_only_cache():
         make_writable(root, False)
         try:
             check(run_get(root, args)[0] == digest and read_count(count) == 1, "read-only hit")
-            if os.access(os.path.join(root, "h"), os.W_OK):
+            if can_write(os.path.join(root, "h")):
+                check(not WINDOWS, "this folder still takes new files")
                 return
             readers = [
                 subprocess.Popen(
                     get_args(root, args + ["--hold-ms", "300"]),
-                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=base_env(),
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", env=base_env(),
                 )
                 for _ in range(4)
             ]
@@ -594,7 +645,7 @@ def test_read_only_cache():
             for extra in (args, ["--bytes", "absent"] + args):
                 proc = invoke(["get", "--root", root] + extra)
                 check(proc.returncode == 1, "read-only miss succeeded")
-                check(os.path.join(root, "h") in proc.stderr and "for writing" in proc.stderr,
+                check(mentions(proc.stderr, os.path.join(root, "h")) and "for writing" in proc.stderr,
                       "read-only miss error: %s" % proc.stderr)
             check(read_count(count) == 1, "read-only miss ran the builder")
         finally:
@@ -644,19 +695,18 @@ def test_pruning():
         run_get(root, used)
         check(set(outputs()) >= {first, second}, "pruned again before a week had passed")
         age(stamp, 8)
-        if os.name == "posix":
-            import fcntl
-            locked_names = [name for name in manifests() if name not in used_manifest]
-            before = outputs()
-            locked = [open(os.path.join(root, "h", name), "r+b") for name in locked_names]
-            for handle in locked:
-                fcntl.lockf(handle, fcntl.LOCK_EX)
-            run_get(root, used)
-            for handle in locked:
-                handle.close()
-            check(set(locked_names) <= set(manifests()), "pruned a locked manifest")
-            check(outputs() == before, "pruned the output of a locked manifest")
-            age(stamp, 8)
+        locked_names = [name for name in manifests() if name not in used_manifest]
+        before = outputs()
+        locked = [open_removable(os.path.join(root, "h", name)) for name in locked_names]
+        for handle in locked:
+            lock(handle)
+        run_get(root, used)
+        for handle in locked:
+            lock(handle, False)
+            handle.close()
+        check(set(locked_names) <= set(manifests()), "pruned a locked manifest")
+        check(outputs() == before, "pruned the output of a locked manifest")
+        age(stamp, 8)
         run_get(root, used)
         check(manifests() == used_manifest, "manifests after pruning: %s" % manifests())
         check(outputs() == [used_digest], "outputs after pruning: %s" % outputs())
@@ -744,9 +794,6 @@ def test_new_times_are_recorded():
 
 
 def test_manifest_replaced_while_waiting():
-    if os.name != "posix":
-        return
-    import fcntl
     with tempfile.TemporaryDirectory() as temp:
         root = os.path.join(temp, "cache")
         count = os.path.join(temp, "count")
@@ -754,13 +801,14 @@ def test_manifest_replaced_while_waiting():
         run_get(root, args)
         directory = os.path.join(root, "h")
         manifest = os.path.join(directory, [name for name in os.listdir(directory) if name != "timestamp"][0])
-        with open(manifest, "r+b") as held:
-            fcntl.lockf(held, fcntl.LOCK_EX)
+        with open_removable(manifest) as held:
+            lock(held)
             waiter = subprocess.Popen(
-                get_args(root, args), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=base_env())
+                get_args(root, args), stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", env=base_env())
             time.sleep(0.5)
             check(waiter.poll() is None, "waiter did not wait")
             os.remove(manifest)
+            lock(held, False)
         stdout, stderr = waiter.communicate(timeout=30)
         check(waiter.returncode == 0, "waiter failed: %s" % stderr)
         check(read_count(count) == 2, "waiter used a removed manifest")

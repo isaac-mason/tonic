@@ -57,8 +57,8 @@ all | test | features) ;;
     ;;
 esac
 case $stage in
-stage1) test_phases="cmake-ar cache programs run-programs cxx rc pieces upstream-driver ubsan" ;;
-stage2) test_phases="plugin update programs run-programs ubsan asan tsan bar" ;;
+stage1) test_phases="cmake-ar cache cache-programs programs run-programs cxx rc pieces upstream-driver ubsan" ;;
+stage2) test_phases="plugin update cache-programs programs run-programs ubsan asan tsan bar" ;;
 esac
 failed_phases=
 
@@ -184,6 +184,10 @@ phase_cache() {
     check tests/cache-use.sh "$tonic"
     check tests/cache-faults.sh "$tonic"
     check tests/small-disk.sh "$tonic"
+}
+
+phase_cache_programs() {
+    tests/cache-programs.sh "$tonic" "$root/llvm-project" "$work/upstream-tools" | tee "$results/cache-programs.txt"
 }
 
 phase_build_systems() {
@@ -325,6 +329,7 @@ run_phase frontend phase_frontend
 run_phase cmake-ar phase_cmake_ar
 run_phase build-systems phase_build_systems
 run_phase cache phase_cache
+run_phase cache-programs phase_cache_programs
 run_phase determinism phase_determinism
 run_phase programs phase_programs
 run_phase run-programs phase_run_programs

@@ -75,7 +75,7 @@ jobs:
         run: |
           .github/scripts/prebuilt.sh "llvm-${{ matrix.host }}" build/stage1/llvm
           ./bootstrap
-      - name: Test the cache with a fake compiler and changed inputs
+      - name: Test the cache with changed inputs
         run: tests/pieces-all.sh build/stage1
       - name: Check the runtime of the training compiler
         run: tests/profile-runtime.sh build/stage1/out/tonic llvm-project

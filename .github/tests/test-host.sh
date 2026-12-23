@@ -82,6 +82,10 @@ write_stub tests/piece-identity.sh <<'EOF'
 echo "cache $*" >> "$TEST_LOG"
 [ "${PHASE_FAIL:-}" != cache ] || exit 1
 EOF
+write_stub tests/cache-programs.sh <<'EOF'
+echo "cache-programs $*" >> "$TEST_LOG"
+[ "${PHASE_FAIL:-}" != cache-programs ] || exit 1
+EOF
 write_stub tests/build-systems/run.sh <<'EOF'
 echo "build-systems $*" >> "$TEST_LOG"
 echo "${TONIC_HOST:-} ${TONIC_BUILD_SYSTEMS:-} ${TONIC_BUILD_SYSTEMS_REQUIRED:-}" >> "$TEST_LOG.systems"
@@ -227,11 +231,11 @@ sequence_for() {
     local host=$1 compare=$2 strict=$3 clang_id=$4 out="install version"
     case $host in *-macos) out="$out plugin" ;; esac
     if [ -n "$clang_id" ]; then
-        out="$out update frontend cmake-ar build-systems cache determinism programs run-programs cxx rc ubsan asan tsan runtimes"
+        out="$out update frontend cmake-ar build-systems cache cache-programs determinism programs run-programs cxx rc ubsan asan tsan runtimes"
         if [ "$compare" = 1 ]; then out="$out control"; fi
         out="$out real reference commands bar"
     else
-        out="$out frontend cmake-ar build-systems cache determinism programs run-programs cxx rc ubsan asan tsan runtimes"
+        out="$out frontend cmake-ar build-systems cache cache-programs determinism programs run-programs cxx rc ubsan asan tsan runtimes"
         if [ "$compare" = 1 ]; then out="$out control"; fi
         out="$out real"
     fi
@@ -418,7 +422,7 @@ status=0
 expect_eq "$(log_phases "$CASE_DIR/log")" "version" "missing Mac headers stops before plugin"
 echo "ok: missing unpacked Mac headers stops before plugin"
 
-for phase in install version plugin update frontend cmake-ar build-systems cache determinism programs run-programs cxx rc ubsan asan tsan runtimes control real reference commands bar; do
+for phase in install version plugin update frontend cmake-ar build-systems cache cache-programs determinism programs run-programs cxx rc ubsan asan tsan runtimes control real reference commands bar; do
     host=x86_64-linux
     if [ "$phase" = plugin ]; then host=aarch64-macos; fi
     start_case "$host" "$phase" 1 0 123

@@ -86,7 +86,7 @@ jobs:
       - name: Report
         if: always() && steps.fetch.outcome == 'success'
         run: |
-          for name in build-systems determinism programs program-runs ubsan asan tsan runtimes real; do
+          for name in build-systems cache-programs determinism programs program-runs ubsan asan tsan runtimes real; do
             [ -f "results/$name.txt" ] || continue
             printf '### %s %s\n```\n' "${{ inputs.host }}" "$name" >> "$GITHUB_STEP_SUMMARY"
             cat "results/$name.txt" >> "$GITHUB_STEP_SUMMARY"

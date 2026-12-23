@@ -18,10 +18,9 @@ elif args:
     sys.exit(2)
 
 FAKE_TONIC = None
+WINDOWS = os.name == "nt"
 
-FAKE_SCRIPT = r'''#!/bin/sh
-exec python3 -B - "$0" "$@" <<'PY'
-import os, re, sys
+FAKE_SCRIPT = r'''import os, re, sys
 
 if os.environ.get("SOURCE_DATE_EPOCH") != "0":
     sys.stderr.write("fake tonic: SOURCE_DATE_EPOCH is not 0\n")
@@ -33,7 +32,7 @@ for name in ("LINK", "_LINK_", "LLD_VERSION", "SYM64_THRESHOLD", "MACOSX_DEPLOYM
         sys.stderr.write("fake tonic: " + name + " reached a piece build\n")
         sys.exit(3)
 
-if os.environ.get("LD_LIBRARY_PATH") != "/tonic-libraries":
+if os.name != "nt" and os.environ.get("LD_LIBRARY_PATH") != "/tonic-libraries":
     sys.stderr.write("fake tonic: LD_LIBRARY_PATH did not reach a piece build\n")
     sys.exit(3)
 
@@ -53,6 +52,21 @@ def tokenize(text):
     n = len(text)
     while i < n:
         c = text[i]
+        if c == "\\" and os.name == "nt":
+            end = i
+            while end < n and text[end] == "\\":
+                end += 1
+            count = end - i
+            in_token = True
+            if end < n and text[end] == '"':
+                buf.append("\\" * (count // 2))
+                if count % 2:
+                    buf.append('"')
+                    end += 1
+            else:
+                buf.append("\\" * count)
+            i = end
+            continue
         if quote:
             if c == "\\" and i + 1 < n:
                 buf.append(text[i + 1])
@@ -153,7 +167,7 @@ if cmd == "cc":
         parent = os.path.dirname(dep)
         if parent:
             os.makedirs(parent, exist_ok=True)
-        with open(dep, "w", encoding="utf-8") as handle:
+        with open(dep, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(target + ": " + " ".join('"' + p + '"' for p in prereqs) + "\n")
     sys.exit(0)
 
@@ -177,7 +191,6 @@ if cmd == "ar":
 
 sys.stderr.write("fake tonic: unknown command " + cmd + "\n")
 sys.exit(2)
-PY
 '''
 
 
@@ -264,7 +277,7 @@ def invoke_recipe(cache_root, source_root, recipe, jobs=1, command_limit=0, log=
     return subprocess.run(
         [PIECE_RUNNER] + recipe_args(cache_root, source_root, recipe, jobs, command_limit),
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         env=env,
         timeout=180,
     )
@@ -315,17 +328,22 @@ def expect_hit(cache_root, source_root, recipe, log=None, jobs=1, command_limit=
     return result
 
 
+def mentions(text, path):
+    if WINDOWS:
+        return path.replace("\\", "/").lower() in text.replace("\\", "/").lower()
+    return path in text
+
+
 def has_weird(path):
     return " " in path and any(ord(c) > 127 for c in path)
 
 
 def archive_members(path):
     if REAL_TONIC:
-        ar = shutil.which("ar") or "/usr/bin/ar"
-        proc = subprocess.run([ar, "t", path], capture_output=True, text=True, timeout=60)
+        proc = subprocess.run([REAL_TONIC, "ar", "t", path], capture_output=True, encoding="utf-8", timeout=60)
         check(proc.returncode == 0, "ar t failed: %s" % proc.stderr)
         return [line.strip() for line in proc.stdout.splitlines()
-                if line.strip() and not line.strip().startswith("__.SYMDEF")]
+                if line.strip()]
     with open(path, "rb") as handle:
         data = handle.read()
     members = []
@@ -568,7 +586,7 @@ def test_object_names():
     proc = subprocess.run(
         [PIECE_RUNNER, "object-name", "a/x.c", "b/X.c", "c/x.c"],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         timeout=60,
     )
     check(proc.returncode == 0, "object-name failed: %s" % proc.stderr)
@@ -594,7 +612,7 @@ def test_source_outside_root():
         proc = invoke_recipe(cache_root, source_root, recipe, log=log)
         check(proc.returncode != 0, "source outside sourceRoot unexpectedly succeeded")
         combined = proc.stdout + proc.stderr
-        check(outside in combined, "outside-root error missing source path: %s" % combined)
+        check(mentions(combined, outside), "outside-root error missing source path: %s" % combined)
         if log is not None:
             check(read_count(log) == 0, "outside-root error ran a compile")
         output_dir = os.path.join(cache_root, "o")
@@ -633,11 +651,10 @@ def test_c_and_assembly_archive():
         check(archive_members(archive) == ["asm_unit.o", "c_unit.o"],
               "archive members wrong: %r" % archive_members(archive))
         if REAL_TONIC:
-            nm = shutil.which("nm") or "/usr/bin/nm"
-            nm_proc = subprocess.run([nm, archive], capture_output=True, text=True, timeout=60)
-            check(nm_proc.returncode == 0, "nm failed: %s" % nm_proc.stderr)
-            check("c_unit" in nm_proc.stdout, "nm missing c_unit: %s" % nm_proc.stdout)
-            check("asm_unit" in nm_proc.stdout, "nm missing asm_unit: %s" % nm_proc.stdout)
+            with open(archive, "rb") as handle:
+                data = handle.read()
+            for name in ("c_unit", "asm_unit"):
+                check((prefix + name).encode() + b"\0" in data, "the archive does not name %s" % name)
 
 
 def test_nested_outputs():
@@ -669,7 +686,7 @@ def test_nested_outputs():
             proc = subprocess.run(
                 [PIECE_RUNNER] + recipe_args(cache_root, source_root, bad_recipe, 1, 0),
                 capture_output=True,
-                text=True,
+                encoding="utf-8",
                 timeout=60,
                 env=base_env(),
             )
@@ -700,10 +717,11 @@ def main():
     with tempfile.TemporaryDirectory() as fake_temp:
         fake_dir = os.path.join(fake_temp, "fake tonic café 文")
         os.makedirs(fake_dir)
-        FAKE_TONIC = os.path.join(fake_dir, "tonic")
-        with open(FAKE_TONIC, "w", encoding="utf-8") as handle:
-            handle.write(FAKE_SCRIPT)
-        os.chmod(FAKE_TONIC, 0o755)
+        FAKE_TONIC = os.path.join(fake_dir, "tonic.exe" if WINDOWS else "tonic")
+        shutil.copy(PIECE_RUNNER, FAKE_TONIC)
+        for extension, text in ((".py", FAKE_SCRIPT), (".python", sys.executable)):
+            with open(FAKE_TONIC + extension, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(text)
         failed = 0
         for test in TESTS:
             started = time.monotonic()

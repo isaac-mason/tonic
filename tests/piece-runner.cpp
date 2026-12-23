@@ -1,5 +1,9 @@
 #include "pieces.h"
 
+#include "llvm/Support/InitLLVM.h"
+#include "llvm/Support/MemoryBuffer.h"
+#include "llvm/Support/Program.h"
+
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -159,9 +163,27 @@ int commandRun(int argc, char **argv) {
     return 0;
 }
 
+int commandFakeTonic(int argc, char **argv) {
+    const std::string script = std::string(argv[0]) + ".py";
+    auto python = llvm::MemoryBuffer::getFile(std::string(argv[0]) + ".python");
+    if (!python) {
+        std::fprintf(stderr, "piece-runner: %s has no .python beside it\n", argv[0]);
+        return 2;
+    }
+    const llvm::StringRef interpreter = (*python)->getBuffer();
+    std::vector<llvm::StringRef> arguments = {interpreter, "-B", script};
+    arguments.insert(arguments.end(), argv, argv + argc);
+    std::string error;
+    int status = llvm::sys::ExecuteAndWait(interpreter, arguments, std::nullopt, {}, 0, 0, &error);
+    if (!error.empty())
+        std::fprintf(stderr, "piece-runner: %s\n", error.c_str());
+    return status < 0 ? 2 : status;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
+    llvm::InitLLVM init(argc, argv);
     if (argc < 2)
         return usage();
     std::string command = argv[1];
@@ -169,5 +191,7 @@ int main(int argc, char **argv) {
         return commandRun(argc - 2, argv + 2);
     if (command == "object-name")
         return commandObjectName(argc - 2, argv + 2);
+    if (command == "cc" || command == "ar")
+        return commandFakeTonic(argc, argv);
     return usage();
 }
