@@ -86,7 +86,7 @@ unwind-pic | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux
 own-library | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-musl own -lutil:
 distributed-thinlto | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-musl distributed ThinLTO:
 linker-library-folder | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-musl -Xlinker -L -Xlinker own -lutil:
-linker-library-name | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-musl -Xlinker -l:
+linker-library-name | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-windows-gnu -Xlinker -l: lld: error: unable to find library
 windows-library-names | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-windows-gnu C library by name: lld: error: unable to find library
 compiler-runtime-path | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-musl -print-libgcc-file-name names libgcc.a
 library-paths | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-musl -print-file-name=libc.a names libc.a
