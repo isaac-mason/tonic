@@ -86,6 +86,7 @@ def fixture(root):
         write("update.log", "".join(f"ok: {c}\n" for c in "llvm glibc musl mingw linux macos zlib zstd sqlite box2d".split()))
         write("update.exit", "0")
         write("update.json", json.dumps(dict(run="123", attempt="1", sha=COMMIT, host=host, compiler=GOOD)))
+        write("features.json", json.dumps(dict(attempt="1", compiler=GOOD)))
         if host.endswith("macos"):
             label = f"Source {PIN['llvm_commit']}, clang/cmake/caches/Release.cmake, ThinLTO + PGO, build 1"
         elif host == "x86_64-windows":
@@ -101,7 +102,7 @@ def fixture(root):
         write("baseline.txt", label)
     jobs = []
     history = [dict(name=f"{host} / {step}", started_at="2026-01-01T12:00:00Z", conclusion="success")
-               for host in HOSTS for step in ("build (a, b, c)", "package", "test")]
+               for host in HOSTS for step in ("build (a, b, c)", "package", "test", "features")]
     for job_id, host in enumerate(HOSTS):
         builder = BUILDERS[host]
         step = dict(name=f"Cross-compile for {host}", conclusion="success",
@@ -253,8 +254,10 @@ esac
 def attempts_fixture(root):
     # The jobs of stage 2 run 51127370940, where only aarch64-linux was built again.
     history = json.loads((HERE / "attempts.json").read_text())
+    for jobs in history:
+        jobs += [dict(job, name=job["name"].replace("/ test", "/ features")) for job in jobs if job["name"].endswith("/ test")]
     run_file = root / "run.json"
-    files = [run_file, *(root / f"results-{host}" / name for host in HOSTS for name in ("build.json", "update.json"))]
+    files = [run_file, *(root / f"results-{host}" / name for host in HOSTS for name in ("build.json", "update.json", "features.json"))]
     saved = {path: path.read_text() for path in files}
 
     def set_attempt(host, name, attempt):
@@ -267,6 +270,7 @@ def attempts_fixture(root):
             newest = 2 if host == "aarch64-linux" else 1
             set_attempt(host, "build.json", newest)
             set_attempt(host, "update.json", str(newest))
+            set_attempt(host, "features.json", str(newest))
         for host, name, attempt in moved:
             set_attempt(host, name, attempt)
 
@@ -280,11 +284,11 @@ def attempts_fixture(root):
     try:
         write(history)
         output = check(root)
-        assert "| Attempt of the build / package / tests | 1 / 1 / 1 | 1 / 1 / 1 | 2 / 2 / 2 | 1 / 1 / 1 |" in output, output
+        assert "| Attempt of the build / package / tests / features | 1 / 1 / 1 / 1 | 1 / 1 / 1 / 1 | 2 / 2 / 2 / 2 | 1 / 1 / 1 / 1 |" in output, output
         assert "- aarch64-linux / build: failure in attempt 1, success in attempt 2\n" in output, output
         assert "- compare: failure in attempt 1, failure in attempt 2\n" in output and "- x86_64-linux" not in output, output
         write(again("test"), [("x86_64-linux", "update.json", "3")])
-        assert "| 1 / 1 / 3 |" in check(root)
+        assert "| 1 / 1 / 3 / 1 |" in check(root)
         failed = again("test", "failure")
         passed = copy.deepcopy(failed[-1])
         for job in passed:
@@ -298,6 +302,9 @@ def attempts_fixture(root):
                 (history, [("aarch64-linux", "update.json", "1")], "the results are of attempt 1, and the newest tests are of attempt 2"),
                 (again("test"), [], "the results are of attempt 1, and the newest tests are of attempt 3"),
                 (again("test", "failure"), [], "the newest test job, of attempt 3, is 'failure'"),
+                (history, [("aarch64-linux", "features.json", "1")],
+                 "the results are of attempt 1, and the newest features are of attempt 2"),
+                (again("features", "failure"), [], "the newest features job, of attempt 3, is 'failure'"),
                 (again("build"), [], "the package of attempt 1 is older than the build of attempt 3"),
                 (again("build", "cancelled"), [], "the newest build job, of attempt 3, is 'cancelled'"),
                 (again("package"), [("x86_64-linux", "build.json", 3)],

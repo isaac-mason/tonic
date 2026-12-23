@@ -11,6 +11,7 @@ mkdir -p "$stub/.github/scripts" "$stub/tests/bar" "$stub/tests/real" "$stub/tes
 stub=$(cd "$stub" && pwd)
 cp "$repo/.github/scripts/test-host.sh" "$stub/.github/scripts/test-host.sh"
 chmod +x "$stub/.github/scripts/test-host.sh"
+cp "$repo/tests/host.sh" "$stub/tests/host.sh"
 : > "$stub/tonic"
 chmod +x "$stub/tonic"
 printf 'archive\n' > "$stub/archive.tar"
@@ -268,6 +269,7 @@ start_case() {
     export TEST_LOG=$CASE_DIR/log
     export TONIC_STAGE=stage2
     export TONIC_KEEP_GOING=0
+    export TONIC_PART=all
     export PHASE_FAIL=$phase_fail
     export UPDATE_LOG=$CASE_DIR/updates
     export ROOT=$stub
@@ -488,6 +490,36 @@ run_scripts x86_64-macos stage1 ""
 expect_eq "$status" 0 "stage 1 scripts on an Intel Mac"
 expect_eq "$(sort "$SCRIPT_LOG")" "$(scripts_except bin/sudo tests/plugin.sh $driver_scripts)" "stage 1 scripts on an Intel Mac"
 echo "ok: every script runs once"
+
+for host in aarch64-macos x86_64-macos x86_64-linux aarch64-windows; do
+    for setup in "stage1 0 " "stage2 1 123"; do
+        read -r stage compare clang_id <<< "$setup"
+        phases=
+        for part in all test features; do
+            start_case "$host" "" "$compare" 1 "$clang_id"
+            export TONIC_MSYS2_BASH=$stub/bin/msys2 TONIC_STAGE=$stage TONIC_PART=$part TONIC_KEEP_GOING=1 GITHUB_RUN_ATTEMPT=3
+            execute_case > /dev/null || fail "$part of $host $stage failed"
+            ran=$(python3 -c 'import json, sys; print(*json.load(open(sys.argv[1])))' "$CASE_DIR/results/durations.json")
+            case $part in
+            all) whole=$ran ;;
+            *) phases="$phases ${ran#install version}" ;;
+            esac
+            if [ "$part $stage" = "features stage2" ]; then
+                expect_eq "$(cat "$CASE_DIR/results/features.json")" \
+                    "{\"attempt\": \"3\", \"compiler\": \"$(. "$repo/tests/host.sh" && digest "$stub/tonic")\"}" "evidence of $host features"
+            else
+                [ ! -e "$CASE_DIR/results/features.json" ] || fail "$part of $host $stage claims to be the features"
+            fi
+        done
+        expect_eq "$(printf '%s\n' $phases | sort)" "$(printf '%s\n' ${whole#install version} | sort)" "the parts of $host $stage"
+    done
+done
+start_case x86_64-linux "" 0 1 123
+export TONIC_PART=tests
+status=0
+execute_case 2> /dev/null || status=$?
+expect_eq "$status $(cat "$CASE_DIR/log")" "2 " "an unknown part"
+echo "ok: the two parts of a host run every phase of the whole once"
 
 running=
 for script in $scripts; do

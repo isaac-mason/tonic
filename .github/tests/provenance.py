@@ -300,8 +300,8 @@ class Release(Fixture):
         self.runs = {"9001": {"id": 9001, "path": STAGE2, "head_sha": self.sha, "status": "completed", "conclusion": "success",
                               "run_attempt": 1},
                      "77": {"id": 77, "path": STAGE1, "head_sha": self.sha, "status": "completed", "conclusion": "success"}}
-        self.jobs = {"9001": {f"{host} / {job}": "success" for host in HOSTS for job in ("build", "package", "test")},
-                     "77": {f"build / machine / {host} / test": "success" for host in HOSTS}}
+        self.jobs = {"9001": {f"{host} / {job}": "success" for host in HOSTS for job in ("build", "package", "test", "features")},
+                     "77": {f"build / machine / {host} / {part}": "success" for host in HOSTS for part in ("test", "features")}}
         self.jobs["9001"]["compare"] = self.jobs["77"]["build / compare / compare"] = "success"
         self.jobs["77"]["build / machine / windows-pieces"] = "skipped"
         self.manifests = {}
@@ -309,9 +309,9 @@ class Release(Fixture):
             builder = "aarch64-macos" if host == "x86_64-macos" else host
             self.manifests[host] = {
                 "id": 9001, "path": STAGE2, "head_sha": self.sha, "attempt": 1, "builder": builder, "host": host,
-                "seed": {"run_id": 77, "head_sha": self.sha, "inputs": "c" * 64,
+                "compiler": "d" * 64, "seed": {"run_id": 77, "head_sha": self.sha, "inputs": "c" * 64,
                          "artifacts": {f"tonic-{builder}": A, BUILT_LLVM[builder]: B}}}
-        self.starts, self.tested, self.results = [{}], {}, {}
+        self.starts, self.tested, self.results, self.features = [{}], {}, {}, {}
 
     def release(self):
         self.runs["9001"]["run_attempt"] = len(self.starts)
@@ -338,6 +338,9 @@ class Release(Fixture):
             path.mkdir(parents=True)
             (path / "build.json").write_text(json.dumps(self.results.get(host, data)))
             (path / "update.json").write_text(json.dumps({"attempt": self.tested.get(host, "1")}))
+            path = results / f"results-{host}-features"
+            path.mkdir()
+            (path / "features.json").write_text(json.dumps({"attempt": "1", "compiler": "d" * 64} | self.features.get(host, {})))
         return self.python("provenance.py", "verify-release", "9001", packages, results, GREEN="1")
 
     def change(self, data, key, value, message):
@@ -377,7 +380,7 @@ class Release(Fixture):
 
     def test_refuses_a_run_that_lost_a_test_or_the_comparison(self):
         for run, jobs in self.jobs.items():
-            for name in [name for name in jobs if re.search("(test|compare)$", name)]:
+            for name in [name for name in jobs if re.search("(test|features|compare)$", name)]:
                 self.change(jobs, name, None, f"run {run} has 0 jobs named")
 
     def test_refuses_an_unfinished_or_red_run(self):
@@ -400,8 +403,9 @@ class Release(Fixture):
         proc = self.release()
         self.accept(proc)
         self.assertIn("x86_64-linux / test: failure in attempt 1, success in attempt 2", proc.stdout)
-        self.starts = [{}, {f"x86_64-linux / {step}": ("2", "success") for step in ("build", "package", "test")}]
+        self.starts = [{}, {f"x86_64-linux / {step}": ("2", "success") for step in ("build", "package", "test", "features")}]
         self.manifests["x86_64-linux"]["attempt"] = 2
+        self.features["x86_64-linux"] = {"attempt": "2"}
         self.accept(self.release())
 
     def test_refuses_a_package_or_tests_that_are_not_the_newest(self):
@@ -420,6 +424,18 @@ class Release(Fixture):
     def test_refuses_tests_of_another_package(self):
         self.results["x86_64-linux"] = dict(self.manifests["x86_64-linux"], archive="0" * 64)
         self.reject(self.release(), "the tests of x86_64-linux ran on another package")
+
+    def test_refuses_features_that_are_not_of_the_newest_package(self):
+        host = "x86_64-linux"
+        self.features[host] = {"compiler": "e" * 64}
+        self.reject(self.release(), f"the features of {host} ran on another package")
+        for attempt in ("2", None):
+            self.features[host] = {"attempt": attempt}
+            self.reject(self.release(), f"{host}: the results are of attempt")
+        self.features.clear()
+        self.starts = [{}, {f"{host} / {step}": ("2", "success") for step in ("build", "package", "test")}]
+        self.manifests[host]["attempt"], self.tested[host] = 2, "2"
+        self.reject(self.release(), f"{host}: the features of attempt 1 are older than the package of attempt 2")
 
 
 class Inputs(Fixture):

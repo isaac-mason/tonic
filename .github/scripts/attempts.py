@@ -1,4 +1,4 @@
-STEPS = ("build", "package", "test")
+STEPS = ("build", "package", "test", "features")
 
 
 def runs_of(history, name):
@@ -13,9 +13,10 @@ def runs_of(history, name):
     return runs
 
 
-def faults(host, history, packaged, tested):
+def faults(host, history, packaged, tested, part="test"):
+    tests = "tests" if part == "test" else part
     newest = []
-    for step in STEPS:
+    for step in ("build", "package", part):
         runs = runs_of(history, f"{host} / {step}")
         if not runs:
             return [f"no {step} job ran"]
@@ -28,11 +29,11 @@ def faults(host, history, packaged, tested):
     if package < build:
         found.append(f"the package of attempt {package} is older than the build of attempt {build}")
     if test < package:
-        found.append(f"the tests of attempt {test} are older than the package of attempt {package}")
+        found.append(f"the {tests} of attempt {test} are older than the package of attempt {package}")
     if type(packaged) is not int or packaged != package:
         found.append(f"the package is of attempt {packaged!r}, and the newest is of attempt {package}")
     if type(tested) is not int or tested != test:
-        found.append(f"the results are of attempt {tested!r}, and the newest tests are of attempt {test}")
+        found.append(f"the results are of attempt {tested!r}, and the newest {tests} are of attempt {test}")
     return found
 
 

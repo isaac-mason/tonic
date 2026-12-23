@@ -253,9 +253,9 @@ def history_of(run):
     return history if isinstance(history, list) and history and len(history) == run.get("attempt") else None
 
 
-def tested_attempt(directory):
+def tested_attempt(directory, name="update.json"):
     try:
-        attempt = json.loads((directory / "update.json").read_text()).get("attempt")
+        attempt = json.loads((directory / name).read_text()).get("attempt")
     except (OSError, ValueError, AttributeError):
         return None
     return int(attempt) if isinstance(attempt, str) and attempt.isdigit() else None
@@ -271,8 +271,9 @@ def package_source(host, directory, digest, run, check, tested):
         check(run.get("workflowName") == "stage2" and source.get("id") == run["databaseId"]
               and source.get("head_sha") == run["headSha"], "R4/R5 package source")
         if history_of(run):
-            for fault in attempts.faults(host, history_of(run), source.get("attempt"), tested):
-                check(False, "R4/R5 package attempt", f"({fault})")
+            for part, attempt in (("test", tested), ("features", tested_attempt(directory, "features.json"))):
+                for fault in attempts.faults(host, history_of(run), source.get("attempt"), attempt, part):
+                    check(False, "R4/R5 package attempt", f"({fault})")
     if not source:
         if run and run.get("workflowName") == "stage1":
             return "Stage 1 workflow (unverified)"
@@ -413,7 +414,7 @@ def host_scores(host, directory, gate, run):
         "R2 UBSan rows built (incl. macOS 11)": f"{len(hashes['ubsan'].keys() & EXPECTED['ubsan'])}/{len(EXPECTED['ubsan'])}",
         "R3 equal objects, SQLite / C++ / real": " · ".join(counts),
         "R4/R5 package": package_source(host, directory, digest, run, check, tested),
-        "Attempt of the build / package / tests": attempts.newest(host, history_of(run)) if run and history_of(run) else "unknown",
+        "Attempt of the build / package / tests / features": attempts.newest(host, history_of(run)) if run and history_of(run) else "unknown",
         "R4 SQLite (s)": times[0],
         "R4 C++ tools (s)": times[1],
         "R4 real (s)": times[2],

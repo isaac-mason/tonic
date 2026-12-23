@@ -316,7 +316,7 @@ def require_green(run_id, producer):
     for job in jobs:
         optional = producer == STAGE1 and job["name"].endswith(" / windows-pieces") and job["conclusion"] == "skipped"
         require(job["conclusion"] == "success" or optional, f"{job['name']} of run {run_id} is {job['conclusion']!r}, not successful")
-    for name in [f"{host} / test" for host in sorted(BUILDERS)] + ["compare"]:
+    for name in [f"{host} / {part}" for host in sorted(BUILDERS) for part in ("test", "features")] + ["compare"]:
         found = [job for job in jobs if job["name"] == name or job["name"].endswith(f" / {name}")]
         require(len(found) == 1, f"run {run_id} has {len(found)} jobs named {name}")
     return run
@@ -331,9 +331,12 @@ def attempts_of(run):
 def verify_tested(host, data, history, results):
     tested = read_object(results / f"results-{host}" / "build.json")
     require(tested == data, f"the tests of {host} ran on another package")
-    attempt = read_object(results / f"results-{host}" / "update.json").get("attempt")
-    found = attempts.faults(host, history, data.get("attempt"), int(attempt) if str(attempt).isdigit() else attempt)
-    require(not found, f"{host}: {'; '.join(found)}")
+    features = read_object(results / f"results-{host}-features" / "features.json")
+    require(features.get("compiler") == data.get("compiler"), f"the features of {host} ran on another package")
+    for part, evidence in (("test", read_object(results / f"results-{host}" / "update.json")), ("features", features)):
+        attempt = evidence.get("attempt")
+        found = attempts.faults(host, history, data.get("attempt"), int(attempt) if str(attempt).isdigit() else attempt, part)
+        require(not found, f"{host}: {'; '.join(found)}")
 
 
 def verify_release(args):

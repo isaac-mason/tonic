@@ -1,22 +1,128 @@
 name: stage1
-
+run-name: ci-lane split
 on:
   workflow_dispatch:
-    inputs:
-      llvm:
-        description: Build LLVM from source, or take it from the newest stage 1 run that did, on main or this branch
-        type: choice
-        options:
-          - build
-          - prebuilt
-        default: build
-
 permissions:
   contents: read
   actions: read
-
+defaults:
+  run:
+    shell: bash
+env:
+  GH_TOKEN: ${{ github.token }}
+  TONIC_REAL_SECONDS: 20
+  GIT_CONFIG_COUNT: 2
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: "false"
+  GIT_CONFIG_KEY_1: core.longpaths
+  GIT_CONFIG_VALUE_1: "true"
 jobs:
-  build:
-    uses: ./.github/workflows/build.yml
-    with:
-      llvm: ${{ inputs.llvm }}
+  suites:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.sha }}", fetch-depth: 2 }
+      - name: Every suite of the scripts, side by side
+        run: |
+          mkdir logs
+          for test in .github/tests/*.sh .github/tests/*.py tests/bar/test_scoreboard.py; do
+            case $test in */run.sh | */workflows.py) continue ;; *.py) run="python3 -B" ;; *) run=bash ;; esac
+            ( $run "$test" > "logs/$(basename "$test")" 2>&1; echo "$? $(basename "$test")" >> logs/status ) &
+          done
+          wait
+          sort logs/status
+          for name in $(awk '$1 != 0 { print $2 }' logs/status); do echo "== $name"; tail -n 25 "logs/$name"; done
+          ! grep -qv '^0 ' logs/status
+      - name: The new tests fail on the scripts as they were
+        if: ${{ !cancelled() }}
+        run: |
+          git checkout -q HEAD^ -- .github/scripts/test-host.sh .github/scripts/attempts.py .github/scripts/provenance.py tests/bar/report.py
+          rm .github/scripts/join_results.py
+          for test in .github/tests/test-host.sh .github/tests/provenance.py .github/tests/join-results.py tests/bar/test_scoreboard.py; do
+            case $test in *.py) run="python3 -B" ;; *) run=bash ;; esac
+            if $run "$test" > log 2>&1; then echo "$test passes without the change"; exit 1; fi
+            echo "$test: $(grep -aE '^(FAIL|ERROR|AssertionError)' log | head -n 2 | tr '\n' ' ')"
+          done
+  test:
+    name: ${{ matrix.stage }} ${{ matrix.host }} ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        stage: [stage1, stage2]
+        part: [test, features, all]
+        host: [linux, windows]
+        include:
+          - { stage: stage1, host: linux, name: x86_64-linux, runner: ubuntu-24.04 }
+          - { stage: stage1, host: windows, name: aarch64-windows, runner: windows-11-arm }
+          - { stage: stage2, host: linux, name: aarch64-linux, runner: ubuntu-24.04-arm }
+          - { stage: stage2, host: windows, name: x86_64-windows, runner: windows-2025 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.sha }}" }
+      - name: Fetch and install tonic
+        id: fetch
+        env:
+          HOST: ${{ matrix.name }}
+          STAGE: ${{ matrix.stage }}
+        run: |
+          mkdir -p dist/tree results
+          case $STAGE in stage1) run=51120615029 name=tonic-$HOST ;; stage2) run=51127370940 name=practice-tonic-$HOST ;; esac
+          gh run download "$run" -R "$GITHUB_REPOSITORY" -n "$name" -D dist
+          archive=$PWD/$(ls dist/*.tar dist/*.tar.xz dist/*.zip 2> /dev/null | head -n 1 || true)
+          test -f "$archive"
+          (cd dist/tree && cmake -E tar xf "$archive")
+          tonic=$(find "$PWD/dist/tree" -maxdepth 2 -type f \( -name tonic -o -name tonic.exe \) | head -n 1)
+          .github/scripts/install.sh "$tonic"
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
+      - name: Fetch the LLVM sources
+        if: matrix.stage == 'stage1'
+        run: |
+          . ./pins
+          . tools/llvm_source.sh
+          llvm_checkout "$PWD/llvm-project" "$llvm_tag" "$llvm_commit"
+      - uses: ./.github/actions/test-host
+        with:
+          host: ${{ matrix.name }}
+          tonic: ${{ steps.fetch.outputs.tonic }}
+          archive: ${{ steps.fetch.outputs.archive }}
+          stage: ${{ matrix.stage }}
+          keep-going: "true"
+          part: ${{ matrix.part }}
+          clang-run-id: ${{ matrix.stage == 'stage2' && '50611581839' || '' }}
+          windows-clang-run-id: ${{ matrix.stage == 'stage2' && '50630455588' || '' }}
+          bar-strict-update: "true"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.stage }}-${{ matrix.name }}-${{ matrix.part }}
+          path: results
+  join:
+    needs: test
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.sha }}" }
+      - uses: actions/download-artifact@v4
+        with: { path: got }
+      - name: Join the halves and compare them with the whole
+        run: |
+          status=0
+          for row in stage1-x86_64-linux stage1-aarch64-windows stage2-aarch64-linux stage2-x86_64-windows; do
+            host=${row#*-}
+            rm -rf r; mkdir r
+            cp -R "got/$row-test" "r/results-$host"; cp -R "got/$row-features" "r/results-$host-features"
+            python3 -B .github/scripts/join_results.py r || status=1
+            echo "== $row"
+            diff <(cd "got/$row-all" && find . -type f | sort) <(cd "r/results-$host" && find . -type f | sort) || true
+            for name in determinism programs ubsan asan tsan runtimes real cxx build-systems commands cache-all program-runs; do
+              [ -f "got/$row-all/$name.txt" ] || continue
+              if diff <(sort "got/$row-all/$name.txt") <(sort "r/results-$host/$name.txt") > d; then echo "same $name"; else echo "differs $name"; head -n 6 d; fi
+            done
+            for part in all test features; do echo "$part $(tr -d '\n' < "got/$row-$part/durations.json")"; done
+          done
+          exit $status
