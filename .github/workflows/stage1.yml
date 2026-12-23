@@ -1,22 +1,94 @@
-name: stage1
-
-on:
-  workflow_dispatch:
-    inputs:
-      llvm:
-        description: Build LLVM from source, or take it from the newest stage 1 run that did, on main or this branch
-        type: choice
-        options:
-          - build
-          - prebuilt
-        default: build
-
-permissions:
-  contents: read
-  actions: read
-
+name: Native package checks
+on: workflow_dispatch
+permissions: { contents: read, actions: read }
 jobs:
-  build:
-    uses: ./.github/workflows/build.yml
-    with:
-      llvm: ${{ inputs.llvm }}
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {host: x86_64-windows, runner: windows-2025}
+          - {host: aarch64-windows, runner: windows-11-arm}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    env:
+      TONIC_HOST: ${{ matrix.host }}
+      TONIC_LLVM: prebuilt
+      TONIC_BUILD: ${{ github.workspace }}/build/stage2
+      CLANG_RUN_ID: "50973617097"
+      WINDOWS_CLANG_RUN_ID: "50630455588"
+      GIT_CONFIG_COUNT: 2
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: "false"
+      GIT_CONFIG_KEY_1: core.longpaths
+      GIT_CONFIG_VALUE_1: "true"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: da3db5bc5d3d59e6f283186d0d6b359f62f0b5f3
+      - name: Fetch both real packages and the projects
+        env:
+          HOST: ${{ matrix.host }}
+          RUN_ID: '51316867339'
+          BASELINE_RUN_ID: '51127370940'
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python=$(command -v python3 || command -v python)
+          fetch() {
+              mkdir -p "$1/tree"
+              "$python" -B .github/scripts/provenance.py "${@:3}" fetch "$2" "tonic-$HOST" "$1"
+              for archive in "$1"/tonic-*.tar.xz "$1"/tonic-*.zip; do
+                  if [ -f "$archive" ]; then (cd "$1/tree" && cmake -E tar xf "../${archive##*/}"); fi
+              done
+          }
+          fetch new "$RUN_ID"
+          fetch old "$BASELINE_RUN_ID" --practice
+          exe=
+          case $HOST in *-windows) exe=.exe ;; esac
+          new=$(ls new/tree/*/tonic$exe)
+          old=$(ls old/tree/*/tonic$exe)
+          echo "NEW=$new" >> "$GITHUB_ENV"
+          echo "OLD=$old" >> "$GITHUB_ENV"
+          TONIC_REAL_FETCH_ONLY=1 TONIC_REAL_PROJECTS="zstd sqlite box2d" tests/real/run.sh "$new" "$PWD/real"
+      - name: Check the release archive and smoke test the speed inputs
+        run: |
+          mkdir dist
+          cp new/tonic-* dist/
+          export GITHUB_RUN_ID=51316867339 GITHUB_SHA=$(git rev-parse HEAD)
+          .github/scripts/verify-release.sh "$TONIC_HOST"
+          new=$NEW
+          old=$OLD
+          PYTHONPATH=tests/bar python3 -B - "$new" "$old" <<'PY'
+          import compile as corpus
+          import sys
+          from pathlib import Path
+          new, old = [Path(name).absolute() for name in sys.argv[1:]]
+          times = corpus.measure_startup(new, old, 400)
+          print({key:len(values) for key, values in times.items()})
+          for name, files in corpus.source_files(Path("real/source").absolute()).items():
+              file, flags = files[0]
+              for tool in (new, old):
+                  driver = corpus.drivers(tool, tool, name=="cxx")["tonic"]
+                  print(name, tool, corpus.timed(driver + ["-O2", "-c", *flags, file, "-o", "first.o"]))
+          PY
+      - name: Check profile validation and native Windows training configuration
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          export GITHUB_SHA=$(git rev-parse HEAD)
+          tests/profile.sh
+          python3 -B .github/scripts/provenance.py verify-run 51275032183 .github/workflows/stage1.yml seed.json "tonic-$TONIC_HOST"
+          .github/scripts/llvm-tools.sh "$TONIC_HOST" seed.json --profile-tools
+          . ./pins
+          . tools/llvm_source.sh
+          llvm_checkout "$PWD/llvm-project" "$llvm_tag" "$llvm_commit"
+          target=$TONIC_HOST-gnu
+          mkdir -p "$TONIC_BUILD/instrument/$target"
+          mv "$(dirname "$NEW")" "$TONIC_BUILD/instrument/$target/out"
+          sed '/^    rm -f .*configure-.*profraw/,$d' tools/train.sh >tools/configure-only.sh
+          echo 'fi' >> tools/configure-only.sh
+          sh tools/configure-only.sh
+          grep -E '^LLVM_ENABLE_(ZLIB|ZSTD|LIBXML2|LIBEDIT|LIBPFM)' "$TONIC_BUILD/instrument/$target/training/train/CMakeCache.txt"
