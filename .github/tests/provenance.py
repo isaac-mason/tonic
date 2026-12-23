@@ -298,19 +298,23 @@ class Release(Fixture):
             self.write(f"profiles/{target}.txt", f"target {target}\nllvm first\nsource {trained}\n")
         self.sha = self.commit()
         self.runs = {"9001": {"id": 9001, "path": STAGE2, "head_sha": self.sha, "status": "completed", "conclusion": "success",
-                              "run_attempt": 1},
-                     "77": {"id": 77, "path": STAGE1, "head_sha": self.sha, "status": "completed", "conclusion": "success"}}
+                              "head_branch": "main", "run_attempt": 1},
+                     "77": {"id": 77, "path": STAGE1, "head_sha": self.sha, "status": "completed", "conclusion": "success",
+                            "head_branch": "main"}}
         self.jobs = {"9001": {f"{host} / {job}": "success" for host in HOSTS for job in ("build", "package", "test")},
                      "77": {f"build / machine / {host} / test": "success" for host in HOSTS}}
         self.jobs["9001"]["compare"] = self.jobs["77"]["build / compare / compare"] = "success"
         self.jobs["77"]["build / machine / windows-pieces"] = "skipped"
-        self.manifests = {}
+        self.on_main = {self.sha: "ahead"}
+        self.manifests, self.archives = {}, {}
         for host in HOSTS:
             builder = "aarch64-macos" if host == "x86_64-macos" else host
             self.manifests[host] = {
                 "id": 9001, "path": STAGE2, "head_sha": self.sha, "attempt": 1, "builder": builder, "host": host,
                 "seed": {"run_id": 77, "head_sha": self.sha, "inputs": "c" * 64,
-                         "artifacts": {f"tonic-{builder}": A, BUILT_LLVM[builder]: B}}}
+                         "artifacts": {f"tonic-{builder}": A, BUILT_LLVM[builder]: B}},
+                "archive": hashlib.sha256(host.encode()).hexdigest()}
+            self.archives[host] = f"tonic-{host}-0.0.1{'.zip' if host.endswith('windows') else '.tar.xz'}"
         self.starts, self.tested, self.results = [{}], {}, {}
 
     def release(self):
@@ -319,12 +323,17 @@ class Release(Fixture):
             (self.fake / run).write_text(json.dumps(data))
             jobs = [{"name": name, "conclusion": conclusion} for name, conclusion in self.jobs[run].items()]
             (self.fake / f"{run}-jobs").write_text("\n".join(json.dumps({"jobs": page}) for page in (jobs[:4], jobs[4:])))
+        for commit, status in self.on_main.items():
+            (self.fake / f"repos-owner-tonic-compare-{commit}...main").write_text(json.dumps({"status": status}))
         packages = self.work / "packages"
         shutil.rmtree(packages, ignore_errors=True)
         for host, data in self.manifests.items():
-            path = packages / f"tonic-{host}" / f"tonic-{host}.build.json"
-            path.parent.mkdir(parents=True)
-            path.write_text(json.dumps(data))
+            folder, archive = packages / f"tonic-{host}", self.archives[host]
+            folder.mkdir(parents=True)
+            (folder / f"tonic-{host}.build.json").write_text(json.dumps(data))
+            if archive:
+                (folder / archive).write_text(host)
+                (folder / f"{archive}.sha256").write_text(f"{hashlib.sha256(host.encode()).hexdigest()}  {archive}\n")
         started = {}
         for attempt, changes in enumerate(self.starts, 1):
             started = {name: changes.get(name, started.get(name, ("1", "success"))) for name in self.jobs["9001"]}
@@ -359,7 +368,7 @@ class Release(Fixture):
         self.write("src/main.cpp", "changed")
         self.write("pins", "llvm_commit=second\n")
         head = self.commit()
-        self.runs["9001"]["head_sha"] = head
+        self.runs["9001"]["head_sha"], self.on_main[head] = head, "identical"
         for data in self.manifests.values():
             data["head_sha"] = head
         proc = self.release()
@@ -420,6 +429,19 @@ class Release(Fixture):
     def test_refuses_tests_of_another_package(self):
         self.results["x86_64-linux"] = dict(self.manifests["x86_64-linux"], archive="0" * 64)
         self.reject(self.release(), "the tests of x86_64-linux ran on another package")
+
+    def test_refuses_an_archive_that_its_manifest_does_not_name(self):
+        for host in HOSTS:
+            archive, ending = self.archives[host], ".zip" if host.endswith("windows") else ".tar.xz"
+            self.change(self.manifests[host], "archive", "1" * 64, f"{archive} is not the archive that its manifest names")
+            self.change(self.archives, host, "", f"not one package of {host}")
+            self.change(self.archives, host, f"tonic-other-0.0.1{ending}", f"not one package of {host}")
+            self.change(self.archives, host, f"tonic-{host}-0.0.2{ending}", "different versions: ['0.0.1', '0.0.2']")
+
+    def test_refuses_a_run_or_a_seed_outside_main(self):
+        for run, data in self.runs.items():
+            self.change(data, "head_branch", "next", f"run {run} is of 'next', not of main")
+        self.change(self.on_main, self.sha, "diverged", f"{self.sha} of run 9001 is not on main")
 
 
 class Inputs(Fixture):

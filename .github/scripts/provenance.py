@@ -336,11 +336,29 @@ def verify_tested(host, data, history, results):
     require(not found, f"{host}: {'; '.join(found)}")
 
 
+def require_main(run):
+    require(run.get("head_branch") == "main", f"run {run['id']} is of {run.get('head_branch')!r}, not of main")
+    state = api(f"repos/{os.environ['GITHUB_REPOSITORY']}/compare/{run['head_sha']}...main").get("status")
+    require(state in ("ahead", "identical"), f"{run['head_sha']} of run {run['id']} is not on main")
+
+
+def verify_archive(host, directory, data):
+    suffix = ".zip" if host.endswith("-windows") else ".tar.xz"
+    names = sorted(path.name for path in directory.iterdir())
+    archive = next((name for name in names if name.endswith(suffix)), "")
+    version = re.fullmatch(re.escape(f"tonic-{host}-") + "([0-9]+[.][0-9]+[.][0-9]+)" + re.escape(suffix), archive)
+    require(version and names == sorted((archive, f"{archive}.sha256", f"tonic-{host}.build.json")),
+            f"{directory} holds {names}, not one package of {host}")
+    require(checksum(directory / archive) == data.get("archive"), f"{archive} is not the archive that its manifest names")
+    return version[1]
+
+
 def verify_release(args):
     require(args.run.isdigit(), f"input run id {args.run!r} is not numeric")
     run = require_green(int(args.run), STAGE2)
+    require_main(run)
     history = attempts_of(run)
-    seeds = set()
+    seeds, versions = set(), set()
     for host, (builder, _) in sorted(BUILDERS.items()):
         path = Path(args.manifests) / f"tonic-{host}" / f"tonic-{host}.build.json"
         data = read_object(path)
@@ -348,10 +366,12 @@ def verify_release(args):
         expected = {"id": run["id"], "path": STAGE2, "head_sha": run["head_sha"], "builder": builder, "host": host}
         for key, value in expected.items():
             require(data.get(key) == value, f"{path} {key} is {data.get(key)!r}, expected {value!r}")
+        versions.add(verify_archive(host, path.parent, data))
         verify_tested(host, data, history, Path(args.results))
         seeds.add(check_seed(data, builder, False)["run_id"])
     require(len(seeds) == 1, f"the hosts were built from different seeds: {sorted(seeds)}")
-    require_green(seeds.pop(), STAGE1)
+    require(len(versions) == 1, f"the hosts have different versions: {sorted(versions)}")
+    require_main(require_green(seeds.pop(), STAGE1))
     warn_of_old_profiles(run["head_sha"])
     for line in attempts.repeated(history):
         warn("A job ran more than once", line)
