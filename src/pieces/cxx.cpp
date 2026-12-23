@@ -22,7 +22,7 @@ bool isCxxTarget(const Target &target) {
     return false;
 }
 
-std::vector<std::string> cxxFlags(const Target &target) {
+std::vector<std::string> cxxFlags(const Target &target, bool shared) {
     std::vector<std::string> flags = commonFlags(target, true);
     flags.push_back("-O3");
     for (const char *flag : {
@@ -50,8 +50,13 @@ std::vector<std::string> cxxFlags(const Target &target) {
              "-fvisibility-inlines-hidden",
              "-nostdinc++",
              "-std=c++26",
-         })
+         }) {
+        if (shared && (llvm::StringRef(flag) == "-D_LIBCXXABI_DISABLE_VISIBILITY_ANNOTATIONS" ||
+                       llvm::StringRef(flag) == "-D_LIBCPP_DISABLE_VISIBILITY_ANNOTATIONS" ||
+                       (target.isWindows && llvm::StringRef(flag) == "-fvisibility=hidden")))
+            continue;
         flags.push_back(flag);
+    }
     flags.push_back(target.libc == Libc::Musl ? "-D_LIBCPP_HAS_MUSL_LIBC=1" : "-D_LIBCPP_HAS_MUSL_LIBC=0");
     if (target.os == Os::Linux)
         flags.push_back("-D_LIBCPP_HAS_TIME_ZONE_DATABASE");
@@ -70,21 +75,22 @@ std::string recipeTarget(const Target &target) {
     return target.name;
 }
 
-bool buildLibrary(const PieceContext &context, const PieceRequest &request, CacheEntry &entry,
-                  std::vector<std::string> sources, bool abi, std::string &error) {
+bool addObjects(const PieceContext &context, const PieceRequest &request, PieceRecipe &recipe,
+                std::set<std::string> &used, bool abi, bool shared, std::string &error) {
     const Target &target = request.target;
-    PieceRecipe recipe;
-    recipe.kind = abi ? "cxx-libcxxabi" : "cxx-libcxx";
-    recipe.target = recipeTarget(target);
-    recipe.sourceRoot = context.sysroot.library;
-    recipe.identity = pieceIdentity();
-
-    std::set<std::string> used;
+    std::vector<std::string> sources;
+    if (!readSourceList(context.sysroot.library + (abi ? "/pieces/libcxxabi-sources.txt" : "/pieces/libcxx-sources.txt"),
+                        sources, error))
+        return false;
     for (const std::string &name : sources) {
+        if (!abi && startsWith(name, "src/support/win32/") && !target.isWindows)
+            continue;
+        if (abi && (name == "src/cxa_noexception.cpp" || (shared && name == "src/stdlib_new_delete.cpp")))
+            continue;
         PieceCompile compile;
         compile.source = std::string("@root@/llvm/") + (abi ? "libcxxabi/" : "libcxx/") + name;
         compile.object = pieceObjectName(compile.source, used);
-        compile.flags = cxxFlags(target);
+        compile.flags = cxxFlags(target, shared);
         if (request.threadSanitizer)
             compile.flags.push_back("-fsanitize=thread");
         if (abi) {
@@ -105,40 +111,71 @@ bool buildLibrary(const PieceContext &context, const PieceRequest &request, Cach
         recipe.compiles.push_back(std::move(compile));
     }
 
-    PieceArchive archive;
-    archive.name = abi ? "libc++abi.a" : "libc++.a";
-    for (const PieceCompile &compile : recipe.compiles)
-        archive.objects.push_back(compile.object);
-    recipe.outputs.push_back(abi ? "libc++abi.a" : "libc++.a");
-    recipe.archives.push_back(std::move(archive));
+    return true;
+}
 
-    PieceRunnerOptions options;
-    options.tonic = context.self;
-    options.jobs = context.jobs < 1 ? 1 : context.jobs;
-    return runPiece(context.cache, recipe, options, entry, error);
+std::string sharedName(const Target &target) {
+    if (target.isWindows)
+        return "libc++.dll";
+    return target.isDarwin ? "libc++_shared.dylib" : "libc++_shared.so";
 }
 
 } // namespace
 
 bool providesCxx(const PieceRequest &request) {
-    return (request.name == "libc++.a" || request.name == "libc++abi.a") && isCxxTarget(request.target);
+    return isCxxTarget(request.target) &&
+           (request.name == "libc++.a" || request.name == "libc++abi.a" || request.name == sharedName(request.target) ||
+            (request.target.isWindows && request.name == "libc++.dll.a"));
 }
 
 bool buildCxx(const PieceContext &context, const PieceRequest &request, CacheEntry &entry, std::string &error) {
+    const Target &target = request.target;
     bool abi = request.name == "libc++abi.a";
-    std::vector<std::string> sources;
-    if (!readSourceList(context.sysroot.library + (abi ? "/pieces/libcxxabi-sources.txt" : "/pieces/libcxx-sources.txt"),
-                        sources, error))
+    bool shared = !abi && request.name != "libc++.a";
+    PieceRecipe recipe;
+    recipe.kind = shared ? "cxx-shared" : abi ? "cxx-libcxxabi" : "cxx-libcxx";
+    recipe.target = recipeTarget(target);
+    recipe.sourceRoot = context.sysroot.library;
+    recipe.identity = pieceIdentity();
+
+    std::set<std::string> used;
+    if (!addObjects(context, request, recipe, used, abi, shared, error))
         return false;
-    std::vector<std::string> selected;
-    for (const std::string &name : sources) {
-        if (!abi && startsWith(name, "src/support/win32/") && request.target.os != Os::Windows)
-            continue;
-        if (abi && name == "src/cxa_noexception.cpp")
-            continue;
-        selected.push_back(name);
+    if (shared) {
+        if (!addObjects(context, request, recipe, used, true, true, error))
+            return false;
+        if (target.os == Os::Linux && !addUnwindObjects(context, target, recipe, used, true, error))
+            return false;
+        std::string output = sharedName(target);
+        recipe.outputs.push_back(output);
+        std::vector<std::string> flags = {"-o", "@work@/" + output};
+        if (target.isWindows) {
+            flags.push_back("-Wl,--out-implib,@work@/" + output + ".a");
+            recipe.outputs.push_back(output + ".a");
+        } else if (target.isDarwin) {
+            flags.push_back("-Wl,-install_name,@rpath/" + output);
+        } else {
+            flags.push_back("-Wl,-soname," + output);
+            flags.push_back("-Wl,-z,defs");
+        }
+        std::vector<std::string> objects;
+        for (const PieceCompile &compile : recipe.compiles)
+            objects.push_back(compile.object);
+        if (!addSharedLink(context, target, flags, objects, recipe, error, SharedRuntime::Cxx))
+            return false;
+    } else {
+        PieceArchive archive;
+        archive.name = request.name;
+        for (const PieceCompile &compile : recipe.compiles)
+            archive.objects.push_back(compile.object);
+        recipe.outputs.push_back(request.name);
+        recipe.archives.push_back(std::move(archive));
     }
-    return buildLibrary(context, request, entry, std::move(selected), abi, error);
+
+    PieceRunnerOptions options;
+    options.tonic = context.self;
+    options.jobs = context.jobs < 1 ? 1 : context.jobs;
+    return runPiece(context.cache, recipe, options, entry, error);
 }
 
 extern const PieceFamily pieceFamily_cxx = {

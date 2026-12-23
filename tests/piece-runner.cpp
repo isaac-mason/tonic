@@ -14,13 +14,14 @@ namespace {
 
 int usage() {
     std::fprintf(stderr,
-                 "usage: piece-runner <run|object-name> ...\n"
+                 "usage: piece-runner <run|object-name|resolve> ...\n"
                  "  run --root DIR --tonic PATH [--jobs N] [--command-limit N]\n"
                  "      --kind K --target T --identity I --source-root DIR\n"
                  "      [--compile SOURCE OBJECT [flags...] --end]\n"
                  "      [--archive NAME [members...] --end]\n"
                  "      [--command ARG... --end]\n"
                  "      [--output NAME ...]\n"
+                 "  resolve TONIC TARGET NAME\n"
                  "  object-name SOURCE...\n");
     return 2;
 }
@@ -187,6 +188,10 @@ int main(int argc, char **argv) {
     if (argc < 2)
         return usage();
     std::string command = argv[1];
+    if (command == "resolve" && argc == 5) {
+        std::string name = std::string("-print-file-name=") + argv[4];
+        return llvm::sys::ExecuteAndWait(argv[2], {argv[2], "cc", "-target", argv[3], name});
+    }
     if (command == "run")
         return commandRun(argc - 2, argv + 2);
     if (command == "object-name")

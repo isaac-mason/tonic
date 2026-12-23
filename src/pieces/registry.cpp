@@ -136,7 +136,8 @@ bool buildNamedLibrary(const Target &target, const Sysroot &sysroot, const std::
 }
 
 bool addSharedLink(const PieceContext &context, const Target &target, const std::vector<std::string> &flags,
-                   const std::vector<std::string> &objects, PieceRecipe &recipe, std::string &error) {
+                   const std::vector<std::string> &objects, PieceRecipe &recipe, std::string &error,
+                   SharedRuntime runtime) {
     PieceCommand command;
     command.arguments = {"cc", "-target", recipe.target, "-shared", "-nostdlib"};
     command.arguments.insert(command.arguments.end(), flags.begin(), flags.end());
@@ -160,10 +161,28 @@ bool addSharedLink(const PieceContext &context, const Target &target, const std:
         return false;
     for (const std::string &object : objects)
         command.arguments.push_back("@work@/obj/" + object);
-    if (!addPieces({"libc++abi.a", "libc++.a"}))
+    if (runtime == SharedRuntime::Sanitizer && !addPieces({"libc++abi.a", "libc++.a"}))
         return false;
     if (mingw) {
-        if (!addPieces({"libunwind.a", "libmingw32.a"}))
+        if (runtime == SharedRuntime::Sanitizer && !addPieces({"libunwind.a"}))
+            return false;
+        if (runtime == SharedRuntime::Cxx && !addPieces({"libunwind.dll.a"}))
+            return false;
+        if (!addPieces({"libmingw32.a"}))
+            return false;
+    } else if (target.libc == Libc::Musl) {
+        if (!addPieces({"libc.so"}))
+            return false;
+    } else if (target.libc == Libc::Glibc) {
+        std::vector<std::string> stubs;
+        if (!generateGlibcStubs(context.session, target, context.sysroot, context.self, "", stubs, error))
+            return false;
+        command.arguments.push_back("-Wl,--as-needed");
+        for (const std::string &path : stubs)
+            addFile(path);
+        command.arguments.push_back("-Wl,--no-as-needed");
+        std::string nonshared = glibcVariant(target.glibc) + "/libc_nonshared.a";
+        if (!addPieces({nonshared.c_str()}))
             return false;
     } else {
         addFile(context.sysroot.libc + "/darwin/libSystem.tbd");

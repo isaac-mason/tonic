@@ -3,6 +3,7 @@
 #include "llvm/ADT/StringRef.h"
 
 #include <cstddef>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -59,5 +60,9 @@ bool resolvePiece(PieceSession &session, const Sysroot &sysroot, const PieceRequ
                   std::string &error);
 bool buildNamedLibrary(const Target &target, const Sysroot &sysroot, const std::string &self, llvm::StringRef name,
                        std::string &path, std::string &error);
+bool addUnwindObjects(const PieceContext &context, const Target &target, PieceRecipe &recipe,
+                      std::set<std::string> &used, bool shared, std::string &error);
+enum class SharedRuntime { Sanitizer, Cxx, Unwind };
 bool addSharedLink(const PieceContext &context, const Target &target, const std::vector<std::string> &flags,
-                   const std::vector<std::string> &objects, PieceRecipe &recipe, std::string &error);
+                   const std::vector<std::string> &objects, PieceRecipe &recipe, std::string &error,
+                   SharedRuntime runtime = SharedRuntime::Sanitizer);
