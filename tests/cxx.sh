@@ -172,4 +172,5 @@ done
 wanted="shared unhardened hardening-FAST hardening-EXTENSIVE hardening-warnings hardening-DEBUG import-std atomics"
 if [ "$host_os" = linux ]; then wanted="$wanted pie"; fi
 require_native "$passed" $wanted || failed=1
+if [ "$host_os" = linux ]; then "$here/thread-exit.sh" "$tonic" "$output/thread-exit" || failed=1; fi
 exit $failed

@@ -79,6 +79,8 @@ struct LibraryScan {
     std::vector<bool> saved;
     bool staticOnly = false;
     bool findsShared = false;
+    bool unwindArchive = false;
+    bool unwindShared = false;
     std::vector<std::vector<std::string>> kept = {};
     std::optional<size_t> awaitsName = {};
 
@@ -99,9 +101,11 @@ struct LibraryScan {
             link.cxx = true;
             return true;
         case LibraryRole::Unwinder:
+            unwindArchive = true;
             link.unwinder = true;
             return true;
         case LibraryRole::CompilerRuntimeAndUnwinder:
+            unwindShared = true;
             link.compilerRuntime = true;
             link.unwinder = true;
             return true;
@@ -651,6 +655,13 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
         }
     }
     link.unwinder = link.unwinder || (link.cxx && !omitsUnwinder);
+    if (target.libc == Libc::Glibc && !link.relocatable && !scan.unwindArchive &&
+        parsed.getLastArgValue(options::OPT_unwindlib_EQ) != "libunwind" &&
+        !parsed.hasArg(options::OPT_static_libgcc, options::OPT_static, options::OPT_static_pie)) {
+        link.unwindLink = line.cxxMode || parsed.hasArg(options::OPT_shared_libgcc) || scan.unwindShared ? UnwindLink::Shared
+                                                                                                         : UnwindLink::AsNeeded;
+        scan.findsShared = scan.findsShared || scan.unwindShared;
+    }
     if (!noLibraries && !link.relocatable && !chooseOpenMp(parsed, target, scan, error)) {
         return false;
     }
@@ -686,6 +697,9 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
         return true;
     }
     link.staticLink = !link.dynamic;
+    if (link.staticLink) {
+        link.unwindLink = UnwindLink::Archive;
+    }
     link.staticMacro = parsed.hasArg(options::OPT_static);
     if (wantsStatic && link.libc && (target.libc == Libc::Glibc || (target.libc == Libc::Musl && interposes))) {
         error = std::string(target.libc == Libc::Glibc ? "glibc" : "a sanitizer") + " requires dynamic linking; " + mode->getAsString(parsed) + " is not supported for " + target.name;

@@ -126,6 +126,7 @@ run_links() {
     for target in $tsan_targets; do row link_tsan "$_rl_dir" "$target"; done
     for target in $ubsan_targets; do row link_ubsan "$_rl_dir" "$target"; done
     finish_links "$_rl_dir"
+    link_one "$_rl_dir" static-unwind "$tonic" cc -target x86_64-linux-gnu -static-libgcc "$hello_source" -o "$out/static-unwind"
 }
 
 run_program() {
@@ -170,9 +171,14 @@ for target in $link_targets; do
     built "cxx-$target" 2 0 libc++.a libc++abi.a
     case $target in
     *-macos) built "hello-$target" 0 0 libunwind.a ;;
-    *-gnu.*)
-        built "hello-$target" 0 1 libunwind.a
-        built "cxx-$target" 0 1 libunwind.a
+    *-linux-gnu*)
+        case $target in
+        *-gnu.*) built "hello-$target" 0 1 libgcc_s.so ;;
+        *) built "hello-$target" 1 0 libgcc_s.so ;;
+        esac
+        built "cxx-$target" 0 1 libgcc_s.so
+        built "hello-$target" 0 0 libunwind.a
+        built "cxx-$target" 0 0 libunwind.a
         ;;
     *)
         built "hello-$target" 1 0 libunwind.a
@@ -183,6 +189,8 @@ for target in $link_targets; do
     *-linux-gnu*) built "hello-$target" 1 0 libc.so ;;
     esac
 done
+built static-unwind 1 0 libunwind.a
+built static-unwind 0 0 libgcc_s.so
 for target in $asan_targets; do
     set -- libclang_rt.asan_static.a libclang_rt.asan.a libclang_rt.asan_cxx.a libclang_rt.asan_osx_dynamic.dylib \
         libclang_rt.asan_dynamic_runtime_thunk_osx.a libclang_rt.asan_dynamic-x86_64.dll libclang_rt.asan_dynamic_runtime_thunk-x86_64.a

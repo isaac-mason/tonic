@@ -30,6 +30,8 @@ struct CommandLine {
     std::vector<std::string> remaining() const;
 };
 
+enum class UnwindLink { Archive, AsNeeded, Shared };
+
 struct LinkOptions {
     bool shared = false;
     bool relocatable = false;
@@ -43,6 +45,7 @@ struct LinkOptions {
     bool cxxLibrary = true;
     bool cxx = false;
     bool unwinder = false;
+    UnwindLink unwindLink = UnwindLink::Archive;
     bool staticLibgcc = false;
     bool staticOpenMp = false;
     std::string openMp;

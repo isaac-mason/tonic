@@ -1,0 +1,12 @@
+diff --git a/src/command_line.cpp b/src/command_line.cpp
+--- a/src/command_line.cpp
++++ b/src/command_line.cpp
+@@ -654,7 +654,7 @@
+             linkerArguments.push_back(argument);
+         }
+     }
+-    link.unwinder = link.unwinder || (link.cxx && !omitsUnwinder);
++    link.unwinder = (link.unwinder || (link.cxx && !omitsUnwinder)) && !parsed.hasArg(options::OPT_rtlib_EQ);
+     if (target.libc == Libc::Glibc && !link.relocatable && !scan.unwindArchive &&
+         parsed.getLastArgValue(options::OPT_unwindlib_EQ) != "libunwind" &&
+         !parsed.hasArg(options::OPT_static_libgcc, options::OPT_static, options::OPT_static_pie)) {
