@@ -190,6 +190,11 @@ jobs:
       - name: Unpack the prebuilt LLVM
         if: inputs.llvm == 'prebuilt'
         run: .github/scripts/prebuilt.sh "llvm-${{ inputs.host }}" build/stage1/llvm
+      - name: Fetch LLVM's source
+        run: |
+          . ./pins
+          . tools/llvm_source.sh
+          llvm_checkout "$PWD/llvm-project" "$llvm_tag" "$llvm_commit"
       - name: Compile every source for Windows
         run: python3 -B tests/windows-compile.py build/stage1/out/tonic build/stage1/llvm
 
