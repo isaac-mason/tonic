@@ -189,47 +189,6 @@ std::string_view sourceName(const Options::IoSource &source, const char *stdio_n
     return std::string_view(stdio_name);
 }
 
-/* Reproduces std.fs.path.dirname (posix). */
-std::optional<std::string_view> dirnameOf(std::string_view path) {
-    const size_t root_len = (!path.empty() && path[0] == '/') ? 1 : 0;
-    size_t root_end_index = root_len;
-    while (root_end_index < path.size() && path[root_end_index] == '/') root_end_index += 1;
-
-    auto root = [&]() -> std::optional<std::string_view> {
-        if (root_end_index == 0) return std::nullopt;
-        return path.substr(0, root_len);
-    };
-
-    size_t end = path.size();
-    while (true) {
-        if (end == root_end_index) return std::nullopt;
-        if (path[end - 1] != '/') break;
-        end -= 1;
-    }
-    size_t start = end;
-    while (true) {
-        if (start == root_end_index) break;
-        if (path[start - 1] == '/') break;
-        start -= 1;
-    }
-    if (start == end) return std::nullopt;
-
-    size_t prev_end = start;
-    while (true) {
-        if (prev_end == root_end_index) return root();
-        if (path[prev_end - 1] != '/') break;
-        prev_end -= 1;
-    }
-    size_t prev_start = prev_end;
-    while (true) {
-        if (prev_start == root_end_index) break;
-        if (path[prev_start - 1] == '/') break;
-        prev_start -= 1;
-    }
-    if (prev_start == prev_end) return root();
-    return path.substr(0, prev_end);
-}
-
 int finishStream(std::FILE *f, std::string_view data) {
     int err = writeAllStream(f, data);
     if (f != stdout && std::fclose(f) != 0 && err == 0) err = errno == 0 ? EIO : errno;

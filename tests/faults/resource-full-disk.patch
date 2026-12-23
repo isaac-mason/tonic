@@ -10,8 +10,8 @@ index c50c109..c4ada9b 100644
      return 0;
  }
  
-@@ -230,10 +229,8 @@ std::optional<std::string_view> dirnameOf(std::string_view path) {
-     return path.substr(0, prev_end);
+@@ -189,10 +188,8 @@ std::string_view sourceName(const Options::IoSource &source, const char *stdio_name) {
+     return std::string_view(stdio_name);
  }
  
 -int finishStream(std::FILE *f, std::string_view data) {
@@ -23,7 +23,7 @@ index c50c109..c4ada9b 100644
  }
  
  void stderrWriteAll(std::string_view data) {
-@@ -265,11 +262,6 @@ struct ErrorHandler {
+@@ -224,11 +221,6 @@ struct ErrorHandler {
      void emitMessage(utils::Io io, utils::ErrorMessageType msg_type, const std::string &msg) {
          utils::renderErrorMessageToStderr(io, msg_type, "%s", msg.c_str());
      }
@@ -35,7 +35,7 @@ index c50c109..c4ada9b 100644
  };
  
  enum class IncludePathsError {
-@@ -543,7 +535,7 @@ int runMain(int argc, char **argv) {
+@@ -502,7 +494,7 @@ int runMain(int argc, char **argv) {
      if (args.size() < 2) {
          OwnedWriter ow;
          cli::writeUsage(&ow.w, "tonic rc");
@@ -44,7 +44,7 @@ index c50c109..c4ada9b 100644
          return 1;
      }
  
-@@ -590,10 +582,7 @@ int runMain(int argc, char **argv) {
+@@ -549,10 +541,7 @@ int runMain(int argc, char **argv) {
      if (options.print_help_and_exit) {
          OwnedWriter ow;
          cli::writeUsage(&ow.w, "tonic rc");
@@ -56,7 +56,7 @@ index c50c109..c4ada9b 100644
          cli_diagnostics.deinit();
          options.deinit();
          return 0;
-@@ -662,19 +651,14 @@ int runMain(int argc, char **argv) {
+@@ -621,19 +610,14 @@ int runMain(int argc, char **argv) {
      }
  
      if (options.preprocess == Options::Preprocess::only) {
@@ -78,7 +78,7 @@ index c50c109..c4ada9b 100644
          cli_diagnostics.deinit();
          options.deinit();
          dependencies.deinit();
-@@ -850,13 +834,12 @@ int runMain(int argc, char **argv) {
+@@ -809,13 +793,12 @@ int runMain(int argc, char **argv) {
          }
  
          if (res_output_file != nullptr) {
@@ -95,7 +95,7 @@ index c50c109..c4ada9b 100644
          }
  
          (void)diagnostics.renderToStderr(
-@@ -997,13 +980,16 @@ int runMain(int argc, char **argv) {
+@@ -956,13 +939,16 @@ int runMain(int argc, char **argv) {
          return 1;
      }
  
