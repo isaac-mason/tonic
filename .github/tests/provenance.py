@@ -21,7 +21,7 @@ SPEED = ".github/workflows/speed.yml"
 TEST_HOST = ".github/workflows/test-host.yml"
 STAGE1, CLANG = ".github/workflows/stage1.yml", ".github/workflows/clang.yml"
 PRACTICE = ("--practice",)
-VERSION = "0.1.0-alpha.1"
+VERSION = "0.0.1-alpha.1"
 BUILT_LLVM = {
     "aarch64-macos": "llvm-aarch64-macos",
     "x86_64-macos": "llvm-cross-x86_64-macos",
@@ -538,8 +538,8 @@ class Release(Fixture):
             self.change(self.manifests[host], "archive", "1" * 64, f"{archive} is not the archive that its manifest names")
             self.change(self.archives, host, "", f"not one package of {host}")
             self.change(self.archives, host, f"tonic-other-{VERSION}{ending}", f"not one package of {host}")
-            self.change(self.archives, host, f"tonic-{host}-0.0.2{ending}", f"different versions: ['0.0.2', '{VERSION}']")
-            for version in (f"{VERSION}-practice", "0.1.0-practice", "0.1", "0.1.0-", "0.1.0-alpha.01", "0.1.0-alpha..1", "0.1.0+1", "00.1.0"):
+            self.change(self.archives, host, f"tonic-{host}-0.0.2{ending}", f"different versions: ['{VERSION}', '0.0.2']")
+            for version in (f"{VERSION}-practice", "0.0.1-practice", "0.1", "0.0.1-", "0.0.1-alpha.01", "0.0.1-alpha..1", "0.0.1+1", "00.0.1"):
                 self.change(self.archives, host, f"tonic-{host}-{version}{ending}", f"not one package of {host}")
 
     def test_refuses_a_run_or_a_seed_outside_main(self):
@@ -608,7 +608,7 @@ class Release(Fixture):
         self.change(self.answers, f"repos-owner-tonic-compare-{self.sha}...main", {"status": "diverged"}, "is not on main")
         self.change(self.answers, f"repos-owner-tonic-git-matching-refs-tags-v{VERSION}", [{"ref": f"refs/tags/v{VERSION}"}], f"the tag v{VERSION} exists")
         self.change(self.answers, "repos-owner-tonic-releases", [{"tag_name": f"v{VERSION}"}], f"the release v{VERSION} exists")
-        for version in ("latest", f"{VERSION}-practice", "0.1.0-practice", "0.1.0-alpha.01", "0.1.0+1", f"{VERSION}\n"):
+        for version in ("latest", f"{VERSION}-practice", "0.0.1-practice", "0.0.1-alpha.01", "0.0.1+1", f"{VERSION}\n"):
             with self.subTest(version):
                 self.reject(self.release(version), "is not a version")
 
@@ -618,7 +618,7 @@ class Release(Fixture):
         steps = re.findall("run: (gh release (?:create|edit) .*)", workflow)
         self.assertEqual(len(steps), 2)
         for version, kind, wanted, latest in ((VERSION, "a pre-release", "--prerelease=true", "--latest=false"),
-                                              ("0.1.0", "a full release", "--prerelease=false", "--latest=true")):
+                                              ("0.0.1", "a full release", "--prerelease=false", "--latest=true")):
             with self.subTest(version):
                 for host, archive in self.archives.items():
                     self.archives[host] = archive.replace(VERSION, version)

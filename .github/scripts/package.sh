@@ -11,7 +11,7 @@ fi
 host=$1
 raw=$2
 metadata=$3
-version=${4:-0.1.0-alpha.1}$suffix
+version=${4:-0.0.1-alpha.1}$suffix
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 python=$(command -v python3 || command -v python)
 
