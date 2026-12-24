@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 import argparse
 import os
-import re
 from pathlib import Path
 
 import provenance
@@ -9,7 +8,6 @@ import speed
 from provenance import BUILDERS, api, digest, read_object, require, write_object
 
 SPEED = ".github/workflows/speed.yml"
-VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
 
 
 def files_of(host, version):
@@ -49,7 +47,9 @@ def check_unused(version):
 
 
 def plan(args):
-    require(VERSION.fullmatch(args.version), f"{args.version!r} is not a version")
+    version = provenance.release_version(args.version)
+    require(version, f"{args.version!r} is not a version to release")
+    prerelease = version["prerelease"] is not None
     provenance.verify_release(args)
     manifests, files = {}, {}
     for host in sorted(BUILDERS):
@@ -62,8 +62,8 @@ def plan(args):
     commit = manifests["x86_64-linux"]["head_sha"]
     check_speed(args, manifests)
     check_unused(args.version)
-    write_object(args.output, {"tag": f"v{args.version}", "commit": commit, "run": int(args.run), "files": files})
-    print(f"Would publish v{args.version} at {commit} from run {args.run}:\n")
+    write_object(args.output, {"tag": f"v{args.version}", "commit": commit, "run": int(args.run), "prerelease": prerelease, "files": files})
+    print(f"Would publish v{args.version} as a {'pre-release' if prerelease else 'full release'} at {commit} from run {args.run}:\n")
     print("| file | bytes | sha256 |\n| --- | ---: | --- |")
     for name, entry in sorted(files.items()):
         print(f"| {name} | {entry['size']} | {entry['sha256']} |")

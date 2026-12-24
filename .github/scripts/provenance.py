@@ -20,6 +20,9 @@ STAGE2 = ".github/workflows/stage2.yml"
 COMMIT = re.compile("[0-9a-f]{40}")
 SHA256 = re.compile("[0-9a-f]{64}")
 ARTIFACT = re.compile("sha256:[0-9a-f]{64}")
+NUMBER = "(?:0|[1-9][0-9]*)"
+IDENTIFIER = f"(?:{NUMBER}|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
+VERSION = re.compile(f"{NUMBER}[.]{NUMBER}[.]{NUMBER}(?P<prerelease>-{IDENTIFIER}(?:[.]{IDENTIFIER})*)?")
 BUILT_LLVM = {
     "tonic-aarch64-macos": "llvm-aarch64-macos",
     "tonic-x86_64-macos": "llvm-cross-x86_64-macos",
@@ -72,6 +75,10 @@ def this_run(practice):
     require(COMMIT.fullmatch(sha), "GITHUB_SHA is not a commit")
     data = {"id": int(run), "path": STAGE2, "head_sha": sha, "attempt": int(attempt)}
     return dict(data, practice=True) if practice else data
+
+
+def release_version(text):
+    return None if "-practice" in text else VERSION.fullmatch(text)
 
 
 def require_kind(practice, data, *names):
@@ -369,8 +376,8 @@ def verify_archive(host, directory, data):
     suffix = ".zip" if host.endswith("-windows") else ".tar.xz"
     names = sorted(path.name for path in directory.iterdir())
     archive = next((name for name in names if name.endswith(suffix)), "")
-    version = re.fullmatch(re.escape(f"tonic-{host}-") + "([0-9]+[.][0-9]+[.][0-9]+)" + re.escape(suffix), archive)
-    require(version and names == sorted((archive, f"{archive}.sha256", f"tonic-{host}.build.json")),
+    version = re.fullmatch(re.escape(f"tonic-{host}-") + "(.+)" + re.escape(suffix), archive)
+    require(version and release_version(version[1]) and names == sorted((archive, f"{archive}.sha256", f"tonic-{host}.build.json")),
             f"{directory} holds {names}, not one package of {host}")
     require(checksum(directory / archive) == data.get("archive"), f"{archive} is not the archive that its manifest names")
     return version[1]

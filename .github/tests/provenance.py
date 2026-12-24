@@ -21,6 +21,7 @@ SPEED = ".github/workflows/speed.yml"
 TEST_HOST = ".github/workflows/test-host.yml"
 STAGE1, CLANG = ".github/workflows/stage1.yml", ".github/workflows/clang.yml"
 PRACTICE = ("--practice",)
+VERSION = "0.1.0-alpha.1"
 BUILT_LLVM = {
     "aarch64-macos": "llvm-aarch64-macos",
     "x86_64-macos": "llvm-cross-x86_64-macos",
@@ -314,7 +315,7 @@ class Speed(Fixture):
     def package(self, host, number, practice=False, missing=False):
         suffix = "-practice" if practice else ""
         name = f"tonic-{host}"
-        root = f"{name}-0.0.1{suffix}"
+        root = f"{name}-{VERSION}{suffix}"
         windows = host.endswith("-windows")
         exe = "tonic.exe" if windows else "tonic"
         packed = self.work / (root + (".zip" if windows else ".tar.xz"))
@@ -352,11 +353,11 @@ class Speed(Fixture):
                 self.accept(self.fetch(host, [release], [practice]))
                 exe = "tonic.exe" if host.endswith("-windows") else "tonic"
                 self.assertEqual(self.output.read_text().splitlines(), [
-                    f"NEW=new/tree/tonic-{host}-0.0.1/{exe}", f"OLD=old/tree/tonic-{host}-0.0.1-practice/{exe}"])
+                    f"NEW=new/tree/tonic-{host}-{VERSION}/{exe}", f"OLD=old/tree/tonic-{host}-{VERSION}-practice/{exe}"])
                 self.assertTrue((self.repo / f"new/tonic-{host}.build.json").is_file())
                 self.assertTrue((self.repo / f"old/tonic-{host}-practice.build.json").is_file())
                 self.accept(self.fetch(host, [release], [release]))
-                self.assertIn(f"OLD=old/tree/tonic-{host}-0.0.1/{exe}", self.output.read_text())
+                self.assertIn(f"OLD=old/tree/tonic-{host}-{VERSION}/{exe}", self.output.read_text())
                 self.reject(self.fetch(host, [practice], [release]), "has no artifact tonic-")
 
     def test_bad_baseline_does_not_select_practice(self):
@@ -389,8 +390,8 @@ class Release(Fixture):
         self.jobs["9001"]["compare"] = self.jobs["77"]["build / compare / compare"] = "success"
         self.jobs["77"]["build / machine / windows-pieces"] = "skipped"
         self.answers = {f"repos-owner-tonic-compare-{self.sha}...main": {"status": "ahead"},
-                        "repos-owner-tonic-git-matching-refs-tags-v0.0.1": [{"ref": "refs/tags/v0.0.10"}],
-                        "repos-owner-tonic-releases": [{"tag_name": "v0.0.10"}]}
+                        f"repos-owner-tonic-git-matching-refs-tags-v{VERSION}": [{"ref": f"refs/tags/v{VERSION}0"}],
+                        "repos-owner-tonic-releases": [{"tag_name": f"v{VERSION}0"}]}
         self.manifests, self.speeds, self.archives = {}, {}, {}
         for host in HOSTS:
             builder = "aarch64-macos" if host == "x86_64-macos" else host
@@ -398,7 +399,7 @@ class Release(Fixture):
                 "id": 9001, "path": STAGE2, "head_sha": self.sha, "attempt": 1, "builder": builder, "host": host,
                 "compiler": "d" * 64, "seed": {"run_id": 77, "head_sha": self.sha, "inputs": "c" * 64,
                          "artifacts": {f"tonic-{builder}": A, BUILT_LLVM[builder]: B}}}
-            self.archives[host] = f"tonic-{host}-0.0.1{'.zip' if host.endswith('windows') else '.tar.xz'}"
+            self.archives[host] = f"tonic-{host}-{VERSION}{'.zip' if host.endswith('windows') else '.tar.xz'}"
             self.manifests[host]["archive"] = hashlib.sha256(host.encode()).hexdigest()
             self.speeds[host] = {
                 "host": host, "new": {key: self.manifests[host][key] for key in ("id", "head_sha", "archive")},
@@ -409,7 +410,7 @@ class Release(Fixture):
 
     speed_run = "88"
 
-    def release(self, version="0.0.1"):
+    def release(self, version=VERSION):
         self.runs["9001"]["run_attempt"] = len(self.starts)
         for run, data in self.runs.items():
             (self.fake / run).write_text(json.dumps(data))
@@ -536,8 +537,10 @@ class Release(Fixture):
             archive, ending = self.archives[host], ".zip" if host.endswith("windows") else ".tar.xz"
             self.change(self.manifests[host], "archive", "1" * 64, f"{archive} is not the archive that its manifest names")
             self.change(self.archives, host, "", f"not one package of {host}")
-            self.change(self.archives, host, f"tonic-other-0.0.1{ending}", f"not one package of {host}")
-            self.change(self.archives, host, f"tonic-{host}-0.0.2{ending}", "different versions: ['0.0.1', '0.0.2']")
+            self.change(self.archives, host, f"tonic-other-{VERSION}{ending}", f"not one package of {host}")
+            self.change(self.archives, host, f"tonic-{host}-0.0.2{ending}", f"different versions: ['0.0.2', '{VERSION}']")
+            for version in (f"{VERSION}-practice", "0.1.0-practice", "0.1", "0.1.0-", "0.1.0-alpha.01", "0.1.0-alpha..1", "0.1.0+1", "00.1.0"):
+                self.change(self.archives, host, f"tonic-{host}-{version}{ending}", f"not one package of {host}")
 
     def test_refuses_a_run_or_a_seed_outside_main(self):
         for run in ("9001", "77"):
@@ -547,7 +550,7 @@ class Release(Fixture):
         proc = self.release()
         self.accept(proc)
         plan = json.loads((self.work / "plan.json").read_text())
-        self.assertEqual((plan["tag"], plan["commit"], plan["run"], len(plan["files"])), ("v0.0.1", self.sha, 9001, 18))
+        self.assertEqual((plan["tag"], plan["commit"], plan["run"], len(plan["files"])), (f"v{VERSION}", self.sha, 9001, 18))
         for path in (self.work / "packages").rglob("*.*"):
             digest = hashlib.sha256(path.read_bytes()).hexdigest()
             self.assertEqual(plan["files"][path.name], {"sha256": digest, "size": path.stat().st_size})
@@ -603,9 +606,35 @@ class Release(Fixture):
 
     def test_refuses_a_used_version_or_a_commit_outside_main(self):
         self.change(self.answers, f"repos-owner-tonic-compare-{self.sha}...main", {"status": "diverged"}, "is not on main")
-        self.change(self.answers, "repos-owner-tonic-git-matching-refs-tags-v0.0.1", [{"ref": "refs/tags/v0.0.1"}], "the tag v0.0.1 exists")
-        self.change(self.answers, "repos-owner-tonic-releases", [{"tag_name": "v0.0.1"}], "the release v0.0.1 exists")
-        self.reject(self.release("latest"), "is not a version")
+        self.change(self.answers, f"repos-owner-tonic-git-matching-refs-tags-v{VERSION}", [{"ref": f"refs/tags/v{VERSION}"}], f"the tag v{VERSION} exists")
+        self.change(self.answers, "repos-owner-tonic-releases", [{"tag_name": f"v{VERSION}"}], f"the release v{VERSION} exists")
+        for version in ("latest", f"{VERSION}-practice", "0.1.0-practice", "0.1.0-alpha.01", "0.1.0+1", f"{VERSION}\n"):
+            with self.subTest(version):
+                self.reject(self.release(version), "is not a version")
+
+    def test_publishes_a_pre_release_as_one_and_never_as_the_latest(self):
+        workflow = (REPO / ".github/workflows/release.yml").read_text()
+        self.assertIn(f"default: {VERSION}\n", workflow)
+        steps = re.findall("run: (gh release (?:create|edit) .*)", workflow)
+        self.assertEqual(len(steps), 2)
+        for version, kind, wanted, latest in ((VERSION, "a pre-release", "--prerelease=true", "--latest=false"),
+                                              ("0.1.0", "a full release", "--prerelease=false", "--latest=true")):
+            with self.subTest(version):
+                for host, archive in self.archives.items():
+                    self.archives[host] = archive.replace(VERSION, version)
+                self.answers[f"repos-owner-tonic-git-matching-refs-tags-v{version}"] = []
+                proc = self.release(version)
+                self.accept(proc)
+                self.assertIn(f"Would publish v{version} as {kind} at", proc.stdout)
+                shutil.copy2(self.work / "plan.json", self.repo / "plan.json")
+                shutil.copytree(self.work / "packages", self.repo / "packages", dirs_exist_ok=True)
+                create, publish = [self.run_script("bash", "-e", "-c", f"gh() {{ printf '%s\\n' \"$@\"; }}\n{step}", TAG=f"v{version}")
+                                   for step in steps]
+                for proc in (create, publish):
+                    self.accept(proc)
+                    self.assertIn(wanted, proc.stdout.splitlines())
+                self.assertIn("--draft", create.stdout.splitlines())
+                self.assertEqual(publish.stdout.splitlines(), ["release", "edit", f"v{version}", "--draft=false", wanted, latest])
 
     def test_nothing_is_uploaded_before_the_owner_approves(self):
         def approved(*reviews):
@@ -621,7 +650,7 @@ class Release(Fixture):
         self.accept(self.release())
         check = ("release.py", "check-files", self.work / "plan.json", self.work / "packages")
         self.accept(self.python(*check))
-        archive = self.work / "packages/tonic-x86_64-linux/tonic-x86_64-linux-0.0.1.tar.xz"
+        archive = self.work / f"packages/tonic-x86_64-linux/tonic-x86_64-linux-{VERSION}.tar.xz"
         archive.write_text("other")
         self.reject(self.python(*check), "is not the file that was checked")
         archive.unlink()
@@ -715,7 +744,7 @@ class Package(Fixture):
         self.reject(self.run_script("bash", ".github/scripts/package.sh", host, "raw.tar", "raw.json"), "practice build")
         shutil.copytree(self.repo / "build/package", self.repo / "dist", dirs_exist_ok=True)
         dist = self.repo / "dist"
-        name = f"tonic-{host}-0.0.1-practice{extension}"
+        name = f"tonic-{host}-{VERSION}-practice{extension}"
         self.assertEqual(sorted(path.name for path in dist.iterdir() if path.is_file()),
                          sorted([name, name + ".sha256", f"tonic-{host}-practice.build.json"]))
         manifest = dist / f"tonic-{host}-practice.build.json"

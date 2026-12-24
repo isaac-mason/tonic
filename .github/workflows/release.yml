@@ -14,7 +14,7 @@ on:
       version:
         description: Version to release
         type: string
-        default: 0.0.1
+        default: 0.1.0-alpha.1
       publish:
         description: Ask for approval to publish after the checks. Off, the checks only list what would be published
         type: boolean
@@ -77,10 +77,10 @@ jobs:
           python3 -B .github/scripts/provenance.py fetch "$RUN_ID" "tonic-*" packages
           python3 -B .github/scripts/release.py check-files plan.json packages
       - name: Upload a draft
-        run: gh release create "$TAG" --draft --title "$TAG" --notes "" --target "$(jq -r .commit plan.json)" packages/*/*
+        run: gh release create "$TAG" --draft --prerelease="$(jq .prerelease plan.json)" --title "$TAG" --notes "" --target "$(jq -r .commit plan.json)" packages/*/*
       - name: Check the uploaded files
         run: |
           gh release download "$TAG" --dir uploaded
           python3 -B .github/scripts/release.py check-files plan.json uploaded
       - name: Publish the draft
-        run: gh release edit "$TAG" --draft=false
+        run: gh release edit "$TAG" --draft=false --prerelease="$(jq .prerelease plan.json)" --latest="$(jq '.prerelease | not' plan.json)"
