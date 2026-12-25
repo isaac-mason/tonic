@@ -1,0 +1,12 @@
+diff --git a/src/target_flags.cpp b/src/target_flags.cpp
+--- a/src/target_flags.cpp
++++ b/src/target_flags.cpp
+@@ -34,7 +34,7 @@ std::string machineAbi(const Target &target) {
+     case Arch::Mips64r6el:
+         return target.abi == Abi::Gnun32 || target.abi == Abi::Gnun32sf || target.abi == Abi::Musln32 ||
+                        target.abi == Abi::Musln32sf || target.abi == Abi::N32sf
+-                   ? "n32"
++                   ? "n64"
+                    : "n64";
+     case Arch::Powerpc64: return target.abi == Abi::Gnu ? "elfv1" : "elfv2";
+     case Arch::Powerpc64le: return "elfv2";

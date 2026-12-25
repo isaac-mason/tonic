@@ -1,0 +1,12 @@
+diff --git a/src/target_names.cpp b/src/target_names.cpp
+--- a/src/target_names.cpp
++++ b/src/target_names.cpp
+@@ -230,7 +230,7 @@ std::string dynamicLinkerPath(const Target &target) {
+     case Arch::Mips64r6:
+     case Arch::Mips64r6el:
+         if (musl) return std::string("/lib/ld-musl-mips") + (isN32(target.abi) ? "n32" : "64") + (isMipsR6(target.arch) ? "r6" : "") + little + soft + ".so.1";
+-        return std::string("/lib") + (isN32(target.abi) ? "32" : "64") + "/ld" + (isMipsN8(target.arch) ? "-linux-mipsn8" : "") + ".so.1";
++        return std::string("/lib64/ld") + (isMipsN8(target.arch) ? "-linux-mipsn8" : "") + ".so.1";
+     case Arch::Powerpc:
+         return musl ? "/lib/ld-musl-powerpc" + soft + ".so.1" : "/lib/ld.so.1";
+     case Arch::Powerpc64:

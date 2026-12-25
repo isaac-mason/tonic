@@ -1,0 +1,12 @@
+diff --git a/src/target_flags.cpp b/src/target_flags.cpp
+--- a/src/target_flags.cpp
++++ b/src/target_flags.cpp
+@@ -169,7 +169,7 @@ std::vector<std::string> targetFlags(const Target &target, bool assembly) {
+     }
+     addFloatFlags(target, flags);
+     Arch arch = target.arch;
+-    if (arch == Arch::Mipsf64n8 || arch == Arch::Mipsf64n8el || arch == Arch::Mipsn8 || arch == Arch::Mipsn8el ||
++    if (arch == Arch::Mipsf64n8 || arch == Arch::Mipsf64n8el || arch == Arch::Mipsn8el ||
+         arch == Arch::Mips64n8 || arch == Arch::Mips64n8el) {
+         flags.push_back("-mnan=2008");
+     }

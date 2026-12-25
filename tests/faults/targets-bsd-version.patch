@@ -1,0 +1,12 @@
+diff --git a/src/sysroot.cpp b/src/sysroot.cpp
+--- a/src/sysroot.cpp
++++ b/src/sysroot.cpp
+@@ -93,7 +93,7 @@ std::vector<std::string> libcDefines(const Target &target) {
+         defines.push_back("-D_WIN32_WINNT=0x" + hex4(target.windowsVersion));
+         defines.push_back("-D__CRT__NO_INLINE");
+     } else if (target.libc == Libc::Freebsd) {
+-        defines.push_back("-D__FreeBSD_version=" + std::to_string(target.osVersion.major * 100000 + 500));
++        defines.push_back("-D__FreeBSD_version=" + std::to_string(target.osVersion.major * 100000));
+     } else if (target.libc == Libc::Netbsd) {
+         defines.push_back("-D__NetBSD_Version__=" + std::to_string(target.osVersion.major * 100000000 + target.osVersion.minor * 1000000));
+     } else if (target.libc == Libc::Openbsd) {

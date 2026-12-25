@@ -1,0 +1,12 @@
+diff --git a/src/target_flags.cpp b/src/target_flags.cpp
+--- a/src/target_flags.cpp
++++ b/src/target_flags.cpp
+@@ -12,7 +12,7 @@ std::string machineAbi(const Target &target) {
+     case Arch::Armeb:
+     case Arch::Thumb:
+     case Arch::Thumbeb: return "aapcs";
+-    case Arch::Loongarch64: return std::string("lp64") + (floats == FloatAbi::Soft ? "s" : suffix);
++    case Arch::Loongarch64: return std::string("lp64d");
+     case Arch::Loongarch32: return std::string("ilp32") + (floats == FloatAbi::Soft ? "s" : suffix);
+     case Arch::Mips:
+     case Arch::Mipsel:

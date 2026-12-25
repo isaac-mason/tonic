@@ -1,0 +1,12 @@
+diff --git a/src/target.cpp b/src/target.cpp
+--- a/src/target.cpp
++++ b/src/target.cpp
+@@ -124,7 +124,7 @@ bool isGlibcAbi(Abi abi) {
+ std::string llvmArchName(Arch arch) {
+     switch (arch) {
+     case Arch::X86: return "i386";
+-    case Arch::Aarch64be: return "aarch64_be";
++    case Arch::Aarch64be: return "aarch64";
+     case Arch::Arm: return "armv7a";
+     case Arch::Armeb: return "armebv7a";
+     case Arch::Thumb: return "thumbv7a";

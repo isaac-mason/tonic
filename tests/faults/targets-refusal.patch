@@ -1,0 +1,11 @@
+diff --git a/src/target_names.cpp b/src/target_names.cpp
+--- a/src/target_names.cpp
++++ b/src/target_names.cpp
+@@ -310,7 +310,6 @@ std::string linkerEmulation(const Target &target) {
+ 
+ const char *obstacle(const Target &target, bool linking) {
+     switch (target.arch) {
+-    case Arch::Mipsf32:
+     case Arch::Mipsf32el: return "LLVM cannot compile a double for MIPS I";
+     case Arch::Sparc: return linking ? "LLD has no 32-bit SPARC" : nullptr;
+     case Arch::Sparc64: return linking ? "LLD cannot make the dynamic relocations of 64-bit SPARC" : nullptr;

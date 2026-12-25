@@ -1,0 +1,12 @@
+diff --git a/src/target.cpp b/src/target.cpp
+--- a/src/target.cpp
++++ b/src/target.cpp
+@@ -618,7 +618,7 @@ static bool parseTonicTarget(const std::string &name, Target &target, std::strin
+                 target.glibc = startingGlibc(arch, chosen);
+                 Version oldest = row->oldestGlibc;
+                 if (oldest.major > target.glibc.major || (oldest.major == target.glibc.major && oldest.minor > target.glibc.minor)) {
+-                    target.glibc = oldest;
++                    target.glibc = defaultGlibcVersion;
+                 }
+                 if (!abiVersion.empty() && !parseGlibcVersion(abiVersion, target.glibc, error)) {
+                     return false;
