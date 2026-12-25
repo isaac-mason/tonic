@@ -77,9 +77,9 @@ jobs:
         run: |
           python=$(command -v python3 || command -v python)
           fetch() {
-              mkdir -p "$1/tree"
+              mkdir -p "$1/tree/package"
               "$python" -B .github/scripts/provenance.py fetch "$2" "tonic-$HOST" "$1"
-              (cd "$1/tree" && cmake -E tar xf ../tonic-*.tar*)
+              (cd "$1/tree/package" && cmake -E tar xf ../../tonic-*.tar*)
               echo "{\"id\": $2, \"head_sha\": \"$1\", \"archive\": \"$1\"}" > "$1/$1.build.json"
           }
           fetch new "$RUN_ID"
