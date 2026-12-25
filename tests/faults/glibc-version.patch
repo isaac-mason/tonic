@@ -1,13 +1,13 @@
 diff --git a/src/driver.cpp b/src/driver.cpp
 --- a/src/driver.cpp
 +++ b/src/driver.cpp
-@@ -433,8 +433,7 @@
-     Sysroot sysroot = locateSysroot(self);
-     bool linking = !stopsBeforeLinking(line);
-     LinkOptions linkOptions;
+@@ -502,8 +502,7 @@
+         llvm::errs() << "tonic: error: linking for " << target.name << " is not supported, because LLD has no 32-bit SPARC\n";
+         return 1;
+     }
 -    if ((target.libc == Libc::Glibc && !chooseGlibcVersion(sysroot.libc, target, usesHost, error)) ||
--        !chooseLinker(line, self, linking, error) ||
-+    if (!chooseLinker(line, self, linking, error) ||
+-        (isBsd(target) && !checkBsdVersion(sysroot.libc, target, error)) ||
++    if ((isBsd(target) && !checkBsdVersion(sysroot.libc, target, error)) ||
+         !chooseLinker(line, self, linking, error) ||
          !resolveLinkOptions(line, target, sysroot, linking, linkOptions, error)) {
          llvm::errs() << "tonic: error: " << error << '\n';
-         return 1;

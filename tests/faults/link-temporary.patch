@@ -1,5 +1,4 @@
 diff --git a/src/link.cpp b/src/link.cpp
-index 2dd6369..4e3db7a 100644
 --- a/src/link.cpp
 +++ b/src/link.cpp
 @@ -2,6 +2,7 @@
@@ -10,10 +9,11 @@ index 2dd6369..4e3db7a 100644
  #include "llvm/Support/FileSystem.h"
  #include "llvm/Support/Path.h"
  #include "llvm/Support/Program.h"
-@@ -16,6 +17,25 @@
+@@ -17,6 +18,25 @@
+ #include "target_names.h"
  
  namespace {
- 
++
 +struct Temporary {
 +    std::string directory;
 +
@@ -32,11 +32,10 @@ index 2dd6369..4e3db7a 100644
 +        }
 +    }
 +};
-+
+ 
  void printLink(const std::string &self, LinkerFlavor flavor, const std::vector<std::string> &arguments, bool quote) {
      llvm::errs() << ' ';
-     llvm::sys::printArg(llvm::errs(), self, true);
-@@ -138,6 +158,7 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
+@@ -144,6 +164,7 @@
      std::vector<std::string> libraries = options.importLibraries;
      std::vector<std::string> leading;
      std::vector<std::string> trailing;
@@ -44,14 +43,15 @@ index 2dd6369..4e3db7a 100644
      PieceSession session;
      session.self = self;
      session.dryRun = request.dryRun;
-@@ -246,9 +267,13 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
+@@ -275,10 +296,14 @@
+         }
          if (!options.libc) {
              break;
-         }
++        }
 +        if (!request.dryRun && !temporary.create()) {
 +            llvm::errs() << "tonic: unable to create a temporary directory\n";
 +            return 1;
-+        }
+         }
          std::vector<std::string> stubs;
          std::string error;
 -        if (!generateGlibcStubs(session, target, sysroot, self, "", stubs, error)) {
@@ -59,7 +59,7 @@ index 2dd6369..4e3db7a 100644
              llvm::errs() << "tonic: " << error << "\n";
              return 1;
          }
-@@ -301,6 +326,10 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
+@@ -385,6 +410,10 @@
      }
  
      if (target.libc == Libc::Mingw) {
@@ -70,7 +70,7 @@ index 2dd6369..4e3db7a 100644
          std::vector<std::string> names;
          for (unsigned i = 0; options.libc && i < mingwAlwaysLinkedLibraryCount; i++) {
              llvm::StringRef name = mingwAlwaysLinkedLibraries[i];
-@@ -321,7 +350,7 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
+@@ -405,7 +434,7 @@
          for (const std::string &name : names) {
              std::vector<std::string> paths;
              std::string error;
@@ -79,7 +79,7 @@ index 2dd6369..4e3db7a 100644
                  llvm::errs() << "tonic: " << error << "\n";
                  return 1;
              }
-@@ -333,6 +362,9 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
+@@ -417,6 +446,9 @@
                  }
              }
          }
@@ -88,4 +88,4 @@ index 2dd6369..4e3db7a 100644
 +        }
      }
  
-     arguments.insert(arguments.begin(), leading.begin(), leading.end());
+     trailing.insert(trailing.end(), ending.begin(), ending.end());

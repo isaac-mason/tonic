@@ -1,16 +1,14 @@
 diff --git a/src/command_line.cpp b/src/command_line.cpp
 --- a/src/command_line.cpp
 +++ b/src/command_line.cpp
-@@ -376,12 +376,6 @@
-     if (matches(argument, {options::OPT_mx32}) && target.arch == Arch::X86_64) {
-         return "x86_64-" + system.split('-').first.str() + (target.libc == Libc::Musl ? "-muslx32" : "-gnux32");
+@@ -453,8 +453,8 @@
+     case Arch::Riscv64: return wide ? nullptr : "riscv32";
+     case Arch::Sparc: return wide ? "sparc64" : nullptr;
+     case Arch::Sparc64: return wide ? nullptr : "sparc";
+-    case Arch::Wasm32: return wide ? "wasm64" : nullptr;
+-    case Arch::Wasm64: return wide ? nullptr : "wasm32";
++    case Arch::Wasm32: return nullptr;
++    case Arch::Wasm64: return nullptr;
+     case Arch::Hexagon:
+     case Arch::S390x: return nullptr;
      }
--    if (matches(argument, {options::OPT_m64}) && target.arch == Arch::Wasm32) {
--        return "wasm64-" + system.str();
--    }
--    if (matches(argument, {options::OPT_m32}) && target.arch == Arch::Wasm64) {
--        return "wasm32-" + system.str();
--    }
-     return "";
- }
- 

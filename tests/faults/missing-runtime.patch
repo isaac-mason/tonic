@@ -1,12 +1,12 @@
 diff --git a/src/runtimes.cpp b/src/runtimes.cpp
 --- a/src/runtimes.cpp
 +++ b/src/runtimes.cpp
-@@ -159,7 +159,7 @@
- 
+@@ -168,7 +168,7 @@
  bool refuse(const std::string &name, const Target &target, std::string &error) {
      bool shared = target.flavor == LinkerFlavor::Elf && llvm::StringRef(name).ends_with(".so");
--    if (!shared && isProvided(name, target)) return false;
-+    if (!shared) return false;
+     bool otherTarget = (target.arch != Arch::X86_64 && target.arch != Arch::Aarch64) || target.abi == Abi::Gnux32 || target.abi == Abi::Muslx32;
+-    if (!shared && !otherTarget && isProvided(name, target)) return false;
++    if (!shared && !otherTarget) return false;
      error = "tonic: " + std::string(shared ? "the shared " : "") + displayName(name) + (shared ? " runtime" : "") +
              " is not supported for " + target.name;
      return true;
