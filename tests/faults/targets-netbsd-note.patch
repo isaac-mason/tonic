@@ -1,0 +1,12 @@
+diff --git a/src/pieces/bsd.cpp b/src/pieces/bsd.cpp
+--- a/src/pieces/bsd.cpp
++++ b/src/pieces/bsd.cpp
+@@ -146,8 +146,6 @@ std::vector<BsdSource> netbsdSources(const Target &target, const std::string &na
+         std::string march = floatAbi(target.abi) == FloatAbi::Soft ? "earm" : "earmhf";
+         if (target.arch == Arch::Armeb)
+             march += "eb";
+-        flags.push_back("-DELF_NOTE_MARCH_DESC=\"" + march + "\"");
+-        flags.push_back("-DELF_NOTE_MARCH_DESCSZ=" + std::to_string(march.size() + 1));
+     }
+     if (directory == "i386" || directory == "sparc")
+         flags.push_back("-DELFSIZE=32");

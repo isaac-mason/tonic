@@ -1,0 +1,12 @@
+diff --git a/src/target_names.cpp b/src/target_names.cpp
+--- a/src/target_names.cpp
++++ b/src/target_names.cpp
+@@ -163,7 +163,7 @@ std::string abilistName(const Target &target) {
+     if (target.os == Os::Freebsd) os = "freebsd";
+     else if (target.os == Os::Netbsd) os = "netbsd";
+     else if (target.os == Os::Openbsd) os = "openbsd";
+-    return std::string(archName(target.arch)) + "-" + os + "-" + abiName(target.abi);
++    return std::string(archName(target.arch)) + "-" + os + "-" + abiName(isN32(target.abi) ? Abi::Gnu : target.abi);
+ }
+ 
+ std::string dynamicLinkerPath(const Target &target) {

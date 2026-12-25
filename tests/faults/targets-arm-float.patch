@@ -1,0 +1,12 @@
+diff --git a/src/target_flags.cpp b/src/target_flags.cpp
+--- a/src/target_flags.cpp
++++ b/src/target_flags.cpp
+@@ -105,7 +105,7 @@ void addFloatFlags(const Target &target, std::vector<std::string> &flags) {
+     bool soft = floats == FloatAbi::Soft;
+     switch (archFamily(target.arch)) {
+     case ArchFamily::Arm:
+-        flags.push_back(soft ? "-mfloat-abi=softfp" : "-mfloat-abi=hard");
++        flags.push_back("-mfloat-abi=hard");
+         break;
+     case ArchFamily::Mips:
+         flags.push_back(soft ? "-mfloat-abi=soft" : "-mfloat-abi=hard");

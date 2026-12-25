@@ -1,0 +1,12 @@
+diff --git a/src/target_flags.cpp b/src/target_flags.cpp
+--- a/src/target_flags.cpp
++++ b/src/target_flags.cpp
+@@ -177,7 +177,7 @@ std::vector<std::string> targetFlags(const Target &target, bool assembly) {
+         flags.push_back("-mno-crbits");
+     }
+     if (arch == Arch::Loongarch32 && floatAbi(target.abi) == FloatAbi::Hard64) {
+-        flags.push_back("-mfpu=64");
++        flags.push_back("-mfpu=none");
+     }
+     if (family == ArchFamily::Arm && isBsd(target)) {
+         flags.push_back("-march=armv7-a");

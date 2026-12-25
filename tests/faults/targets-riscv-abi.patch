@@ -1,0 +1,12 @@
+diff --git a/src/target_flags.cpp b/src/target_flags.cpp
+--- a/src/target_flags.cpp
++++ b/src/target_flags.cpp
+@@ -4,7 +4,7 @@ namespace {
+ 
+ std::string machineAbi(const Target &target) {
+     FloatAbi floats = floatAbi(target.abi);
+-    const char *suffix = floats == FloatAbi::Soft ? "" : floats == FloatAbi::Hard32 ? "f" : "d";
++    const char *suffix = floats == FloatAbi::Soft ? "" : "d";
+     switch (target.arch) {
+     case Arch::Aarch64:
+     case Arch::Aarch64be: return "aapcs";

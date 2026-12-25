@@ -156,3 +156,18 @@ sanitizer-unwind | linux | tests/thread-exit.sh "$tonic" "$work/thread-exit" | t
 registered-frame | linux | tests/thread-exit.sh "$tonic" "$work/thread-exit" | thread-exit: a registered frame does not link
 runtime-flag-unwinder | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-gnu -rtlib=compiler-rt:
 unwinder-needed | any | tests/link-defaults.sh "$tonic" | link-defaults: x86_64-linux-gnu cc main.c -lgcc_s needs elf
+targets-be8 | x86_64-linux | python3 -B tests/targets.py "$tonic" --work "$work/targets" --skip compare,symbols --filter armeb-linux-musl | armeb-linux-musl: failed: libpart.so: e_flags
+targets-byte-order | x86_64-linux | python3 -B tests/targets.py "$tonic" --work "$work/targets" --skip compare,symbols --filter aarch64be-linux-musl | aarch64be-linux-musl: failed:
+targets-stub-list | x86_64-linux | python3 -B tests/targets.py "$tonic" --work "$work/targets" --skip compare,symbols --filter mips64-linux-gnun32 | mips64-linux-gnun32: failed: tonic cc
+targets-arm-float | x86_64-linux | python3 -B tests/targets.py "$tonic" --work "$work/targets" --skip compare,symbols --filter arm-linux-gnusf | arm-linux-gnusf: failed: libpart.so: e_flags
+targets-riscv-abi | x86_64-linux | python3 -B tests/targets.py "$tonic" --work "$work/targets" --skip compare,symbols --filter riscv64-linux-muslf32 | riscv64-linux-muslf32: failed: libpart.so: e_flags
+targets-loongarch-abi | x86_64-linux | python3 -B tests/targets.py "$tonic" --work "$work/targets" --skip compare,symbols --filter loongarch64-linux-muslsf | loongarch64-linux-muslsf: failed:
+targets-loongarch-floats | x86_64-linux | python3 -B tests/targets.py "$tonic" --work "$work/targets" --skip compare,symbols --filter loongarch32-linux-gnu | loongarch32-linux-gnu: failed: libpart.so: e_flags
+targets-mips-nan | x86_64-linux | python3 -B tests/targets.py "$tonic" --work "$work/targets" --skip compare,symbols --filter mipsn8-linux-musl | mipsn8-linux-musl: failed: libpart.so: e_flags
+targets-refusal | x86_64-linux | python3 -B tests/targets.py "$tonic" --work "$work/targets" --skip compare,symbols --filter mipsf32-linux-musl | mipsf32-linux-musl: failed: compiling must be refused in one line
+targets-mips-n32 | x86_64-linux | python3 -B tests/targets.py "$tonic" --work "$work/targets" --skip compare,symbols --filter mips64-linux-musln32 | mips64-linux-musln32: failed:
+targets-long-double | x86_64-linux | python3 -B tests/targets.py "$tonic" --work "$work/targets" --skip compare,symbols --filter powerpc64le-linux-gnu | powerpc64le-linux-gnu: failed:
+targets-dynamic-linker | x86_64-linux | python3 -B tests/targets.py "$tonic" --work "$work/targets" --skip compare,symbols --filter mips64el-linux-musln32 | mips64el-linux-musln32: failed: program: the dynamic linker is
+targets-glibc-guard | x86_64-linux | python3 -B tests/targets.py "$tonic" --work "$work/targets" --skip compare,symbols --filter riscv32-linux-gnu | riscv32-linux-gnu: failed:
+targets-netbsd-note | x86_64-linux | python3 -B tests/targets.py "$tonic" --work "$work/targets" --skip compare,symbols --filter arm-netbsd | arm-netbsd: failed: program: no NetBSD note of type 5
+targets-bsd-version | x86_64-linux | python3 -B tests/targets.py "$tonic" --work "$work/targets" --skip compare,symbols --filter x86_64-freebsd | x86_64-freebsd: failed: program: the FreeBSD note says

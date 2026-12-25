@@ -1,0 +1,12 @@
+diff --git a/src/target_flags.cpp b/src/target_flags.cpp
+--- a/src/target_flags.cpp
++++ b/src/target_flags.cpp
+@@ -162,7 +162,7 @@ std::vector<std::string> targetFlags(const Target &target, bool assembly) {
+         flags.push_back("-mabi=" + abi);
+     }
+     if (family == ArchFamily::Powerpc) {
+-        flags.insert(flags.end(), {"-mabi=ieeelongdouble", "-Wno-unsupported-abi"});
++        flags.insert(flags.end(), {"-Wno-unsupported-abi"});
+     }
+     if (family == ArchFamily::Hexagon) {
+         flags.push_back("-G0");
