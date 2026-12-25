@@ -535,7 +535,7 @@ def main():
         for name, verdict in sorted(vm_verdicts(group, waiting, settings).items()):
             report(name, verdict)
     if arguments.digests:
-        Path(arguments.digests).write_text("".join(line + "\n" for line in sorted(digests)), encoding="utf-8")
+        Path(arguments.digests).write_text("".join(line + "\n" for line in sorted(digests)), encoding="utf-8", newline="\n")
     print(f"targets: {len(items)} rows, {bad} failed or not measured")
     sys.exit(1 if bad else 0)
 
