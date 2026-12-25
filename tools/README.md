@@ -39,7 +39,7 @@ After a change of version, compare the new licence with `NOTICES` and correct it
 
 1. Run `process_headers --abi glibc` over per-architecture installs of the new version, and replace the `*-linux-gnu` directories of `lib/libc/include` with its output.
 2. `./update glibc <version>` updates the `glibc_*` lines of `pins`, `lib/libc/glibc` and `lib/libc/include/generic-glibc`. It refuses a new version while the `*-linux-gnu` directories are the old version's.
-3. Replace `lib/libc/glibc/abilists` with Zig's for that version, add a package of that version for each architecture to `tools/glibc-packages.txt`, and run `tools/update_glibc_symbols.sh`. It needs `bsdtar`.
+3. Replace `lib/libc/glibc/abilists` with Zig's for that version and run `tools/glibc_n32_time64.py lib/libc/glibc/abilists`, as Zig's has none of the 64-bit time functions of MIPS n32. Add a package of that version for each architecture to `tools/glibc-packages.txt`, and run `tools/update_glibc_symbols.sh`. It needs `bsdtar`.
 4. `./update glibc` and `./update --check glibc`.
 
 ### musl
