@@ -2,7 +2,7 @@ diff --git a/src/driver.cpp b/src/driver.cpp
 --- a/src/driver.cpp
 +++ b/src/driver.cpp
 @@ -502,8 +502,7 @@
-         llvm::errs() << "tonic: error: linking for " << target.name << " is not supported, because LLD has no 32-bit SPARC\n";
+         llvm::errs() << "tonic: error: linking for " << target.name << " is not supported, because " << obstacle << '\n';
          return 1;
      }
 -    if ((target.libc == Libc::Glibc && !chooseGlibcVersion(sysroot.libc, target, usesHost, error)) ||
