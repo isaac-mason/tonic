@@ -314,6 +314,12 @@ const char *linkingObstacle(const Target &target) {
     case Arch::Sparc64: return "LLD cannot make the dynamic relocations of 64-bit SPARC";
     case Arch::Mipsf32:
     case Arch::Mipsf32el: return "LLVM cannot compile the conversion of a double to an integer for MIPS I";
+    case Arch::Mipsr6:
+    case Arch::Mipsr6el:
+    case Arch::Mips64r6:
+    case Arch::Mips64r6el:
+        if (target.libc != Libc::Musl || floatAbi(target.abi) == FloatAbi::Soft) return nullptr;
+        return "LLVM cannot compile musl's floating point for MIPS release 6";
     default: return nullptr;
     }
 }
