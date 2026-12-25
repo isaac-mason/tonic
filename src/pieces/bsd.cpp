@@ -159,8 +159,11 @@ std::vector<BsdSource> netbsdSources(const Target &target, const std::string &na
     const bool assemblyBegin = directory == "i386" || directory == "x86_64";
     const std::string begin = assemblyBegin ? machine + "crtbegin.S" : common + "crtbegin.c";
 
+    // crt0.S jumps to ___start without a return address, so what looks like its caller is an old address in ld.elf_so,
+    // whose .eh_frame has no terminator for libunwind to stop at. Without unwind tables ___start ends the stack.
     if (name == "crt0.o")
-        return {{machine + "crt0.S", flags}, {common + "crt0-common.c", with(flags, {"-fPIC"})}};
+        return {{machine + "crt0.S", flags},
+                {common + "crt0-common.c", with(flags, {"-fPIC", "-fno-unwind-tables", "-fno-asynchronous-unwind-tables"})}};
     if (name == "crti.o")
         return {{machine + "crti.S", flags}};
     if (name == "crtn.o")
