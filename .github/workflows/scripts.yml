@@ -23,5 +23,6 @@ jobs:
           tests/llvm-source.sh
           tests/notices.sh
           tests/package.sh
+          python3 -B tests/targets/test_elf.py
           python3 -B tests/upstream/test_commands.py
           python3 -B tests/upstream/test_results.py
