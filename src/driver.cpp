@@ -285,13 +285,17 @@ void dropToolchainLibraryDirectories(Compilation &compilation, const CommandLine
         return;
     }
     llvm::StringRef userSysroot = line.parsed.getLastArgValue(options::OPT__sysroot_EQ);
+    std::vector<std::string> named;
+    if (target.arch == Arch::Hexagon) {
+        named = line.parsed.getAllArgValues(options::OPT_L);
+    }
     for (Command &job : compilation.getJobs()) {
         if (!job.getCreator().isLinkJob()) {
             continue;
         }
         llvm::opt::ArgStringList arguments = job.getArguments();
         for (llvm::StringRef directory : job.getCreator().getToolChain().getFilePaths()) {
-            if (directory.empty() || (!userSysroot.empty() && directory.starts_with(userSysroot))) {
+            if (directory.empty() || llvm::is_contained(named, directory) || (!userSysroot.empty() && directory.starts_with(userSysroot))) {
                 continue;
             }
             for (size_t i = arguments.size(); i-- > 0;) {
@@ -498,8 +502,8 @@ int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<st
     Sysroot sysroot = locateSysroot(self);
     bool linking = !stopsBeforeLinking(line);
     LinkOptions linkOptions;
-    if (const char *obstacle = linking ? linkingObstacle(target) : nullptr) {
-        llvm::errs() << "tonic: error: linking for " << target.name << " is not supported, because " << obstacle << '\n';
+    if (const char *reason = obstacle(target, linking)) {
+        llvm::errs() << "tonic: error: " << (obstacle(target, false) ? "" : "linking for ") << target.name << " is not supported, because " << reason << '\n';
         return 1;
     }
     if ((target.libc == Libc::Glibc && !chooseGlibcVersion(sysroot.libc, target, usesHost, error)) ||
