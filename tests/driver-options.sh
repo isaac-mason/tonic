@@ -270,9 +270,13 @@ for name in aarch64-macos.0 aarch64-macos.0.0; do
     refuses "-target $name" 'is not a macos version range' cc -target "$name" -c empty.c -o empty.o
 done
 for name in x86_64-pc-windows-msvc aarch64-linux-android arm64-apple-ios17.0 arm64-apple-ios17.0-macabi arm64e-apple-darwin \
-    x86_64h-apple-darwin armv7-unknown-linux-gnueabihf i686-w64-mingw32 x86_64-unknown-linux-gnux32 x86_64-unknown-freebsd wasm32-wasi \
+    x86_64h-apple-darwin i686-w64-mingw32 x86_64-unknown-dragonfly wasm32-wasi \
     wasm32-freestandin wasm64-linx wasm32-foo-bar; do
     refuses "-target $name" "'$name'" cc -target "$name" -c empty.c -o empty.o
+done
+
+for name in armv7-unknown-linux-gnueabihf x86_64-unknown-linux-gnux32 x86_64-unknown-freebsd; do
+    runs "-target $name" cc -target "$name" -c empty.c -o empty.o
 done
 
 echo 'int helper(void) { return 7; }' > helper.c
@@ -431,14 +435,14 @@ for target in x86_64-linux-musl aarch64-macos x86_64-windows-gnu; do
     grep -q 'fmodule-map-file=.*module.modulemap' log || fail "$target -fbuiltin-module-map names no map"
 done
 
-runs 'x86_64-linux-gnu -m32' cc -target x86_64-linux-gnu -m32 -c main.c -o main.o
+refuses 'x86_64-linux-gnu -m32' "'-m32' chooses another target than 'x86_64-linux-gnu'; use -target i386-linux-gnu" cc -target x86_64-linux-gnu -m32 -c main.c -o refused
 refuses 'x86_64-windows-gnu -m32' "unsupported target 'i386-windows-gnu' chosen by '-m32'" cc -target x86_64-windows-gnu -m32 -c main.c -o refused
 refuses 'aarch64-macos -m32' "unsupported target 'arm-macos' chosen by '-m32'" cc -target aarch64-macos -m32 -c main.c -o refused
 refuses 'x86_64-macos -m16' "unsupported target 'i386-macos' chosen by '-m16'" cc -target x86_64-macos -m16 -c main.c -o refused
 runs 'x86_64-macos -m16 -m64' cc -target x86_64-macos -m16 -m64 -c main.c -o main.o
 runs 'x86_64-linux-gnu -m16' cc -target x86_64-linux-gnu -m16 -ffreestanding -c main.c -o main.o
-runs 'x86_64-linux-musl -mx32' cc -target x86_64-linux-musl -mx32 -c main.c -o main.o
-runs 'x86_64-linux-gnu -mx32' cc -target x86_64-linux-gnu -mx32 -c main.c -o main.o
+refuses 'x86_64-linux-musl -mx32' "'-mx32' chooses another target than 'x86_64-linux-musl'; use -target x86_64-linux-muslx32" cc -target x86_64-linux-musl -mx32 -c main.c -o refused
+refuses 'x86_64-linux-gnu -mx32' "'-mx32' chooses another target than 'x86_64-linux-gnu'; use -target x86_64-linux-gnux32" cc -target x86_64-linux-gnu -mx32 -c main.c -o refused
 runs 'x86_64-linux-gnu -m32 -m64' cc -target x86_64-linux-gnu -m32 -m64 -c main.c -o main.o
 runs 'aarch64-macos -m64' cc -target aarch64-macos -m64 -c main.c -o main.o
 for pair in 32:64 64:32; do

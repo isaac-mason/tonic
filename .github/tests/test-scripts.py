@@ -13,6 +13,7 @@ IMPORT = re.compile(r"^\s*(?:from|import) (\w+)", re.M)
 EXEMPT = {
     "tests/bar/classify.py": "explains a changed object by hand, and needs the tonic from before the change",
     "tests/rc/oracle.sh": "compares rc with a resinator that someone built by hand",
+    "tests/targets/vm.py": "tests/targets.py imports it",
     "tests/upstream/compiler-rt/lit.cfg.py": "lit, which tests/upstream/run.sh runs, reads it from its folder",
     "tests/upstream/driver/format.py": "tests/upstream/driver/lit.cfg.py imports it",
     "tests/upstream/driver/lit.cfg.py": "lit, which tests/upstream/driver/run.sh runs, reads it from its folder",
