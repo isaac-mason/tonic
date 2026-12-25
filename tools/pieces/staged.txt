@@ -426,6 +426,7 @@ pieces/lsan-standalone-sources.txt
 pieces/mingw-aarch64-sources.txt
 pieces/mingw-winpthreads-sources.txt
 pieces/mingw-x86_64-sources.txt
+pieces/powerpc64le-kf.c
 pieces/profile-sources.txt
 pieces/rtsan-sources.txt
 pieces/sanitizer-common-sources.txt

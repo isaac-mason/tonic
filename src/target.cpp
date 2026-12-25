@@ -67,6 +67,30 @@ bool isMips64Arch(Arch arch) {
            arch == Arch::Mips64r6 || arch == Arch::Mips64r6el;
 }
 
+Version startingGlibc(Arch arch, Abi abi) {
+    switch (arch) {
+    case Arch::Arm:
+    case Arch::Armeb:
+    case Arch::Mips:
+    case Arch::Mipsel:
+    case Arch::Mipsf32:
+    case Arch::Mipsf32el:
+    case Arch::Mipsf64:
+    case Arch::Mipsf64el:
+    case Arch::Mipsf64n8:
+    case Arch::Mipsf64n8el:
+    case Arch::Mipsn8:
+    case Arch::Mipsn8el:
+    case Arch::Mipsr6:
+    case Arch::Mipsr6el:
+    case Arch::Powerpc:
+    case Arch::Sparc:
+    case Arch::X86: return {2, 34, 0};
+    case Arch::Powerpc64le: return {2, 32, 0};
+    default: return isMips64Arch(arch) && (abi == Abi::Gnun32 || abi == Abi::Gnun32sf) ? Version{2, 34, 0} : defaultGlibcVersion;
+    }
+}
+
 std::string canonicalAbi(Arch arch, const std::string &abi) {
     if (archFamily(arch) == ArchFamily::Arm) {
         if (abi == "gnueabihf") return "gnu";
@@ -591,7 +615,7 @@ static bool parseTonicTarget(const std::string &name, Target &target, std::strin
             target.abi = chosen;
             target.libc = isGlibcAbi(chosen) ? Libc::Glibc : Libc::Musl;
             if (target.libc == Libc::Glibc) {
-                target.glibc = arch == Arch::Powerpc64le ? Version{2, 32, 0} : defaultGlibcVersion;
+                target.glibc = startingGlibc(arch, chosen);
                 Version oldest = row->oldestGlibc;
                 if (oldest.major > target.glibc.major || (oldest.major == target.glibc.major && oldest.minor > target.glibc.minor)) {
                     target.glibc = oldest;

@@ -139,7 +139,7 @@ jobs:
           (cd dist/tree && cmake -E tar xf ../*.tar*)
           echo "TONIC=$(find "$PWD/dist/tree" -maxdepth 2 -type f -name tonic | head -n 1)" >> "$GITHUB_ENV"
           python3 -B tests/targets.py --list --group "$GROUP" |
-              python3 -B tests/targets/fetch.py "$RUNNER_TEMP/systems" --rows "vm-$GROUP"
+              python3 -B tests/targets/fetch.py "$RUNNER_TEMP/systems" "vm-$GROUP" --rows
       - name: Run
         env:
           GROUP: ${{ matrix.group }}

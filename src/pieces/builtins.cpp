@@ -69,7 +69,7 @@ bool loadBuiltinsRecipe(const PieceContext &context, const Target &target, Piece
             return false;
         }
         PieceCompile compile;
-        compile.source = "@root@/llvm/compiler-rt/lib/builtins/" + tokens[1];
+        compile.source = (tokens[1].rfind("pieces/", 0) == 0 ? "@root@/" : "@root@/llvm/compiler-rt/lib/builtins/") + tokens[1];
         compile.object = tokens[0];
         compile.flags.assign(tokens.begin() + 2, tokens.end());
         compile.flags.push_back("-ffile-prefix-map=@root@/llvm=llvm-project");

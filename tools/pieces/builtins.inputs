@@ -1,6 +1,7 @@
 llvm:compiler-rt/LICENSE.TXT llvm/compiler-rt/LICENSE.TXT
 llvm:compiler-rt/lib/builtins llvm/compiler-rt/lib/builtins
 llvm:third-party/siphash/include/siphash/SipHash.h llvm/compiler-rt/lib/builtins/aarch64/siphash/SipHash.h
+tools/pieces/powerpc64le-kf.c pieces/powerpc64le-kf.c
 tools/pieces/builtins-x86_64-linux-none.txt pieces/builtins-x86_64-linux-none.txt
 tools/pieces/builtins-aarch64-linux-none.txt pieces/builtins-aarch64-linux-none.txt
 tools/pieces/builtins-x86_64-linux-musl.txt pieces/builtins-x86_64-linux-musl.txt

@@ -267,3 +267,24 @@ END {
     for (r = 1; r <= records; r++) emit(r)
 }
 ' "$work/build/build.ninja" >"$out"
+
+case $target in
+powerpc64le-linux-gnu)
+    # Its long double is IEEE, and the sources in ppc/ are for IBM's.
+    flags=$(awk 'NR == 1 { $1 = $2 = ""; sub(/^ +/, ""); print }' "$out")
+    {
+        grep -v ' ppc/' "$out"
+        for source in addtf3 comparetf2 divtc3 divtf3 extenddftf2 extendsftf2 fixtfdi fixtfsi fixtfti fixunstfdi fixunstfsi fixunstfti \
+            floatditf floatsitf floattitf floatunditf floatunsitf floatuntitf multc3 multf3 powitf2 subtf3 trunctfdf2 trunctfsf2; do
+            echo "$source.c.o $source.c $flags"
+        done
+        echo "powerpc64le-kf.c.o pieces/powerpc64le-kf.c $flags"
+    } >"$work/list"
+    cp "$work/list" "$out"
+    ;;
+loongarch32-*)
+    # As compiler-rt does for riscv32: the long double functions need a 128-bit integer.
+    sed 's/^[^ ]*\.c\.o .*/& -fforce-enable-int128/' "$out" >"$work/list"
+    cp "$work/list" "$out"
+    ;;
+esac

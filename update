@@ -141,7 +141,7 @@ generate_builtins() {
 
 write_builtins_inputs() {
     inputs=$root/tools/pieces/builtins.inputs
-    sed -n '/^llvm:/p' "$inputs" > "$inputs.new"
+    sed '/^tools\/pieces\/builtins-/d' "$inputs" > "$inputs.new"
     for builtins_target in $builtins_targets; do
         echo "tools/pieces/builtins-$builtins_target.txt pieces/builtins-$builtins_target.txt" >> "$inputs.new"
     done

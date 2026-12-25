@@ -24,4 +24,4 @@ bool usesMuslTime32(const Target &target);
 std::string abilistName(const Target &target);
 std::string dynamicLinkerPath(const Target &target);
 std::string linkerEmulation(const Target &target);
-const char *linkingObstacle(const Target &target);
+const char *obstacle(const Target &target, bool linking);
