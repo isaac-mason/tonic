@@ -1,12 +1,12 @@
-diff --git a/src/target.cpp b/src/target.cpp
---- a/src/target.cpp
-+++ b/src/target.cpp
-@@ -376,7 +376,7 @@ const char *abiName(Abi abi) {
-     case Abi::None: return "none";
-     case Abi::Gnu: return "gnu";
-     case Abi::Gnusf: return "gnusf";
--    case Abi::Gnun32: return "gnun32";
-+    case Abi::Gnun32: return "gnu";
-     case Abi::Gnun32sf: return "gnun32sf";
-     case Abi::Gnux32: return "gnux32";
-     case Abi::Musl: return "musl";
+diff --git a/src/target_names.cpp b/src/target_names.cpp
+--- a/src/target_names.cpp
++++ b/src/target_names.cpp
+@@ -163,7 +163,7 @@ std::string abilistName(const Target &target) {
+     if (target.os == Os::Freebsd) os = "freebsd";
+     else if (target.os == Os::Netbsd) os = "netbsd";
+     else if (target.os == Os::Openbsd) os = "openbsd";
+-    return std::string(archName(target.arch)) + "-" + os + "-" + abiName(target.abi);
++    return std::string(archName(target.arch)) + "-" + os + "-" + abiName(isN32(target.abi) ? Abi::Gnu : target.abi);
+ }
+ 
+ std::string dynamicLinkerPath(const Target &target) {

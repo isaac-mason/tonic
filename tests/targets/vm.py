@@ -60,7 +60,10 @@ class Console:
         self.process.stdin.flush()
 
     def send(self, text):
-        self.press(text + "\r")
+        # A boot loader's UART holds 16 bytes, so a line typed at once loses its end.
+        for key in text + "\r":
+            self.press(key)
+            time.sleep(0.05)
 
     def wait(self, seconds):
         try:
@@ -151,6 +154,7 @@ def netbsd(arch, image, archive, work, log):
             console.press("3")
             console.expect(r"\n> ", 120)
             console.send("consdev com0")
+            console.expect(r"\n> ", 60)
             console.send("boot")
         login(console, 2400)
         return collect(console, ["/dev/rld1d", "/dev/rld1c"])
@@ -186,6 +190,7 @@ def openbsd(arch, image, archive, work, log):
             if arch == "x86_64":
                 console.expect(r"boot> ", 600)
                 console.send("set tty com0")
+                console.expect(r"boot> ", 60)
                 console.send("boot")
             console.expect(r"\(A\)utoinstall or \(S\)hell\? ", 2400)
             console.send("a")

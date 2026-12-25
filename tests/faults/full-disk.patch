@@ -1,7 +1,7 @@
 diff --git a/src/compile_database.cpp b/src/compile_database.cpp
 --- a/src/compile_database.cpp
 +++ b/src/compile_database.cpp
-@@ -85,15 +85,6 @@
+@@ -85,15 +85,6 @@ void writeCompileDatabase(const Compilation &compilation, const CommandLine &lin
          driver.Diag(clang::diag::err_drv_compilationdatabase) << file << code.message();
      };
      std::unique_ptr<llvm::raw_fd_ostream> stream;
@@ -17,7 +17,7 @@ diff --git a/src/compile_database.cpp b/src/compile_database.cpp
      for (const Command &job : compilation.getJobs()) {
          if (llvm::StringRef(job.getCreator().getName()) != "clang" || job.getInputInfos().empty() || job.getArguments().empty() ||
              llvm::StringRef(job.getArguments().front()) != "-cc1") {
-@@ -121,14 +112,7 @@
+@@ -121,14 +112,7 @@ void writeCompileDatabase(const Compilation &compilation, const CommandLine &lin
                  return;
              }
              stream = std::make_unique<llvm::raw_fd_ostream>(descriptor, true);
@@ -27,10 +27,10 @@ diff --git a/src/compile_database.cpp b/src/compile_database.cpp
 -        if (!combined) {
 -            finish();
 -        }
-     }
+-    }
 -    if (stream) {
 -        finish();
--    }
+     }
  }
 diff --git a/src/glibc_stubs.cpp b/src/glibc_stubs.cpp
 --- a/src/glibc_stubs.cpp
@@ -45,7 +45,7 @@ diff --git a/src/glibc_stubs.cpp b/src/glibc_stubs.cpp
  #include "target_names.h"
  #include "llvm/Support/FileSystem.h"
  #include "llvm/Support/MemoryBuffer.h"
-@@ -186,8 +185,14 @@
+@@ -186,8 +185,14 @@ bool generateGlibcStubs(PieceSession &session, const Target &target, const Sysro
      std::string buildError;
      auto builder = [&](const std::string &workDirectory, CacheBuildResult &result, std::string &buildError) {
          std::string mapPath = workDirectory + "/all.map";
@@ -62,7 +62,7 @@ diff --git a/src/glibc_stubs.cpp b/src/glibc_stubs.cpp
          }
  
          std::vector<GlibcSymbol> symbols;
-@@ -208,20 +213,27 @@
+@@ -208,20 +213,27 @@ bool generateGlibcStubs(PieceSession &session, const Target &target, const Sysro
              std::string assembly = generateAssembly(abilists, symbols, index, stubWords(target));
              std::string assemblyPath = workDirectory + "/" + library.name + ".s";
              std::string objectPath = workDirectory + "/" + library.name + ".o";
@@ -112,7 +112,7 @@ diff --git a/src/mingw_implibs.cpp b/src/mingw_implibs.cpp
  
  #include <algorithm>
  #include <map>
-@@ -100,29 +97,8 @@
+@@ -100,27 +97,6 @@ bool definitionNames(const Sysroot &sysroot, const std::string &name, std::vecto
      return true;
  }
  
@@ -135,14 +135,12 @@ diff --git a/src/mingw_implibs.cpp b/src/mingw_implibs.cpp
 -    }
 -    error = "unable to write " + path + ": " + (failure.empty() ? "the import library writer crashed" : failure);
 -    return false;
- }
- 
 -}
 -
+ }
+ 
  bool mingwImportLibraryAvailable(const Target &target, const Sysroot &sysroot, const std::string &name) {
-     std::vector<std::string> parts;
-     std::string ignored;
-@@ -204,9 +180,7 @@
+@@ -204,9 +180,7 @@ bool generateMingwImportLibrary(PieceSession &session, const Target &target, con
              if (StringRef(definition).ends_with(".def.in")) {
                  preprocessed = workDirectory + "/" + parts[index] + ".def";
                  if (runCompiler(compiler, {"-target", target.name, "-w", "-E", "-P", "-x", "c", "-I", sysroot.libc + "/mingw/def-include", definition, "-o", preprocessed}) != 0) {
@@ -153,7 +151,7 @@ diff --git a/src/mingw_implibs.cpp b/src/mingw_implibs.cpp
                      return false;
                  }
              }
-@@ -237,7 +211,8 @@
+@@ -237,7 +211,8 @@ bool generateMingwImportLibrary(PieceSession &session, const Target &target, con
  
                  std::string dllName = parsed->OutputFile.empty() ? parts[index] + ".dll" : parsed->OutputFile;
                  std::string path = workDirectory + "/" + parts[index] + ".lib";
@@ -166,7 +164,7 @@ diff --git a/src/mingw_implibs.cpp b/src/mingw_implibs.cpp
 diff --git a/src/pieces.cpp b/src/pieces.cpp
 --- a/src/pieces.cpp
 +++ b/src/pieces.cpp
-@@ -181,36 +181,9 @@
+@@ -181,36 +181,9 @@ std::string failureMessage(const std::vector<std::string> &command, int status,
      return message;
  }
  
@@ -204,7 +202,7 @@ diff --git a/src/pieces.cpp b/src/pieces.cpp
      if (arguments.empty()) {
          error = "empty piece command";
          return false;
-@@ -234,11 +207,20 @@
+@@ -234,11 +207,20 @@ bool executeCommand(const PieceRunnerOptions &options, const std::string &workDi
      if (needsResponse) {
          size_t index = responseCounter.fetch_add(1);
          responsePath = joinPath(workDirectory, "response-" + std::to_string(index) + ".rsp");
@@ -228,7 +226,7 @@ diff --git a/src/pieces.cpp b/src/pieces.cpp
          runCommand.clear();
          runCommand.push_back(options.tonic);
          runCommand.push_back(arguments[0]);
-@@ -252,10 +234,19 @@
+@@ -252,10 +234,19 @@ bool executeCommand(const PieceRunnerOptions &options, const std::string &workDi
      for (const std::string &argument : runCommand)
          runRefs.push_back(argument);
  
@@ -250,7 +248,7 @@ diff --git a/src/pieces.cpp b/src/pieces.cpp
  }
  
  std::string resolveWorkPath(const std::string &workDirectory, const std::string &expanded) {
-@@ -325,7 +316,7 @@
+@@ -325,7 +316,7 @@ bool buildRecipe(const PieceRecipe &recipe, const PieceRunnerOptions &options, c
              arguments.push_back("-MF");
              arguments.push_back(depPath);
          }
@@ -259,7 +257,7 @@ diff --git a/src/pieces.cpp b/src/pieces.cpp
      };
  
      std::vector<std::thread> workers;
-@@ -372,7 +363,7 @@
+@@ -372,7 +363,7 @@ bool buildRecipe(const PieceRecipe &recipe, const PieceRunnerOptions &options, c
              std::string expanded = expandPlaceholders(member, recipe, workDirectory);
              arguments.push_back(llvm::sys::path::is_absolute(expanded) ? expanded : joinPath(objectDirectory, expanded));
          }
@@ -268,7 +266,7 @@ diff --git a/src/pieces.cpp b/src/pieces.cpp
              return false;
          if (!archive.exports.empty()) {
              std::vector<std::string> extra;
-@@ -383,13 +374,12 @@
+@@ -383,13 +374,12 @@ bool buildRecipe(const PieceRecipe &recipe, const PieceRunnerOptions &options, c
          }
      }
  
@@ -283,31 +281,12 @@ diff --git a/src/pieces.cpp b/src/pieces.cpp
              return false;
      }
  
-@@ -423,17 +413,6 @@
- 
- } // namespace
- 
--bool runPieceTool(const std::string &tonic, const std::vector<std::string> &arguments, const std::string &output,
--                  std::string &error) {
--    PieceRunnerOptions options;
--    options.tonic = tonic;
--    std::vector<std::string> environment = collectEnvironment();
--    std::atomic<size_t> responseCounter{0};
--    return executeCommand(options, llvm::sys::path::parent_path(output).str(),
--                          std::vector<llvm::StringRef>(environment.begin(), environment.end()), responseCounter, arguments,
+@@ -431,7 +421,7 @@ bool runPieceTool(const std::string &tonic, const std::vector<std::string> &argu
+     std::atomic<size_t> responseCounter{0};
+     return executeCommand(options, llvm::sys::path::parent_path(output).str(),
+                           std::vector<llvm::StringRef>(environment.begin(), environment.end()), responseCounter, arguments,
 -                          output, error);
--}
--
- bool runPiece(Cache &cache, const PieceRecipe &recipe, const PieceRunnerOptions &options, CacheEntry &entry,
-               std::string &error) {
-     if (options.tonic.empty()) {
-diff --git a/src/pieces.h b/src/pieces.h
---- a/src/pieces.h
-+++ b/src/pieces.h
-@@ -53,6 +53,4 @@
++                          error);
+ }
  
  bool runPiece(Cache &cache, const PieceRecipe &recipe, const PieceRunnerOptions &options, CacheEntry &entry,
-               std::string &error);
--bool runPieceTool(const std::string &tonic, const std::vector<std::string> &arguments, const std::string &output,
--                  std::string &error);
- std::string pieceObjectName(const std::string &source, std::set<std::string> &used);
