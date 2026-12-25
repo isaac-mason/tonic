@@ -402,7 +402,8 @@ done
 case " $broken " in *" $target "*) exit 1 ;; esac
 echo "$target" > "$out"
 EOF
-    eval "$(sed -n -e '/^builtins_targets=/p' -e '/^wait_for_captures() {/,/^}/p' -e '/^generate_builtins() {/,/^}/p' "$work/update")"
+    parts=$(sed -n -e '/^builtins_targets=/,/"$/p' -e '/^wait_for_captures() {/,/^}/p' -e '/^generate_builtins() {/,/^}/p' "$work/update")
+    eval "$parts"
     fail() { echo "$*" >&2; exit 1; }
     set -- $builtins_targets
     export PATH="$root/bin:$PATH" TONIC_EXECUTABLE="$root/bin/nproc" first=$1 second=$2
