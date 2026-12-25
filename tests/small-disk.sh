@@ -37,7 +37,15 @@ mounted=0
 cleanup() {
     if [ "$mounted" = 1 ]; then
         if [ "$host_os" = macos ]; then
-            hdiutil detach -quiet "$disk" || hdiutil detach -quiet -force "$disk"
+            attempt=1
+            until hdiutil detach -force "$disk" > "$scratch/detach.log" 2>&1; do
+                if [ "$attempt" = 10 ]; then
+                    echo "small-disk: the disk did not detach: $(cat "$scratch/detach.log")" >&2
+                    exit 1
+                fi
+                attempt=$((attempt + 1))
+                sleep 1
+            done
         else
             $root umount "$disk"
         fi
