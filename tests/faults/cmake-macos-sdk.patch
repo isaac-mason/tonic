@@ -1,7 +1,7 @@
 diff --git a/src/sysroot.cpp b/src/sysroot.cpp
 --- a/src/sysroot.cpp
 +++ b/src/sysroot.cpp
-@@ -54,7 +54,7 @@
+@@ -55,7 +55,7 @@
      case Libc::None:
          break;
      case Libc::Darwin:
@@ -9,7 +9,7 @@ diff --git a/src/sysroot.cpp b/src/sysroot.cpp
 +        directories.push_back(join(include, "any-darwin-any"));
          break;
      case Libc::Musl:
-         directories.push_back(join(include, std::string(archName(target.arch)) + "-linux-musl"));
+     case Libc::Glibc:
 diff --git a/tools/stage-install.sh b/tools/stage-install.sh
 --- a/tools/stage-install.sh
 +++ b/tools/stage-install.sh

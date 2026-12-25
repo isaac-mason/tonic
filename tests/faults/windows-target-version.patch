@@ -1,13 +1,12 @@
 diff --git a/src/sysroot.cpp b/src/sysroot.cpp
-index 898d79d..c853078 100644
 --- a/src/sysroot.cpp
 +++ b/src/sysroot.cpp
-@@ -84,7 +84,7 @@ std::vector<std::string> libcDefines(const Target &target) {
+@@ -90,7 +90,7 @@
          defines.push_back("-D__GLIBC_MINOR__=" + std::to_string(target.glibc.minor));
      } else if (target.libc == Libc::Mingw) {
          defines.push_back("-D__MSVCRT_VERSION__=0xE00");
 -        defines.push_back("-D_WIN32_WINNT=0x" + hex4(target.windowsVersion));
 +        defines.push_back("-D_WIN32_WINNT=0x" + hex4(0x0A00));
          defines.push_back("-D__CRT__NO_INLINE");
-     }
-     return defines;
+     } else if (target.libc == Libc::Freebsd) {
+         defines.push_back("-D__FreeBSD_version=" + std::to_string(target.osVersion.major * 100000 + 500));

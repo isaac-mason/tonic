@@ -1,18 +1,16 @@
 diff --git a/tools/pieces/asan.inputs b/tools/pieces/asan.inputs
-index afd0ea1..4918c9d 100644
 --- a/tools/pieces/asan.inputs
 +++ b/tools/pieces/asan.inputs
-@@ -16,4 +16,3 @@ llvm:compiler-rt/lib/sanitizer_common llvm/compiler-rt/lib/sanitizer_common
+@@ -16,4 +16,3 @@
  llvm:compiler-rt/lib/interception llvm/compiler-rt/lib/interception
  llvm:compiler-rt/include llvm/compiler-rt/include
  llvm:compiler-rt/lib/builtins/assembly.h llvm/compiler-rt/lib/builtins/assembly.h
 -llvm:compiler-rt/lib/asan/asan_ignorelist.txt share/asan_ignorelist.txt
 diff --git a/tools/pieces/staged.txt b/tools/pieces/staged.txt
-index 2cbea0f..9c9b62b 100644
 --- a/tools/pieces/staged.txt
 +++ b/tools/pieces/staged.txt
-@@ -257,5 +257,4 @@ pieces/ubsan-standalone-preinit-sources.txt
- pieces/ubsan-standalone-sources.txt
+@@ -276,5 +276,4 @@
+ pieces/unwind-glibc-2.2.map
  pieces/unwind.S
  pieces/unwind.map
 -share/asan_ignorelist.txt

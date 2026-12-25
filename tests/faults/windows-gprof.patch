@@ -1,10 +1,10 @@
 diff --git a/src/runtimes.cpp b/src/runtimes.cpp
 --- a/src/runtimes.cpp
 +++ b/src/runtimes.cpp
-@@ -213,7 +213,7 @@
+@@ -222,7 +222,7 @@
              return false;
          }
-         bool profiles = target.libc == Libc::Glibc || target.libc == Libc::Musl;
+         bool profiles = target.libc == Libc::Glibc || target.libc == Libc::Musl || isBsd(target);
 -        if (target.libc == Libc::Mingw || (profiles && executable && !arguments.hasArg(options::OPT_r))) {
 +        if ((profiles && executable && !arguments.hasArg(options::OPT_r))) {
              error = "tonic: Profiling with -pg is not supported for " + target.name;

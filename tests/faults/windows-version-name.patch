@@ -1,10 +1,9 @@
 diff --git a/src/target.cpp b/src/target.cpp
-index c92df49..3b33de9 100644
 --- a/src/target.cpp
 +++ b/src/target.cpp
-@@ -143,7 +143,7 @@ bool fromTriple(const std::string &name, std::string &result, bool &usesDarwinVe
+@@ -288,7 +288,7 @@
          }
-         return false;
+         return true;
      }
 -    if (triple.isWindowsGNUEnvironment() && environment == "gnu" && !llvm::StringRef(name).contains("-windows.")) {
 +    if (triple.isWindowsGNUEnvironment() && environment == "gnu") {

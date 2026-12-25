@@ -1,7 +1,7 @@
 diff --git a/src/pieces/cxx.cpp b/src/pieces/cxx.cpp
 --- a/src/pieces/cxx.cpp
 +++ b/src/pieces/cxx.cpp
-@@ -40,8 +40,8 @@
+@@ -41,8 +41,8 @@
               "-D_LIBCPP_HAS_WIDE_CHARACTERS",
               "-D_LIBCPP_HAS_NO_STD_MODULES",
               "-D_LIBCPP_PSTL_BACKEND_SERIAL",
@@ -29,7 +29,7 @@ diff --git a/src/pieces/ubsan.cpp b/src/pieces/ubsan.cpp
 diff --git a/src/sysroot.cpp b/src/sysroot.cpp
 --- a/src/sysroot.cpp
 +++ b/src/sysroot.cpp
-@@ -110,7 +110,7 @@
+@@ -123,8 +123,8 @@
          defines.push_back("-D_LIBCPP_HAS_TIME_ZONE_DATABASE");
      }
      defines.push_back("-D_LIBCPP_PSTL_BACKEND_SERIAL");
@@ -37,8 +37,9 @@ diff --git a/src/sysroot.cpp b/src/sysroot.cpp
 -    defines.push_back("-D_LIBCPP_ASSERTION_SEMANTIC_DEFAULT=_LIBCPP_ASSERTION_SEMANTIC_HARDENING_DEPENDENT");
 +    defines.push_back("-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_NONE");
 +    defines.push_back("-D_LIBCPP_ASSERTION_SEMANTIC_DEFAULT=_LIBCPP_ASSERTION_SEMANTIC_IGNORE");
-     return defines;
- }
+     bool hostGlibc = target.arch == Arch::X86_64 && target.abi == Abi::Gnu;
+     if (target.libc == Libc::Glibc && !hostGlibc && (target.glibc.major < 2 || (target.glibc.major == 2 && target.glibc.minor < 16))) {
+         defines.push_back("-D_LIBCPP_HAS_LIBRARY_ALIGNED_ALLOCATION=0");
 diff --git a/tools/config_site.cmake b/tools/config_site.cmake
 --- a/tools/config_site.cmake
 +++ b/tools/config_site.cmake
