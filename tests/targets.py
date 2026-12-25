@@ -266,12 +266,15 @@ def check_symbols(row, executables, libraries, root):
                 raise Failed(f"{name}: {symbol.name}{at} is not in the system's libraries")
 
 
-def expected_output(name):
-    return (PROGRAMS / ("program-cxx.txt" if "-cxx" in name else "program.txt")).read_bytes()
+def expected_output(row, name):
+    if "-cxx" in name:
+        return (PROGRAMS / "program-cxx.txt").read_bytes()
+    # OpenBSD runs no destructor function of a program that has threads, not even one its own compiler built.
+    return (PROGRAMS / ("program-openbsd.txt" if row.family == "openbsd" else "program.txt")).read_bytes()
 
 
-def judge(name, status, output, errors=b""):
-    if status != 0 or output.replace(b"\r", b"") != expected_output(name):
+def judge(row, name, status, output, errors=b""):
+    if status != 0 or output.replace(b"\r", b"") != expected_output(row, name):
         shown = output.decode(errors="replace").strip().replace("\n", " / ")[:300]
         said = errors.decode(errors="replace").strip().replace("\n", " / ")[:300]
         raise Failed(f"{name}: exit {status}, output: {shown}" + (f", errors: {said}" if said else ""))
@@ -309,7 +312,7 @@ def run_qemu(row, directory, executables, settings):
             root = settings.sysroot(row)
             command += ["-L", root, "-E", f"LD_LIBRARY_PATH={directory}"]
         result = run([*command, program], directory, settings.environment, timeout=600)
-        judge(name, result.returncode, result.stdout, result.stderr)
+        judge(row, name, result.returncode, result.stdout, result.stderr)
     return [LIMITS[limit] for limit in limits]
 
 
@@ -439,7 +442,7 @@ def vm_verdicts(group, pending, settings):
             for name in executables:
                 if (row.name, name) not in results:
                     raise NotMeasured(f"{name} gave no result in {group}")
-                judge(name, *results[row.name, name])
+                judge(row, name, *results[row.name, name])
             verdicts[row.name] = "passed" + (f" ({note})" if note else "")
         except NotMeasured as error:
             verdicts[row.name] = f"not measured: {error}"
