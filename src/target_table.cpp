@@ -168,7 +168,7 @@ const LibcTarget libcTargets[] = {
     {Arch::X86, Os::Netbsd, Abi::None, {}, {}},
     {Arch::X86, Os::Openbsd, Abi::None, {}, {}},
     {Arch::X86_64, Os::Freebsd, Abi::None, {5, 1, 0}, {}},
-    {Arch::X86_64, Os::Linux, Abi::Gnu, {2, 6, 4}, {}},
+    {Arch::X86_64, Os::Linux, Abi::Gnu, {2, 6, 4}, {2, 2, 5}},
     {Arch::X86_64, Os::Linux, Abi::Gnux32, {3, 4, 0}, {}},
     {Arch::X86_64, Os::Linux, Abi::Musl, {2, 6, 4}, {}},
     {Arch::X86_64, Os::Linux, Abi::Muslx32, {3, 4, 0}, {}},
