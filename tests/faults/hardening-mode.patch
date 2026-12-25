@@ -29,7 +29,7 @@ diff --git a/src/pieces/ubsan.cpp b/src/pieces/ubsan.cpp
 diff --git a/src/sysroot.cpp b/src/sysroot.cpp
 --- a/src/sysroot.cpp
 +++ b/src/sysroot.cpp
-@@ -123,8 +123,8 @@
+@@ -123,7 +123,7 @@
          defines.push_back("-D_LIBCPP_HAS_TIME_ZONE_DATABASE");
      }
      defines.push_back("-D_LIBCPP_PSTL_BACKEND_SERIAL");
@@ -37,9 +37,8 @@ diff --git a/src/sysroot.cpp b/src/sysroot.cpp
 -    defines.push_back("-D_LIBCPP_ASSERTION_SEMANTIC_DEFAULT=_LIBCPP_ASSERTION_SEMANTIC_HARDENING_DEPENDENT");
 +    defines.push_back("-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_NONE");
 +    defines.push_back("-D_LIBCPP_ASSERTION_SEMANTIC_DEFAULT=_LIBCPP_ASSERTION_SEMANTIC_IGNORE");
-     bool hostGlibc = target.arch == Arch::X86_64 && target.abi == Abi::Gnu;
-     if (target.libc == Libc::Glibc && !hostGlibc && (target.glibc.major < 2 || (target.glibc.major == 2 && target.glibc.minor < 16))) {
-         defines.push_back("-D_LIBCPP_HAS_LIBRARY_ALIGNED_ALLOCATION=0");
+     return defines;
+ }
 diff --git a/tools/config_site.cmake b/tools/config_site.cmake
 --- a/tools/config_site.cmake
 +++ b/tools/config_site.cmake

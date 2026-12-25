@@ -97,7 +97,7 @@ bool readAbilists(const std::string &libc, const Target &target, Abilists &abili
 bool chooseVersion(const Abilists &abilists, const Target &target, size_t &index, bool &newer, std::string &error) {
     Version wanted = target.osVersion;
     if (target.os == Os::Freebsd)
-        wanted = {1, target.osVersion.major - 7, 0};
+        wanted = target.osVersion.major < 7 ? Version{0, 0, 0} : Version{1, target.osVersion.major - 7, 0};
     newer = false;
     for (index = 0; index < abilists.versions.size(); index++) {
         const Version &version = abilists.versions[index];

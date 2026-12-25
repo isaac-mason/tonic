@@ -125,9 +125,5 @@ std::vector<std::string> cxxDefines(const Target &target) {
     defines.push_back("-D_LIBCPP_PSTL_BACKEND_SERIAL");
     defines.push_back("-D_LIBCPP_HARDENING_MODE_DEFAULT=_LIBCPP_HARDENING_MODE_NONE");
     defines.push_back("-D_LIBCPP_ASSERTION_SEMANTIC_DEFAULT=_LIBCPP_ASSERTION_SEMANTIC_HARDENING_DEPENDENT");
-    bool hostGlibc = target.arch == Arch::X86_64 && target.abi == Abi::Gnu;
-    if (target.libc == Libc::Glibc && !hostGlibc && (target.glibc.major < 2 || (target.glibc.major == 2 && target.glibc.minor < 16))) {
-        defines.push_back("-D_LIBCPP_HAS_LIBRARY_ALIGNED_ALLOCATION=0");
-    }
     return defines;
 }
