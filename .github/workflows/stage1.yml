@@ -21,19 +21,6 @@ jobs:
           echo "TONIC_JOBS=$TONIC_JOBS" >> "$GITHUB_ENV"
           GITHUB_REF_NAME=main .github/scripts/prebuilt.sh llvm-x86_64-linux build/stage1/llvm
           TONIC_KEEP_BUILD=1 ./bootstrap
-      - name: Make the builtins lists
-        run: |
-          . ./pins
-          ./update llvm "$llvm_tag"
-          git status --short tools pins | head -20
-          ls tools/pieces/builtins-*.txt | wc -l
-      - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
-        with:
-          name: pieces
-          path: tools/pieces
-      - name: Build tonic with the lists
-        run: TONIC_KEEP_BUILD=1 ./bootstrap
       - name: Pack tonic
         run: tar -C build/stage1 -cf - out | zstd -3 -T0 > tonic.tar.zst
       - uses: actions/upload-artifact@v4
