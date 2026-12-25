@@ -246,7 +246,11 @@ check_llvm_inventory() {
     for builtins_list in "$root"/tools/pieces/builtins-*.txt; do
         while read -r builtins_object builtins_source builtins_rest || [ -n "${builtins_object:-}" ]; do
             [ -n "${builtins_source:-}" ] || continue
-            printf '%s\tllvm/compiler-rt/lib/builtins/%s\n' "${builtins_list#"$root"/}" "$builtins_source" >> "$sources"
+            case $builtins_source in
+            pieces/*) ;;
+            *) builtins_source=llvm/compiler-rt/lib/builtins/$builtins_source ;;
+            esac
+            printf '%s\t%s\n' "${builtins_list#"$root"/}" "$builtins_source" >> "$sources"
         done < "$builtins_list"
     done
     while IFS='	' read -r sources_origin sources_staged sources_resolved; do
