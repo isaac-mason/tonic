@@ -1,0 +1,220 @@
+fp_mode.c.o arm/fp_mode.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+bswapdi2.S.o arm/bswapdi2.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+bswapsi2.S.o arm/bswapsi2.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+clzdi2.S.o arm/clzdi2.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+clzsi2.S.o arm/clzsi2.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+divmodsi4.S.o arm/divmodsi4.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+divsi3.S.o arm/divsi3.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+modsi3.S.o arm/modsi3.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+udivmodsi4.S.o arm/udivmodsi4.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+udivsi3.S.o arm/udivsi3.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+umodsi3.S.o arm/umodsi3.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+absvdi2.c.o absvdi2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+absvsi2.c.o absvsi2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+absvti2.c.o absvti2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+addvdi3.c.o addvdi3.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+addvsi3.c.o addvsi3.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+addvti3.c.o addvti3.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+apple_versioning.c.o apple_versioning.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+ashldi3.c.o ashldi3.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+ashlti3.c.o ashlti3.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+ashrdi3.c.o ashrdi3.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+ashrti3.c.o ashrti3.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+clzti2.c.o clzti2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+cmpdi2.c.o cmpdi2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+cmpti2.c.o cmpti2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+ctzdi2.c.o ctzdi2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+ctzsi2.c.o ctzsi2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+ctzti2.c.o ctzti2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+divdc3.c.o divdc3.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+divdi3.c.o divdi3.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+divmoddi4.c.o divmoddi4.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+divmodti4.c.o divmodti4.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+divsc3.c.o divsc3.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+divti3.c.o divti3.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+extendhfsf2.c.o extendhfsf2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+extendhfdf2.c.o extendhfdf2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+ffsdi2.c.o ffsdi2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+ffssi2.c.o ffssi2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+ffsti2.c.o ffsti2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+fixdfti.c.o fixdfti.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+fixsfti.c.o fixsfti.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+fixunsdfti.c.o fixunsdfti.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+fixunssfti.c.o fixunssfti.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+floattidf.c.o floattidf.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+floattisf.c.o floattisf.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+floatuntidf.c.o floatuntidf.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+floatuntisf.c.o floatuntisf.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+int_util.c.o int_util.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+lshrdi3.c.o lshrdi3.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+lshrti3.c.o lshrti3.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+moddi3.c.o moddi3.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+modti3.c.o modti3.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+muldc3.c.o muldc3.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+muldi3.c.o muldi3.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+mulodi4.c.o mulodi4.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+mulosi4.c.o mulosi4.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+muloti4.c.o muloti4.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+mulsc3.c.o mulsc3.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+multi3.c.o multi3.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+mulvdi3.c.o mulvdi3.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+mulvsi3.c.o mulvsi3.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+mulvti3.c.o mulvti3.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+negdf2.c.o negdf2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+negdi2.c.o negdi2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+negsf2.c.o negsf2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+negti2.c.o negti2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+negvdi2.c.o negvdi2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+negvsi2.c.o negvsi2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+negvti2.c.o negvti2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+os_version_check.c.o os_version_check.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+paritydi2.c.o paritydi2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+paritysi2.c.o paritysi2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+parityti2.c.o parityti2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+popcountdi2.c.o popcountdi2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+popcountsi2.c.o popcountsi2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+popcountti2.c.o popcountti2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+powidf2.c.o powidf2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+powisf2.c.o powisf2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+subvdi3.c.o subvdi3.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+subvsi3.c.o subvsi3.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+subvti3.c.o subvti3.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+trampoline_setup.c.o trampoline_setup.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+truncdfhf2.c.o truncdfhf2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+truncsfhf2.c.o truncsfhf2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+ucmpdi2.c.o ucmpdi2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+ucmpti2.c.o ucmpti2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+udivdi3.c.o udivdi3.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+udivmoddi4.c.o udivmoddi4.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+udivmodti4.c.o udivmodti4.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+udivti3.c.o udivti3.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+umoddi3.c.o umoddi3.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+umodti3.c.o umodti3.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+emutls.c.o emutls.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+enable_execute_stack.c.o enable_execute_stack.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+eprintf.c.o eprintf.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+atomic.c.o atomic.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+gcc_personality_v0.c.o gcc_personality_v0.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+clear_cache.c.o clear_cache.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+addsf3.S.o arm/addsf3.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16 -mimplicit-it=always
+mulsf3.S.o arm/mulsf3.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16 -mimplicit-it=always
+divsf3.S.o arm/divsf3.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16 -mimplicit-it=always
+adddf3.S.o arm/adddf3.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16 -mimplicit-it=always
+muldf3.S.o arm/muldf3.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16 -mimplicit-it=always
+divdf3.S.o arm/divdf3.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16 -mimplicit-it=always
+cmpdf2.S.o arm/cmpdf2.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16 -mimplicit-it=always
+cmpsf2.S.o arm/cmpsf2.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16 -mimplicit-it=always
+gedf2.S.o arm/gedf2.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16 -mimplicit-it=always
+gesf2.S.o arm/gesf2.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16 -mimplicit-it=always
+unorddf2.S.o arm/unorddf2.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16 -mimplicit-it=always
+unordsf2.S.o arm/unordsf2.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16 -mimplicit-it=always
+extendsfdf2.S.o arm/extendsfdf2.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16 -mimplicit-it=always
+fixdfdi.S.o arm/fixdfdi.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16 -mimplicit-it=always
+fixdfsi.S.o arm/fixdfsi.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16 -mimplicit-it=always
+fixsfdi.S.o arm/fixsfdi.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16 -mimplicit-it=always
+fixsfsi.S.o arm/fixsfsi.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16 -mimplicit-it=always
+fixunsdfdi.S.o arm/fixunsdfdi.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16 -mimplicit-it=always
+fixunsdfsi.S.o arm/fixunsdfsi.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16 -mimplicit-it=always
+fixunssfdi.S.o arm/fixunssfdi.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16 -mimplicit-it=always
+fixunssfsi.S.o arm/fixunssfsi.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16 -mimplicit-it=always
+floatdidf.S.o arm/floatdidf.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16 -mimplicit-it=always
+floatdisf.S.o arm/floatdisf.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16 -mimplicit-it=always
+floatsidf.S.o arm/floatsidf.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16 -mimplicit-it=always
+floatsisf.S.o arm/floatsisf.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16 -mimplicit-it=always
+floatundidf.S.o arm/floatundidf.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16 -mimplicit-it=always
+floatunsidf.S.o arm/floatunsidf.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16 -mimplicit-it=always
+floatunsisf.S.o arm/floatunsisf.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16 -mimplicit-it=always
+truncdfsf2.S.o arm/truncdfsf2.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16 -mimplicit-it=always
+fnan2.c.o arm/fnan2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+fnorm2.c.o arm/fnorm2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+funder.c.o arm/funder.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+dnan2.c.o arm/dnan2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+dnorm2.c.o arm/dnorm2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+dunder.c.o arm/dunder.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+sync_fetch_and_add_4.S.o arm/sync_fetch_and_add_4.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+sync_fetch_and_add_8.S.o arm/sync_fetch_and_add_8.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+sync_fetch_and_and_4.S.o arm/sync_fetch_and_and_4.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+sync_fetch_and_and_8.S.o arm/sync_fetch_and_and_8.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+sync_fetch_and_max_4.S.o arm/sync_fetch_and_max_4.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+sync_fetch_and_max_8.S.o arm/sync_fetch_and_max_8.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+sync_fetch_and_min_4.S.o arm/sync_fetch_and_min_4.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+sync_fetch_and_min_8.S.o arm/sync_fetch_and_min_8.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+sync_fetch_and_nand_4.S.o arm/sync_fetch_and_nand_4.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+sync_fetch_and_nand_8.S.o arm/sync_fetch_and_nand_8.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+sync_fetch_and_or_4.S.o arm/sync_fetch_and_or_4.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+sync_fetch_and_or_8.S.o arm/sync_fetch_and_or_8.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+sync_fetch_and_sub_4.S.o arm/sync_fetch_and_sub_4.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+sync_fetch_and_sub_8.S.o arm/sync_fetch_and_sub_8.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+sync_fetch_and_umax_4.S.o arm/sync_fetch_and_umax_4.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+sync_fetch_and_umax_8.S.o arm/sync_fetch_and_umax_8.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+sync_fetch_and_umin_4.S.o arm/sync_fetch_and_umin_4.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+sync_fetch_and_umin_8.S.o arm/sync_fetch_and_umin_8.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+sync_fetch_and_xor_4.S.o arm/sync_fetch_and_xor_4.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+sync_fetch_and_xor_8.S.o arm/sync_fetch_and_xor_8.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+aeabi_cdcmp.S.o arm/aeabi_cdcmp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+aeabi_cdcmpeq_check_nan.c.o arm/aeabi_cdcmpeq_check_nan.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+aeabi_cfcmp.S.o arm/aeabi_cfcmp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+aeabi_cfcmpeq_check_nan.c.o arm/aeabi_cfcmpeq_check_nan.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+aeabi_dcmp.S.o arm/aeabi_dcmp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+aeabi_div0.c.o arm/aeabi_div0.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+aeabi_drsub.c.o arm/aeabi_drsub.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+aeabi_fcmp.S.o arm/aeabi_fcmp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+aeabi_frsub.c.o arm/aeabi_frsub.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+aeabi_idivmod.S.o arm/aeabi_idivmod.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+aeabi_ldivmod.S.o arm/aeabi_ldivmod.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+aeabi_uidivmod.S.o arm/aeabi_uidivmod.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+aeabi_uldivmod.S.o arm/aeabi_uldivmod.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+aeabi_uread4.S.o arm/aeabi_uread4.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+aeabi_uread8.S.o arm/aeabi_uread8.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+aeabi_uwrite4.S.o arm/aeabi_uwrite4.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+aeabi_uwrite8.S.o arm/aeabi_uwrite8.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+aeabi_memcmp.S.o arm/aeabi_memcmp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+aeabi_memcpy.S.o arm/aeabi_memcpy.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+aeabi_memmove.S.o arm/aeabi_memmove.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+aeabi_memset.S.o arm/aeabi_memset.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+switch16.S.o arm/switch16.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+switch32.S.o arm/switch32.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+switch8.S.o arm/switch8.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+switchu8.S.o arm/switchu8.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+restore_vfp_d8_d15_regs.S.o arm/restore_vfp_d8_d15_regs.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+save_vfp_d8_d15_regs.S.o arm/save_vfp_d8_d15_regs.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+adddf3vfp.S.o arm/adddf3vfp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+divdf3vfp.S.o arm/divdf3vfp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+eqdf2vfp.S.o arm/eqdf2vfp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+extendsfdf2vfp.S.o arm/extendsfdf2vfp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+fixdfsivfp.S.o arm/fixdfsivfp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+fixunsdfsivfp.S.o arm/fixunsdfsivfp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+floatsidfvfp.S.o arm/floatsidfvfp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+floatunssidfvfp.S.o arm/floatunssidfvfp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+gedf2vfp.S.o arm/gedf2vfp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+gtdf2vfp.S.o arm/gtdf2vfp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+ledf2vfp.S.o arm/ledf2vfp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+ltdf2vfp.S.o arm/ltdf2vfp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+muldf3vfp.S.o arm/muldf3vfp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+nedf2vfp.S.o arm/nedf2vfp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+negdf2vfp.S.o arm/negdf2vfp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+subdf3vfp.S.o arm/subdf3vfp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+truncdfsf2vfp.S.o arm/truncdfsf2vfp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+unorddf2vfp.S.o arm/unorddf2vfp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+addsf3vfp.S.o arm/addsf3vfp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+divsf3vfp.S.o arm/divsf3vfp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+eqsf2vfp.S.o arm/eqsf2vfp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+fixsfsivfp.S.o arm/fixsfsivfp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+fixunssfsivfp.S.o arm/fixunssfsivfp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+floatsisfvfp.S.o arm/floatsisfvfp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+floatunssisfvfp.S.o arm/floatunssisfvfp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+gesf2vfp.S.o arm/gesf2vfp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+gtsf2vfp.S.o arm/gtsf2vfp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+lesf2vfp.S.o arm/lesf2vfp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+ltsf2vfp.S.o arm/ltsf2vfp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+mulsf3vfp.S.o arm/mulsf3vfp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+negsf2vfp.S.o arm/negsf2vfp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+nesf2vfp.S.o arm/nesf2vfp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+subsf3vfp.S.o arm/subsf3vfp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+unordsf2vfp.S.o arm/unordsf2vfp.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+sync_synchronize.S.o arm/sync_synchronize.S -DVISIBILITY_HIDDEN -O3 -DNDEBUG -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+extendbfsf2.c.o extendbfsf2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+truncdfbf2.c.o truncdfbf2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+truncxfbf2.c.o truncxfbf2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+truncsfbf2.c.o truncsfbf2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
+trunctfbf2.c.o trunctfbf2.c -DVISIBILITY_HIDDEN -O3 -DNDEBUG -std=gnu11 -fno-lto -nostdinc++ -Wno-c2y-extensions -fPIC -fno-builtin -fvisibility=hidden -fomit-frame-pointer -DCOMPILER_RT_HAS_FLOAT16
