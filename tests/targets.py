@@ -5,6 +5,7 @@ import concurrent.futures
 import fnmatch
 import hashlib
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -71,6 +72,13 @@ def must(command, directory, environment):
         raise Failed(f"{Path(str(command[0])).name} {' '.join(map(str, command[1:]))}: exit {result.returncode}: {text[0] if text else ''}")
 
 
+def refused(command, action, directory, environment):
+    result = run(command, directory, environment)
+    lines = result.stderr.decode(errors="replace").strip().splitlines()
+    if result.returncode == 0 or len(lines) != 1:
+        raise Failed(f"{action} must be refused in one line: exit {result.returncode}, {len(lines)} lines")
+
+
 def is_static_musl(row):
     return row.family == "linux-musl"
 
@@ -81,14 +89,14 @@ def build(row, directory, settings):
         shutil.copyfile(PROGRAMS / name, directory / name)
     target = ["-target", row.name, "-O2"]
     expected = f"-DEXPECTED_LDBL_MANT_DIG={row.ldbl}"
+    if row.link == "no-compile":
+        refused([tonic, "cc", *target, "-c", "object.c"], "compiling", directory, environment)
+        return {}, {}
     if row.link == "no-link":
         for source, compiler in (("library.c", "cc"), ("program.c", "cc"), ("library.cpp", "c++"), ("program.cpp", "c++")):
             must([tonic, compiler, *target, expected, "-c", source, "-o", source + ".o"], directory, environment)
         must([tonic, "ar", "rcs", "libobjects.a", "library.c.o", "library.cpp.o"], directory, environment)
-        result = run([tonic, "cc", *target, "program.c.o", "library.c.o", "-o", "program"], directory, environment)
-        lines = result.stderr.decode(errors="replace").strip().splitlines()
-        if result.returncode == 0 or len(lines) != 1:
-            raise Failed(f"linking must be refused in one line: exit {result.returncode}, {len(lines)} lines")
+        refused([tonic, "cc", *target, "program.c.o", "library.c.o", "-o", "program"], "linking", directory, environment)
         return {}, {}
     dynamic = ["-dynamic"] if row.family == "linux-musl" else []
     executables, libraries = {}, {}
@@ -96,7 +104,8 @@ def build(row, directory, settings):
         extension = "c" if language == "c" else "cpp"
         standard = [] if language == "c" else ["-std=c++17"]
         must([tonic, compiler, *target, *standard, "-fPIC", "-shared", f"library.{extension}", "-o", library], directory, environment)
-        must([tonic, compiler, *target, *standard, *dynamic, expected, f"program.{extension}", "-L.", "-l" + library[3:-3],
+        linked = ["-L.", "-l" + library[3:-3]] if language == "c" else [f"library.{extension}"]
+        must([tonic, compiler, *target, *standard, *dynamic, expected, f"program.{extension}", *linked,
               "-o", f"program{suffix}", "-lpthread", "-lm"], directory, environment)
         libraries[library] = directory / library
         executables[f"program{suffix}"] = directory / f"program{suffix}"
@@ -106,6 +115,12 @@ def build(row, directory, settings):
                   "-o", name, "-lpthread", "-lm"], directory, environment)
             executables[name] = directory / name
     return executables, libraries
+
+
+def front_end_job(command, directory, settings):
+    result = run([*command, "-###"], directory, settings.environment)
+    job = next((line for line in result.stderr.decode(errors="replace").splitlines() if '"-cc1"' in line), "")
+    return {word for word in shlex.split(job) if "/" not in word}
 
 
 def check_objects(row, directory, settings):
@@ -118,7 +133,10 @@ def check_objects(row, directory, settings):
              directory, settings.environment)
         ours = (directory / (source + ".tonic.o")).read_bytes()
         if ours != (directory / (source + ".clang.o")).read_bytes():
-            raise Failed(f"the object of {source} differs from the reference clang's")
+            tonic_job = front_end_job([settings.tonic, compiler, "-target", row.name, *common, *extra, source], directory, settings)
+            clang_job = front_end_job([settings.clang, *driver, f"--target={row.triple}", *options, *common, *extra, source], directory, settings)
+            raise Failed(f"the object of {source} differs from the reference clang's; only tonic: {' '.join(sorted(tonic_job - clang_job))}; "
+                         f"only clang: {' '.join(sorted(clang_job - tonic_job))}")
 
 
 def check_header(row, name, file):
@@ -248,10 +266,11 @@ def expected_output(name):
     return (PROGRAMS / ("program-cxx.txt" if "-cxx" in name else "program.txt")).read_bytes()
 
 
-def judge(name, status, output):
+def judge(name, status, output, errors=b""):
     if status != 0 or output.replace(b"\r", b"") != expected_output(name):
         shown = output.decode(errors="replace").strip().replace("\n", " / ")[:300]
-        raise Failed(f"{name}: exit {status}, output: {shown}")
+        said = errors.decode(errors="replace").strip().replace("\n", " / ")[:300]
+        raise Failed(f"{name}: exit {status}, output: {shown}" + (f", errors: {said}" if said else ""))
 
 
 def run_names(row, executables):
@@ -275,7 +294,7 @@ def run_qemu(row, directory, executables, settings):
             root = settings.sysroot(row)
             command += ["-L", root, "-E", f"LD_LIBRARY_PATH={directory}"]
         result = run([*command, directory / name], directory, settings.environment, timeout=600)
-        judge(name, result.returncode, result.stdout)
+        judge(name, result.returncode, result.stdout, result.stderr)
 
 
 class Settings:
@@ -311,13 +330,15 @@ def measure(row, settings):
     if settings.bytes_only:
         return directory, executables, digests, "bytes recorded"
     skipped = []
-    if "compare" in settings.skip:
+    if row.link == "no-compile":
+        skipped.append("no object to compare")
+    elif "compare" in settings.skip:
         skipped.append("objects not compared")
     else:
         if settings.clang is None:
             raise NotMeasured("no reference clang")
         check_objects(row, directory, settings)
-    if row.link != "no-link":
+    if row.link == "link":
         check_elf(row, executables, libraries)
         if "symbols" in settings.skip:
             skipped.append("symbols not compared")
