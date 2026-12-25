@@ -1,0 +1,8 @@
+library constructed
+program constructed
+threads total=10000
+math 1.414214 -0.544021
+files offsets=64
+structs 7 3.75 31 45.75
+long double 0.333333 81.000
+child 7
