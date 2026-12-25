@@ -170,6 +170,13 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
         pieceLibraries.push_back(path);
     };
 
+    if (target.libc == Libc::Musl) {
+        for (size_t i = 0; i + 1 < arguments.size() && arguments[i] != "-o"; i++) {
+            if (arguments[i] == "-dynamic-linker") {
+                arguments[i + 1] = dynamicLinkerPath(target);
+            }
+        }
+    }
     std::vector<std::string> ending;
     if (isBsd(target)) {
         for (size_t i = 0; i + 1 < arguments.size(); i++) {
