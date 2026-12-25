@@ -131,9 +131,11 @@ wrappers=$native_work/wrappers
 build=$native_work/build
 write_wrapper() {
     if [ "$extension" = cmd ]; then
-        printf '@echo off\r\n"%s" %s %%*%s\r\n' "$tonic" "$1" "$2" >"$work/wrappers/$1.cmd"
+        printf '@echo off\r\necho %%* | findstr /C:"-print-target-triple" >nul && echo %s&& exit /b 0\r\n"%s" %s %%*%s\r\n' \
+            "$compiler_triple" "$tonic" "$1" "$2" >"$work/wrappers/$1.cmd"
     else
-        printf '#!/bin/sh\nexec "%s" %s "$@"%s\n' "$tonic" "$1" "$2" >"$work/wrappers/$1.sh"
+        printf '#!/bin/sh\ncase " $* " in *" -print-target-triple "*) echo %s; exit ;; esac\nexec "%s" %s "$@"%s\n' \
+            "$compiler_triple" "$tonic" "$1" "$2" >"$work/wrappers/$1.sh"
         chmod +x "$work/wrappers/$1.sh"
     fi
 }
