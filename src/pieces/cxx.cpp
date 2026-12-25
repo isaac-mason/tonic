@@ -92,6 +92,9 @@ bool buildLibrary(const PieceContext &context, const PieceRequest &request, Cach
         if (abi) {
             for (const char *flag : {"-D_LIBCXXABI_BUILDING_LIBRARY", "-fstrict-aliasing", "-funwind-tables", "-D_LIBCXXABI_ASSERT(expr,msg)=((void)0)"})
                 compile.flags.push_back(flag);
+            // LLD calls __tls_get_addr through a PLT that nothing fills in a static Hexagon program.
+            if (target.arch == Arch::Hexagon)
+                compile.flags.push_back("-ftls-model=initial-exec");
             if (target.libc == Libc::Glibc && compareVersions(target.glibc, {2, 18, 0}) >= 0)
                 compile.flags.push_back("-DHAVE___CXA_THREAD_ATEXIT_IMPL");
         } else {

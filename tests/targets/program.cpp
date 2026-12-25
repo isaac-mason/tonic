@@ -73,7 +73,13 @@ int main() {
     check(library_thread_count() == 5, "destructors during unwinding in the library");
 
     int frames = 0;
-    check(_Unwind_Backtrace(count_frame, &frames) == _URC_END_OF_STACK && frames > 0, "the stack does not end");
+#if defined(__arm__) && defined(__GLIBC__)
+    // libgcc_s ends an EHABI backtrace this way, at the frame that cannot be unwound.
+    const _Unwind_Reason_Code end = _URC_FAILURE;
+#else
+    const _Unwind_Reason_Code end = _URC_END_OF_STACK;
+#endif
+    check(_Unwind_Backtrace(count_frame, &frames) == end && frames > 0, "the stack does not end");
 
     std::vector<int> sums(4);
     std::vector<std::thread> threads;
