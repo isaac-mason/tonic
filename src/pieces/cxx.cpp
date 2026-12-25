@@ -67,7 +67,7 @@ std::string recipeTarget(const Target &target) {
         return target.name + ".11.0";
     if (isBsd(target))
         return bsdCompileTarget(target);
-    if (target.libc == Libc::Glibc && compareVersions(target.glibc, defaultGlibcVersion) != 0)
+    if (target.libc == Libc::Glibc)
         return target.name + "." + versionText(target.glibc, '.');
     return target.name;
 }
