@@ -23,7 +23,9 @@ from the system. `-static-libgcc` also removes the need, but such a program can 
 `pthread_exit` or `pthread_cancel`.
 
 Targets are `<arch>-<os>[-<abi>]`: `x86_64-linux-musl`, `aarch64-linux-gnu`, `x86_64-macos`, `aarch64-windows-gnu`,
-`wasm32-freestanding`, `wasm64-freestanding` and the other x86_64 and aarch64 combinations. An unsupported target is refused.
+`wasm32-freestanding`, `wasm64-freestanding` and the other x86_64 and aarch64 combinations. `tests/targets.txt` lists the
+other CPUs for Linux and the targets for FreeBSD, NetBSD and OpenBSD, with what each is tested on; `no-link` and `no-compile`
+mark those that LLVM or LLD cannot build yet. An unsupported target is refused.
 Without `-target`, tonic builds for the host. A version, as in `x86_64-linux-gnu.2.17` or `aarch64-macos.13.0`, is the oldest
 system the program runs on; without one it is glibc 2.31 or macOS 15.0.
 
