@@ -182,7 +182,8 @@ std::vector<std::string> targetArguments(const CommandLine &line, const Target &
     llvm::erase_if(flags, [&](const std::string &flag) {
         llvm::StringRef text(flag);
         return (family == ArchFamily::Riscv && choosesCpu && text.starts_with("-march=")) ||
-               (family == ArchFamily::Arm && (choosesCpu || line.parsed.hasArg(options::OPT_march_EQ)) && text.starts_with("-mfpu="));
+               (family == ArchFamily::Arm && (choosesCpu || line.parsed.hasArg(options::OPT_march_EQ)) &&
+                (text.starts_with("-mfpu=") || text.starts_with("-march=")));
     });
     return flags;
 }
