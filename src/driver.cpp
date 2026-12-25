@@ -498,8 +498,8 @@ int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<st
     Sysroot sysroot = locateSysroot(self);
     bool linking = !stopsBeforeLinking(line);
     LinkOptions linkOptions;
-    if (linking && !linksWithLld(target)) {
-        llvm::errs() << "tonic: error: linking for " << target.name << " is not supported, because LLD has no 32-bit SPARC\n";
+    if (const char *obstacle = linking ? linkingObstacle(target) : nullptr) {
+        llvm::errs() << "tonic: error: linking for " << target.name << " is not supported, because " << obstacle << '\n';
         return 1;
     }
     if ((target.libc == Libc::Glibc && !chooseGlibcVersion(sysroot.libc, target, usesHost, error)) ||
