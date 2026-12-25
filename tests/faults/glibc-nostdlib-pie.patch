@@ -1,12 +1,12 @@
 diff --git a/src/command_line.cpp b/src/command_line.cpp
 --- a/src/command_line.cpp
 +++ b/src/command_line.cpp
-@@ -525,7 +525,7 @@
+@@ -774,7 +774,7 @@
      }
  
      bool interposes = interposesLibc(line.remaining());
--    bool shareable = (target.libc == Libc::Glibc && (link.libc || link.pie)) || interposes || scan.findsShared;
-+    bool shareable = (target.libc == Libc::Glibc && link.libc) || interposes || scan.findsShared;
+-    bool shareable = ((target.libc == Libc::Glibc || isBsd(target)) && (link.libc || link.pie)) || interposes || scan.findsShared;
++    bool shareable = ((target.libc == Libc::Glibc || isBsd(target)) && link.libc) || interposes || scan.findsShared;
      line.drop({options::OPT_dynamic});
      if (link.relocatable) {
          if (link.libc && target.libc == Libc::Glibc) {
