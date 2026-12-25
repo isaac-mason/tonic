@@ -45,7 +45,7 @@ jobs:
         run: |
           python3 -B .github/scripts/provenance.py fetch "$RUN_ID" tonic-x86_64-linux dist
           mkdir -p dist/tree
-          (cd dist/tree && cmake -E tar xf ../*.tar.xz)
+          (cd dist/tree && cmake -E tar xf ../*.tar*)
           echo "TONIC=$(find "$PWD/dist/tree" -maxdepth 2 -type f -name tonic | head -n 1)" >> "$GITHUB_ENV"
           tests/bar/clang.sh x86_64-linux "" "$RUNNER_TEMP/clang"
           echo "CLANG=$(cat "$RUNNER_TEMP/clang/path")" >> "$GITHUB_ENV"
@@ -91,7 +91,7 @@ jobs:
         run: |
           python3 -B .github/scripts/provenance.py fetch "$RUN_ID" tonic-x86_64-linux dist
           mkdir -p dist/tree
-          (cd dist/tree && cmake -E tar xf ../*.tar.xz)
+          (cd dist/tree && cmake -E tar xf ../*.tar*)
           echo "TONIC=$(find "$PWD/dist/tree" -maxdepth 2 -type f -name tonic | head -n 1)" >> "$GITHUB_ENV"
           python3 -B tests/targets.py --list --group qemu --shard ${{ matrix.shard }} |
               python3 -B tests/targets/fetch.py "$RUNNER_TEMP/systems" --rows
@@ -136,7 +136,7 @@ jobs:
         run: |
           python3 -B .github/scripts/provenance.py fetch "$RUN_ID" tonic-x86_64-linux dist
           mkdir -p dist/tree
-          (cd dist/tree && cmake -E tar xf ../*.tar.xz)
+          (cd dist/tree && cmake -E tar xf ../*.tar*)
           echo "TONIC=$(find "$PWD/dist/tree" -maxdepth 2 -type f -name tonic | head -n 1)" >> "$GITHUB_ENV"
           python3 -B tests/targets.py --list --group "$GROUP" |
               python3 -B tests/targets/fetch.py "$RUNNER_TEMP/systems" --rows "vm-$GROUP"
