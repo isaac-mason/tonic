@@ -308,6 +308,12 @@ std::string linkerEmulation(const Target &target) {
     return "";
 }
 
-bool linksWithLld(const Target &target) {
-    return target.arch != Arch::Sparc;
+const char *linkingObstacle(const Target &target) {
+    switch (target.arch) {
+    case Arch::Sparc: return "LLD has no 32-bit SPARC";
+    case Arch::Sparc64: return "LLD cannot make the dynamic relocations of 64-bit SPARC";
+    case Arch::Mipsf32:
+    case Arch::Mipsf32el: return "LLVM cannot compile the conversion of a double to an integer for MIPS I";
+    default: return nullptr;
+    }
 }

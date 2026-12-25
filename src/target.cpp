@@ -591,7 +591,7 @@ static bool parseTonicTarget(const std::string &name, Target &target, std::strin
             target.abi = chosen;
             target.libc = isGlibcAbi(chosen) ? Libc::Glibc : Libc::Musl;
             if (target.libc == Libc::Glibc) {
-                target.glibc = defaultGlibcVersion;
+                target.glibc = arch == Arch::Powerpc64le ? Version{2, 32, 0} : defaultGlibcVersion;
                 Version oldest = row->oldestGlibc;
                 if (oldest.major > target.glibc.major || (oldest.major == target.glibc.major && oldest.minor > target.glibc.minor)) {
                     target.glibc = oldest;

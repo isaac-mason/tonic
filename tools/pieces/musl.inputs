@@ -17,6 +17,7 @@ lib/libc/musl/arch/riscv32 libc/musl/arch/riscv32
 lib/libc/musl/arch/riscv64 libc/musl/arch/riscv64
 lib/libc/musl/arch/s390x libc/musl/arch/s390x
 lib/libc/musl/arch/x32 libc/musl/arch/x32
+lib/libc/musl/compat libc/musl/compat
 lib/libc/musl/include libc/musl/include
 lib/libc/musl/libc.S libc/musl/libc.S
 lib/libc/musl/COPYRIGHT libc/musl/COPYRIGHT
