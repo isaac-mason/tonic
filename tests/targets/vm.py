@@ -15,7 +15,7 @@ FIRMWARE = {"aarch64": "/usr/share/qemu-efi-aarch64/QEMU_EFI.fd", "riscv64": "/u
 SCRIPT = """cd /tmp/targets
 while read row program; do
     cd "$row"
-    LD_LIBRARY_PATH=. ./"$program" > "$program.out" 2>&1
+    LD_LIBRARY_PATH=. LD_32_LIBRARY_PATH=. ./"$program" > "$program.out" 2>&1
     status=$?
     echo "@@begin $row $program $status"
     cat "$program.out"
@@ -55,9 +55,12 @@ class Console:
                 self.log.flush()
                 self.seen += block.replace(b"\r", b"")
 
-    def send(self, text):
-        self.process.stdin.write((text + "\r").encode())
+    def press(self, keys):
+        self.process.stdin.write(keys.encode())
         self.process.stdin.flush()
+
+    def send(self, text):
+        self.press(text + "\r")
 
     def wait(self, seconds):
         try:
@@ -72,7 +75,7 @@ class Console:
         self.log.close()
 
 
-def machine(arch, disks, extra=()):
+def machine(arch, disks, extra=(), first=None):
     command = [f"qemu-system-{arch}", "-nographic", "-m", "3072", "-smp", "2", "-nic", "user,model=virtio-net-pci"]
     if arch == "x86_64":
         command += ["-accel", "kvm"] if os.access("/dev/kvm", os.W_OK) else ["-accel", "tcg"]
@@ -81,7 +84,8 @@ def machine(arch, disks, extra=()):
     else:
         command += ["-M", "virt", "-kernel", FIRMWARE[arch]]
     for number, (path, form) in enumerate(disks):
-        command += ["-drive", f"if=none,id=disk{number},format={form},file={path}", "-device", f"virtio-blk-pci,drive=disk{number}"]
+        command += ["-drive", f"if=none,id=disk{number},format={form},file={path}", "-device",
+                    f"virtio-blk-pci,drive=disk{number}" + (",bootindex=0" if number == first else "")]
     return command + list(extra)
 
 
@@ -124,6 +128,13 @@ def freebsd(arch, image, archive, work, log):
     shutil.copyfile(image, disk)
     console = Console(machine(arch, [(disk, "qcow2"), (archive, "raw")]), log)
     try:
+        if arch == "x86_64":
+            console.expect(r"Autoboot in", 600)
+            console.press("3")
+            console.expect(r"OK ", 120)
+            console.send('set console="comconsole"')
+            console.expect(r"OK ", 60)
+            console.send("boot")
         login(console, 2400)
         return collect(console, ["/dev/vtbd1"])
     finally:
@@ -136,8 +147,8 @@ def netbsd(arch, image, archive, work, log):
     console = Console(machine(arch, [(disk, "raw"), (archive, "raw")]), log)
     try:
         if arch == "x86_64":
-            console.expect(r"Drop to boot prompt", 600)
-            console.send("3")
+            console.expect(r"will be chosen in", 600)
+            console.press("3")
             console.expect(r"\n> ", 120)
             console.send("consdev com0")
             console.send("boot")
@@ -170,7 +181,7 @@ def openbsd(arch, image, archive, work, log):
     try:
         installer = work / "install.img"
         shutil.copyfile(image, installer)
-        console = Console(machine(arch, [(disk, "raw"), (installer, "raw")], ["-no-reboot"]), log)
+        console = Console(machine(arch, [(disk, "raw"), (installer, "raw")], ["-no-reboot"], 1 if arch == "x86_64" else None), log)
         try:
             if arch == "x86_64":
                 console.expect(r"boot> ", 600)

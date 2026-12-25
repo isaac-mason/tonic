@@ -176,6 +176,12 @@ std::vector<std::string> targetFlags(const Target &target, bool assembly) {
     if (target.arch == Arch::Powerpc) {
         flags.push_back("-mno-crbits");
     }
+    if (arch == Arch::Loongarch32 && floatAbi(target.abi) == FloatAbi::Hard64) {
+        flags.push_back("-mfpu=64");
+    }
+    if (family == ArchFamily::Arm && isBsd(target)) {
+        flags.push_back("-march=armv7-a");
+    }
     std::string cpu = baselineCpu(target);
     if (!cpu.empty()) {
         flags.push_back(cpu);

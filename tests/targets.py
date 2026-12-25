@@ -31,6 +31,10 @@ ALIASES = (
 )
 REFUSED = ("arc-linux-gnu", "csky-linux-gnu", "csky-linux-gnusf", "m68k-linux-gnu", "m68k-linux-musl", "m68k-netbsd",
            "x86-windows-gnu", "thumb-windows-gnu", "aarch64-maccatalyst", "x86_64-maccatalyst")
+LIMITS = {
+    "near-seek": "no seek past 4 GiB: qemu passes 32 bits of an n32 offset",
+    "legacy-nan": "run without the flag of 2008 NaNs: qemu has no such 64-bit release 2 CPU",
+}
 OWN_LIBRARIES = {"libpart.so", "libpartxx.so"}
 
 
@@ -283,18 +287,30 @@ def run_names(row, executables):
 
 
 def run_qemu(row, directory, executables, settings):
-    emulator, _, cpu = row.how.partition(":")
+    machine, *limits = row.how.split("/")
+    emulator, _, cpu = machine.partition(":")
     if shutil.which(emulator) is None:
         raise NotMeasured(f"no {emulator}")
     for name in run_names(row, executables):
         command = [emulator]
         if cpu:
             command += ["-cpu", cpu]
+        if "near-seek" in limits:
+            command += ["-E", "TARGETS_NEAR_SEEK=1"]
+        program = directory / name
+        if "legacy-nan" in limits:
+            program = directory / f"{name}-legacy-nan"
+            data = bytearray((directory / name).read_bytes())
+            flags = slice(36, 40) if data[4] == 1 else slice(48, 52)
+            data[flags] = (int.from_bytes(data[flags], row.order) & ~0x400).to_bytes(4, row.order)
+            program.write_bytes(data)
+            program.chmod(0o755)
         if not name.endswith("-static"):
             root = settings.sysroot(row)
             command += ["-L", root, "-E", f"LD_LIBRARY_PATH={directory}"]
-        result = run([*command, directory / name], directory, settings.environment, timeout=600)
+        result = run([*command, program], directory, settings.environment, timeout=600)
         judge(name, result.returncode, result.stdout, result.stderr)
+    return [LIMITS[limit] for limit in limits]
 
 
 class Settings:
@@ -366,7 +382,7 @@ def one_row(row, settings):
         if group not in settings.runs:
             return not_run(row, note), digests, None
         if group == "qemu":
-            run_qemu(row, directory, executables, settings)
+            note = ", ".join([*filter(None, [note]), *run_qemu(row, directory, executables, settings)])
             return "passed" + (f" ({note})" if note else ""), digests, None
         return None, digests, (row, directory, executables, note)
     except NotMeasured as error:

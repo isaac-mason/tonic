@@ -37,6 +37,16 @@ def merge_usr(root):
             (root / name).symlink_to(f"usr/{name}")
 
 
+def keep_inside(root):
+    for directory, folders, files in os.walk(root):
+        for path in (Path(directory) / name for name in folders + files):
+            if path.is_symlink() and os.path.isabs(link := os.readlink(path)):
+                path.unlink()
+                path.symlink_to(os.path.relpath(root / link.lstrip("/"), path.parent))
+    (root / "etc").mkdir(exist_ok=True)
+    (root / "etc/ld.so.cache").write_bytes(b"")
+
+
 def unpack(kind, path, directory, name):
     root = directory / name
     if kind == "image":
@@ -81,6 +91,7 @@ def main():
             os.remove(path)
         if table[name][0][0] == "deb":
             merge_usr(directory / name)
+            keep_inside(directory / name)
         print(f"fetched {name}", flush=True)
 
 
