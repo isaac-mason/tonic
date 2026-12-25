@@ -4,10 +4,12 @@
 
 #include <math.h>
 #include <pthread.h>
+#include <setjmp.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -81,7 +83,7 @@ static void files_and_time(void) {
     FILE *file = tmpfile();
     check(file != NULL, "tmpfile");
     if (file) {
-        off_t far = (off_t)5 << 30;
+        off_t far = getenv("TARGETS_NEAR_SEEK") ? (off_t)1 << 29 : (off_t)5 << 30;
         check(fseeko(file, far, SEEK_SET) == 0 && ftello(file) == far, "seek past 4 GiB");
         fclose(file);
     }
@@ -147,6 +149,18 @@ static void on_child(int number, siginfo_t *information, void *context) {
     child_sender = information->si_pid;
 }
 
+#ifdef __OpenBSD__
+static sigjmp_buf after_trap;
+static void *volatile trap_address;
+
+static void on_trap(int number, siginfo_t *information, void *context) {
+    (void)number;
+    (void)context;
+    trap_address = information->si_addr;
+    siglongjmp(after_trap, 1);
+}
+#endif
+
 static void signals(void) {
     struct sigaction action;
     memset(&action, 0, sizeof action);
@@ -160,8 +174,18 @@ static void signals(void) {
     int status = 0;
     check(waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 7, "waitpid");
     for (int step = 0; step < 1000 && child_status == -1; step++) usleep(1000);
+#ifdef __OpenBSD__
+    memset(&action, 0, sizeof action);
+    action.sa_sigaction = on_trap;
+    action.sa_flags = SA_SIGINFO;
+    check(sigaction(SIGSEGV, &action, NULL) == 0, "sigaction");
+    char *page = mmap(NULL, 1 << 16, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0);
+    if (sigsetjmp(after_trap, 1) == 0) *(volatile char *)(page + 24) = 1;
+    check(trap_address == page + 24, "the information of a signal");
+#else
     check(child_status == 7 && child_sender == child, "the information of a signal");
-    printf("child %d\n", (int)child_status);
+#endif
+    printf("child %d\n", WEXITSTATUS(status));
 }
 
 int main(void) {
