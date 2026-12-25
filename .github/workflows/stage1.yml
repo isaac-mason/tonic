@@ -1,22 +1,67 @@
 name: stage1
-
 on:
   workflow_dispatch:
-    inputs:
-      llvm:
-        description: Build LLVM from source, or take it from the newest stage 1 run that did, on main or this branch
-        type: choice
-        options:
-          - build
-          - prebuilt
-        default: build
-
 permissions:
   contents: read
   actions: read
-
+env:
+  GH_TOKEN: ${{ github.token }}
+  TONIC_LLVM: prebuilt
 jobs:
-  build:
-    uses: ./.github/workflows/build.yml
-    with:
-      llvm: ${{ inputs.llvm }}
+  join:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build tonic
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ninja-build zstd musl
+          export TONIC_JOBS=$(nproc)
+          echo "TONIC_JOBS=$TONIC_JOBS" >> "$GITHUB_ENV"
+          GITHUB_REF_NAME=main .github/scripts/prebuilt.sh llvm-x86_64-linux build/stage1/llvm
+          TONIC_KEEP_BUILD=1 ./bootstrap
+      - name: Make the builtins lists
+        run: |
+          . ./pins
+          ./update llvm "$llvm_tag"
+          git status --short tools pins | head -20
+          ls tools/pieces/builtins-*.txt | wc -l
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: pieces
+          path: tools/pieces
+      - name: Build tonic with the lists
+        run: TONIC_KEEP_BUILD=1 ./bootstrap
+      - name: Pack tonic
+        run: tar -C build/stage1 -cf - out | zstd -3 -T0 > tonic.tar.zst
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tonic-linux
+          path: tonic.tar.zst
+          compression-level: 0
+
+  first:
+    name: first (${{ matrix.shard }})
+    needs: join
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: tonic-linux
+      - name: Link one program of each kind for each target
+        run: |
+          zstd -dc tonic.tar.zst | tar xf -
+          bash targets-first.sh ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: first-${{ matrix.shard }}
+          path: ${{ runner.temp }}/first
