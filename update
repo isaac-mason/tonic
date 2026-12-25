@@ -572,7 +572,7 @@ component_musl() {
 bsd_sets() {
     case $1 in
         freebsd)
-            base=https://download.freebsd.org/releases
+            base=https://archive.freebsd.org/old-releases
             echo "armv7 https://pkg.freebsd.org/FreeBSD:${2%%.*}:armv7/base_release_${2#*.}/FreeBSD-clibs-dev-$3.pkg --cpu-headers"
             for set in aarch64:arm64/aarch64 powerpc64:powerpc/powerpc64 riscv64:riscv/riscv64 amd64:amd64; do
                 echo "${set%%:*} $base/${set#*:}/$2-RELEASE/base.txz -"
