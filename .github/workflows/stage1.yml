@@ -1,22 +1,104 @@
 name: stage1
-
 on:
   workflow_dispatch:
     inputs:
-      llvm:
-        description: Build LLVM from source, or take it from the newest stage 1 run that did, on main or this branch
-        type: choice
-        options:
-          - build
-          - prebuilt
-        default: build
-
+      run-id: { type: string, default: "" }
+      baseline-run-id: { type: string, default: "" }
 permissions:
   contents: read
   actions: read
-
+env:
+  GH_TOKEN: ${{ github.token }}
 jobs:
-  build:
-    uses: ./.github/workflows/build.yml
-    with:
-      llvm: ${{ inputs.llvm }}
+  measure:
+    if: inputs.run-id == ''
+    name: ${{ matrix.part }} (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 240
+    env:
+      TONIC_LLVM: prebuilt
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [links, options, libraries, commands, time, scripts]
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        include:
+          - { part: driver, runner: ubuntu-24.04 }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Build tonic
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ninja-build zstd musl rpm2cpio cpio
+          export TONIC_JOBS=$(nproc)
+          GITHUB_REF_NAME=main .github/scripts/prebuilt.sh "llvm-$(uname -m)-linux" build/stage1/llvm
+          echo "TONIC_JOBS=$TONIC_JOBS" >> "$GITHUB_ENV"
+          TONIC_KEEP_BUILD=1 ./bootstrap
+      - run: bash targets-land-proof.sh ${{ matrix.part }}
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.part }}-${{ matrix.runner }}
+          path: ${{ runner.temp }}/results
+          if-no-files-found: ignore
+  speed:
+    if: inputs.run-id != ''
+    name: speed (${{ matrix.host }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { host: aarch64-macos, runner: macos-15 }
+          - { host: x86_64-macos, runner: macos-15-intel }
+          - { host: aarch64-linux, runner: ubuntu-24.04-arm }
+          - { host: x86_64-linux, runner: ubuntu-24.04 }
+          - { host: aarch64-windows, runner: windows-11-arm }
+          - { host: x86_64-windows, runner: windows-2025 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_ID: ${{ inputs.run-id }}
+      BASELINE_RUN_ID: ${{ inputs.baseline-run-id }}
+      HOST: ${{ matrix.host }}
+      GIT_CONFIG_COUNT: 1
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: "false"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+      - name: Fetch both packages and the projects
+        run: |
+          python=$(command -v python3 || command -v python)
+          fetch() {
+              mkdir -p "$1/tree/package"
+              "$python" -B .github/scripts/provenance.py fetch "$2" "tonic-$HOST" "$1"
+              (cd "$1/tree/package" && cmake -E tar xf ../../tonic-*.tar*)
+              echo "{\"id\": $2, \"head_sha\": \"$1\", \"archive\": \"$1\"}" > "$1/$1.build.json"
+          }
+          fetch new "$RUN_ID"
+          fetch old "$BASELINE_RUN_ID"
+          exe=
+          case $HOST in *-windows) exe=.exe ;; esac
+          new=$(ls new/tree/*/tonic$exe)
+          old=$(ls old/tree/*/tonic$exe)
+          echo "NEW=$new" >> "$GITHUB_ENV"
+          echo "OLD=$old" >> "$GITHUB_ENV"
+          TONIC_REAL_FETCH_ONLY=1 TONIC_REAL_PROJECTS="zstd sqlite box2d" tests/real/run.sh "$new" "$PWD/real"
+      - name: Measure
+        run: |
+          set -o pipefail
+          python=$(command -v python3 || command -v python)
+          "$python" -B .github/scripts/speed.py "$HOST" new/*.build.json old/*.build.json "$NEW" "$OLD" real/source results | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: speed-${{ matrix.host }}
+          path: results/speed-${{ matrix.host }}.json
+          if-no-files-found: error
