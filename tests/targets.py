@@ -102,6 +102,8 @@ def check_shared_cxx(row, name, path, file):
               "libc++_shared.so": set(shared_runtime(row)[1:])}.get(name, set())
     if wanted - set(file.needed):
         raise Failed(f"{name}: does not need {sorted(wanted - set(file.needed))}")
+    if wanted and file.runpath != ["$ORIGIN"]:
+        raise Failed(f"{name}: looks for its libraries in {file.runpath}, not beside itself")
     if name in ("program-cxx-shared", "libpartxxs.so"):
         found = re.findall(r"(?:libc\+\+|libc\+\+abi|libunwind)\.a\b", path.with_name(name + ".map").read_text(errors="replace"))
         if found:

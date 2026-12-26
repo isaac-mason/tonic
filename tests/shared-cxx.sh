@@ -86,7 +86,11 @@ map() {
 # A C program with cleanups or a backtrace uses the unwinder too, and so do the sanitizers.
 link_others() {
     beside=
-    case $target in *macos*) beside=-Wl,-rpath,@loader_path ;; esac
+    # shellcheck disable=SC2016
+    case $target in
+    *macos*) beside=-Wl,-rpath,@loader_path ;;
+    *gnu*) beside='-Wl,-rpath,$ORIGIN' ;;
+    esac
     "$tonic" cc -target "$target" -shared-libgcc -fexceptions -O2 "$source/main.c" "$1" ${beside:+"$beside"} "$(map "c$extension")" -o "c$extension"
     one_copy "c$extension"
     case $target in
@@ -117,16 +121,24 @@ check_elf() {
     grep -E ' DEFAULT +[0-9]+ __cxa_throw$' exports || fail "hidden exception interface"
     grep -F "$unwinder" dynamic || fail "wrong unwinder"
     link -fPIC -shared -DBUILD_LIBRARY "$source/library.cpp" -Wl,-soname,libboundary.so "$(map libboundary.so)" -o libboundary.so
+    one_copy libboundary.so
     link "$source/main.cpp" ./libboundary.so "$(map program)" -o program
+    one_copy program
     link_others ./libboundary.so
     readelf -d c > needs
     grep -F "$unwinder" needs > /dev/null || fail "a C program does not need the shared unwinder"
-    grep -F '[libc++_shared.so]' needs > /dev/null && fail "a C program needs libc++_shared.so"
+    if grep -F '[libc++_shared.so]' needs; then fail "a C program needs libc++_shared.so"; fi
+    case $target in
+    *musl)
+        "$tonic" cc -target "$target" -shared-libgcc -unwindlib=none -fsanitize=undefined "$source/main.c" ./libboundary.so -o runtime-only
+        readelf -d runtime-only > needs
+        grep -F "$unwinder" needs > /dev/null || fail "UBSan alone does not need the shared unwinder"
+        grep -F '[$ORIGIN]' needs > /dev/null || fail "UBSan alone does not look beside itself"
+        ;;
+    esac
     images="libboundary.so program"
     if [ -f sanitized ]; then images="$images sanitized"; fi
-    link_others ./libboundary.so -Wl,-Map=c .map sanitized
     for file in $images; do
-        one_copy "$file"
         readelf -Ws "$file" > symbols
         if grep -E ' [0-9]+ __cxa_(throw|begin_catch)$' symbols; then
             fail "private exception runtime in $file"
@@ -160,10 +172,11 @@ check_macho() {
     name libc++_shared.dylib > install-name
     grep -Fx '@rpath/libc++_shared.dylib' install-name || fail "wrong shared install name"
     link -shared -DBUILD_LIBRARY "$source/library.cpp" -Wl,-install_name,@rpath/libboundary.dylib "$(map libboundary.dylib)" -o libboundary.dylib
+    one_copy libboundary.dylib
     link "$source/main.cpp" ./libboundary.dylib "$(map program)" -o program
+    one_copy program
     link_others ./libboundary.dylib
     for file in libboundary.dylib program sanitized; do
-        one_copy "$file"
         needs "$file" > needs
         grep -F '@rpath/libc++_shared.dylib' needs > /dev/null || fail "$file does not need libc++_shared.dylib"
         $nm "$file" > symbols
@@ -181,12 +194,13 @@ check_coff() {
     llvm-readobj --coff-imports libc++.dll > needs
     grep 'Name: libunwind.dll' needs > /dev/null || fail "libc++.dll does not need libunwind.dll"
     link -shared -DBUILD_LIBRARY "$source/library.cpp" -Wl,--out-implib,libboundary.dll.a "$(map boundary.dll)" -o boundary.dll
+    one_copy boundary.dll
     link "$source/main.cpp" ./libboundary.dll.a "$(map program.exe)" -o program.exe
+    one_copy program.exe
     link_others ./libboundary.dll.a
     llvm-readobj --coff-imports c.exe > needs
     grep 'Name: libunwind.dll' needs > /dev/null || fail "a C program does not need libunwind.dll"
     for file in boundary.dll program.exe sanitized.exe; do
-        one_copy "$file"
         llvm-readobj --coff-imports "$file" > needs
         grep 'Name: libc++.dll' needs > /dev/null || fail "$file does not need libc++.dll"
     done

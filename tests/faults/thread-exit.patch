@@ -1,7 +1,7 @@
 diff --git a/src/link.cpp b/src/link.cpp
 --- a/src/link.cpp
 +++ b/src/link.cpp
-@@ -249,5 +249,5 @@
+@@ -254,5 +254,5 @@
          std::string piece;
          std::string archive = options.sharedUnwinder ? sharedUnwinderLinkFile(target) : "libunwind.a";
 -        if (!resolve(options.unwindLink == UnwindLink::Archive ? archive : std::string("libgcc_s.so"), piece)) {

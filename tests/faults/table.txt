@@ -185,7 +185,7 @@ shared-cxx-private-windows | x86_64-windows | tests/shared-cxx.sh "$tonic" "$wor
 shared-cxx-two-unwinders | x86_64-linux | tests/shared-cxx.sh "$tonic" "$work/shared" x86_64-linux-musl | shared-cxx: x86_64-linux-musl: libboundary.so holds its own copy of the runtime
 shared-cxx-unused | any | tests/driver-options.sh "$tonic" | driver-options: unused -shared-libstdc++
 shared-cxx-ignored | x86_64-linux | python3 -B tests/targets.py "$tonic" --work "$work/targets" --skip compare,symbols --filter riscv64-linux-musl | riscv64-linux-musl: failed: libpartxxs.so: does not need
-targets-shared-path | x86_64-linux | python3 -B tests/targets.py "$tonic" --work "$work/targets" --skip compare,symbols --filter riscv64-linux-musl | riscv64-linux-musl: failed: program-cxx-shared
+targets-shared-path | x86_64-linux | python3 -B tests/targets.py "$tonic" --work "$work/targets" --skip compare,symbols --filter riscv64-linux-musl | riscv64-linux-musl: failed: libpartxxs.so: looks for its libraries in
 shared-cxx-sanitizer | x86_64-linux | tests/shared-cxx.sh "$tonic" "$work/shared" x86_64-linux-musl | shared-cxx: x86_64-linux-musl: sanitized holds its own copy of the runtime
 shared-cxx-c-unwinder | x86_64-linux | tests/shared-cxx.sh "$tonic" "$work/shared" x86_64-linux-musl | shared-cxx: x86_64-linux-musl: c holds its own copy of the runtime
 shared-cxx-weak-types | aarch64-macos | tests/shared-cxx.sh "$tonic" "$work/shared" | aarch64-macos together derived failed (

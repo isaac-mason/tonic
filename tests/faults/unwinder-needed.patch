@@ -1,7 +1,7 @@
 diff --git a/src/link.cpp b/src/link.cpp
 --- a/src/link.cpp
 +++ b/src/link.cpp
-@@ -246,5 +246,5 @@
+@@ -251,5 +251,5 @@
          }
      }
 -    if (options.unwinder && target.libc != Libc::None && target.libc != Libc::Darwin) {

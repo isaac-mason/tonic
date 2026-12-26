@@ -13,6 +13,7 @@ SHT_VERNEED = 0x6FFFFFFE
 SHT_VERSYM = 0x6FFFFFFF
 DT_NEEDED = 1
 DT_SONAME = 14
+DT_RUNPATH = 29
 
 
 class Elf:
@@ -72,6 +73,10 @@ class Elf:
     @property
     def needed(self):
         return self.dynamic_strings(DT_NEEDED)
+
+    @property
+    def runpath(self):
+        return self.dynamic_strings(DT_RUNPATH)
 
     @property
     def soname(self):

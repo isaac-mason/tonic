@@ -1,9 +1,9 @@
 diff --git a/src/link.cpp b/src/link.cpp
 --- a/src/link.cpp
 +++ b/src/link.cpp
-@@ -241,5 +241,5 @@
+@@ -246,5 +246,5 @@
      }
-     if ((options.sharedCxx || (options.sharedUnwinder && options.unwinder)) && target.flavor != LinkerFlavor::Coff) {
+     if (looksBeside && target.flavor != LinkerFlavor::Coff) {
 -        trailing.insert(trailing.end(), {"-rpath", target.isDarwin ? "@loader_path" : "$ORIGIN"});
 +        trailing.insert(trailing.end(), {"-rpath", target.isDarwin ? "@loader_path" : "/usr/lib"});
          if (isBsd(target)) {
