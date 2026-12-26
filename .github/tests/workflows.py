@@ -45,6 +45,35 @@ TESTED = {
     "bar-strict-update": "true",
 }
 
+# The steps of a full run that may be left out, and when each one runs.
+CONDITIONS = {
+    ("machine-build.yml", "build", "Free disk space"): "runner.os == 'Linux'",
+    ("machine-build.yml", "build", "Unpack the prebuilt LLVM"): "inputs.llvm == 'prebuilt'",
+    ("machine-build.yml", "build", "bootstrap-log-${{ inputs.host }}"): "always()",
+    ("machine-build.yml", "build", "Keep the LLVM build for later pushes"): "${{ !cancelled() && inputs.llvm == 'build' }}",
+    ("machine-build.yml", "build", "llvm-${{ inputs.host }}"): "${{ !cancelled() && inputs.llvm == 'build' }}",
+    ("machine-build.yml", "build", "Check compiler defaults and response files"): "${{ !cancelled() && steps.bootstrap.outcome == 'success' }}",
+    ("machine-build.yml", "build", "Load a Clang frontend plugin"): "${{ !cancelled() && runner.os == 'macOS' && steps.bootstrap.outcome == 'success' }}",
+    ("machine-build.yml", "build", "Package"): "${{ !cancelled() && steps.bootstrap.outcome == 'success' }}",
+    ("machine-build.yml", "build", "tonic-${{ inputs.host }}"): "${{ !cancelled() && steps.bootstrap.outcome == 'success' }}",
+    ("machine-build.yml", "build", "Take the linked objects of the newest long run on main"): "${{ !cancelled() && inputs.link == 'reuse' && endsWith(inputs.cross, '-macos') }}",
+    ("machine-build.yml", "build", "Cross-compile for ${{ inputs.cross }}"): "${{ !cancelled() && steps.bootstrap.outcome == 'success' }}",
+    ("machine-build.yml", "build", "tonic-${{ inputs.cross }}"): "${{ !cancelled() && steps.cross.outcome == 'success' }}",
+    ("machine-build.yml", "build", "Keep the linked objects for landings"): "${{ !cancelled() && inputs.link == 'keep' && endsWith(inputs.cross, '-macos') && steps.cross.outcome == 'success' }}",
+    ("machine-build.yml", "build", "Keep the cross-built LLVM for later pushes"): "${{ !cancelled() && inputs.llvm == 'build' }}",
+    ("machine-build.yml", "build", "llvm-cross-${{ inputs.cross }}"): "${{ !cancelled() && inputs.llvm == 'build' }}",
+    ("test-host.yml", "test", "Test LLVM tool extraction on Windows"): "inputs.host == 'x86_64-windows' && matrix.part == 'test'",
+    ("test-host.yml", "test", "Fetch the LLVM sources"): "matrix.part == 'test'",
+    ("test-host.yml", "test", "Report"): "always() && steps.fetch.outcome == 'success'",
+    ("test-host.yml", "test", "${{ matrix.results }}"): "always() && steps.fetch.outcome == 'success'",
+    ("landing-host.yml", "test", "Fetch the LLVM sources"): "contains(matrix.phases, 'cache-programs') || contains(matrix.phases, 'upstream-driver')",
+    ("sources.yml", "sources", "Fetch the LLVM that this run built"): "inputs.llvm == 'build'",
+    ("sources.yml", "sources", "Unpack the prebuilt LLVM"): "inputs.llvm == 'prebuilt'",
+    ("machine.yml", "windows-pieces", "Build pieces under another environment"): "${{ !cancelled() && steps.fetch.outcome == 'success' }}",
+    ("machine.yml", "windows-pieces", "Change the files that sanitizer libraries link"): "${{ !cancelled() && steps.fetch.outcome == 'success' }}",
+    ("pieces.yml", "pieces", "Check every pinned component"): "${{ !cancelled() && matrix.host == 'x86_64-linux' }}",
+}
+
 
 def text(step):
     return "\n".join(str(value) for value in (step.get("uses", ""), step.get("run", ""), *step.get("with", {}).values()))
@@ -146,7 +175,7 @@ def unpinned(name, value):
 
 
 def faults(documents):
-    found = landing_faults(documents) + sweep_faults(documents)
+    found = landing_faults(documents) + sweep_faults(documents) + full_run_faults(documents)
     for name, document in documents.items():
         for job in document.get("jobs", {}).values():
             earlier, keeps_going = set(), False
@@ -366,6 +395,47 @@ def machines(documents, name):
     return documents[name]["jobs"]["machine"]["strategy"]["matrix"]
 
 
+def reached(documents, name):
+    for job_id, job in documents[name]["jobs"].items():
+        yield name, job_id, job
+        if job.get("uses", "").startswith(LOCAL):
+            yield from reached(documents, job["uses"][len(LOCAL):])
+
+
+def step_name(step):
+    return step.get("name") or step.get("with", {}).get("name") or step.get("uses", "").split("@")[0]
+
+
+def full_run_faults(documents):
+    found, conditions = [], {}
+    for entry in ("check.yml", "stage1.yml"):
+        for name, job_id, job in reached(documents, entry):
+            needs = job.get("needs") or []
+            if set([needs] if isinstance(needs, str) else needs) & set(SKIPPED):
+                found.append(f"{name}: {job_id} waits for a job that a full run skips")
+            for step in [job, *job.get("steps", [])]:
+                if step.get("continue-on-error"):
+                    found.append(f"{name}: {job_id} stays green after a failure")
+            allowed = {("machine.yml", "short"): "${{ !cancelled() && inputs.leave == inputs.cross }}",
+                       ("machine.yml", "windows-pieces"): "${{ !cancelled() && inputs.pieces && inputs.cross == 'x86_64-windows' }}",
+                       ("test-host.yml", "test"): "inputs.wanted"}.get((name, job_id), "${{ !cancelled() }}")
+            if job.get("if") not in (None, allowed):
+                found.append(f"{name}: a full run may leave out {job_id}")
+            for step in job.get("steps", []):
+                if step.get("if") not in (None, "${{ !cancelled() }}"):
+                    conditions[name, job_id, step_name(step)] = step["if"]
+    for key in sorted(conditions.keys() | CONDITIONS.keys()):
+        if conditions.get(key) != CONDITIONS.get(key):
+            found.append(f"{key[0]}: {key[2]!r} runs if {conditions.get(key)}, not if {CONDITIONS.get(key)}")
+    if documents["check.yml"]["jobs"]["build"]["with"].get("pieces") is not True or \
+            documents["build.yml"]["jobs"]["machine"]["with"].get("pieces") != "${{ inputs.pieces }}":
+        found.append("check.yml: main's long run leaves out the pieces on Windows")
+    rows = documents["pieces.yml"]["jobs"]["pieces"]["strategy"]["matrix"]["include"]
+    if [row["host"] for row in rows] != ["x86_64-linux", "aarch64-linux", "aarch64-macos"]:
+        found.append("pieces.yml: leaves out a host")
+    return found
+
+
 def sweep_faults(documents):
     found = []
     main = "github.ref == 'refs/heads/main'"
@@ -513,6 +583,9 @@ class Workflows(unittest.TestCase):
         paths = sorted((GITHUB / "actions").glob("*/action.yml"))
         self.assertTrue(paths)
         self.assertEqual([fault for path in paths for fault in unpinned(path.parent.name, load(path))], [])
+        steps = load(GITHUB / "actions/test-host/action.yml")["runs"]["steps"]
+        self.assertEqual([step_name(step) for step in steps if "if" in step], ["Set Windows build environment for the update tools"])
+        self.assertFalse([step_name(step) for step in steps if step.get("continue-on-error")])
 
     def test_order(self):
         self.reject("form a cycle", lambda _, jobs: jobs["stage2-host.yml"]["build"].update(needs="test"))
@@ -711,17 +784,27 @@ class Workflows(unittest.TestCase):
         self.reject(f"check.yml: build {message}", lambda _, jobs: jobs["check.yml"]["build"]["with"].update(link="reuse"))
         self.reject(f"stage1.yml: build {message}", lambda _, jobs: jobs["stage1.yml"]["build"]["with"].update(link="reuse"))
 
-    def test_a_release_accepts_every_job_that_a_full_run_skips(self):
-        def reached(name):
-            for job_id, job in self.documents[name]["jobs"].items():
-                yield name, job_id, job
-                if job.get("uses", "").startswith(LOCAL):
-                    yield from reached(job["uses"][len(LOCAL):])
-        for entry in ("check.yml", "stage1.yml"):
-            jobs = {(name, job_id): job.get("if") for name, job_id, job in reached(entry)}
-            self.assertEqual(jobs.pop(("test-host.yml", "test")), "inputs.wanted")
-            self.assertEqual({key for key, condition in jobs.items() if condition not in (None, "${{ !cancelled() }}")},
-                             {("machine.yml", name) for name in SKIPPED})
+    def test_what_a_full_run_may_leave_out(self):
+        for host in range(3):
+            self.reject("pieces.yml: leaves out a host", lambda _, jobs: jobs["pieces.yml"]["pieces"]["strategy"]["matrix"]["include"].pop(host))
+        self.reject("leaves out the pieces on Windows", lambda _, jobs: jobs["build.yml"]["machine"]["with"].pop("pieces"))
+        self.reject("sources waits for a job that a full run skips", lambda _, jobs: jobs["machine.yml"]["sources"].update(needs=["build", "short"]))
+        self.reject("a full run may leave out compiler", lambda _, jobs: jobs["pieces.yml"]["compiler"].update({"if": "github.event_name != 'push'"}))
+        self.reject("a full run may leave out windows-pieces", lambda _, jobs: jobs["machine.yml"]["windows-pieces"].update({"if": "false"}))
+        broken = copy.deepcopy(self.documents)
+        seen = {(name, job_id): job for entry in ("check.yml", "stage1.yml") for name, job_id, job in reached(broken, entry)}
+        for (name, job_id), job in seen.items():
+            for part in [job, *job.get("steps", [])]:
+                changes = [("continue-on-error", True, f"{name}: {job_id} stays green")]
+                if part is not job:
+                    changes.append(("if", False, f"{name}: {step_name(part)!r} runs if False"))
+                for key, value, message in changes:
+                    before = dict(part)
+                    part[key] = value
+                    self.assertIn(message, "\n".join(full_run_faults(broken)))
+                    part.clear()
+                    part.update(before)
+        self.assertEqual(full_run_faults(broken), [])
 
     def test_landings(self):
         self.reject("scripts does not follow the plan", lambda _, jobs: jobs["landing.yml"]["scripts"].pop("if"))
