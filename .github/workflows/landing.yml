@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      whole: ${{ steps.plan.outputs.whole }}
+      run: ${{ steps.plan.outputs.run }}
       jobs: ${{ steps.plan.outputs.jobs }}
     env:
       GH_TOKEN: ${{ github.token }}
@@ -40,12 +40,12 @@ jobs:
 
   scripts:
     needs: plan
-    if: ${{ needs.plan.outputs.whole == 'false' }}
+    if: ${{ needs.plan.outputs.run == 'short' }}
     uses: ./.github/workflows/scripts.yml
 
   machine:
     needs: plan
-    if: ${{ needs.plan.outputs.whole == 'false' }}
+    if: ${{ needs.plan.outputs.run == 'short' }}
     name: ${{ matrix.host }}
     strategy:
       fail-fast: false
@@ -65,15 +65,17 @@ jobs:
 
   whole:
     needs: plan
-    if: ${{ needs.plan.outputs.whole == 'true' }}
+    if: ${{ needs.plan.outputs.run != 'short' }}
     uses: ./.github/workflows/build.yml
     with:
       llvm: prebuilt
       pieces: true
+      leave: ${{ needs.plan.outputs.run == 'most' && 'x86_64-macos' || '' }}
+      link: ${{ needs.plan.outputs.run == 'most' && 'reuse' || 'whole' }}
 
   pieces:
     needs: plan
-    if: ${{ needs.plan.outputs.whole == 'true' }}
+    if: ${{ needs.plan.outputs.run != 'short' }}
     uses: ./.github/workflows/pieces.yml
 
   land:
@@ -85,7 +87,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       REPAIRS: ${{ inputs.repairs }}
       RESULTS: ${{ needs.plan.result }} ${{ needs.scripts.result }} ${{ needs.machine.result }} ${{ needs.whole.result }} ${{ needs.pieces.result }}
-      WHOLE: ${{ needs.plan.outputs.whole }}
+      RUN: ${{ needs.plan.outputs.run }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -93,8 +95,9 @@ jobs:
           fetch-depth: 0
       - name: Say whether this commit may land
         run: |
-          case "$WHOLE $RESULTS" in
-          "true success skipped skipped success success" | "false success success success skipped skipped") ;;
+          case "$RUN $RESULTS" in
+          "whole success skipped skipped success success" | "most success skipped skipped success success" | \
+          "short success success success skipped skipped") ;;
           *) echo "this commit may not land: $RESULTS"; exit 1 ;;
           esac
           python3 -B .github/scripts/landing.py gate "$REPAIRS"

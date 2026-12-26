@@ -28,6 +28,11 @@ DRIVER_HOSTS = {"aarch64-macos", "x86_64-linux", "aarch64-linux"}
 SHORT = {"frontend", "build-systems", "cxx", "asan", "ubsan"}
 
 
+# compare reads what these print.
+COMPARED = {"build-systems", "cache-programs", "determinism", "programs", "run-programs", "cxx", "ubsan", "asan", "tsan", "runtimes", "real"}
+WORDS = {"most", "whole"}
+
+
 def phases_of_scripts(text):
     known = set(re.findall(r"\brun_phase ([\w-]+) phase_", text)) - {"short", "install", "version"}
     reached = {}
@@ -49,7 +54,7 @@ def table_of(text, known):
         phases = set() if columns[:1] == ["-"] else set(columns[0].split()) if columns else set()
         hosts = set(columns[1].split()) if len(columns) == 2 else set()
         require(pattern and 1 <= len(columns) <= 2 - bool(host) and (phases or columns == ["-"]), f"reach.txt: {line!r} is no row")
-        require(phases <= known, f"reach.txt: {line!r} names a phase that is not there")
+        require(phases <= known or not host and phases in [{word} for word in WORDS], f"reach.txt: {line!r} names a phase that is not there")
         require({host or "x86_64-macos"} | hosts <= set(BUILDERS), f"reach.txt: {line!r} names a host that is not there")
         if host:
             leaves[host] = phases
@@ -63,10 +68,13 @@ def reach(paths, table, scripts):
     rows, _ = table_of(table, known)
     found = {}
     for path in paths:
-        row = None
-        if not path.startswith(".github/"):
-            row = next((row[1:] for row in rows if fnmatch.fnmatchcase(path, row[0])), (reached[path], set()) if path in reached else None)
-        found[path] = row
+        row = next((row[1:] for row in rows if fnmatch.fnmatchcase(path, row[0])), None)
+        # A change to the workflows can break what decides this.
+        if path.startswith(".github/") and not path.startswith(".github/tests/"):
+            row = None
+        elif row is None and path in reached:
+            row = ({"most"} if reached[path] & COMPARED else reached[path], set())
+        found[path] = row or ({"whole"}, set())
     return found
 
 
@@ -101,15 +109,19 @@ def plan(args):
     require(paths, "this commit changes nothing")
     table, scripts = (ROOT / ".github/reach.txt").read_text(), (ROOT / ".github/scripts/test-host.sh").read_text()
     found = reach(paths, table, scripts)
+    for path, (phases, _) in found.items():
+        print(f"{path}: {' '.join(sorted(phases)) or 'nothing more'}")
+    reached = set().union(*(phases for phases, _ in found.values()))
     # What was red may be out of reach of the change that repairs it.
-    whole = None in found.values() or bool(args.repairs)
-    for path, row in found.items():
-        print(f"{path}: {'everything' if row is None else ' '.join(sorted(row[0])) or 'nothing more'}")
-    jobs = jobs_of_hosts([row for row in found.values() if row], table_of(table, phases_of_scripts(scripts)[0])[1])
-    for host in sorted(jobs):
-        print(f"{host} runs: {'everything' if whole else '; '.join(jobs[host])}")
+    run = "whole" if args.repairs or "whole" in reached else "most" if "most" in reached else "short"
+    jobs = {}
+    if run == "short":
+        jobs = jobs_of_hosts(found.values(), table_of(table, phases_of_scripts(scripts)[0])[1])
+        for host in sorted(jobs):
+            print(f"{host} runs: {'; '.join(jobs[host])}")
+    print(f"this landing runs: {run}")
     with open(args.output, "a", encoding="utf-8") as output:
-        output.write(f"whole={json.dumps(whole)}\njobs={json.dumps(jobs)}\n")
+        output.write(f"run={run}\njobs={json.dumps(jobs)}\n")
 
 
 def failed(repository, run):

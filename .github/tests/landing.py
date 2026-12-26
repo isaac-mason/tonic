@@ -25,29 +25,39 @@ print(open(os.path.join(os.environ["FAKE"], name)).read())
 
 class Reach(unittest.TestCase):
     def reach(self, path, table=TABLE):
-        row = landing.reach([path], table, SCRIPTS)[path]
-        return row and row[0]
+        return landing.reach([path], table, SCRIPTS)[path][0]
 
     def test_paths(self):
-        for path in (".github/workflows/check.yml", ".github/reach.txt", ".github/scripts/test-host.sh", "src/new.cpp",
-                     "src/cache.cpp", "tests/host.sh", "bootstrap", "pins", "lib/libc/x", "tests/new.sh"):
-            self.assertIsNone(self.reach(path), path)
-        self.assertEqual(self.reach("README.md"), set())
-        self.assertEqual(self.reach("tests/tsan.sh"), {"tsan"})
-        self.assertIn("real", self.reach("cmake/tonic.cmake"))
-        for path in ("src/driver.cpp", "src/link.cpp", "src/ar_main.cpp", "src/target_flags.cpp", "src/command_line.h"):
-            self.assertIsNone(self.reach(path), path)
+        for path in (".github/workflows/check.yml", ".github/reach.txt", ".github/scripts/test-host.sh", ".github/actions/test-host/action.yml",
+                     "tests/host.sh", "tests/rows.sh", "bootstrap", "cross", "pins", "CMakeLists.txt", "src/host_target.cpp", "tests/new.sh", "new"):
+            self.assertEqual(self.reach(path), {"whole"}, path)
+        for path in ("src/driver.cpp", "src/cache.cpp", "src/new.cpp", "src/pieces/cxx.cpp", "lib/libc/x", "tools/pieces/x.txt", "update",
+                     "cmake/tonic.cmake", "tests/shared-cxx.sh", "tests/shared-cxx/main.cpp", "tests/update-builtins.sh"):
+            self.assertEqual(self.reach(path), {"most"}, path)
+        for path in ("README.md", ".github/tests/landing.py", "tests/version.sh"):
+            self.assertEqual(self.reach(path), set(), path)
+        self.assertEqual(self.reach("tests/driver-options.sh"), {"frontend"})
+
+    def test_a_script_whose_output_compare_reads_asks_for_compare(self):
+        for script in ("tsan.sh", "determinism.sh", "programs.sh", "cxx.sh", "build-systems/run.sh", "real/run.sh"):
+            self.assertEqual(self.reach(f"tests/{script}", "x | -\n"), {"most"}, script)
+        rows = (GITHUB.parent / "tests/features.txt").read_text().splitlines()
+        read = {row.split("|")[1].strip() for row in rows if row and not row.startswith("#")} - {"documented limit"}
+        read |= {f"{name}.txt" for name in re.findall(r"^for name in ([a-z ]+); do", (GITHUB / "scripts/compare-digests.sh").read_text(), re.M)[0].split()}
+        printed = {(re.search(r"\$results/([\w-]+\.txt)", body) or ["", ""])[1]: name.replace("_", "-") for name, body in
+                   re.findall(r"^phase_(\w+)\(\) \{\n(.*?)^\}", SCRIPTS, re.MULTILINE | re.DOTALL)}
+        self.assertEqual({printed[name] for name in read}, landing.COMPARED)
 
     def test_a_script_of_stage_2_alone_reaches_everything(self):
-        for path in ("tests/bar.sh", "tests/plugin.sh", "tests/upstream/commands.py", "tests/bar/clang.sh"):
-            self.assertIsNone(self.reach(path), path)
+        for path in ("tests/plugin.sh", "tests/bar.sh"):
+            self.assertEqual(self.reach(path), {"whole"}, path)
 
     def test_no_row_can_shorten_a_change_to_the_workflows(self):
-        self.assertIsNone(self.reach(".github/workflows/check.yml", ".github/* | -\n* | -\n"))
+        self.assertEqual(self.reach(".github/workflows/check.yml", ".github/* | -\n* | -\n"), {"whole"})
 
     def test_rows(self):
         for line in ("src/x.cpp | cx", "src/x.cpp | bar", "src/x.cpp", " | cxx", "src/x.cpp | ", "src/x.cpp | cxx | mac",
-                     "src/x.cpp | cxx | x86_64-macos | x", "leaves mac | cxx", "leaves x86_64-macos | cx", "leaves x86_64-macos"):
+                     "src/x.cpp | cxx | x86_64-macos | x", "leaves mac | cxx", "leaves x86_64-macos | cx", "leaves x86_64-macos | most", "src/x.cpp | most cxx", "src/x.cpp | most whole", "leaves x86_64-macos"):
             with self.assertRaises(SystemExit):
                 self.reach("src/x.cpp", line + "\n")
 
@@ -90,7 +100,7 @@ class Command(unittest.TestCase):
         self.repo = self.work / "repo"
         for name in ("reach.txt", *(f"scripts/{path.name}" for path in (GITHUB / "scripts").iterdir() if path.is_file())):
             self.write(f".github/{name}", (GITHUB / name).read_bytes())
-        for name in ("README.md", "src/driver.cpp", "src/cache.cpp", "tests/tsan.sh", "tests/programs.sh"):
+        for name in ("README.md", "src/driver.cpp", "tests/host.sh"):
             self.write(name, b"a line that git can follow\n" * 20)
         self.git("init", "-qb", "main")
         self.commit()
@@ -124,38 +134,40 @@ class Command(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout)
         found = dict(line.split("=", 1) for line in output.read_text().splitlines())
         jobs = json.loads(found["jobs"])
+        if found["run"] != "short":
+            self.assertEqual(jobs, {})
+            return found["run"], None
         self.assertEqual(set(jobs), set(landing.BUILDERS))
         self.intel = jobs.pop("x86_64-macos")
         most = jobs["aarch64-macos"]
         fewer = [job.replace(" upstream-driver", "") for job in most if job != "upstream-driver"]
         for host, phases in jobs.items():
             self.assertEqual(fewer if host.endswith("-windows") else most, phases)
-        return json.loads(found["whole"]), most
+        return found["run"], most
 
     def test_plan(self):
         self.write("README.md", b"new")
-        self.assertEqual(self.planned(), (False, ["short"]))
-        self.write("tests/tsan.sh", b"new")
-        self.assertEqual(self.planned(), (False, ["short", "tsan"]))
-        self.write("tests/programs.sh", b"new")
-        self.assertEqual(self.planned(), (False, ["short", "tsan", "programs run-programs"]))
-        self.write("cmake/tonic.cmake", b"new")
-        self.assertEqual(self.planned(), (False, ["short", "tsan", "upstream-driver", "cmake-ar build-systems",
-                                                  "programs run-programs cache-programs", "real"]))
+        self.assertEqual(self.planned(), ("short", ["short"]))
+        self.write("tests/cmake-checks.sh", b"new")
+        self.assertEqual(self.planned(), ("short", ["short", "cmake-ar"]))
         self.assertEqual(self.intel, ["short"])
+        self.write("tests/upstream/tools/x", b"new")
+        self.assertEqual(self.planned(), ("short", ["short", "upstream-driver", "cmake-ar", "cache-programs"]))
         self.write("tests/macos-unwind.sh", b"new")
         self.planned()
         self.assertEqual(self.intel, ["short", "frontend"])
-        self.write("src/cache.cpp", b"new")
-        self.assertTrue(self.planned()[0])
+        self.write("src/driver.cpp", b"new")
+        self.assertEqual(self.planned()[0], "most")
+        self.write("tests/host.sh", b"new")
+        self.assertEqual(self.planned()[0], "whole")
 
     def test_a_repair_runs_everything(self):
         self.write("README.md", b"new")
-        self.assertTrue(self.planned("102")[0])
+        self.assertEqual(self.planned("102")[0], "whole")
 
     def test_a_renamed_or_deleted_file_counts_by_its_old_name(self):
-        (self.repo / "src/cache.cpp").rename(self.repo / "tests/tsan.sh")
-        self.assertTrue(self.planned()[0])
+        (self.repo / "tests/host.sh").rename(self.repo / "README.md")
+        self.assertEqual(self.planned()[0], "whole")
 
     def test_refuses_a_branch_behind_main(self):
         self.write("README.md", b"new")

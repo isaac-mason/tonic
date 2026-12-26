@@ -1,25 +1,84 @@
-# What a change to a path can break, as phases of .github/scripts/test-host.sh. "-" is nothing beyond what every landing runs.
-# The first row that matches counts. A script that one phase runs reaches that phase without a row. Any other path without
-# a row, and everything under .github, reaches everything.
+# What a change to a path can break, as phases of .github/scripts/test-host.sh, or one of these:
+#   -      nothing beyond what every landing runs: the build, the short test, the CI scripts and the sources for Windows
+#   most   every phase, compare and the jobs of pieces.yml, with only the short test on the hosts that leave phases
+#   whole  everything on every host
+# The first row that matches counts. A script that one phase runs reaches that phase without a row, and most if compare reads
+# what it prints. Any other path without a row reaches everything.
 #
 # The Intel Mac takes twice as long as any other host and there are few of them, so it alone would hold a landing for 40
 # minutes. A line "leaves HOST" names the phases that HOST leaves to main's run after the landing. The other Mac runs them
 # before it. A path with HOST in its third column is particular to that machine, and HOST runs its phases before the landing.
 leaves x86_64-macos | frontend cmake-ar build-systems cache cache-programs determinism programs run-programs cxx rc ubsan asan tsan runtimes cache-all pieces real
-#
-# The driver, the linker, ar and what they include build every runtime piece, and only compare sees that all hosts emit the
-# same bytes, so they have no row.
+
+# No host runs these at a landing or on main, or every landing runs them itself.
 README.md | -
 tools/README.md | -
 LICENSE | -
+.github/tests/* | -
+package | -
+tests/defaults.sh | -
+tests/response.sh | -
+tests/windows-compile.py | -
+tests/llvm-source.sh | -
+tests/notices.sh | -
+tests/package.sh | -
+tests/profile.sh | -
+tests/version.sh | -
+tests/machine-files.py | -
+tests/startup.py | -
 tests/targets.py | -
 tests/targets.txt | -
 tests/targets/* | -
 tests/faults/* | -
-tests/upstream/tools/* | cache-programs upstream-driver
+tests/upstream/commands.* | -
+tests/upstream/test_*.py | -
+
+# These two are programs of their own beside the compiler.
 src/compile_database.* | frontend
-src/scan_deps_main.cpp | frontend cmake-ar
+src/scan_deps_main.cpp | frontend cmake-ar build-systems
+# This finds out what the machine is.
+src/host_target.cpp | whole
+# The rest of the compiler builds every runtime piece, and only compare sees that all hosts emit the same bytes. That holds
+# for a single piece too: C++ programs, the sanitizers and the real projects link nearly all of them, and target*.cpp and
+# sysroot.cpp choose what every compile gets.
+src/* | most
+# What the pieces are made of.
+lib/* | most
+tools/pieces/* | most
+
+# What updates the files above. Its own tests run in compare and in pieces.yml. What it wrote counts by its own path.
+update | most
+tools/capture-builtins.sh | most
+tools/update_* | most
+tools/linux_headers.sh | most
+tests/update-builtins.sh | most
+tests/update-failures.sh | most
+tests/tools.sh | most
+
+# Tests that no phase names, by who runs them.
+tests/upstream/tools/* | cache-programs upstream-driver
+tests/upstream/driver/* | upstream-driver
+tests/rc/* | rc
+tests/move.py | frontend cache pieces
 tests/macos-unwind.sh | frontend | x86_64-macos
 tests/macos-images.py | frontend | x86_64-macos
 tests/cmake-macos.py | cmake-ar | x86_64-macos
-cmake/tonic.cmake | cmake-ar build-systems cache-programs upstream-driver real
+tests/features.txt | most
+tests/coverage.py | most
+tests/bar/* | most
+tests/programs/* | most
+tests/build-systems/* | most
+tests/real/* | most
+tests/shared-cxx* | most
+tests/thread-exit* | most
+tests/image.py | most
+tests/cache.py | most
+tests/pieces.py | most
+tests/pieces-all.sh | most
+tests/cache-common.sh | most
+tests/cache-compiler.sh | most
+tests/cache-environment.sh | most
+tests/cache-link-inputs.sh | most
+tests/glibc-headers.py | most
+tests/profile-runtime.sh | most
+cmake/tonic.cmake | most

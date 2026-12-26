@@ -12,6 +12,7 @@ on:
       cross-runner: { type: string, required: true }
       parts-at-once: { type: number, default: 3 }
       link: { type: string, default: whole }
+      leave: { type: string, default: "" }
 
 permissions:
   contents: read
@@ -44,6 +45,16 @@ jobs:
       runner: ${{ matrix.runner }}
       run-id: ${{ github.run_id }}
       at-once: ${{ inputs.parts-at-once }}
+      wanted: ${{ matrix.host != inputs.leave }}
+
+  short:
+    needs: build
+    if: ${{ !cancelled() && inputs.leave == inputs.cross }}
+    uses: ./.github/workflows/landing-host.yml
+    with:
+      host: ${{ inputs.cross }}
+      runner: ${{ inputs.cross-runner }}
+      jobs: '["short"]'
 
   sources:
     needs: [build, test]
