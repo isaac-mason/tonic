@@ -51,7 +51,11 @@ template <typename Body> bool with_registered_copy(Body body) {
     std::memcpy(new_frame + 4, &back, 4);
     std::memcpy(new_frame + 8, &where, 4);
     if (mprotect(memory, size, PROT_READ | PROT_EXEC) != 0) return false;
+#if defined(__riscv) && !defined(__linux__) && !defined(__OpenBSD__)
+    __asm__ volatile("fence.i"); // __clear_cache of compiler-rt aborts here, as it knows no call of these systems.
+#else
     __builtin___clear_cache(start, start + code_size);
+#endif
 #ifdef __GLIBC__
     const void *registered = new_common; // libgcc_s takes a whole section, libunwind one frame.
 #else
