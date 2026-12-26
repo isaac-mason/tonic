@@ -8,7 +8,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  # GitHub keeps one run and the newest one waiting, so main's long run is always of the newest head there is.
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && 'main' || github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -16,128 +17,16 @@ permissions:
   actions: read
 
 jobs:
-  # A push of a commit this workflow has passed before, on the branch it was landed from, tests nothing new. An answer that is
-  # missing or not understood is no earlier run, and everything runs.
-  earlier:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      url: ${{ steps.find.outputs.url }}
-    steps:
-      - name: Look for a green run of this commit
-        id: find
-        if: ${{ github.event_name == 'push' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          url=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/check.yml/runs?head_sha=$GITHUB_SHA&event=workflow_dispatch&status=success&per_page=1" \
-              --jq '.workflow_runs[] | select(.head_sha == env.GITHUB_SHA and .conclusion == "success") | .html_url') || exit 0
-          [ -n "$url" ] || exit 0
-          echo "url=$url" >> "$GITHUB_OUTPUT"
-          echo "This commit is green in $url, which this run repeats: nothing is run again." | tee -a "$GITHUB_STEP_SUMMARY"
-
-  scripts:
-    needs: earlier
-    if: ${{ !needs.earlier.outputs.url }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    env:
-      GH_TOKEN: ${{ github.token }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: ${{ github.sha }}
-      - name: Lint the workflows
-        env:
-          ACTIONLINT: actionlint_1.7.12_linux_amd64.tar.gz
-          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
-        run: |
-          mkdir "$RUNNER_TEMP/actionlint"
-          gh release download v1.7.12 -R rhysd/actionlint --pattern "$ACTIONLINT" --dir "$RUNNER_TEMP/actionlint"
-          echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/actionlint/$ACTIONLINT" | sha256sum -c
-          tar -xzf "$RUNNER_TEMP/actionlint/$ACTIONLINT" -C "$RUNNER_TEMP/actionlint" actionlint
-          "$RUNNER_TEMP/actionlint/actionlint" -shellcheck= -pyflakes=
-      - name: Test the profile script
-        if: ${{ !cancelled() }}
-        run: tests/profile.sh
-
   build:
-    needs: earlier
-    if: ${{ !needs.earlier.outputs.url }}
     uses: ./.github/workflows/build.yml
     with:
       llvm: prebuilt
       pieces: true
+      places: ${{ github.event_name == 'push' && 1 || 3 }}
+      link: ${{ github.event_name == 'push' && 'keep' || 'whole' }}
 
+  # The Macs of build are done by then, so that main's long run leaves landings the other places.
   pieces:
-    needs: earlier
-    if: ${{ !needs.earlier.outputs.url }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { host: x86_64-linux, runner: ubuntu-24.04 }
-          - { host: aarch64-linux, runner: ubuntu-24.04-arm }
-          - { host: aarch64-macos, runner: macos-15 }
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 180
-    defaults:
-      run:
-        shell: bash
-    env:
-      GH_TOKEN: ${{ github.token }}
-      TONIC_LLVM: prebuilt
-      TONIC_KEEP_BUILD: "1"
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: ${{ github.sha }}
-      - name: Tools
-        run: |
-          command -v ninja > /dev/null || { if [ "$RUNNER_OS" = macOS ]; then brew install ninja; else sudo apt-get install -y ninja-build; fi; }
-          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get install -y musl; fi
-          echo "TONIC_JOBS=$(nproc 2> /dev/null || sysctl -n hw.ncpu)" >> "$GITHUB_ENV"
-      - name: Build tonic
-        run: |
-          .github/scripts/prebuilt.sh "llvm-${{ matrix.host }}" build/stage1/llvm
-          ./bootstrap
-      - name: Test the cache with changed inputs
-        run: tests/pieces-all.sh build/stage1
-      - name: Check the runtime of the training compiler
-        run: tests/profile-runtime.sh build/stage1/out/tonic llvm-project
-      - name: Compare the glibc headers with the symbols of each version
-        if: ${{ !cancelled() }}
-        run: tests/glibc-headers.py build/stage1/out/tonic
-      - name: Regenerate the builtins lists
-        if: ${{ !cancelled() }}
-        run: tests/update-builtins.sh
-      - name: Check every pinned component
-        if: ${{ !cancelled() && matrix.host == 'x86_64-linux' }}
-        run: TONIC_EXECUTABLE="$PWD/build/stage1/out/tonic" ./update --check
-
-  compiler:
-    needs: earlier
-    if: ${{ !needs.earlier.outputs.url }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    defaults:
-      run:
-        shell: bash
-    env:
-      GH_TOKEN: ${{ github.token }}
-      TONIC_LLVM: prebuilt
-      TONIC_KEEP_BUILD: "1"
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: ${{ github.sha }}
-      - name: Tools
-        run: |
-          command -v ninja > /dev/null || sudo apt-get install -y ninja-build
-          echo "TONIC_JOBS=$(nproc)" >> "$GITHUB_ENV"
-      - name: Build tonic
-        run: |
-          .github/scripts/prebuilt.sh llvm-x86_64-linux build/stage1/llvm
-          ./bootstrap
-      - name: Rebuild every piece after the compiler changes
-        run: tests/cache-compiler.sh build/stage1/out/tonic build/stage1/out/lib
+    needs: build
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/pieces.yml

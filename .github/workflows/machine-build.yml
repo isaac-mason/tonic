@@ -1,0 +1,162 @@
+name: machine-build
+
+on:
+  workflow_call:
+    inputs:
+      llvm: { type: string, required: true }
+      host: { type: string, required: true }
+      runner: { type: string, required: true }
+      cross: { type: string, required: true }
+      target: { type: string, required: true }
+      # whole links from nothing. keep does too, and hands the objects of the macOS link to later runs. reuse takes them.
+      link: { type: string, required: true }
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 360
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TONIC_LLVM: ${{ inputs.llvm }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Free disk space
+        if: runner.os == 'Linux'
+        run: sudo sh -c 'nohup rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL > /dev/null 2>&1 &'
+
+      - name: Tools
+        run: |
+          command -v ninja > /dev/null || { if [ "$RUNNER_OS" = macOS ]; then brew install ninja; else sudo apt-get install -y ninja-build; fi; }
+          cmake --version | head -n 1
+          ninja --version
+          jobs=$(nproc 2> /dev/null || sysctl -n hw.ncpu)
+          echo "TONIC_JOBS=$jobs" >> "$GITHUB_ENV"
+          df -h .
+
+      - name: Unpack the prebuilt LLVM
+        if: inputs.llvm == 'prebuilt'
+        run: |
+          .github/scripts/prebuilt.sh "llvm-${{ inputs.host }}" build/stage1/llvm
+          .github/scripts/prebuilt.sh "llvm-cross-${{ inputs.cross }}" "build/cross/${{ inputs.target }}/prefix"
+
+      - name: Bootstrap
+        id: bootstrap
+        run: |
+          set -o pipefail
+          python3 -B .github/scripts/stage1_inputs.py isolate
+          df -k . | awk 'NR==2 { print $4 }' > disk.log
+          ( while sleep 60; do df -k . | awk 'NR==2 { print $4 }' >> disk.log; done ) &
+          sampler=$!
+          trap 'kill "$sampler" || true' EXIT
+          start=$(date +%s)
+          ./bootstrap 2>&1 | while IFS= read -r line; do printf '%6d %s\n' $(( $(date +%s) - start )) "$line"; done | tee bootstrap.log
+
+      - name: Restore the files outside the stage 1 inputs
+        if: ${{ !cancelled() }}
+        run: git ls-files --deleted -z | git checkout-index -f -z --stdin
+
+      - name: Measure
+        if: ${{ !cancelled() }}
+        run: .github/scripts/measure-bootstrap.sh "${{ inputs.host }}" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: bootstrap-log-${{ inputs.host }}
+          path: |
+            bootstrap.log
+            disk.log
+
+      - name: Keep the LLVM build for later pushes
+        if: ${{ !cancelled() && inputs.llvm == 'build' }}
+        run: |
+          test -s build/stage1/llvm/.configuration
+          tar -cf "llvm-${{ inputs.host }}.tar" -C build/stage1/llvm .
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() && inputs.llvm == 'build' }}
+        with:
+          name: llvm-${{ inputs.host }}
+          path: llvm-${{ inputs.host }}.tar
+          if-no-files-found: error
+
+      - name: Check compiler defaults and response files
+        if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
+        run: |
+          tests/defaults.sh build/stage1/out/tonic
+          tests/response.sh build/stage1/out/tonic
+          tests/frontend.sh build/stage1/out/tonic
+
+      - name: Load a Clang frontend plugin
+        if: ${{ !cancelled() && runner.os == 'macOS' && steps.bootstrap.outcome == 'success' }}
+        run: tests/plugin.sh build/stage1/out/tonic build/stage1/llvm/include
+
+      - name: Package
+        if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
+        run: |
+          rm -f "llvm-${{ inputs.host }}.tar"
+          tar -cf "tonic-${{ inputs.host }}.tar" -C build/stage1/out .
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
+        with:
+          name: tonic-${{ inputs.host }}
+          path: tonic-${{ inputs.host }}.tar
+          if-no-files-found: error
+          compression-level: 9
+
+      - name: Take the linked objects of the newest long run on main
+        if: ${{ !cancelled() && inputs.link == 'reuse' && endsWith(inputs.cross, '-macos') }}
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/lto
+          key: lto-${{ inputs.target }}-${{ github.run_id }}
+          restore-keys: lto-${{ inputs.target }}-
+
+      - name: Cross-compile for ${{ inputs.cross }}
+        id: cross
+        if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
+        env:
+          TONIC_LTO_CACHE: ${{ inputs.link != 'whole' && format('{0}/lto', runner.temp) || '' }}
+        run: |
+          python3 -B .github/scripts/stage1_inputs.py isolate
+          TONIC_KEEP_TOOLS=${{ inputs.llvm == 'build' && '1' || '0' }} ./cross "${{ inputs.target }}"
+          tar -cf "tonic-${{ inputs.cross }}.tar" -C "build/cross/${{ inputs.target }}/out" .
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() && steps.cross.outcome == 'success' }}
+        with:
+          name: tonic-${{ inputs.cross }}
+          path: tonic-${{ inputs.cross }}.tar
+          if-no-files-found: error
+          compression-level: 9
+
+      - name: Keep the linked objects for landings
+        if: ${{ !cancelled() && inputs.link == 'keep' && endsWith(inputs.cross, '-macos') && steps.cross.outcome == 'success' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/lto
+          key: lto-${{ inputs.target }}-${{ github.run_id }}
+
+      - name: Keep the cross-built LLVM for later pushes
+        if: ${{ !cancelled() && inputs.llvm == 'build' }}
+        run: |
+          test -s "build/cross/${{ inputs.target }}/prefix/.llvm"
+          tar -cf "llvm-cross-${{ inputs.cross }}.tar" -C "build/cross/${{ inputs.target }}/prefix" .
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() && inputs.llvm == 'build' }}
+        with:
+          name: llvm-cross-${{ inputs.cross }}
+          path: llvm-cross-${{ inputs.cross }}.tar
+          if-no-files-found: error

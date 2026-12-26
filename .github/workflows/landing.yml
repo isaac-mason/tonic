@@ -1,0 +1,100 @@
+name: landing
+
+on:
+  workflow_dispatch:
+    inputs:
+      repairs:
+        description: The red run of main that this landing repairs. Empty when main is green
+        type: string
+        default: ""
+
+concurrency:
+  group: landing-${{ github.sha }}
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      whole: ${{ steps.plan.outputs.whole }}
+      jobs: ${{ steps.plan.outputs.jobs }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPAIRS: ${{ inputs.repairs }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - name: Require a green main, or the red run that this repairs
+        run: python3 -B .github/scripts/landing.py gate "$REPAIRS"
+      - name: Find what this change can break
+        id: plan
+        run: |
+          set -o pipefail
+          python3 -B .github/scripts/landing.py plan origin/main "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  scripts:
+    needs: plan
+    if: ${{ needs.plan.outputs.whole == 'false' }}
+    uses: ./.github/workflows/scripts.yml
+
+  machine:
+    needs: plan
+    if: ${{ needs.plan.outputs.whole == 'false' }}
+    name: ${{ matrix.host }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { host: x86_64-linux, runner: ubuntu-24.04, cross: x86_64-windows, target: x86_64-windows-gnu, cross-runner: windows-2025 }
+          - { host: aarch64-linux, runner: ubuntu-24.04-arm, cross: aarch64-windows, target: aarch64-windows-gnu, cross-runner: windows-11-arm }
+          - { host: aarch64-macos, runner: macos-15, cross: x86_64-macos, target: x86_64-macos, cross-runner: macos-15-intel }
+    uses: ./.github/workflows/landing-machine.yml
+    with:
+      host: ${{ matrix.host }}
+      runner: ${{ matrix.runner }}
+      cross: ${{ matrix.cross }}
+      target: ${{ matrix.target }}
+      cross-runner: ${{ matrix.cross-runner }}
+      jobs: ${{ needs.plan.outputs.jobs }}
+
+  whole:
+    needs: plan
+    if: ${{ needs.plan.outputs.whole == 'true' }}
+    uses: ./.github/workflows/build.yml
+    with:
+      llvm: prebuilt
+      pieces: true
+      link: reuse
+
+  pieces:
+    needs: plan
+    if: ${{ needs.plan.outputs.whole == 'true' }}
+    uses: ./.github/workflows/pieces.yml
+
+  land:
+    needs: [plan, scripts, machine, whole, pieces]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPAIRS: ${{ inputs.repairs }}
+      RESULTS: ${{ needs.plan.result }} ${{ needs.scripts.result }} ${{ needs.machine.result }} ${{ needs.whole.result }} ${{ needs.pieces.result }}
+      WHOLE: ${{ needs.plan.outputs.whole }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+      - name: Say whether this commit may land
+        run: |
+          case "$WHOLE $RESULTS" in
+          "true success skipped skipped success success" | "false success success success skipped skipped") ;;
+          *) echo "this commit may not land: $RESULTS"; exit 1 ;;
+          esac
+          python3 -B .github/scripts/landing.py gate "$REPAIRS"

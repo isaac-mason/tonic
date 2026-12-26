@@ -1,0 +1,49 @@
+name: sources
+
+on:
+  workflow_call:
+    inputs:
+      llvm: { type: string, required: true }
+      host: { type: string, required: true }
+      runner: { type: string, required: true }
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  sources:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+      - name: Tools
+        run: command -v ninja > /dev/null || { if [ "$RUNNER_OS" = macOS ]; then brew install ninja; else sudo apt-get install -y ninja-build; fi; }
+      - name: Fetch tonic
+        run: |
+          python3 -B .github/scripts/provenance.py fetch "$GITHUB_RUN_ID" "tonic-${{ inputs.host }}" dist
+          mkdir -p build/stage1/out build/stage1/llvm
+          tar -xf "dist/tonic-${{ inputs.host }}.tar" -C build/stage1/out
+      - name: Fetch the LLVM that this run built
+        if: inputs.llvm == 'build'
+        run: |
+          python3 -B .github/scripts/provenance.py fetch "$GITHUB_RUN_ID" "llvm-${{ inputs.host }}" dist
+          tar -xf "dist/llvm-${{ inputs.host }}.tar" -C build/stage1/llvm
+          rm "dist/llvm-${{ inputs.host }}.tar"
+      - name: Unpack the prebuilt LLVM
+        if: inputs.llvm == 'prebuilt'
+        run: .github/scripts/prebuilt.sh "llvm-${{ inputs.host }}" build/stage1/llvm
+      - name: Fetch LLVM's source
+        run: |
+          . ./pins
+          . tools/llvm_source.sh
+          llvm_checkout "$PWD/llvm-project" "$llvm_tag" "$llvm_commit"
+      - name: Compile every source for Windows
+        run: python3 -B tests/windows-compile.py build/stage1/out/tonic build/stage1/llvm

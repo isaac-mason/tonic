@@ -13,7 +13,8 @@ sys.dont_write_bytecode = True
 from provenance import BUILDERS, parts_in
 
 LOCAL = "./.github/workflows/"
-ENTRIES = (("stage1.yml", {}), ("stage2.yml", {"practice": False}), ("stage2.yml", {"practice": True}), ("check.yml", {}))
+ENTRIES = (("stage1.yml", {}), ("stage2.yml", {"practice": False}), ("stage2.yml", {"practice": True}), ("check.yml", {}),
+           ("landing.yml", {"whole": "true"}), ("landing.yml", {"whole": "false"}))
 
 
 ORDER = {
@@ -95,6 +96,10 @@ def expand(documents, name, inputs, prefix="", outer=frozenset()):
         for need in [needs] if isinstance(needs, str) else needs:
             before |= visit(need, (*active, job_id))
         ends = set()
+        only = re.search(r"needs\.plan\.outputs\.whole == '(\w+)'", str(job.get("if", "")))
+        if only and inputs.get("whole", only[1]) != only[1]:
+            instances[job_id] = before
+            return before
         given = {f"inputs.{key}": value for key, value in inputs.items()}
         for row in resolve(job.get("strategy", {}).get("matrix", {}).get("include", [{}]), given):
             scope = {f"matrix.{key}": value for key, value in row.items()} | given
@@ -133,7 +138,7 @@ def unpinned(name, value):
 
 
 def faults(documents):
-    found = repeat_faults(documents["check.yml"]["jobs"]) + sweep_faults(documents)
+    found = landing_faults(documents) + sweep_faults(documents)
     for name, document in documents.items():
         for job in document.get("jobs", {}).values():
             earlier, keeps_going = set(), False
@@ -207,7 +212,7 @@ def faults(documents):
                 if not matches or any(producers[artifact] not in job["before"] for artifact in matches):
                     found.append(f"{name}: {key} downloads {pattern}, which no earlier job uploads")
         if name != "stage2.yml":
-            found += machine_faults(name, jobs, runners)
+            found += machine_faults(name, jobs, runners, CHECKED_PARTS if inputs.get("whole") != "false" else [None])
     try:
         found += chain_faults(expand(documents, "stage2.yml", {}), runners) + wiring_faults(documents)
     except ValueError:
@@ -247,23 +252,24 @@ def part_faults(name, key, job, host, part):
     return []
 
 
-def machine_faults(name, jobs, runners):
+def machine_faults(name, jobs, runners, parts):
     found, tested = [], {}
     producers = {upload["name"]: key for key, job in jobs.items() for upload in artifacts(job, "upload")}
     for key, job in jobs.items():
         if any(step.get("uses") == "./.github/actions/test-host" for step in job["steps"]):
             host, part = job["scope"]["inputs.host"], job["scope"].get("matrix.part")
             tested[host, part] = key
-            found += part_faults(name, key, job, host, part)
+            found += part_faults(name, key, job, host, part) if part else []
             builder = producers.get(f"tonic-{host}")
-            before = job["before"] - {"earlier"} if name == "check.yml" else job["before"]
+            before = job["before"] - {"plan"} if name == "landing.yml" else job["before"]
             if before != {builder}:
                 found.append(f"{name}: {key} waits for {sorted(job['before'])}, not only for {builder}")
             if job["job"]["runs-on"] != runners.get(host):
                 found.append(f"{name}: {key} is not tested on {runners.get(host)}")
-            if job["scope"].get("inputs.run-id") != "${{ github.run_id }}":
+            fetched = any('provenance.py fetch "$GITHUB_RUN_ID" "tonic-' in text(step) for step in job["steps"])
+            if job["scope"].get("inputs.run-id") != "${{ github.run_id }}" and not fetched:
                 found.append(f"{name}: {key} does not test this run")
-    if set(tested) != {(host, part) for host in BUILDERS for part in CHECKED_PARTS}:
+    if set(tested) != {(host, part) for host in BUILDERS for part in parts}:
         found.append(f"{name}: tests {sorted(tested, key=str)}")
     if any(not set(tested.values()) <= job["before"] for job in jobs.values()
            if any("compare-digests.sh" in text(step) for step in job["steps"])):
@@ -271,15 +277,66 @@ def machine_faults(name, jobs, runners):
     return found
 
 
-def repeat_faults(jobs):
+def landing_faults(documents):
     found = []
-    if [step.get("if") for step in jobs["earlier"]["steps"]] != ["${{ github.event_name == 'push' }}"]:
-        found.append("check.yml: a run that is no push may be taken for a repeat")
-    for key, job in jobs.items():
-        if key != "earlier" and \
-                (job.get("needs"), job.get("if")) != ("earlier", "${{ !needs.earlier.outputs.url }}"):
-            found.append(f"check.yml: {key} does not run exactly when no earlier run is green")
+    check, landing = documents["check.yml"], documents["landing.yml"]
+    push = "github.event_name == 'push'"
+    concurrency = check["concurrency"]
+    if concurrency.get("group") != f"${{{{ github.workflow }}}}-${{{{ {push} && 'main' || github.event.pull_request.number || github.sha }}}}" or \
+            concurrency.get("cancel-in-progress") != "${{ github.event_name == 'pull_request' }}":
+        found.append("check.yml: main's long runs are not one at a time, to their end")
+    build, pieces = check["jobs"]["build"], check["jobs"]["pieces"]
+    if "if" in build or "needs" in build or (pieces.get("needs"), pieces.get("if")) != ("build", "${{ !cancelled() }}") or \
+            set(check["jobs"]) != {"build", "pieces"}:
+        found.append("check.yml: main's long run may leave something out")
+    if build["with"].get("places") != f"${{{{ {push} && 1 || 3 }}}}" or \
+            documents["build.yml"]["jobs"]["machine"]["with"].get("parts-at-once") != "${{ endsWith(matrix.host, '-macos') && inputs.places || 3 }}" or \
+            documents["machine.yml"]["jobs"]["test"]["with"].get("at-once") != "${{ inputs.parts-at-once }}" or \
+            documents["machine.yml"]["jobs"].get("sources", {}).get("needs") != ["build", "test"] or \
+            documents["test-host.yml"]["jobs"]["test"]["strategy"].get("max-parallel") != "${{ inputs.at-once }}":
+        found.append("check.yml: main's long run may take more than two Macs")
+    for name, document in documents.items():
+        for job_id, job in document["jobs"].items():
+            link = job.get("with", {}).get("link")
+            if link == "reuse" and not name.startswith("landing") or \
+                    link not in (None, "reuse", "${{ inputs.link }}", f"${{{{ {push} && 'keep' || 'whole' }}}}"):
+                found.append(f"{name}: {job_id} may link with the objects of an earlier run")
+    jobs = landing["jobs"]
+    whole = {"scripts": "false", "machine": "false", "whole": "true", "pieces": "true"}
+    for job_id, value in whole.items():
+        if (jobs[job_id].get("needs"), jobs[job_id].get("if")) != ("plan", f"${{{{ needs.plan.outputs.whole == '{value}' }}}}"):
+            found.append(f"landing.yml: {job_id} does not follow the plan")
+    if jobs["whole"]["uses"] != build["uses"] or jobs["pieces"]["uses"] != pieces["uses"] or \
+            {key: value for key, value in jobs["whole"]["with"].items() if key != "link"} != \
+            {key: value for key, value in build["with"].items() if key not in ("link", "places")}:
+        found.append("landing.yml: a whole landing runs less than main's long run")
+    gate = 'landing.py gate "$REPAIRS"'
+    if gate not in text(jobs["plan"]["steps"][1]) or "if" in jobs["plan"] or any("if" in step for step in jobs["plan"]["steps"]):
+        found.append("landing.yml: starts on a red main")
+    land = jobs["land"]
+    wanted = " ".join(f"${{{{ needs.{job_id}.result }}}}" for job_id in jobs if job_id != "land")
+    if land.get("needs") != [job_id for job_id in jobs if job_id != "land"] or land.get("if") != "${{ always() }}" or \
+            land["env"].get("RESULTS") != wanted or land["env"].get("WHOLE") != "${{ needs.plan.outputs.whole }}" or \
+            gate not in text(land["steps"][-1]) or "if" in land["steps"][-1]:
+        found.append("landing.yml: may land without every result")
+    if machines(documents, "landing.yml") != machines(documents, "build.yml"):
+        found.append("landing.yml: leaves out a host")
+    for name in ("landing-machine.yml", "landing-host.yml"):
+        for job_id, job in documents[name]["jobs"].items():
+            if job.get("if", "${{ !cancelled() }}") != "${{ !cancelled() }}" or job.get("continue-on-error"):
+                found.append(f"{name}: {job_id} may be left out")
+    host = documents["landing-host.yml"]["jobs"]["test"]
+    options = next((step["with"] for step in host["steps"] if step.get("uses") == "./.github/actions/test-host" and "if" not in step), {})
+    if host["strategy"]["matrix"] != {"phases": "${{ fromJSON(inputs.jobs) }}"} or options.get("phases") != "${{ matrix.phases }}" or \
+            (options.get("host"), options.get("stage")) != ("${{ inputs.host }}", "stage1") or \
+            jobs["machine"]["with"].get("jobs") != "${{ needs.plan.outputs.jobs }}" or \
+            documents["landing-machine.yml"]["jobs"]["test"]["with"].get("jobs") != "${{ toJSON(fromJSON(inputs.jobs)[matrix.host]) }}":
+        found.append("landing-host.yml: does not run what the plan names")
     return found
+
+
+def machines(documents, name):
+    return documents[name]["jobs"]["machine"]["strategy"]["matrix"]
 
 
 def sweep_faults(documents):
@@ -347,10 +404,12 @@ def wiring_faults(documents):
             found.append(f"{name}: compare does not run after a failed test")
     if documents["machine.yml"]["jobs"]["test"].get("if") != "${{ !cancelled() }}":
         found.append("machine.yml: test does not run after a failed build")
-    sources = documents["machine.yml"]["jobs"].get("sources", {})
-    if sources.get("if") != "${{ !cancelled() }}" or sources.get("runs-on") != "${{ inputs.runner }}" or \
+    sources = documents["sources.yml"]["jobs"]["sources"]
+    calls = [documents[name]["jobs"].get("sources", {}) for name in ("machine.yml", "landing-machine.yml")]
+    if any((job.get("uses"), job.get("if")) != (LOCAL + "sources.yml", "${{ !cancelled() }}") for job in calls) or \
+            "if" in sources or sources.get("runs-on") != "${{ inputs.runner }}" or \
             not any("tests/windows-compile.py" in text(step) and "if" not in step for step in sources.get("steps", [])):
-        found.append("machine.yml: may skip compiling the sources for Windows")
+        found.append("sources.yml: may skip compiling the sources for Windows")
     for name, document in documents.items():
         for job_id, job in document["jobs"].items():
             steps = [text(step) for step in job.get("steps", []) if "if" not in step]
@@ -445,7 +504,7 @@ class Workflows(unittest.TestCase):
         self.reject("downloads raw", upload("name", "row-${{ inputs.host }}"))
 
         def part(_, jobs):
-            step = next(step for step in jobs["machine.yml"]["build"]["steps"] if step.get("name") == "Package")
+            step = next(step for step in jobs["machine-build.yml"]["build"]["steps"] if step.get("name") == "Package")
             step["run"] = step["run"].replace("/out .", "/out tonic $(cat build/stage1/tonic-build/tool-names.txt) lib")
         self.reject("packages less than the whole output folder", part)
 
@@ -537,9 +596,9 @@ class Workflows(unittest.TestCase):
         message = "may skip compiling the sources for Windows"
         self.reject(message, lambda _, jobs: jobs["machine.yml"].pop("sources"))
         self.reject(message, lambda _, jobs: jobs["machine.yml"]["sources"].pop("if"))
-        self.reject(message, lambda _, jobs: jobs["machine.yml"]["sources"]["steps"].pop())
-        self.reject(message, lambda _, jobs: jobs["machine.yml"]["sources"]["steps"][-1].update({"if": "success()"}))
-        self.reject("sources has no sources of LLVM", lambda _, jobs: jobs["machine.yml"]["sources"]["steps"].pop(-2))
+        self.reject(message, lambda _, jobs: jobs["sources.yml"]["sources"]["steps"].pop())
+        self.reject(message, lambda _, jobs: jobs["sources.yml"]["sources"]["steps"][-1].update({"if": "success()"}))
+        self.reject("sources has no sources of LLVM", lambda _, jobs: jobs["sources.yml"]["sources"]["steps"].pop(-2))
 
     def test_inputs_of_a_caller(self):
         def name_it_alike(documents, _):
@@ -559,7 +618,7 @@ class Workflows(unittest.TestCase):
     def test_uploads_after_failures(self):
         def edit(action):
             def change(_, jobs):
-                steps = jobs["machine.yml"]["build"]["steps"]
+                steps = jobs["machine-build.yml"]["build"]["steps"]
                 action(steps, next(step for step in steps if step.get("with", {}).get("name") == "tonic-${{ inputs.cross }}"))
             return change
         self.reject("drops the upload of tonic-${{ inputs.cross }}", edit(lambda _, upload: upload.pop("if")))
@@ -608,10 +667,58 @@ class Workflows(unittest.TestCase):
             documents["stage2.yml"]["on"]["workflow_dispatch"]["inputs"]["clang-run-id"]["required"] = False
         self.reject("clang-run-id is not required", optional)
 
-    def test_repeats(self):
-        self.reject("may be taken for a repeat", lambda _, jobs: jobs["check.yml"]["earlier"]["steps"][0].pop("if"))
-        self.reject("pieces does not run exactly", lambda _, jobs: jobs["check.yml"]["pieces"].pop("if"))
-        self.reject("build does not run exactly", lambda _, jobs: jobs["check.yml"]["build"].pop("needs"))
+    def test_long_runs(self):
+        self.reject("not one at a time", lambda documents, _: documents["check.yml"]["concurrency"].update(group="check-${{ github.sha }}"))
+        self.reject("not one at a time", lambda documents, _: documents["check.yml"]["concurrency"].update({"cancel-in-progress": True}))
+        message = "main's long run may leave something out"
+        self.reject(message, lambda _, jobs: jobs["check.yml"]["build"].update({"if": "github.event_name != 'push'"}))
+        self.reject(message, lambda _, jobs: jobs["check.yml"]["pieces"].pop("if"))
+        self.reject(message, lambda _, jobs: jobs["check.yml"].update(earlier={"steps": []}))
+        message = "main's long run may take more than two Macs"
+        self.reject(message, lambda _, jobs: jobs["check.yml"]["build"]["with"].pop("places"))
+        self.reject(message, lambda _, jobs: jobs["build.yml"]["machine"]["with"].pop("parts-at-once"))
+        self.reject(message, lambda _, jobs: jobs["machine.yml"]["test"]["with"].pop("at-once"))
+        self.reject(message, lambda _, jobs: jobs["machine.yml"]["sources"].update(needs="build"))
+        self.reject(message, lambda _, jobs: jobs["test-host.yml"]["test"]["strategy"].pop("max-parallel"))
+        message = "may link with the objects of an earlier run"
+        self.reject(f"check.yml: build {message}", lambda _, jobs: jobs["check.yml"]["build"]["with"].update(link="reuse"))
+        self.reject(f"stage1.yml: build {message}", lambda _, jobs: jobs["stage1.yml"]["build"]["with"].update(link="reuse"))
+
+    def test_landings(self):
+        self.reject("scripts does not follow the plan", lambda _, jobs: jobs["landing.yml"]["scripts"].pop("if"))
+        self.reject("whole does not follow the plan", lambda _, jobs: jobs["landing.yml"]["whole"].update({"if": "false"}))
+        message = "a whole landing runs less"
+        self.reject(message, lambda _, jobs: jobs["landing.yml"]["whole"]["with"].pop("pieces"))
+        self.reject(message, lambda _, jobs: jobs["landing.yml"]["pieces"].update(uses=LOCAL + "sources.yml"))
+        self.reject("starts on a red main", lambda _, jobs: jobs["landing.yml"]["plan"]["steps"].pop(1))
+        message = "may land without every result"
+        self.reject(message, lambda _, jobs: jobs["landing.yml"]["land"]["needs"].remove("machine"))
+        self.reject(message, lambda _, jobs: jobs["landing.yml"]["land"].pop("if"))
+        self.reject(message, lambda _, jobs: jobs["landing.yml"]["land"]["env"].update(RESULTS="success"))
+        self.reject(message, lambda _, jobs: jobs["landing.yml"]["land"]["steps"].pop())
+        self.reject("leaves out a host", lambda _, jobs: jobs["landing.yml"]["machine"]["strategy"]["matrix"]["include"].pop())
+        self.reject("test may be left out", lambda _, jobs: jobs["landing-machine.yml"]["test"].update({"if": "false"}))
+        self.reject("does not test this run", lambda _, jobs: jobs["landing-host.yml"]["test"]["steps"].pop(1))
+        message = "does not run what the plan names"
+        self.reject(message, lambda _, jobs: jobs["landing-host.yml"]["test"]["strategy"]["matrix"].update(phases=["short"]))
+        self.reject(message, lambda _, jobs: jobs["landing-machine.yml"]["test"]["with"].update(jobs='["short"]'))
+        self.reject(message, lambda _, jobs: jobs["landing-host.yml"]["test"]["steps"][-1].update({"if": "false"}))
+
+    def test_what_may_land(self):
+        step = self.documents["landing.yml"]["jobs"]["land"]["steps"][-1]["run"].partition("python3")[0]
+        short, whole = "success success success skipped skipped", "success skipped skipped success success"
+        cases = [("false", short, 0), ("true", whole, 0), ("false", whole, 1), ("true", short, 1), ("", short, 1),
+                 ("", "failure skipped skipped skipped skipped", 1)]
+        for value, results in (("false", short), ("true", whole)):
+            for index in range(5):
+                for bad in ("failure", "cancelled", "skipped" if results.split()[index] == "success" else "success"):
+                    words = results.split()
+                    words[index] = bad
+                    cases.append((value, " ".join(words), 1))
+        for value, results, status in cases:
+            with self.subTest(whole=value, results=results):
+                self.assertEqual(subprocess.run(["bash", "-ec", step], env={"WHOLE": value, "RESULTS": results},
+                                                stdout=subprocess.DEVNULL).returncode, status)
 
     def test_sweeps(self):
         self.reject("every host may put its faults back outside main",

@@ -11,6 +11,8 @@ jobs:
   scripts:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -26,3 +28,16 @@ jobs:
           python3 -B tests/targets/test_elf.py
           python3 -B tests/upstream/test_commands.py
           python3 -B tests/upstream/test_results.py
+      - name: Lint the workflows
+        env:
+          ACTIONLINT: actionlint_1.7.12_linux_amd64.tar.gz
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          mkdir "$RUNNER_TEMP/actionlint"
+          gh release download v1.7.12 -R rhysd/actionlint --pattern "$ACTIONLINT" --dir "$RUNNER_TEMP/actionlint"
+          echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/actionlint/$ACTIONLINT" | sha256sum -c
+          tar -xzf "$RUNNER_TEMP/actionlint/$ACTIONLINT" -C "$RUNNER_TEMP/actionlint" actionlint
+          "$RUNNER_TEMP/actionlint/actionlint" -shellcheck= -pyflakes=
+      - name: Test the profile script
+        if: ${{ !cancelled() }}
+        run: tests/profile.sh

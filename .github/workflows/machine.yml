@@ -10,6 +10,8 @@ on:
       cross: { type: string, required: true }
       target: { type: string, required: true }
       cross-runner: { type: string, required: true }
+      parts-at-once: { type: number, default: 3 }
+      link: { type: string, default: whole }
 
 permissions:
   contents: read
@@ -17,132 +19,14 @@ permissions:
 
 jobs:
   build:
-    runs-on: ${{ inputs.runner }}
-    timeout-minutes: 360
-    defaults:
-      run:
-        shell: bash
-    env:
-      GH_TOKEN: ${{ github.token }}
-      TONIC_LLVM: ${{ inputs.llvm }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: ${{ github.sha }}
-
-      - name: Free disk space
-        if: runner.os == 'Linux'
-        run: sudo sh -c 'nohup rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL > /dev/null 2>&1 &'
-
-      - name: Tools
-        run: |
-          command -v ninja > /dev/null || { if [ "$RUNNER_OS" = macOS ]; then brew install ninja; else sudo apt-get install -y ninja-build; fi; }
-          cmake --version | head -n 1
-          ninja --version
-          jobs=$(nproc 2> /dev/null || sysctl -n hw.ncpu)
-          echo "TONIC_JOBS=$jobs" >> "$GITHUB_ENV"
-          df -h .
-
-      - name: Unpack the prebuilt LLVM
-        if: inputs.llvm == 'prebuilt'
-        run: |
-          .github/scripts/prebuilt.sh "llvm-${{ inputs.host }}" build/stage1/llvm
-          .github/scripts/prebuilt.sh "llvm-cross-${{ inputs.cross }}" "build/cross/${{ inputs.target }}/prefix"
-
-      - name: Bootstrap
-        id: bootstrap
-        run: |
-          set -o pipefail
-          python3 -B .github/scripts/stage1_inputs.py isolate
-          df -k . | awk 'NR==2 { print $4 }' > disk.log
-          ( while sleep 60; do df -k . | awk 'NR==2 { print $4 }' >> disk.log; done ) &
-          sampler=$!
-          trap 'kill "$sampler" || true' EXIT
-          start=$(date +%s)
-          ./bootstrap 2>&1 | while IFS= read -r line; do printf '%6d %s\n' $(( $(date +%s) - start )) "$line"; done | tee bootstrap.log
-
-      - name: Restore the files outside the stage 1 inputs
-        if: ${{ !cancelled() }}
-        run: git ls-files --deleted -z | git checkout-index -f -z --stdin
-
-      - name: Measure
-        if: ${{ !cancelled() }}
-        run: .github/scripts/measure-bootstrap.sh "${{ inputs.host }}" >> "$GITHUB_STEP_SUMMARY"
-
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always()
-        with:
-          name: bootstrap-log-${{ inputs.host }}
-          path: |
-            bootstrap.log
-            disk.log
-
-      - name: Keep the LLVM build for later pushes
-        if: ${{ !cancelled() && inputs.llvm == 'build' }}
-        run: |
-          test -s build/stage1/llvm/.configuration
-          tar -cf "llvm-${{ inputs.host }}.tar" -C build/stage1/llvm .
-
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: ${{ !cancelled() && inputs.llvm == 'build' }}
-        with:
-          name: llvm-${{ inputs.host }}
-          path: llvm-${{ inputs.host }}.tar
-          if-no-files-found: error
-
-      - name: Check compiler defaults and response files
-        if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
-        run: |
-          tests/defaults.sh build/stage1/out/tonic
-          tests/response.sh build/stage1/out/tonic
-          tests/frontend.sh build/stage1/out/tonic
-
-      - name: Load a Clang frontend plugin
-        if: ${{ !cancelled() && runner.os == 'macOS' && steps.bootstrap.outcome == 'success' }}
-        run: tests/plugin.sh build/stage1/out/tonic build/stage1/llvm/include
-
-      - name: Package
-        if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
-        run: |
-          rm -f "llvm-${{ inputs.host }}.tar"
-          tar -cf "tonic-${{ inputs.host }}.tar" -C build/stage1/out .
-
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
-        with:
-          name: tonic-${{ inputs.host }}
-          path: tonic-${{ inputs.host }}.tar
-          if-no-files-found: error
-          compression-level: 9
-
-      - name: Cross-compile for ${{ inputs.cross }}
-        id: cross
-        if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
-        run: |
-          python3 -B .github/scripts/stage1_inputs.py isolate
-          TONIC_KEEP_TOOLS=${{ inputs.llvm == 'build' && '1' || '0' }} ./cross "${{ inputs.target }}"
-          tar -cf "tonic-${{ inputs.cross }}.tar" -C "build/cross/${{ inputs.target }}/out" .
-
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: ${{ !cancelled() && steps.cross.outcome == 'success' }}
-        with:
-          name: tonic-${{ inputs.cross }}
-          path: tonic-${{ inputs.cross }}.tar
-          if-no-files-found: error
-          compression-level: 9
-
-      - name: Keep the cross-built LLVM for later pushes
-        if: ${{ !cancelled() && inputs.llvm == 'build' }}
-        run: |
-          test -s "build/cross/${{ inputs.target }}/prefix/.llvm"
-          tar -cf "llvm-cross-${{ inputs.cross }}.tar" -C "build/cross/${{ inputs.target }}/prefix" .
-
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: ${{ !cancelled() && inputs.llvm == 'build' }}
-        with:
-          name: llvm-cross-${{ inputs.cross }}
-          path: llvm-cross-${{ inputs.cross }}.tar
-          if-no-files-found: error
+    uses: ./.github/workflows/machine-build.yml
+    with:
+      llvm: ${{ inputs.llvm }}
+      host: ${{ inputs.host }}
+      runner: ${{ inputs.runner }}
+      cross: ${{ inputs.cross }}
+      target: ${{ inputs.target }}
+      link: ${{ inputs.link }}
 
   test:
     name: ${{ matrix.host }}
@@ -159,44 +43,16 @@ jobs:
       host: ${{ matrix.host }}
       runner: ${{ matrix.runner }}
       run-id: ${{ github.run_id }}
+      at-once: ${{ inputs.parts-at-once }}
 
   sources:
-    needs: build
+    needs: [build, test]
     if: ${{ !cancelled() }}
-    runs-on: ${{ inputs.runner }}
-    timeout-minutes: 60
-    defaults:
-      run:
-        shell: bash
-    env:
-      GH_TOKEN: ${{ github.token }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: ${{ github.sha }}
-      - name: Tools
-        run: command -v ninja > /dev/null || { if [ "$RUNNER_OS" = macOS ]; then brew install ninja; else sudo apt-get install -y ninja-build; fi; }
-      - name: Fetch tonic
-        run: |
-          python3 -B .github/scripts/provenance.py fetch "$GITHUB_RUN_ID" "tonic-${{ inputs.host }}" dist
-          mkdir -p build/stage1/out build/stage1/llvm
-          tar -xf "dist/tonic-${{ inputs.host }}.tar" -C build/stage1/out
-      - name: Fetch the LLVM that this run built
-        if: inputs.llvm == 'build'
-        run: |
-          python3 -B .github/scripts/provenance.py fetch "$GITHUB_RUN_ID" "llvm-${{ inputs.host }}" dist
-          tar -xf "dist/llvm-${{ inputs.host }}.tar" -C build/stage1/llvm
-          rm "dist/llvm-${{ inputs.host }}.tar"
-      - name: Unpack the prebuilt LLVM
-        if: inputs.llvm == 'prebuilt'
-        run: .github/scripts/prebuilt.sh "llvm-${{ inputs.host }}" build/stage1/llvm
-      - name: Fetch LLVM's source
-        run: |
-          . ./pins
-          . tools/llvm_source.sh
-          llvm_checkout "$PWD/llvm-project" "$llvm_tag" "$llvm_commit"
-      - name: Compile every source for Windows
-        run: python3 -B tests/windows-compile.py build/stage1/out/tonic build/stage1/llvm
+    uses: ./.github/workflows/sources.yml
+    with:
+      llvm: ${{ inputs.llvm }}
+      host: ${{ inputs.host }}
+      runner: ${{ inputs.runner }}
 
   windows-pieces:
     needs: build

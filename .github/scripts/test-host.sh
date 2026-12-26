@@ -58,6 +58,14 @@ pieces) [ "$stage" = stage1 ] || { echo "test-host: $stage has no part pieces" >
     exit 2
     ;;
 esac
+# A landing names the phases that its change can break.
+phases=${TONIC_PHASES:-}
+for phase in $phases; do
+    if [ "$part $stage" != "all stage1" ] || ! grep -Eq "^([^#]* )?run_phase $phase phase_" "$root/.github/scripts/test-host.sh"; then
+        echo "test-host: unsupported phase: $phase" >&2
+        exit 2
+    fi
+done
 case $stage in
 stage1) test_phases="cmake-ar cache cache-programs programs run-programs cxx rc upstream-driver ubsan" pieces_phases="pieces real" ;;
 stage2) test_phases="plugin update cache-programs programs run-programs ubsan asan tsan bar" pieces_phases= ;;
@@ -119,6 +127,13 @@ run_together() {
 }
 
 in_part() {
+    case " $phases " in
+    *" $1 "*) return 0 ;;
+    esac
+    if [ -n "$phases" ] || [ "$1" = short ]; then
+        [ "$1" = install ] || [ "$1" = version ]
+        return
+    fi
     case "$part install version reference " in
     all\ * | *" $1 "*) return 0 ;;
     esac
@@ -295,6 +310,23 @@ phase_runtimes() {
     tests/runtimes.sh "$tonic" "$work/runtimes" | tee "$results/runtimes.txt"
 }
 
+phase_short() {
+    local native
+    case $host in
+    *-linux) native="$host-musl $host-gnu" ;;
+    *-windows) native=$host-gnu ;;
+    *) native=$host ;;
+    esac
+    begin_rows "$work/rows"
+    check_together env TONIC_BUILD_SYSTEMS_TARGETS="$native" TONIC_BUILD_SYSTEMS="$build_systems" TONIC_BUILD_SYSTEMS_REQUIRED="$build_systems" \
+        tests/build-systems/run.sh "$tonic" "$work/build-systems"
+    check_together env TONIC_SYSTEM_TARGETS="$native" tests/system.sh "$tonic"
+    check_together env TONIC_CXX_TARGETS="$native" tests/cxx.sh "$tonic" "$work/cxx"
+    check_together env TONIC_ASAN_TARGETS="$native" tests/asan.sh "$tonic" "$work/asan"
+    check_together env TONIC_UBSAN_TARGETS="$native" tests/ubsan.sh "$tonic" "$work/ubsan"
+    run_together
+}
+
 phase_control() {
     local target suffix
     case $host in
@@ -365,6 +397,7 @@ if [ "$stage" = stage1 ]; then
     export TONIC_GLOBAL_CACHE_DIR=$work/cache
     run_phase cache-all phase_cache_all
 fi
+run_phase short phase_short
 run_phase frontend phase_frontend
 run_phase cmake-ar phase_cmake_ar
 run_phase build-systems phase_build_systems

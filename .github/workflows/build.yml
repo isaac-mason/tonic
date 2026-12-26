@@ -11,6 +11,14 @@ on:
         description: Also test the cache of the Windows compiler under changed inputs
         type: boolean
         default: false
+      places:
+        description: How many parts of one Mac may run at once
+        type: number
+        default: 3
+      link:
+        description: How the macOS compiler is linked, as machine-build.yml says
+        type: string
+        default: whole
 
 permissions:
   contents: read
@@ -38,6 +46,8 @@ jobs:
       cross: ${{ matrix.cross }}
       target: ${{ matrix.target }}
       cross-runner: ${{ matrix.cross-runner }}
+      parts-at-once: ${{ endsWith(matrix.host, '-macos') && inputs.places || 3 }}
+      link: ${{ inputs.link }}
 
   compare:
     needs: machine

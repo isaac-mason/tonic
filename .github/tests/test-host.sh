@@ -285,7 +285,7 @@ start_case() {
     export TEST_LOG=$CASE_DIR/log
     export TONIC_STAGE=stage2
     export TONIC_KEEP_GOING=0
-    export TONIC_PART=all
+    export TONIC_PART=all TONIC_PHASES=
     export PHASE_FAIL=$phase_fail
     export UPDATE_LOG=$CASE_DIR/updates
     export ROOT=$stub
@@ -539,6 +539,14 @@ for host in aarch64-macos x86_64-macos x86_64-linux aarch64-linux x86_64-windows
                 [ ! -e "$CASE_DIR/results/features.json" ] || fail "$part of $host $stage claims to be the features"
             fi
         done
+        if [ "$stage" = stage1 ]; then
+            for phase in $(sed -n "s/^leaves $host |//p" "$repo/.github/reach.txt"); do
+                case " $(echo $phases) " in
+                *" $phase "*) ;;
+                *) fail "$host leaves $phase to main's run, which does not run it there" ;;
+                esac
+            done
+        fi
         expect_eq "$(printf '%s\n' $phases | sort)" "$(printf '%s\n' ${whole#install version} $shared | sort)" "the parts of $host $stage"
     done
 done
@@ -555,11 +563,54 @@ export TONIC_PART=tests
 status=0
 execute_case 2> /dev/null || status=$?
 expect_eq "$status $(cat "$CASE_DIR/log")" "2 " "an unknown part"
+for refused in "stage1 all cx" "stage1 features cxx" "stage2 all cxx"; do
+    start_case x86_64-linux "" 0 1 ""
+    read -r TONIC_STAGE TONIC_PART TONIC_PHASES <<< "$refused"
+    export TONIC_STAGE TONIC_PART TONIC_PHASES
+    status=0
+    execute_case 2> /dev/null || status=$?
+    expect_eq "$status $(cat "$CASE_DIR/log")" "2 " "the phases of $refused"
+done
 start_case x86_64-linux "" 0 1 123
 export TONIC_PART=pieces
 status=0
 execute_case 2> /dev/null || status=$?
 expect_eq "$status $(cat "$CASE_DIR/log")" "2 " "pieces of a stage 2 host"
+running=
+for host in x86_64-linux aarch64-macos aarch64-windows; do
+    for phases in short cxx "cmake-ar build-systems" "programs run-programs cache-programs"; do
+        start_case "$host" "" 0 1 ""
+        export TONIC_MSYS2_BASH=$stub/bin/msys2 TONIC_STAGE=stage1 TONIC_PHASES=$phases TONIC_KEEP_GOING=1 TONIC_WINDOWS_CLANG_RUN_ID=
+        (
+            execute_case > /dev/null || fail "$phases of $host failed"
+            expect_eq "$(python3 -c 'import json, sys; print(*sorted(json.load(open(sys.argv[1]))))' "$CASE_DIR/results/durations.json")" \
+                "$(printf '%s\n' install version $phases | sort | tr '\n' ' ' | sed 's/ $//')" "the phases of $host"
+            if [ "$phases" = short ]; then
+                expect_eq "$(grep '^tests/' "$SCRIPT_LOG" | grep -v version | sort | tr '\n' ' ')" \
+                    "tests/asan.sh tests/build-systems/run.sh tests/cxx.sh tests/system.sh tests/ubsan.sh " "the short test of $host"
+            fi
+        ) &
+        running="$running $!"
+    done
+    for process in $running; do wait "$process"; done
+    running=
+done
+start_case aarch64-macos "" 0 1 ""
+export TONIC_STAGE=stage1 TONIC_PHASES="frontend upstream-driver" TONIC_KEEP_GOING=1
+execute_case > /dev/null || fail "the driver phases failed"
+check_durations "$CASE_DIR/results/durations.json" "install version frontend upstream-driver"
+for script in asan build-systems/run cxx system ubsan; do
+    start_case x86_64-linux "" 0 1 ""
+    export TONIC_STAGE=stage1 TONIC_PHASES=short TONIC_KEEP_GOING=1 SCRIPT_FAIL=tests/$script.sh
+    (
+        status=0
+        execute_case > /dev/null 2>&1 || status=$?
+        expect_eq "$status" 1 "a short test whose tests/$script.sh fails"
+    ) &
+    running="$running $!"
+done
+for process in $running; do wait "$process"; done
+echo "ok: a landing runs the phases it names, and a failed script of the short test is red"
 echo "ok: the parts of a host run every phase of the whole, and only fetch the reference twice"
 
 running=

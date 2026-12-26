@@ -1,0 +1,58 @@
+name: landing-host
+
+on:
+  workflow_call:
+    inputs:
+      host: { type: string, required: true }
+      runner: { type: string, required: true }
+      jobs: { type: string, required: true }
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  test:
+    name: ${{ matrix.phases }}
+    strategy:
+      fail-fast: false
+      matrix:
+        phases: ${{ fromJSON(inputs.jobs) }}
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TONIC_REAL_SECONDS: 20
+      GIT_CONFIG_COUNT: 2
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: "false"
+      GIT_CONFIG_KEY_1: core.longpaths
+      GIT_CONFIG_VALUE_1: "true"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+      - name: Fetch tonic
+        id: fetch
+        run: |
+          mkdir -p dist/tree
+          python=$(command -v python3 || command -v python)
+          "$python" -B .github/scripts/provenance.py fetch "$GITHUB_RUN_ID" "tonic-${{ inputs.host }}" dist
+          (cd dist/tree && cmake -E tar xf "../tonic-${{ inputs.host }}.tar")
+          .github/scripts/install.sh "$(find "$PWD/dist/tree" -maxdepth 2 -type f \( -name tonic -o -name tonic.exe \) | head -n 1)"
+      - name: Fetch the LLVM sources
+        if: contains(matrix.phases, 'cache-programs') || contains(matrix.phases, 'upstream-driver')
+        run: |
+          . ./pins
+          . tools/llvm_source.sh
+          llvm_checkout "$PWD/llvm-project" "$llvm_tag" "$llvm_commit"
+      - uses: ./.github/actions/test-host
+        with:
+          host: ${{ inputs.host }}
+          tonic: ${{ steps.fetch.outputs.tonic }}
+          stage: stage1
+          phases: ${{ matrix.phases }}
+          keep-going: "true"

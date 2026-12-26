@@ -1,0 +1,51 @@
+name: landing-machine
+
+on:
+  workflow_call:
+    inputs:
+      host: { type: string, required: true }
+      runner: { type: string, required: true }
+      cross: { type: string, required: true }
+      target: { type: string, required: true }
+      cross-runner: { type: string, required: true }
+      jobs: { type: string, required: true }
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/machine-build.yml
+    with:
+      llvm: prebuilt
+      host: ${{ inputs.host }}
+      runner: ${{ inputs.runner }}
+      cross: ${{ inputs.cross }}
+      target: ${{ inputs.target }}
+      link: reuse
+
+  test:
+    name: ${{ matrix.host }}
+    needs: build
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { host: "${{ inputs.host }}", runner: "${{ inputs.runner }}" }
+          - { host: "${{ inputs.cross }}", runner: "${{ inputs.cross-runner }}" }
+    uses: ./.github/workflows/landing-host.yml
+    with:
+      host: ${{ matrix.host }}
+      runner: ${{ matrix.runner }}
+      jobs: ${{ toJSON(fromJSON(inputs.jobs)[matrix.host]) }}
+
+  sources:
+    needs: build
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/sources.yml
+    with:
+      llvm: prebuilt
+      host: ${{ inputs.host }}
+      runner: ${{ inputs.runner }}

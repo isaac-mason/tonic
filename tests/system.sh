@@ -23,7 +23,7 @@ for folder in one two; do
     echo '#define OWN 7' > "$folder/include/own.h"
 done
 
-targets='x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linux-gnu x86_64-macos.11.0 aarch64-macos.11.0 x86_64-windows-gnu aarch64-windows-gnu'
+targets=${TONIC_SYSTEM_TARGETS:-"x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linux-gnu x86_64-macos.11.0 aarch64-macos.11.0 x86_64-windows-gnu aarch64-windows-gnu"}
 common='-O2 -g -Wall -Wextra -Werror -ffp-contract=off -fno-stack-protector -fno-omit-frame-pointer -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -ffunction-sections -fdata-sections'
 failures=0
 passed=
