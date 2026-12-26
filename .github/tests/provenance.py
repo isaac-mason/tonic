@@ -385,7 +385,7 @@ class Release(Fixture):
                             "head_branch": "main"},
                      "88": {"id": 88, "path": SPEED, "head_sha": self.sha, "status": "completed", "conclusion": "success"}}
         self.jobs = {"9001": {f"{host} / {job}": "success" for host in HOSTS for job in ("build", "package", "test", "features")},
-                     "77": {f"build / machine / {host} / {part}": "success" for host in HOSTS for part in ("test", "features")},
+                     "77": {f"build / machine / {host} / {part}": "success" for host in HOSTS for part in ("test", "features", "pieces")},
                      "88": {f"speed ({host})": "success" for host in HOSTS}}
         self.jobs["9001"]["compare"] = self.jobs["77"]["build / compare / compare"] = "success"
         self.jobs["77"]["build / machine / windows-pieces"] = "skipped"
@@ -487,7 +487,7 @@ class Release(Fixture):
 
     def test_refuses_a_run_that_lost_a_test_or_the_comparison(self):
         for run, jobs in self.jobs.items():
-            for name in [name for name in jobs if re.search(r"(test|features|compare|speed \(.*\))$", name)]:
+            for name in [name for name in jobs if re.search(r"( / (test|features|pieces)|compare|speed \(.*\))$", name)]:
                 self.change(jobs, name, None, f"run {run} has 0 jobs named")
 
     def test_refuses_an_unfinished_or_red_run(self):
@@ -666,6 +666,8 @@ class Release(Fixture):
         for name in [name for name in jobs if name.endswith(" / features")]:
             del jobs[name]
         self.reject(self.release(), "run 77 has 0 jobs named aarch64-linux / features")
+        for name in [name for name in jobs if name.endswith(" / pieces")]:
+            del jobs[name]
         seed_at("jobs:\n  test:\n    runs-on: x\n")
         self.accept(self.release())
         self.change(jobs, "build / machine / x86_64-linux / test", None, "run 77 has 0 jobs named x86_64-linux / test")

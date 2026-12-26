@@ -23,6 +23,7 @@ jobs:
         include:
           - { part: test, results: "results-${{ inputs.host }}" }
           - { part: features, results: "results-${{ inputs.host }}-features" }
+          - { part: pieces, results: "results-${{ inputs.host }}-pieces" }
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 180
     defaults:

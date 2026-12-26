@@ -52,7 +52,7 @@ inputs:
     required: false
     default: "false"
   part:
-    description: test or features to run one half of the phases, all to run both
+    description: test, features or, at stage 1, pieces to run that share of the phases, all to run every one
     required: false
     default: all
 runs:

@@ -52,14 +52,15 @@ keep_going=${TONIC_KEEP_GOING:-0}
 part=${TONIC_PART:-all}
 case $part in
 all | test | features) ;;
+pieces) [ "$stage" = stage1 ] || { echo "test-host: $stage has no part pieces" >&2; exit 2; } ;;
 *)
     echo "test-host: unsupported part: $part" >&2
     exit 2
     ;;
 esac
 case $stage in
-stage1) test_phases="cmake-ar cache cache-programs programs run-programs cxx rc pieces upstream-driver ubsan" ;;
-stage2) test_phases="plugin update cache-programs programs run-programs ubsan asan tsan bar" ;;
+stage1) test_phases="cmake-ar cache cache-programs programs run-programs cxx rc upstream-driver ubsan" pieces_phases="pieces real" ;;
+stage2) test_phases="plugin update cache-programs programs run-programs ubsan asan tsan bar" pieces_phases= ;;
 esac
 failed_phases=
 
@@ -122,7 +123,10 @@ in_part() {
     all\ * | *" $1 "*) return 0 ;;
     esac
     case " $test_phases " in
-    *" $1 "*) [ "$part" = test ] ;;
+    *" $1 "*) [ "$part" = test ]; return ;;
+    esac
+    case " $pieces_phases " in
+    *" $1 "*) [ "$part" = pieces ] ;;
     *) [ "$part" = features ] ;;
     esac
 }

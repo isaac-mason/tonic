@@ -25,6 +25,7 @@ ORDER = {
 }
 ORDER["features"] = ORDER["test"]
 PARTS = {"test": "results-HOST", "features": "results-HOST-features"}
+CHECKED_PARTS = PARTS | {"pieces": "results-HOST-pieces"}
 COMPARED = {
     "stage2.yml": ("update-failures.sh", "test_scoreboard.py", "results-*", "join_results.py", "ci.sh collect", "bar.sh --summary --live",
                    "cores-*", "compare-digests.sh", "coverage.py results --strict", "require-chains.sh"),
@@ -241,7 +242,7 @@ def release_faults(documents):
 def part_faults(name, key, job, host, part):
     options = next(step["with"] for step in job["steps"] if step.get("uses") == "./.github/actions/test-host")
     uploads = [upload["name"] for upload in artifacts(job, "upload")]
-    if job["job"].get("name") != part or options.get("part") != part or uploads != [PARTS.get(part, "").replace("HOST", host)]:
+    if job["job"].get("name") != part or options.get("part") != part or uploads != [CHECKED_PARTS.get(part, "").replace("HOST", host)]:
         return [f"{name}: {key} runs {options.get('part')!r} as {job['job'].get('name')!r} and uploads {uploads}"]
     return []
 
@@ -262,7 +263,7 @@ def machine_faults(name, jobs, runners):
                 found.append(f"{name}: {key} is not tested on {runners.get(host)}")
             if job["scope"].get("inputs.run-id") != "${{ github.run_id }}":
                 found.append(f"{name}: {key} does not test this run")
-    if set(tested) != {(host, part) for host in BUILDERS for part in PARTS}:
+    if set(tested) != {(host, part) for host in BUILDERS for part in CHECKED_PARTS}:
         found.append(f"{name}: tests {sorted(tested, key=str)}")
     if any(not set(tested.values()) <= job["before"] for job in jobs.values()
            if any("compare-digests.sh" in text(step) for step in job["steps"])):
@@ -489,7 +490,7 @@ class Workflows(unittest.TestCase):
         self.reject("is built by", seed)
 
     def test_parts(self):
-        self.assertEqual(parts_in((GITHUB / "workflows/test-host.yml").read_text()), list(PARTS))
+        self.assertEqual(parts_in((GITHUB / "workflows/test-host.yml").read_text()), list(CHECKED_PARTS))
         for name in ("stage2-host.yml", "test-host.yml"):
             def rows(jobs):
                 return jobs[name]["test"]["strategy"]["matrix"]["include"]

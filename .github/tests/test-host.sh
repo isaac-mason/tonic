@@ -513,7 +513,9 @@ for host in aarch64-macos x86_64-macos x86_64-linux aarch64-linux x86_64-windows
         phases=
         shared=
         if [ "$stage" = stage2 ]; then shared=reference; fi
-        for part in all test features; do
+        parts="all test features"
+        if [ "$stage" = stage1 ]; then parts="$parts pieces"; fi
+        for part in $parts; do
             start_case "$host" "" "$compare" 1 "$clang_id"
             if [ "$stage" = stage1 ]; then export TONIC_WINDOWS_CLANG_RUN_ID=; fi
             export TONIC_MSYS2_BASH=$stub/bin/msys2 TONIC_STAGE=$stage TONIC_PART=$part TONIC_KEEP_GOING=1 GITHUB_RUN_ATTEMPT=3
@@ -523,7 +525,7 @@ for host in aarch64-macos x86_64-macos x86_64-linux aarch64-linux x86_64-windows
             all) whole=$ran ;;
             *) phases="$phases ${ran#install version}" ;;
             esac
-            if [ "$stage" = stage1 ] && [ "$part" != test ]; then
+            if [ "$stage" = stage1 ] && [ "$part" != test ] && [ "$part" != pieces ]; then
                 expect_eq "$(grep -Fxc tests/cache-all.sh "$SCRIPT_LOG")" 1 "cache-all in $host $part"
                 expect_eq "$(cat "$CASE_DIR/results/cache-all.txt")" cache-all-output "cache-all output"
             else
@@ -547,13 +549,18 @@ execute_case > /dev/null 2> "$CASE_DIR/err" || status=$?
 expect_eq "$status" 1 "failing cache-all in features"
 expect_eq "$(cat "$CASE_DIR/results/failure-stage")" cache-all "cache-all failure stage"
 expect_eq "$(cat "$CASE_DIR/results/cache-all.txt")" cache-all-output "failed cache-all output"
-check_durations "$CASE_DIR/results/durations.json" "install version cache-all frontend build-systems determinism asan tsan runtimes real"
+check_durations "$CASE_DIR/results/durations.json" "install version cache-all frontend build-systems determinism asan tsan runtimes"
 start_case x86_64-linux "" 0 1 123
 export TONIC_PART=tests
 status=0
 execute_case 2> /dev/null || status=$?
 expect_eq "$status $(cat "$CASE_DIR/log")" "2 " "an unknown part"
-echo "ok: the two parts of a host run every phase of the whole, and only fetch the reference twice"
+start_case x86_64-linux "" 0 1 123
+export TONIC_PART=pieces
+status=0
+execute_case 2> /dev/null || status=$?
+expect_eq "$status $(cat "$CASE_DIR/log")" "2 " "pieces of a stage 2 host"
+echo "ok: the parts of a host run every phase of the whole, and only fetch the reference twice"
 
 running=
 for script in $scripts; do

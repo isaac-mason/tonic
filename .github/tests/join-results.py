@@ -33,6 +33,24 @@ class Join(unittest.TestCase):
                          {"durations.json": "1", "durations-features.json": "2", "programs.txt": "p", "asan.txt": "s",
                           "cache-all.txt": "cache", "inputs.json": "i", "failure-stage": "bar\nreal\n"})
 
+    def test_joins_three_parts(self):
+        self.write("results-a-pieces", "durations.json", "3")
+        self.write("results-a-pieces", "failure-stage", "pieces\n")
+        self.write("results-a-pieces", "real.txt", "r")
+        self.assertEqual(self.join().returncode, 0)
+        self.assertEqual({path.name: path.read_text() for path in (self.root / "results-a").iterdir()},
+                         {"durations.json": "1", "durations-features.json": "2", "durations-pieces.json": "3", "programs.txt": "p",
+                          "asan.txt": "s", "real.txt": "r", "inputs.json": "i", "failure-stage": "bar\nreal\npieces\n"})
+
+    def test_refuses_a_lost_third_part(self):
+        self.write("results-a-pieces", "real.txt", "r")
+        self.write("results-b", "programs.txt", "p")
+        self.write("results-b-features", "asan.txt", "s")
+        proc = self.join()
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("no results-b-pieces", proc.stderr)
+        self.assertEqual({path.name for path in self.root.iterdir()}, {"results-a", "results-b"})
+
     def test_refuses_a_lost_part(self):
         self.write("results-b", "programs.txt", "p")
         self.write("results-c-features", "asan.txt", "s")
