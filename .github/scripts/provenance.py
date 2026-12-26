@@ -359,6 +359,9 @@ def require_long_run(commit):
     run = require_green(max(run["id"] for run in runs), CHECK)
     require(run.get("head_sha") == commit and run.get("event") == "push", f"run {run['id']} is not main's long run of {commit}")
     require_main(run)
+    if run.get("run_attempt", 1) > 1:
+        for line in attempts.repeated(attempts_of(run)):
+            warn("A job of main's long run ran more than once", line)
 
 
 def attempts_of(run):

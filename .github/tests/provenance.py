@@ -482,6 +482,15 @@ class Release(Fixture):
         self.change(long, "conclusion", "failure", "run 66 is 'failure', not successful")
         self.change(long, "status", "in_progress", "run 66 is 'in_progress', not completed")
         self.change(long, "head_branch", "other", "run 66 is of 'other', not of main")
+        long["run_attempt"] = 2
+        for attempt, conclusion in ((1, "failure"), (2, "success")):
+            job = {"name": "x86_64-linux / test", "started_at": str(attempt), "conclusion": conclusion}
+            (self.fake / f"66-attempts-{attempt}-jobs").write_text(json.dumps({"jobs": [job]}))
+        proc = self.release()
+        self.accept(proc)
+        self.assertIn("A job of main's long run ran more than once", proc.stdout)
+        self.assertIn("x86_64-linux / test: failure in attempt 1, success in attempt 2", proc.stdout)
+        del long["run_attempt"]
         for name in ("build / machine / x86_64-macos / features", "build / compare / compare", "pieces / compiler"):
             self.change(self.jobs["66"], name, "failure", f"{name} of run 66 is 'failure'")
             self.change(self.jobs["66"], name, None, "run 66 has 0 jobs named")

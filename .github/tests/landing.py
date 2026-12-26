@@ -34,7 +34,9 @@ class Reach(unittest.TestCase):
             self.assertIsNone(self.reach(path), path)
         self.assertEqual(self.reach("README.md"), set())
         self.assertEqual(self.reach("tests/tsan.sh"), {"tsan"})
-        self.assertIn("runtimes", self.reach("src/link.cpp"))
+        self.assertIn("real", self.reach("cmake/tonic.cmake"))
+        for path in ("src/driver.cpp", "src/link.cpp", "src/ar_main.cpp", "src/target_flags.cpp", "src/command_line.h"):
+            self.assertIsNone(self.reach(path), path)
 
     def test_a_script_of_stage_2_alone_reaches_everything(self):
         for path in ("tests/bar.sh", "tests/plugin.sh", "tests/upstream/commands.py", "tests/bar/clang.sh"):
@@ -114,19 +116,20 @@ class Command(unittest.TestCase):
                               stderr=subprocess.STDOUT, text=True, env=dict(os.environ, FAKE=str(self.work), GITHUB_REPOSITORY="owner/tonic",
                                                                             PATH=f"{self.work}{os.pathsep}{os.environ['PATH']}"))
 
-    def planned(self):
+    def planned(self, repairs=""):
         self.commit()
         output = self.work / "output"
         output.unlink(missing_ok=True)
-        proc = self.run_script("plan", "main", output)
+        proc = self.run_script("plan", "main", output, repairs)
         self.assertEqual(proc.returncode, 0, proc.stdout)
         found = dict(line.split("=", 1) for line in output.read_text().splitlines())
         jobs = json.loads(found["jobs"])
         self.assertEqual(set(jobs), set(landing.BUILDERS))
         self.intel = jobs.pop("x86_64-macos")
         most = jobs["aarch64-macos"]
+        fewer = [job.replace(" upstream-driver", "") for job in most if job != "upstream-driver"]
         for host, phases in jobs.items():
-            self.assertEqual([job.replace(" upstream-driver", "") for job in most] if host.endswith("-windows") else most, phases)
+            self.assertEqual(fewer if host.endswith("-windows") else most, phases)
         return json.loads(found["whole"]), most
 
     def test_plan(self):
@@ -136,15 +139,19 @@ class Command(unittest.TestCase):
         self.assertEqual(self.planned(), (False, ["short", "tsan"]))
         self.write("tests/programs.sh", b"new")
         self.assertEqual(self.planned(), (False, ["short", "tsan", "programs run-programs"]))
-        self.write("src/driver.cpp", b"new")
-        self.assertEqual(self.planned(), (False, ["cxx rc ubsan asan tsan runtimes", "frontend upstream-driver", "cmake-ar build-systems",
-                                                  "programs run-programs"]))
+        self.write("cmake/tonic.cmake", b"new")
+        self.assertEqual(self.planned(), (False, ["short", "tsan", "upstream-driver", "cmake-ar build-systems",
+                                                  "programs run-programs cache-programs", "real"]))
         self.assertEqual(self.intel, ["short"])
         self.write("tests/macos-unwind.sh", b"new")
         self.planned()
         self.assertEqual(self.intel, ["short", "frontend"])
         self.write("src/cache.cpp", b"new")
         self.assertTrue(self.planned()[0])
+
+    def test_a_repair_runs_everything(self):
+        self.write("README.md", b"new")
+        self.assertTrue(self.planned("102")[0])
 
     def test_a_renamed_or_deleted_file_counts_by_its_old_name(self):
         (self.repo / "src/cache.cpp").rename(self.repo / "tests/tsan.sh")
@@ -157,19 +164,19 @@ class Command(unittest.TestCase):
         self.write("src/driver.cpp", b"new")
         self.commit()
         self.git("checkout", "-q", "change")
-        proc = self.run_script("plan", "main", self.work / "output")
+        proc = self.run_script("plan", "main", self.work / "output", "")
         self.assertIn("main has moved", proc.stdout)
         self.assertNotEqual(proc.returncode, 0)
 
     def test_refuses_an_empty_change(self):
-        proc = self.run_script("plan", "main", self.work / "output")
+        proc = self.run_script("plan", "main", self.work / "output", "")
         self.assertIn("changes nothing", proc.stdout)
         self.assertNotEqual(proc.returncode, 0)
 
     def gate(self, repairs, *runs):
         rows = []
-        for number, (status, conclusion, jobs) in enumerate(runs, 1):
-            rows.append({"id": 100 + number, "run_number": number, "path": CHECK, "head_sha": "a" * 40, "status": status, "conclusion": conclusion})
+        for number, (status, conclusion, jobs, *attempt) in enumerate(runs, 1):
+            rows.append({"id": 100 + number, "run_number": number, "path": CHECK, "head_sha": "a" * 40, "status": status, "conclusion": conclusion, "run_attempt": attempt[0] if attempt else 1})
             pages = [[{"runner_id": runner, "conclusion": result}] for runner, result in jobs]
             (self.work / f"jobs-{100 + number}").write_text("\n".join(json.dumps({"jobs": page}) for page in pages or [[]]))
         (self.work / "runs").write_text(json.dumps({"workflow_runs": rows}))
@@ -181,6 +188,7 @@ class Command(unittest.TestCase):
         replaced, stopped = ("completed", "cancelled", ()), ("completed", "cancelled", ((5, "success"), (6, "cancelled")))
         waiting = ("queued", None, ((0, None),))
         going, failing = ("in_progress", None, ((5, "success"), (6, None))), ("in_progress", None, ((5, "failure"), (6, None)))
+        again, green_again = ("in_progress", None, ((5, "success"), (6, None)), 2), ("completed", "success", (), 2)
         timed_out = ("completed", "timed_out", ())
         for repairs, runs, passes, message in (
                 ("", [green], True, "main is green in run 101"),
@@ -197,6 +205,9 @@ class Command(unittest.TestCase):
                 ("", [green, going, waiting], True, "main is green in run 101"),
                 ("", [red, going], False, "main is red in run 101"),
                 ("", [green, failing, waiting], False, "main is red in run 102"),
+                ("", [green, again], False, "main is red in run 102"),
+                ("102", [green, again], True, "repairs run 102"),
+                ("", [red, green_again], True, "main is green in run 102"),
                 ("", [going], False, "no finished long run"),
                 ("", [], False, "no finished long run")):
             with self.subTest(repairs=repairs, runs=runs):

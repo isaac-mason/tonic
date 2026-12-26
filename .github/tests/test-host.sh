@@ -540,7 +540,9 @@ for host in aarch64-macos x86_64-macos x86_64-linux aarch64-linux x86_64-windows
             fi
         done
         if [ "$stage" = stage1 ]; then
-            for phase in $(sed -n "s/^leaves $host |//p" "$repo/.github/reach.txt"); do
+            left=$(sed -n "s/^leaves $host *|//p" "$repo/.github/reach.txt")
+            [ -n "$left" ] || [ "$host" != x86_64-macos ] || fail "what $host leaves is not read"
+            for phase in $left; do
                 case " $(echo $phases) " in
                 *" $phase "*) ;;
                 *) fail "$host leaves $phase to main's run, which does not run it there" ;;

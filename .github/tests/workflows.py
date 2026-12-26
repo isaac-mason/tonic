@@ -298,7 +298,7 @@ def landing_faults(documents):
     for name, document in documents.items():
         for job_id, job in document["jobs"].items():
             link = job.get("with", {}).get("link")
-            if link == "reuse" and not name.startswith("landing") or \
+            if link == "reuse" and name != "landing-machine.yml" or \
                     link not in (None, "reuse", "${{ inputs.link }}", f"${{{{ {push} && 'keep' || 'whole' }}}}"):
                 found.append(f"{name}: {job_id} may link with the objects of an earlier run")
     jobs = landing["jobs"]
@@ -317,7 +317,8 @@ def landing_faults(documents):
     wanted = " ".join(f"${{{{ needs.{job_id}.result }}}}" for job_id in jobs if job_id != "land")
     if land.get("needs") != [job_id for job_id in jobs if job_id != "land"] or land.get("if") != "${{ always() }}" or \
             land["env"].get("RESULTS") != wanted or land["env"].get("WHOLE") != "${{ needs.plan.outputs.whole }}" or \
-            gate not in text(land["steps"][-1]) or "if" in land["steps"][-1]:
+            gate not in text(land["steps"][-1]) or 'landing.py plan origin/main /dev/null "$REPAIRS"' not in text(land["steps"][-1]) or \
+            land["steps"][0]["with"].get("fetch-depth") != 0 or "if" in land["steps"][-1]:
         found.append("landing.yml: may land without every result")
     if machines(documents, "landing.yml") != machines(documents, "build.yml"):
         found.append("landing.yml: leaves out a host")
@@ -699,6 +700,7 @@ class Workflows(unittest.TestCase):
         self.reject("leaves out a host", lambda _, jobs: jobs["landing.yml"]["machine"]["strategy"]["matrix"]["include"].pop())
         self.reject("test may be left out", lambda _, jobs: jobs["landing-machine.yml"]["test"].update({"if": "false"}))
         self.reject("does not test this run", lambda _, jobs: jobs["landing-host.yml"]["test"]["steps"].pop(1))
+        self.reject("landing.yml: whole may link", lambda _, jobs: jobs["landing.yml"]["whole"]["with"].update(link="reuse"))
         message = "does not run what the plan names"
         self.reject(message, lambda _, jobs: jobs["landing-host.yml"]["test"]["strategy"]["matrix"].update(phases=["short"]))
         self.reject(message, lambda _, jobs: jobs["landing-machine.yml"]["test"]["with"].update(jobs='["short"]'))

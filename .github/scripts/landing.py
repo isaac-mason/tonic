@@ -101,7 +101,8 @@ def plan(args):
     require(paths, "this commit changes nothing")
     table, scripts = (ROOT / ".github/reach.txt").read_text(), (ROOT / ".github/scripts/test-host.sh").read_text()
     found = reach(paths, table, scripts)
-    whole = None in found.values()
+    # What was red may be out of reach of the change that repairs it.
+    whole = None in found.values() or bool(args.repairs)
     for path, row in found.items():
         print(f"{path}: {'everything' if row is None else ' '.join(sorted(row[0])) or 'nothing more'}")
     jobs = jobs_of_hosts([row for row in found.values() if row], table_of(table, phases_of_scripts(scripts)[0])[1])
@@ -114,6 +115,9 @@ def plan(args):
 def failed(repository, run):
     if run["status"] == "completed" and run["conclusion"] != "cancelled":
         return run["conclusion"] != "success"
+    # A second attempt lists only its own jobs, so what made it necessary is no longer seen.
+    if run["run_attempt"] > 1:
+        return True
     # A run that a newer head replaced had no machine yet and says nothing. One that was stopped halfway is not green.
     pages = api(f"repos/{repository}/actions/runs/{run['id']}/jobs?filter=latest&per_page=100", paginate=True)
     bad = any(job["runner_id"] and job["conclusion"] not in (None, "success", "skipped") for page in pages for job in page["jobs"])
@@ -144,6 +148,7 @@ def main():
     command = commands.add_parser("plan")
     command.add_argument("main")
     command.add_argument("output")
+    command.add_argument("repairs")
     command.set_defaults(run_command=plan)
     command = commands.add_parser("gate")
     command.add_argument("repairs")
