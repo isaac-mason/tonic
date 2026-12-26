@@ -27,9 +27,9 @@ ORDER["features"] = ORDER["test"]
 PARTS = {"test": "results-HOST", "features": "results-HOST-features"}
 CHECKED_PARTS = PARTS | {"pieces": "results-HOST-pieces"}
 COMPARED = {
-    "stage2.yml": ("update-failures.sh", "test_scoreboard.py", "results-*", "join_results.py", "ci.sh collect", "bar.sh --summary --live",
+    "stage2.yml": ("update-failures.sh", "test_scoreboard.py", "results-*", "join_results.py results features", "ci.sh collect", "bar.sh --summary --live",
                    "cores-*", "compare-digests.sh", "coverage.py results --strict", "require-chains.sh"),
-    "compare.yml": ("update-failures.sh", "test_scoreboard.py", "results-*", "join_results.py", "compare-digests.sh",
+    "compare.yml": ("update-failures.sh", "test_scoreboard.py", "results-*", "join_results.py results features pieces", "compare-digests.sh",
                     "coverage.py results --strict"),
 }
 TESTED = {

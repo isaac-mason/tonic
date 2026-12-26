@@ -3,9 +3,6 @@ import json
 import sys
 from pathlib import Path
 
-PARTS = ("features", "pieces")
-
-
 def join(host, part):
     for source in sorted(part.rglob("*")):
         if source.is_dir():
@@ -22,26 +19,21 @@ def join(host, part):
 
 
 def main():
-    root = Path(sys.argv[1])
+    root, wanted = Path(sys.argv[1]), sys.argv[2:]
     names = {path.name for path in root.glob("results-*") if path.is_dir()}
-    found = {name: next((part for part in PARTS if name.endswith(f"-{part}")), None) for name in names}
-    hosts = {name.removesuffix(f"-{part}") for name, part in found.items()}
-    wanted = {part for part in found.values() if part} | {"features"}
+    hosts = {name.removesuffix(next((f"-{part}" for part in wanted if name.endswith(f"-{part}")), "")) for name in names}
     lost = False
     for name in sorted(hosts):
-        parts = [f"{name}-{part}" for part in PARTS if part in wanted]
-        for part in [name, *parts]:
-            if part not in names:
-                print(f"join-results: there is no {part}", file=sys.stderr)
-                lost = True
         (root / name).mkdir(exist_ok=True)
-        for part in parts:
-            if part not in names:
-                continue
-            join(root / name, root / part)
-            for path in sorted((root / part).rglob("*"), reverse=True):
-                path.rmdir()
-            (root / part).rmdir()
+        for part in ("", *(f"-{part}" for part in wanted)):
+            if name + part not in names:
+                print(f"join-results: there is no {name}{part}", file=sys.stderr)
+                lost = True
+            elif part:
+                join(root / name, root / (name + part))
+                for path in sorted((root / (name + part)).rglob("*"), reverse=True):
+                    path.rmdir()
+                (root / (name + part)).rmdir()
     if lost:
         raise SystemExit(1)
 

@@ -22,8 +22,8 @@ class Join(unittest.TestCase):
         (self.root / name).mkdir(exist_ok=True)
         (self.root / name / file).write_text(text)
 
-    def join(self):
-        return subprocess.run([sys.executable, "-B", SCRIPT, self.root], stderr=subprocess.PIPE, encoding="utf-8")
+    def join(self, *parts):
+        return subprocess.run([sys.executable, "-B", SCRIPT, self.root, *(parts or ("features",))], stderr=subprocess.PIPE, encoding="utf-8")
 
     def test_joins_both_parts(self):
         self.write("results-a-features", "cache-all.txt", "cache")
@@ -37,7 +37,7 @@ class Join(unittest.TestCase):
         self.write("results-a-pieces", "durations.json", "3")
         self.write("results-a-pieces", "failure-stage", "pieces\n")
         self.write("results-a-pieces", "real.txt", "r")
-        self.assertEqual(self.join().returncode, 0)
+        self.assertEqual(self.join("features", "pieces").returncode, 0)
         self.assertEqual({path.name: path.read_text() for path in (self.root / "results-a").iterdir()},
                          {"durations.json": "1", "durations-features.json": "2", "durations-pieces.json": "3", "programs.txt": "p",
                           "asan.txt": "s", "real.txt": "r", "inputs.json": "i", "failure-stage": "bar\nreal\npieces\n"})
@@ -46,10 +46,15 @@ class Join(unittest.TestCase):
         self.write("results-a-pieces", "real.txt", "r")
         self.write("results-b", "programs.txt", "p")
         self.write("results-b-features", "asan.txt", "s")
-        proc = self.join()
+        proc = self.join("features", "pieces")
         self.assertEqual(proc.returncode, 1)
         self.assertIn("no results-b-pieces", proc.stderr)
         self.assertEqual({path.name for path in self.root.iterdir()}, {"results-a", "results-b"})
+
+    def test_refuses_a_part_that_every_host_lost(self):
+        proc = self.join("features", "pieces")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("no results-a-pieces", proc.stderr)
 
     def test_refuses_a_lost_part(self):
         self.write("results-b", "programs.txt", "p")
