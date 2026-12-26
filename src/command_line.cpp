@@ -322,11 +322,15 @@ CommandLine parseCommandLine(llvm::ArrayRef<const char *> arguments, bool clMode
     for (const char *argument : arguments) {
         line.words.push_back({argument ? argument : "", argument == nullptr, false});
     }
+    bool mayIgnore = false;
     for (const Arg *argument : line.parsed) {
-        if (matches(*argument, {options::OPT_static_libstdcxx})) {
+        if (matches(*argument, {options::OPT_start_no_unused_arguments, options::OPT_end_no_unused_arguments})) {
+            mayIgnore = matches(*argument, {options::OPT_start_no_unused_arguments});
+        } else if (matches(*argument, {options::OPT_static_libstdcxx})) {
             line.sharedCxx = false;
         } else if (!clMode && matches(*argument, {options::OPT_UNKNOWN}) && argument->getSpelling() == sharedCxxOption) {
             line.sharedCxx = true;
+            line.mayIgnoreSharedCxx = mayIgnore;
             line.drop(*argument);
         }
     }
@@ -336,6 +340,15 @@ CommandLine parseCommandLine(llvm::ArrayRef<const char *> arguments, bool clMode
         }
     }
     return line;
+}
+
+// Clang drops -static-libstdc++ without a word only when it links C++ and -nostdlib++ leaves nothing for it to do.
+std::string unusedSharedCxx(const CommandLine &line, const LinkOptions &link, bool linking) {
+    bool used = link.sharedCxx || (linking && line.cxxMode && !link.relocatable && link.defaultLibraries);
+    if (!line.sharedCxx || used || line.mayIgnoreSharedCxx || line.parsed.hasArg(options::OPT_Qunused_arguments)) {
+        return "";
+    }
+    return sharedCxxOption;
 }
 
 bool stopsBeforeLinking(const CommandLine &line) {

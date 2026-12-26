@@ -1,0 +1,12 @@
+diff --git a/src/driver.cpp b/src/driver.cpp
+--- a/src/driver.cpp
++++ b/src/driver.cpp
+@@ -674,8 +674,4 @@
+     }
+ 
+-    if (std::string option = unusedSharedCxx(line, linkOptions, linking); !option.empty()) {
+-        diagnostics.Report(diag::warn_drv_unused_argument) << option;
+-    }
+-
+     addSystemHeaders(*compilation, line, target, sysroot, linkOptions.staticMacro);
+     dropToolchainLibraryDirectories(*compilation, line, target);

@@ -22,6 +22,7 @@ struct CommandLine {
     std::vector<Word> words;
     bool cxxMode = false;
     bool sharedCxx = false;
+    bool mayIgnoreSharedCxx = false;
 
     size_t endOf(const llvm::opt::Arg &argument) const;
     void drop(const llvm::opt::Arg &argument);
@@ -66,6 +67,7 @@ struct SystemHeaders {
 
 CommandLine parseCommandLine(llvm::ArrayRef<const char *> arguments, bool clMode, bool cxxMode);
 bool stopsBeforeLinking(const CommandLine &line);
+std::string unusedSharedCxx(const CommandLine &line, const LinkOptions &link, bool linking);
 bool hasCxxInput(const CommandLine &line);
 bool compilesCxx(const CommandLine &line);
 void silenceHandledOptions(CommandLine &line, const Target &target, bool linking);

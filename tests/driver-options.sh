@@ -312,6 +312,13 @@ grep -q "warning: -lm: 'linker' input unused" log || fail "an unused library pri
 for option in -Llib -fuse-ld=lld -Wl,-z,now -rtlib=compiler-rt -unwindlib=libunwind -static-libgcc; do
     refuses "unused $option" unused cc -target x86_64-linux-gnu -Werror -c helper.c "$option" -o helper.o
 done
+option=$(cat "$root/tests/shared-cxx/option.txt")
+for arguments in '-c helper.c' 'helper.c' '-r helper.c'; do
+    # shellcheck disable=SC2086
+    refuses "unused $option $arguments" "argument unused during compilation: '$option'" cc -target aarch64-linux-musl -Werror $arguments "$option" -o helper.o
+done
+runs "unused $option allowed" cc -target aarch64-linux-musl -Werror -Qunused-arguments -c helper.c "$option" -o helper.o
+runs "unused $option in a region" cc -target aarch64-linux-musl -Werror --start-no-unused-arguments "$option" --end-no-unused-arguments -c helper.c -o helper.o
 runs 'unused options allowed' cc -target x86_64-linux-gnu -Werror -Qunused-arguments -c helper.c -Llib -lm -o helper.o
 for target in x86_64-linux-gnu aarch64-linux-musl aarch64-macos x86_64-windows-gnu; do
     options='-rtlib=compiler-rt -pthread -nostdinc++ -nobuiltininc'
