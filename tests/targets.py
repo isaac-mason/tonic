@@ -35,7 +35,8 @@ LIMITS = {
     "near-seek": "no seek past 4 GiB: qemu passes 32 bits of an n32 offset",
     "legacy-nan": "run without the flag of 2008 NaNs: qemu has no such 64-bit release 2 CPU",
 }
-OWN_LIBRARIES = {"libpart.so", "libpartxx.so"}
+OWN_LIBRARIES = {"libpart.so", "libpartxx.so", "libpartxxs.so", "libc++_shared.so"}
+SHARED_CXX = (HERE / "shared-cxx" / "option.txt").read_text().strip()
 
 
 class Failed(Exception):
@@ -74,6 +75,7 @@ def must(command, directory, environment):
     if result.returncode:
         text = result.stderr.decode(errors="replace").strip().splitlines()
         raise Failed(f"{Path(str(command[0])).name} {' '.join(map(str, command[1:]))}: exit {result.returncode}: {text[0] if text else ''}")
+    return result
 
 
 def refused(command, action, directory, environment):
@@ -118,6 +120,14 @@ def build(row, directory, settings):
             must([tonic, compiler, *target, *standard, "-static", expected, f"program.{extension}", f"library.{extension}",
                   "-o", name, "-lpthread", "-lm"], directory, environment)
             executables[name] = directory / name
+    shared = [tonic, "c++", *target, "-std=c++17", SHARED_CXX]
+    must([*shared, "-fPIC", "-shared", "library.cpp", "-Wl,-soname,libpartxxs.so", "-o", "libpartxxs.so"], directory, environment)
+    must([*shared, expected, "program.cpp", "libpartxxs.so", "-o", "program-cxx-shared", "-lpthread", "-lm"], directory, environment)
+    runtime = must([tonic, "c++", *target, "-print-file-name=libc++_shared.so"], directory, environment)
+    shutil.copyfile(runtime.stdout.decode().strip(), directory / "libc++_shared.so")
+    for name in ("libpartxxs.so", "libc++_shared.so"):
+        libraries[name] = directory / name
+    executables["program-cxx-shared"] = directory / "program-cxx-shared"
     return executables, libraries
 
 
@@ -429,7 +439,7 @@ def vm_verdicts(group, pending, settings):
     for row, directory, executables, _ in pending:
         target = bundle / row.name
         target.mkdir(parents=True)
-        for path in [*executables.values(), directory / "libpart.so", directory / "libpartxx.so"]:
+        for path in [*executables.values(), *directory.glob("*.so")]:
             shutil.copy2(path, target / path.name)
         wanted += [(row.name, name) for name in executables]
     try:

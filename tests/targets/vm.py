@@ -15,7 +15,10 @@ FIRMWARE = {"aarch64": "/usr/share/qemu-efi-aarch64/QEMU_EFI.fd", "riscv64": "/u
 SCRIPT = """cd /tmp/targets
 while read row program; do
     cd "$row"
-    LD_LIBRARY_PATH=. LD_32_LIBRARY_PATH=. ./"$program" > "$program.out" 2>&1
+    case $program in
+    *-shared) ./"$program" > "$program.out" 2>&1 ;;
+    *) LD_LIBRARY_PATH=. LD_32_LIBRARY_PATH=. ./"$program" > "$program.out" 2>&1 ;;
+    esac
     status=$?
     echo "@@begin $row $program $status"
     cat "$program.out"
