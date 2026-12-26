@@ -477,7 +477,7 @@ def vm_verdicts(group, pending, settings):
     for row, directory, executables, _ in pending:
         target = bundle / row.name
         target.mkdir(parents=True)
-        for path in [*executables.values(), *directory.glob("*.so")]:
+        for path in [*executables.values(), *directory.glob("*.so"), *directory.glob("*.so.1")]:
             shutil.copy2(path, target / path.name)
         wanted += [(row.name, name) for name in executables]
     try:
