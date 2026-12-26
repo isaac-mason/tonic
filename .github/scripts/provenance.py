@@ -17,6 +17,7 @@ import stage1_inputs
 ROOT = Path(__file__).resolve().parents[2]
 STAGE1 = ".github/workflows/stage1.yml"
 STAGE2 = ".github/workflows/stage2.yml"
+CHECK = ".github/workflows/check.yml"
 COMMIT = re.compile("[0-9a-f]{40}")
 SHA256 = re.compile("[0-9a-f]{64}")
 ARTIFACT = re.compile("sha256:[0-9a-f]{64}")
@@ -340,13 +341,24 @@ def require_green(run_id, producer, names=None):
     jobs = [job for page in api(f"repos/{repository}/actions/runs/{run_id}/jobs?filter=latest&per_page=100", paginate=True)
             for job in page["jobs"]]
     for job in jobs:
-        optional = producer == STAGE1 and job["name"].endswith(" / windows-pieces") and job["conclusion"] == "skipped"
+        optional = producer in (STAGE1, CHECK) and job["name"].endswith(" / windows-pieces") and job["conclusion"] == "skipped"
         require(job["conclusion"] == "success" or optional, f"{job['name']} of run {run_id} is {job['conclusion']!r}, not successful")
-    parts = PARTS if producer == STAGE2 else parts_of(run["head_sha"]) if producer == STAGE1 else ()
-    for name in names or [f"{host} / {part}" for host in sorted(BUILDERS) for part in parts] + ["compare"]:
+    parts = PARTS if producer == STAGE2 else parts_of(run["head_sha"]) if producer in (STAGE1, CHECK) else ()
+    for name in names or [f"{host} / {part}" for host in sorted(BUILDERS) for part in parts] + ["compare"] + ["compiler"] * (producer == CHECK):
         found = [job for job in jobs if job["name"] == name or job["name"].endswith(f" / {name}")]
         require(len(found) == 1, f"run {run_id} has {len(found)} jobs named {name}")
     return run
+
+
+def require_long_run(commit):
+    # A landing tests only what its change can break. Main's run after it is the one that tests everything.
+    query = f"head_sha={commit}&branch=main&event=push&per_page=100"
+    runs = [run for run in api(f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/workflows/check.yml/runs?{query}")["workflow_runs"]
+            if (run.get("path"), run.get("head_sha"), run.get("event")) == (CHECK, commit, "push")]
+    require(runs, f"main's long run never tested {commit}")
+    run = require_green(max(run["id"] for run in runs), CHECK)
+    require(run.get("head_sha") == commit and run.get("event") == "push", f"run {run['id']} is not main's long run of {commit}")
+    require_main(run)
 
 
 def attempts_of(run):
@@ -387,6 +399,7 @@ def verify_release(args):
     require(args.run.isdigit(), f"input run id {args.run!r} is not numeric")
     run = require_green(int(args.run), STAGE2)
     require_main(run)
+    require_long_run(run["head_sha"])
     history = attempts_of(run)
     seeds, versions = set(), set()
     for host, (builder, _) in sorted(BUILDERS.items()):
@@ -405,7 +418,7 @@ def verify_release(args):
     warn_of_old_profiles(run["head_sha"])
     for line in attempts.repeated(history):
         warn("A job ran more than once", line)
-    print(f"every job of run {args.run} and of its seed passed")
+    print(f"every job of run {args.run}, of its seed and of main's long run passed")
 
 
 def main():

@@ -18,6 +18,7 @@ TARGETS = ["aarch64-macos", "x86_64-macos", "aarch64-linux-musl", "x86_64-linux-
 A, B = "sha256:" + "a" * 64, "sha256:" + "b" * 64
 STAGE2 = ".github/workflows/stage2.yml"
 SPEED = ".github/workflows/speed.yml"
+CHECK = ".github/workflows/check.yml"
 TEST_HOST = ".github/workflows/test-host.yml"
 STAGE1, CLANG = ".github/workflows/stage1.yml", ".github/workflows/clang.yml"
 PRACTICE = ("--practice",)
@@ -33,7 +34,7 @@ BUILT_LLVM = {
 GH = """#!/usr/bin/env python3
 import os, sys
 path = sys.argv[-1]
-name = path.split("/runs/")[-1].partition("?")[0].replace("/", "-") if "GREEN" in os.environ else "zip" if path.endswith("/zip") else "found" if "/artifacts?name=" in path else \\
+name = "long-runs" if "/check.yml/runs?" in path else path.split("/runs/")[-1].partition("?")[0].replace("/", "-") if "GREEN" in os.environ else "zip" if path.endswith("/zip") else "found" if "/artifacts?name=" in path else \\
     "contents" if "/contents/pins?" in path else "artifacts" if "/artifacts?" in path else "run"
 if name == "artifacts" and os.path.exists(os.path.join(os.environ["FAKE"], "artifacts-" + path.split("/")[-2])):
     name = "artifacts-" + path.split("/")[-2]
@@ -383,12 +384,16 @@ class Release(Fixture):
                               "head_branch": "main", "run_attempt": 1},
                      "77": {"id": 77, "path": STAGE1, "head_sha": self.sha, "status": "completed", "conclusion": "success",
                             "head_branch": "main"},
-                     "88": {"id": 88, "path": SPEED, "head_sha": self.sha, "status": "completed", "conclusion": "success"}}
+                     "88": {"id": 88, "path": SPEED, "head_sha": self.sha, "status": "completed", "conclusion": "success"},
+                     "66": {"id": 66, "path": CHECK, "head_sha": self.sha, "status": "completed", "conclusion": "success",
+                            "head_branch": "main", "event": "push"}}
         self.jobs = {"9001": {f"{host} / {job}": "success" for host in HOSTS for job in ("build", "package", "test", "features")},
                      "77": {f"build / machine / {host} / {part}": "success" for host in HOSTS for part in ("test", "features", "pieces")},
                      "88": {f"speed ({host})": "success" for host in HOSTS}}
         self.jobs["9001"]["compare"] = self.jobs["77"]["build / compare / compare"] = "success"
         self.jobs["77"]["build / machine / windows-pieces"] = "skipped"
+        self.jobs["66"] = dict(self.jobs["77"], **{"pieces / compiler": "success"})
+        self.long_runs = None
         self.answers = {f"repos-owner-tonic-compare-{self.sha}...main": {"status": "ahead"},
                         f"repos-owner-tonic-git-matching-refs-tags-v{VERSION}": [{"ref": f"refs/tags/v{VERSION}0"}],
                         "repos-owner-tonic-releases": [{"tag_name": f"v{VERSION}0"}]}
@@ -416,6 +421,8 @@ class Release(Fixture):
             (self.fake / run).write_text(json.dumps(data))
             jobs = [{"name": name, "conclusion": conclusion} for name, conclusion in self.jobs[run].items()]
             (self.fake / f"{run}-jobs").write_text("\n".join(json.dumps({"jobs": page}) for page in (jobs[:4], jobs[4:])))
+        long_runs = [dict(self.runs["66"], path=CHECK)] if self.long_runs is None else self.long_runs
+        (self.fake / "long-runs").write_text(json.dumps({"workflow_runs": long_runs}))
         for name, answer in self.answers.items():
             (self.fake / name).write_text(json.dumps(answer))
         packages, speeds = self.work / "packages", self.work / "speeds"
@@ -463,12 +470,28 @@ class Release(Fixture):
     def test_accepts_a_run_and_a_seed_where_every_job_passed(self):
         self.accept(self.release())
 
+    def test_refuses_a_commit_without_a_green_long_run_on_main(self):
+        long, message = self.runs["66"], f"main's long run never tested {self.sha}"
+        landing = dict(long, path=".github/workflows/landing.yml", event="workflow_dispatch")
+        for runs in ([], [landing], [dict(long, head_sha="e" * 40)], [dict(long, event="workflow_dispatch")]):
+            self.long_runs = runs
+            self.reject(self.release(), message)
+        self.long_runs = [dict(landing, id=99), long, dict(long, id=65)]
+        self.accept(self.release())
+        self.long_runs = None
+        self.change(long, "conclusion", "failure", "run 66 is 'failure', not successful")
+        self.change(long, "status", "in_progress", "run 66 is 'in_progress', not completed")
+        self.change(long, "head_branch", "other", "run 66 is of 'other', not of main")
+        for name in ("build / machine / x86_64-macos / features", "build / compare / compare", "pieces / compiler"):
+            self.change(self.jobs["66"], name, "failure", f"{name} of run 66 is 'failure'")
+            self.change(self.jobs["66"], name, None, "run 66 has 0 jobs named")
+
     def test_reports_a_profile_older_than_what_ships(self):
         self.assertNotIn("::warning", self.release().stdout)
         self.write("src/main.cpp", "changed")
         self.write("pins", "llvm_commit=second\n")
         head = self.commit()
-        self.runs["9001"]["head_sha"] = head
+        self.runs["9001"]["head_sha"] = self.runs["66"]["head_sha"] = head
         for data in (*self.manifests.values(), *(speed["new"] for speed in self.speeds.values())):
             data["head_sha"] = head
         self.answers[f"repos-owner-tonic-compare-{head}...main"] = {"status": "identical"}
