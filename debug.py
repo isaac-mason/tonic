@@ -4,6 +4,8 @@ import vm
 tonic, group, image, work = sys.argv[1:]
 arch = group.split("-")[1]
 work = pathlib.Path(work); here = pathlib.Path.cwd()
+for file in pathlib.Path(tonic).parent.rglob("csu/riscv/crt1_s.S"):
+    print("replaced", file); shutil.copyfile(here / "lib/libc/freebsd/lib/csu/riscv/crt1_s.S", file)
 bundle = work / "bundle"; base = [tonic, "c++", "-target", f"{arch}-freebsd", "-O2", "-std=c++17", "-DEXPECTED_LDBL_MANT_DIG=113"]
 shared = "-shared-libstdc++"
 def go(directory, *words):
