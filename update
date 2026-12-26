@@ -91,8 +91,8 @@ arm-linux-gnusf arm-linux-musl arm-linux-muslsf arm-netbsd arm-netbsd-sf arm-ope
 armeb-linux-musl armeb-linux-muslsf armeb-netbsd armeb-netbsd-sf hexagon-linux-musl loongarch32-linux-gnu loongarch32-linux-gnusf
 loongarch64-linux-gnu loongarch64-linux-gnusf loongarch64-linux-musl loongarch64-linux-muslf32 loongarch64-linux-muslsf
 mips-linux-gnu mips-linux-gnusf mips-linux-musl mips-linux-muslsf mips-netbsd mips-netbsd-sf mipsel-linux-gnu mipsel-linux-gnusf
-mipsel-linux-musl mipsel-linux-muslsf mipsel-netbsd mipsel-netbsd-sf mipsf32-linux-gnu mipsf32-linux-musl mipsf32-netbsd
-mipsf32el-linux-gnu mipsf32el-linux-musl mipsf32el-netbsd mipsf64-linux-gnu mipsf64-linux-musl mipsf64el-linux-gnu
+mipsel-linux-musl mipsel-linux-muslsf mipsel-netbsd mipsel-netbsd-sf
+mipsf64-linux-gnu mipsf64-linux-musl mipsf64el-linux-gnu
 mipsf64el-linux-musl mipsf64n8-linux-gnu mipsf64n8-linux-musl mipsf64n8el-linux-gnu mipsf64n8el-linux-musl mipsn8-linux-gnu
 mipsn8-linux-gnusf mipsn8-linux-musl mipsn8-linux-muslsf mipsn8el-linux-gnu mipsn8el-linux-gnusf mipsn8el-linux-musl
 mipsn8el-linux-muslsf mipsr6-linux-gnu mipsr6-linux-gnusf mipsr6-linux-musl mipsr6-linux-muslsf mipsr6el-linux-gnu
@@ -140,7 +140,7 @@ generate_builtins() {
 }
 
 write_builtins_inputs() {
-    inputs=$root/tools/pieces/builtins.inputs
+    inputs=$1
     sed '/^tools\/pieces\/builtins-/d' "$inputs" > "$inputs.new"
     for builtins_target in $builtins_targets; do
         echo "tools/pieces/builtins-$builtins_target.txt pieces/builtins-$builtins_target.txt" >> "$inputs.new"
@@ -156,7 +156,7 @@ generate_source_lists() {
 }
 
 write_staged() {
-    sh "$root/tools/stage-pieces.sh" --list > "$1/staged.txt" || fail "stage-pieces --list failed"
+    sh "$root/tools/stage-pieces.sh" --list "$2" > "$1/staged.txt" || fail "stage-pieces --list failed"
 }
 
 restore_llvm() {
@@ -810,7 +810,7 @@ component_mingw() {
         commit=$(resolve_tag https://github.com/mingw-w64/mingw-w64.git "$ref")
     fi
     generate_mingw "$root" "$commit"
-    write_staged "$root/tools/pieces"
+    write_staged "$root/tools/pieces" "$root"
     set_pin mingw_commit "$commit"
 }
 
@@ -928,9 +928,12 @@ component_llvm() {
     scratch=$(mktemp -d "$TMPDIR/tonic.XXXXXX")
     generate_builtins "$scratch" "$source"
     generate_source_lists "$scratch" "$source"
-    cp "$scratch"/*.txt "$root/tools/pieces/"
-    write_builtins_inputs
-    write_staged "$root/tools/pieces"
+    staging=$(mktemp -d "$TMPDIR/tonic.XXXXXX")
+    mkdir -p "$staging/tools/pieces"
+    cp "$root"/tools/pieces/*.inputs "$staging/tools/pieces/"
+    write_builtins_inputs "$staging/tools/pieces/builtins.inputs"
+    write_staged "$scratch" "$staging"
+    cp "$scratch"/*.txt "$staging/tools/pieces/builtins.inputs" "$root/tools/pieces/"
     set_pin llvm_tag "$tag"
     set_pin llvm_commit "$commit"
     undo=:

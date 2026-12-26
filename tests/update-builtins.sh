@@ -45,6 +45,12 @@ grep -Fxq "ok: llvm" check-head.log || {
 }
 echo "case 1: update --check llvm passes on HEAD"
 
+# Capturing every list takes minutes. Case 1 has shown what it gives, so only case 3 does it again.
+cp -R tools/pieces captured
+cp tools/capture-builtins.sh capture-builtins.orig
+printf '#!/bin/sh\nwhile [ "$1" != --out ]; do shift; done\ncp "%s/captured/${2##*/}" "$2"\n' "$work" > capture-builtins.copy
+cp capture-builtins.copy tools/capture-builtins.sh
+
 list_file=tools/pieces/builtins-x86_64-linux-none.txt
 cp "$list_file" list.orig
 awk 'NR == 1 { sub(/ -O3 /, " -O2 ") } { print }' list.orig > "$list_file"
@@ -68,7 +74,9 @@ for list in tools/pieces/*.txt; do
     *) echo damaged > "$list" ;;
     esac
 done
+cp capture-builtins.orig tools/capture-builtins.sh
 TONIC_EXECUTABLE="$tonic" TONIC_BUILD="$work/build" "$work/update" llvm "$llvm_tag"
+cp capture-builtins.copy tools/capture-builtins.sh
 for list in "$source_root"/tools/pieces/*.txt; do
     name=${list##*/}
     cmp "$list" "$work/tools/pieces/$name" || fail "update llvm did not regenerate $name"
@@ -207,7 +215,6 @@ echo "case 8: source_lists rejects sources that nothing builds"
 
 mkdir failing
 cp -R update pins src tools failing/
-printf '#!/bin/sh\nwhile [ "$1" != --out ]; do shift; done\ncp "%s/tools/pieces/${2##*/}" "$2"\n' "$work" > failing/tools/capture-builtins.sh
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.$work/changed.insteadOf" GIT_CONFIG_VALUE_0=https://github.com/llvm/llvm-project.git
 fixture_git() {
     git -C changed -c user.name=fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false -c tag.gpgsign=false "$@"
@@ -270,5 +277,5 @@ new_commit=$(git -C changed rev-parse llvmorg-new)
     grep -Fxq ubsan/ubsan_added.cpp tools/pieces/ubsan-sources.txt || fail "update llvm did not list the new tag's source"
 )
 echo "case 9: a failed update llvm changes nothing"
-sh -n "$work/tools/stage-pieces.sh" "$work/tools/capture-builtins.sh" "$work/update"
+sh -n "$work/tools/stage-pieces.sh" "$work/capture-builtins.orig" "$work/update"
 echo "update-builtins: PASS"
