@@ -8,29 +8,36 @@ bundle = work / "bundle"; base = [tonic, "c++", "-target", f"{arch}-freebsd", "-
 shared = "-shared-libstdc++"
 def go(directory, *words):
     subprocess.run([*base, *words], cwd=directory, check=True)
-(work / "t").mkdir(parents=True)
-(work / "t" / "hello.cpp").write_text('#include <iostream>\nint main(){std::cout << "hello " << 42 << std::endl;}\n')
-(work / "t" / "throw.cpp").write_text('#include <stdexcept>\n#include <cstdio>\nint main(){try{throw std::runtime_error("x");}catch(std::exception&e){std::puts(e.what());}}\n')
+LOOP = """#!/bin/sh
+codes=
+for i in $(jot 60); do
+    ./NAME > out 2>&1; status=$?
+    codes="$codes $status"
+    if [ $status != 0 ] && [ ! -f first ]; then cp out first; mv NAME.core kept.core 2>/dev/null; fi
+    rm -f *.core.[0-9]*
+done
+echo "codes$codes"
+[ -f first ] && cat first
+ls
+if [ -f kept.core ]; then
+    which lldb gdb
+    timeout 900 lldb --batch -c kept.core ./NAME -o "bt all" -o "register read" -o "image list" -o "disassemble -c 12 -p"
+fi
+"""
 wanted = []
 T = here / "tests/targets"
-for name, library, program, sources in [
-    ("hello-shared", None, [shared], [work / "t/hello.cpp"]),
-    ("throw-shared", None, [shared], [work / "t/throw.cpp"]),
-    ("throw-now-shared", None, [shared, "-Wl,-z,now"], [work / "t/throw.cpp"]),
-    ("full-shared", [shared], [shared], [T / "program.cpp"]),
-    ("full-now-shared", [shared, "-Wl,-z,now"], [shared, "-Wl,-z,now"], [T / "program.cpp"]),
-    ("full-private", [], [], [T / "program.cpp"]),
-]:
+now = "-Wl,-z,now"
+for name, options, debug in [("exact", [shared], []), ("handler", [shared], [here / "debug.cpp"]), ("now", [shared, now], []), ("static", None, [])]:
     d = bundle / name; d.mkdir(parents=True)
-    extra = []
-    if library is not None:
-        go(d, *library, "-fPIC", "-shared", T / "library.cpp", "-Wl,-soname,libpartxxs.so", "-o", "libpartxxs.so")
-        extra = ["libpartxxs.so"]
-    go(d, *program, here / "debug.cpp", *sources, *extra, "-o", name, "-lpthread", "-lm")
-    if shared in program:
+    if options is None:
+        go(d, *debug, T / "program.cpp", T / "library.cpp", "-o", name, "-lpthread", "-lm")
+    else:
+        go(d, *options, "-fPIC", "-shared", T / "library.cpp", "-Wl,-soname,libpartxxs.so", "-o", "libpartxxs.so")
+        go(d, *options, *debug, T / "program.cpp", "libpartxxs.so", "-o", name, "-lpthread", "-lm")
         path = subprocess.run([*base, "-print-file-name=libc++_shared.so"], check=True, stdout=subprocess.PIPE, encoding="utf-8").stdout.strip()
         shutil.copy(path, d / "libc++_shared.so")
-    wanted.append((name, name))
+    loop = d / "loop-shared"; loop.write_text(LOOP.replace("NAME", name)); loop.chmod(0o755)
+    wanted.append((name, "loop-shared"))
 shutil.copytree(bundle, here / "programs")
 for key, (status, output, *_) in vm.run(group, pathlib.Path(image).resolve(), bundle, wanted, work / "vm").items():
     print("=====", key[0], status); print(output.decode(errors="replace"))
