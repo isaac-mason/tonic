@@ -406,7 +406,7 @@ done
 run_rows
 if [ "$rows_failed" -ne 0 ]; then failed=1; fi
 passed=$(cat "$rows"/*.out 2> /dev/null | awk '$4 == "passed" { printf " %s/%s-%s", $2, $1, $3 }')
-if [ -n "$wanted" ] && [ -z "${TONIC_BUILD_SYSTEMS_TARGETS:-}" ]; then
-    require_native "$passed" $wanted || failed=1
-fi
+case "${wanted:+ $targets }" in
+*" $native "*) require_native "$passed" $wanted || failed=1 ;;
+esac
 exit $failed

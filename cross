@@ -307,6 +307,10 @@ if [ -n "$driver_flags" ]; then
     if [ "$system" != Windows ] && [ -n "${CMAKE_BUILD_PARALLEL_LEVEL:-}" ]; then
         link_flags="$link_flags,--thinlto-jobs=$CMAKE_BUILD_PARALLEL_LEVEL"
     fi
+    # An object from this folder is the one that lld would make again, so a warm folder changes no byte.
+    if [ "$system" = Darwin ] && [ -n "${TONIC_LTO_CACHE:-}" ]; then
+        link_flags="$link_flags,-cache_path_lto,$TONIC_LTO_CACHE"
+    fi
 fi
 if [ -n "$mimalloc" ]; then
     "$work/cc" -O3 -DNDEBUG -DMI_MALLOC_OVERRIDE -I"$mimalloc/include" \
