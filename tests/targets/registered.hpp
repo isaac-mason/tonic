@@ -37,12 +37,13 @@ template <typename Body> bool with_registered_copy(Body body) {
     const char *common = frame + 4 - common_offset;
     std::memcpy(&common_size, common, 4);
     std::memcpy(&code_size, frame + 12, 4);
-    const std::size_t size = 65536, tables = 32768;
+    const std::size_t size = 65536, tables = 32768, before = 64;
     void *memory = mmap(nullptr, size, PROT_READ | PROT_WRITE | PROT_MPROTECT(PROT_EXEC), MAP_PRIVATE | MAP_ANON, -1, 0);
-    if (memory == MAP_FAILED || code_size > tables) return false;
-    char *start = static_cast<char *>(memory);
+    if (memory == MAP_FAILED || code_size > tables - before) return false;
+    // UBSan looks for the type of a function in front of it.
+    char *start = static_cast<char *>(memory) + before;
     std::memcpy(start, code, code_size);
-    char *new_common = start + tables, *new_frame = new_common + common_size + 4;
+    char *new_common = static_cast<char *>(memory) + tables, *new_frame = new_common + common_size + 4;
     std::memcpy(new_common, common, common_size + 4);
     std::memcpy(new_frame, frame, frame_size + 4);
     std::uint32_t back = static_cast<std::uint32_t>(new_frame + 4 - new_common);
