@@ -423,10 +423,14 @@ def full_run_faults(documents):
                 found.append(f"{name}: a full run may leave out {job_id}")
             for step in job.get("steps", []):
                 if step.get("if") not in (None, "${{ !cancelled() }}"):
+                    if [step_name(other) for other in job["steps"]].count(step_name(step)) > 1:
+                        found.append(f"{name}: {job_id} has two steps named {step_name(step)!r}")
                     conditions[name, job_id, step_name(step)] = step["if"]
     for key in sorted(conditions.keys() | CONDITIONS.keys()):
         if conditions.get(key) != CONDITIONS.get(key):
             found.append(f"{key[0]}: {key[2]!r} runs if {conditions.get(key)}, not if {CONDITIONS.get(key)}")
+    if documents["check.yml"]["on"].get("push") != {"branches": ["main"]}:
+        found.append("check.yml: a push to main may start no long run")
     if documents["check.yml"]["jobs"]["build"]["with"].get("pieces") is not True or \
             documents["build.yml"]["jobs"]["machine"]["with"].get("pieces") != "${{ inputs.pieces }}":
         found.append("check.yml: main's long run leaves out the pieces on Windows")
@@ -791,6 +795,9 @@ class Workflows(unittest.TestCase):
         self.reject("sources waits for a job that a full run skips", lambda _, jobs: jobs["machine.yml"]["sources"].update(needs=["build", "short"]))
         self.reject("a full run may leave out compiler", lambda _, jobs: jobs["pieces.yml"]["compiler"].update({"if": "github.event_name != 'push'"}))
         self.reject("a full run may leave out windows-pieces", lambda _, jobs: jobs["machine.yml"]["windows-pieces"].update({"if": "false"}))
+        self.reject("may start no long run", lambda documents, _: documents["check.yml"]["on"]["push"].update({"paths-ignore": ["src/**"]}))
+        self.reject("compiler has two steps named 'Tools'",
+                    lambda _, jobs: jobs["pieces.yml"]["compiler"]["steps"].insert(0, {"name": "Tools", "run": "true", "if": False}))
         broken = copy.deepcopy(self.documents)
         seen = {(name, job_id): job for entry in ("check.yml", "stage1.yml") for name, job_id, job in reached(broken, entry)}
         for (name, job_id), job in seen.items():
