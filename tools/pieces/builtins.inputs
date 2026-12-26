@@ -54,12 +54,6 @@ tools/pieces/builtins-mipsel-linux-musl.txt pieces/builtins-mipsel-linux-musl.tx
 tools/pieces/builtins-mipsel-linux-muslsf.txt pieces/builtins-mipsel-linux-muslsf.txt
 tools/pieces/builtins-mipsel-netbsd.txt pieces/builtins-mipsel-netbsd.txt
 tools/pieces/builtins-mipsel-netbsd-sf.txt pieces/builtins-mipsel-netbsd-sf.txt
-tools/pieces/builtins-mipsf32-linux-gnu.txt pieces/builtins-mipsf32-linux-gnu.txt
-tools/pieces/builtins-mipsf32-linux-musl.txt pieces/builtins-mipsf32-linux-musl.txt
-tools/pieces/builtins-mipsf32-netbsd.txt pieces/builtins-mipsf32-netbsd.txt
-tools/pieces/builtins-mipsf32el-linux-gnu.txt pieces/builtins-mipsf32el-linux-gnu.txt
-tools/pieces/builtins-mipsf32el-linux-musl.txt pieces/builtins-mipsf32el-linux-musl.txt
-tools/pieces/builtins-mipsf32el-netbsd.txt pieces/builtins-mipsf32el-netbsd.txt
 tools/pieces/builtins-mipsf64-linux-gnu.txt pieces/builtins-mipsf64-linux-gnu.txt
 tools/pieces/builtins-mipsf64-linux-musl.txt pieces/builtins-mipsf64-linux-musl.txt
 tools/pieces/builtins-mipsf64el-linux-gnu.txt pieces/builtins-mipsf64el-linux-gnu.txt

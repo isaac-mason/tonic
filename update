@@ -91,8 +91,8 @@ arm-linux-gnusf arm-linux-musl arm-linux-muslsf arm-netbsd arm-netbsd-sf arm-ope
 armeb-linux-musl armeb-linux-muslsf armeb-netbsd armeb-netbsd-sf hexagon-linux-musl loongarch32-linux-gnu loongarch32-linux-gnusf
 loongarch64-linux-gnu loongarch64-linux-gnusf loongarch64-linux-musl loongarch64-linux-muslf32 loongarch64-linux-muslsf
 mips-linux-gnu mips-linux-gnusf mips-linux-musl mips-linux-muslsf mips-netbsd mips-netbsd-sf mipsel-linux-gnu mipsel-linux-gnusf
-mipsel-linux-musl mipsel-linux-muslsf mipsel-netbsd mipsel-netbsd-sf mipsf32-linux-gnu mipsf32-linux-musl mipsf32-netbsd
-mipsf32el-linux-gnu mipsf32el-linux-musl mipsf32el-netbsd mipsf64-linux-gnu mipsf64-linux-musl mipsf64el-linux-gnu
+mipsel-linux-musl mipsel-linux-muslsf mipsel-netbsd mipsel-netbsd-sf
+mipsf64-linux-gnu mipsf64-linux-musl mipsf64el-linux-gnu
 mipsf64el-linux-musl mipsf64n8-linux-gnu mipsf64n8-linux-musl mipsf64n8el-linux-gnu mipsf64n8el-linux-musl mipsn8-linux-gnu
 mipsn8-linux-gnusf mipsn8-linux-musl mipsn8-linux-muslsf mipsn8el-linux-gnu mipsn8el-linux-gnusf mipsn8el-linux-musl
 mipsn8el-linux-muslsf mipsr6-linux-gnu mipsr6-linux-gnusf mipsr6-linux-musl mipsr6-linux-muslsf mipsr6el-linux-gnu
