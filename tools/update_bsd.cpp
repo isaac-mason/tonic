@@ -361,6 +361,17 @@ static void guard_headers(const std::string &system, const fs::path &include) {
     }
 }
 
+// Without this a stack walk goes on past _start with registers of its own, and may read above the stack.
+static void end_stack_walk(const fs::path &path) {
+    std::vector<std::string> lines = read_lines(path);
+    size_t start = find_line(path, lines, "ENTRY(_start)");
+    for (const std::string &line : lines) {
+        if (starts_with(line, "\t.cfi_undefined")) fatal("'" + path.string() + "' ends the stack walk itself");
+    }
+    lines.insert(lines.begin() + start + 1, "\t.cfi_undefined ra\n");
+    write_lines(path, lines);
+}
+
 static void usage() {
     std::fprintf(stderr, "usage: update_bsd start <freebsd|netbsd|openbsd> <source> <tonic>\n");
     std::fprintf(stderr, "       update_bsd assym <genassym output> <tonic>\n");
@@ -373,6 +384,7 @@ int main(int argc, char **argv) {
     std::vector<std::string> arguments(argv + 1, argv + argc);
     if (arguments.size() == 4 && arguments[0] == "start") {
         copy_start_files(arguments[1], arguments[2], arguments[3]);
+        if (arguments[1] == "freebsd") end_stack_walk(fs::path(arguments[3]) / "lib/libc/freebsd/lib/csu/riscv/crt1_s.S");
     } else if (arguments.size() == 3 && arguments[0] == "assym") {
         write_assym(arguments[1], arguments[2]);
     } else if ((arguments.size() == 4 || arguments.size() == 5) && arguments[0] == "headers") {

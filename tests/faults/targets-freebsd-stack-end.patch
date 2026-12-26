@@ -1,0 +1,9 @@
+diff --git a/lib/libc/freebsd/lib/csu/riscv/crt1_s.S b/lib/libc/freebsd/lib/csu/riscv/crt1_s.S
+--- a/lib/libc/freebsd/lib/csu/riscv/crt1_s.S
++++ b/lib/libc/freebsd/lib/csu/riscv/crt1_s.S
+@@ -36,5 +36,4 @@
+ #include <machine/asm.h>
+ ENTRY(_start)
+-	.cfi_undefined ra
+ 	mv	a3, a2		# cleanup
+ 	addi	a1, a0, 8	# get argv

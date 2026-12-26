@@ -67,6 +67,8 @@ The header sets are upstream's apart from the version guards, which let one set 
 | | `pthread.h` declares the aliases of NetBSD 11.0 only from 11.0 |
 | OpenBSD | `sys/param.h` takes `OpenBSD` from `___OpenBSD` and leaves `OpenBSD<major>_<minor>` to the compiler. `src/sysroot.cpp` holds the month, which is the release's own |
 
+The start files are upstream's apart from FreeBSD's `riscv/crt1_s.S`, where `update_bsd start` marks the end of the stack as FreeBSD does for its other CPUs.
+
 ### mingw-w64
 
 1. `./update mingw <commit>` updates `mingw_commit` in `pins` and rewrites `lib/libc/mingw`, `lib/libc/include/any-windows-any` and `tools/pieces/mingw-*-sources.txt`.

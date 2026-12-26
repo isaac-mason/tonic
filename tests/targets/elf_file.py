@@ -26,7 +26,7 @@ class Elf:
         self.osabi = data[7]
         wide = self.bits == 64
         header = "HHIQQQIHHHHHH" if wide else "HHIIIIIHHHHHH"
-        (self.type, self.machine, _, _, phoff, shoff, self.flags, _, phentsize, phnum, shentsize, shnum, _) = self.unpack(header, 16)
+        (self.type, self.machine, _, self.entry, phoff, shoff, self.flags, _, phentsize, phnum, shentsize, shnum, names) = self.unpack(header, 16)
         self.interpreter = None
         for index in range(phnum):
             at = phoff + index * phentsize
@@ -41,7 +41,8 @@ class Elf:
             at = shoff + index * shentsize
             fields = self.unpack("IIQQQQIIQQ" if wide else "IIIIIIIIII", at)
             self.sections.append({"type": fields[1], "offset": fields[4], "size": fields[5], "link": fields[6], "info": fields[7],
-                                  "entry": fields[9]})
+                                  "entry": fields[9], "name": fields[0], "address": fields[3]})
+        self.names = names
 
     def unpack(self, form, at):
         return struct.unpack_from(self.end + form, self.data, at)
@@ -117,6 +118,27 @@ class Elf:
                 found.append(Symbol(self.string(section["link"], name), where != 0, info >> 4 == 2,
                                     names.get(index & 0x7FFF) if index & 0x7FFF > 1 else None, bool(index & 0x8000)))
         return found
+
+    def unwind_of_entry(self):
+        """The return address register and the first unwind instructions of the function that the program starts at."""
+        for section in self.sections:
+            if self.string(self.names, section["name"]) != ".eh_frame":
+                continue
+            at, end = section["offset"], section["offset"] + section["size"]
+            while at + 4 <= end:
+                size = self.unpack("I", at)[0]
+                at += 4
+                if size == 0:
+                    break
+                back = self.unpack("I", at)[0]
+                common = at - back
+                # A version, "zR", one byte for each alignment factor and the register, and 4-byte relative addresses.
+                if back and self.data[common + 8:common + 12] == b"\1zR\0" and self.data[common + 15:common + 17] == b"\1\x1b":
+                    start = section["address"] + at + 4 - section["offset"] + self.unpack("i", at + 4)[0]
+                    if start <= self.entry < start + self.unpack("I", at + 8)[0]:
+                        return self.data[common + 14], self.data[at + 13:at + size]
+                at += size
+        return None
 
     def notes(self):
         found = []

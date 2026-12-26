@@ -189,6 +189,15 @@ def check_notes(row, name, file):
             raise Failed(f"{name}: the {owner} note says {matching[0].desc!r}, not {value}")
 
 
+def check_stack_end(row, name, file):
+    # The start files of FreeBSD's other CPUs have no unwind information, or are C that saves the caller's address, 0.
+    if row.family != "freebsd" or file.machine not in (62, 183, 243):
+        return
+    found = file.unwind_of_entry()
+    if not found or found[1][:2] != bytes([7, found[0]]):
+        raise Failed(f"{name}: a stack walk does not end at the start of the program")
+
+
 def check_elf(row, executables, libraries):
     allowed = {row.needed} | set(row.may_need.split(",")) - {"-"}
     for name, path in {**libraries, **executables}.items():
@@ -208,6 +217,7 @@ def check_elf(row, executables, libraries):
                     raise Failed(f"{name}: does not need {row.needed}")
         if name in executables:
             check_notes(row, name, file)
+            check_stack_end(row, name, file)
 
 
 def inside(root, path):
