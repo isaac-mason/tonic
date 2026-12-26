@@ -10,6 +10,8 @@
 # before it. A path with HOST in its third column is particular to that machine, and HOST runs its phases before the landing.
 leaves x86_64-macos | frontend cmake-ar build-systems cache cache-programs determinism programs run-programs cxx rc ubsan asan tsan runtimes cache-all pieces real
 
+# test-host.yml runs this one on Windows too.
+.github/tests/provenance.py | whole
 # No host runs these at a landing or on main, or every landing runs them itself.
 README.md | -
 tools/README.md | -

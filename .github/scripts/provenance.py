@@ -42,6 +42,8 @@ BUILDERS = {
 }
 PARTS = ("test", "features")
 TEST_HOST = ".github/workflows/test-host.yml"
+# machine.yml skips these where they do not apply. .github/tests/workflows.py fails if it may skip any other.
+SKIPPED = ("windows-pieces", "short")
 
 
 def require(condition, message):
@@ -341,7 +343,7 @@ def require_green(run_id, producer, names=None):
     jobs = [job for page in api(f"repos/{repository}/actions/runs/{run_id}/jobs?filter=latest&per_page=100", paginate=True)
             for job in page["jobs"]]
     for job in jobs:
-        optional = producer in (STAGE1, CHECK) and job["name"].endswith(" / windows-pieces") and job["conclusion"] == "skipped"
+        optional = producer in (STAGE1, CHECK) and job["name"].endswith(tuple(f" / {name}" for name in SKIPPED)) and job["conclusion"] == "skipped"
         require(job["conclusion"] == "success" or optional, f"{job['name']} of run {run_id} is {job['conclusion']!r}, not successful")
     parts = PARTS if producer == STAGE2 else parts_of(run["head_sha"]) if producer in (STAGE1, CHECK) else ()
     for name in names or [f"{host} / {part}" for host in sorted(BUILDERS) for part in parts] + ["compare"] + ["compiler"] * (producer == CHECK):

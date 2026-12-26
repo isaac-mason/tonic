@@ -10,7 +10,7 @@ from pathlib import Path
 GITHUB = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(GITHUB / "scripts"))
 sys.dont_write_bytecode = True
-from provenance import BUILDERS, parts_in
+from provenance import BUILDERS, SKIPPED, parts_in
 
 LOCAL = "./.github/workflows/"
 ENTRIES = (("stage1.yml", {}), ("stage2.yml", {"practice": False}), ("stage2.yml", {"practice": True}), ("check.yml", {}),
@@ -710,6 +710,18 @@ class Workflows(unittest.TestCase):
         message = "may link with the objects of an earlier run"
         self.reject(f"check.yml: build {message}", lambda _, jobs: jobs["check.yml"]["build"]["with"].update(link="reuse"))
         self.reject(f"stage1.yml: build {message}", lambda _, jobs: jobs["stage1.yml"]["build"]["with"].update(link="reuse"))
+
+    def test_a_release_accepts_every_job_that_a_full_run_skips(self):
+        def reached(name):
+            for job_id, job in self.documents[name]["jobs"].items():
+                yield name, job_id, job
+                if job.get("uses", "").startswith(LOCAL):
+                    yield from reached(job["uses"][len(LOCAL):])
+        for entry in ("check.yml", "stage1.yml"):
+            jobs = {(name, job_id): job.get("if") for name, job_id, job in reached(entry)}
+            self.assertEqual(jobs.pop(("test-host.yml", "test")), "inputs.wanted")
+            self.assertEqual({key for key, condition in jobs.items() if condition not in (None, "${{ !cancelled() }}")},
+                             {("machine.yml", name) for name in SKIPPED})
 
     def test_landings(self):
         self.reject("scripts does not follow the plan", lambda _, jobs: jobs["landing.yml"]["scripts"].pop("if"))

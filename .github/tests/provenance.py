@@ -391,7 +391,7 @@ class Release(Fixture):
                      "77": {f"build / machine / {host} / {part}": "success" for host in HOSTS for part in ("test", "features", "pieces")},
                      "88": {f"speed ({host})": "success" for host in HOSTS}}
         self.jobs["9001"]["compare"] = self.jobs["77"]["build / compare / compare"] = "success"
-        self.jobs["77"]["build / machine / windows-pieces"] = "skipped"
+        self.jobs["77"].update({"build / machine / windows-pieces": "skipped", "build / x86_64-linux / short": "skipped"})
         self.jobs["66"] = dict(self.jobs["77"], **{"pieces / compiler": "success"})
         self.long_runs = None
         self.answers = {f"repos-owner-tonic-compare-{self.sha}...main": {"status": "ahead"},
@@ -491,6 +491,8 @@ class Release(Fixture):
         self.assertIn("A job of main's long run ran more than once", proc.stdout)
         self.assertIn("x86_64-linux / test: failure in attempt 1, success in attempt 2", proc.stdout)
         del long["run_attempt"]
+        self.change(self.jobs["66"], "build / x86_64-linux / short", "failure", "short of run 66 is 'failure'")
+        self.change(self.jobs["66"], "build / machine / x86_64-macos / features", "skipped", "features of run 66 is 'skipped'")
         for name in ("build / machine / x86_64-macos / features", "build / compare / compare", "pieces / compiler"):
             self.change(self.jobs["66"], name, "failure", f"{name} of run 66 is 'failure'")
             self.change(self.jobs["66"], name, None, "run 66 has 0 jobs named")

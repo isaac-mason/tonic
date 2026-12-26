@@ -29,7 +29,7 @@ class Reach(unittest.TestCase):
 
     def test_paths(self):
         for path in (".github/workflows/check.yml", ".github/reach.txt", ".github/scripts/test-host.sh", ".github/actions/test-host/action.yml",
-                     "tests/host.sh", "tests/rows.sh", "bootstrap", "cross", "pins", "CMakeLists.txt", "src/host_target.cpp", "tests/new.sh", "new"):
+                     "tests/host.sh", "tests/rows.sh", "bootstrap", "cross", "pins", "CMakeLists.txt", "src/host_target.cpp", ".github/tests/provenance.py", "tests/new.sh", "new"):
             self.assertEqual(self.reach(path), {"whole"}, path)
         for path in ("src/driver.cpp", "src/cache.cpp", "src/new.cpp", "src/pieces/cxx.cpp", "lib/libc/x", "tools/pieces/x.txt", "update",
                      "cmake/tonic.cmake", "tests/shared-cxx.sh", "tests/shared-cxx/main.cpp", "tests/update-builtins.sh"):
