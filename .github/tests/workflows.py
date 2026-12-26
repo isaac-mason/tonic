@@ -132,7 +132,7 @@ def unpinned(name, value):
 
 
 def faults(documents):
-    found = []
+    found = repeat_faults(documents["check.yml"]["jobs"])
     for name, document in documents.items():
         for job in document.get("jobs", {}).values():
             earlier, keeps_going = set(), False
@@ -255,7 +255,8 @@ def machine_faults(name, jobs, runners):
             tested[host, part] = key
             found += part_faults(name, key, job, host, part)
             builder = producers.get(f"tonic-{host}")
-            if job["before"] != {builder}:
+            before = job["before"] - {"earlier"} if name == "check.yml" else job["before"]
+            if before != {builder}:
                 found.append(f"{name}: {key} waits for {sorted(job['before'])}, not only for {builder}")
             if job["job"]["runs-on"] != runners.get(host):
                 found.append(f"{name}: {key} is not tested on {runners.get(host)}")
@@ -266,6 +267,17 @@ def machine_faults(name, jobs, runners):
     if any(not set(tested.values()) <= job["before"] for job in jobs.values()
            if any("compare-digests.sh" in text(step) for step in job["steps"])):
         found.append(f"{name}: compare does not wait for every host")
+    return found
+
+
+def repeat_faults(jobs):
+    found = []
+    if [step.get("if") for step in jobs["earlier"]["steps"]] != ["${{ github.event_name == 'push' }}"]:
+        found.append("check.yml: a run that is no push may be taken for a repeat")
+    for key, job in jobs.items():
+        if key not in ("earlier", "faults") and \
+                (job.get("needs"), job.get("if")) != ("earlier", "${{ !needs.earlier.outputs.url }}"):
+            found.append(f"check.yml: {key} does not run exactly when no earlier run is green")
     return found
 
 
@@ -579,6 +591,11 @@ class Workflows(unittest.TestCase):
         def optional(documents, _):
             documents["stage2.yml"]["on"]["workflow_dispatch"]["inputs"]["clang-run-id"]["required"] = False
         self.reject("clang-run-id is not required", optional)
+
+    def test_repeats(self):
+        self.reject("may be taken for a repeat", lambda _, jobs: jobs["check.yml"]["earlier"]["steps"][0].pop("if"))
+        self.reject("pieces does not run exactly", lambda _, jobs: jobs["check.yml"]["pieces"].pop("if"))
+        self.reject("build does not run exactly", lambda _, jobs: jobs["check.yml"]["build"].pop("needs"))
 
     def test_pins(self):
         def step(**changes):

@@ -21,7 +21,29 @@ permissions:
   actions: read
 
 jobs:
+  # A push of a commit this workflow has passed before, on the branch it was landed from, tests nothing new. An answer that is
+  # missing or not understood is no earlier run, and everything runs.
+  earlier:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      url: ${{ steps.find.outputs.url }}
+    steps:
+      - name: Look for a green run of this commit
+        id: find
+        if: ${{ github.event_name == 'push' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          url=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/check.yml/runs?head_sha=$GITHUB_SHA&event=workflow_dispatch&status=success&per_page=1" \
+              --jq '.workflow_runs[] | select(.head_sha == env.GITHUB_SHA and .conclusion == "success") | .html_url') || exit 0
+          [ -n "$url" ] || exit 0
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "This commit is green in $url, which this run repeats: nothing is run again." | tee -a "$GITHUB_STEP_SUMMARY"
+
   scripts:
+    needs: earlier
+    if: ${{ !needs.earlier.outputs.url }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -45,6 +67,8 @@ jobs:
         run: tests/profile.sh
 
   build:
+    needs: earlier
+    if: ${{ !needs.earlier.outputs.url }}
     uses: ./.github/workflows/build.yml
     with:
       llvm: prebuilt
@@ -55,6 +79,8 @@ jobs:
     uses: ./.github/workflows/faults.yml
 
   pieces:
+    needs: earlier
+    if: ${{ !needs.earlier.outputs.url }}
     strategy:
       fail-fast: false
       matrix:
@@ -99,6 +125,8 @@ jobs:
         run: TONIC_EXECUTABLE="$PWD/build/stage1/out/tonic" ./update --check
 
   compiler:
+    needs: earlier
+    if: ${{ !needs.earlier.outputs.url }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     defaults:
