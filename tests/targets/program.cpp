@@ -1,3 +1,4 @@
+#include "registered.hpp"
 #include "shared.hpp"
 
 #include <algorithm>
@@ -71,6 +72,18 @@ int main() {
     }
     check(passed == 2, "exceptions through the library");
     check(library_thread_count() == 5, "destructors during unwinding in the library");
+
+#ifdef CAN_REGISTER_FRAMES
+    check(with_registered_copy([](int (*copy)(int (*)(int), int)) {
+        if (copy(library_fail_if_odd, 2) != 3) return false;
+        try {
+            copy(library_fail_if_odd, 1);
+        } catch (const LibraryError &error) {
+            return error.number == 1;
+        }
+        return false;
+    }), "exceptions of the library through a registered frame");
+#endif
 
     int frames = 0;
 #if defined(__arm__) && defined(__GLIBC__)

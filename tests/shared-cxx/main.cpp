@@ -1,3 +1,4 @@
+#include "../targets/registered.hpp"
 #include "boundary.h"
 
 #include <cstring>
@@ -66,6 +67,23 @@ static bool check(const char *name) {
         std::thread worker(register_cleanup, &count);
         worker.join();
         return count == 1;
+    } else if (is("registered")) {
+#ifdef CAN_REGISTER_FRAMES
+        return with_registered_copy([](int (*copy)(int (*)(int), int)) {
+            auto raise = [](int kind) {
+                raise_error(kind);
+                return 0;
+            };
+            try {
+                copy(raise, 1);
+            } catch (const std::runtime_error &error) {
+                return std::strcmp(error.what(), "standard") == 0;
+            }
+            return false;
+        });
+#else
+        return true;
+#endif
     } else if (is("locale")) {
         struct Punctuation : std::numpunct<char> {
             char do_decimal_point() const override { return '!'; }

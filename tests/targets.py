@@ -5,6 +5,7 @@ import concurrent.futures
 import fnmatch
 import hashlib
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -35,7 +36,7 @@ LIMITS = {
     "near-seek": "no seek past 4 GiB: qemu passes 32 bits of an n32 offset",
     "legacy-nan": "run without the flag of 2008 NaNs: qemu has no such 64-bit release 2 CPU",
 }
-OWN_LIBRARIES = {"libpart.so", "libpartxx.so", "libpartxxs.so", "libc++_shared.so"}
+OWN_LIBRARIES = {"libpart.so", "libpartxx.so", "libpartxxs.so", "libc++_shared.so", "libunwind.so.1"}
 SHARED_CXX = (HERE / "shared-cxx" / "option.txt").read_text().strip()
 
 
@@ -89,9 +90,25 @@ def is_static_musl(row):
     return row.family == "linux-musl"
 
 
+def shared_runtime(row):
+    # With glibc the unwinder is the system's libgcc_s.
+    return ["libc++_shared.so"] + ([] if row.family == "linux-gnu" else ["libunwind.so.1"])
+
+
+def check_shared_cxx(row, name, path, file):
+    wanted = {"program-cxx-shared": {"libpartxxs.so", *shared_runtime(row)}, "libpartxxs.so": set(shared_runtime(row)),
+              "libc++_shared.so": set(shared_runtime(row)[1:])}.get(name, set())
+    if wanted - set(file.needed):
+        raise Failed(f"{name}: does not need {sorted(wanted - set(file.needed))}")
+    if name in ("program-cxx-shared", "libpartxxs.so"):
+        found = re.findall(r"(?:libc\+\+|libc\+\+abi|libunwind)\.a\b", path.with_name(name + ".map").read_text(errors="replace"))
+        if found:
+            raise Failed(f"{name}: holds its own copy of {sorted(set(found))}")
+
+
 def build(row, directory, settings):
     tonic, environment = settings.tonic, settings.environment
-    for name in ("shared.h", "library.c", "program.c", "shared.hpp", "library.cpp", "program.cpp", "object.c", "object.cpp"):
+    for name in ("shared.h", "library.c", "program.c", "shared.hpp", "registered.hpp", "library.cpp", "program.cpp", "object.c", "object.cpp"):
         shutil.copyfile(PROGRAMS / name, directory / name)
     target = ["-target", row.name, "-O2"]
     expected = f"-DEXPECTED_LDBL_MANT_DIG={row.ldbl}"
@@ -121,11 +138,12 @@ def build(row, directory, settings):
                   "-o", name, "-lpthread", "-lm"], directory, environment)
             executables[name] = directory / name
     shared = [tonic, "c++", *target, "-std=c++17", SHARED_CXX]
-    must([*shared, "-fPIC", "-shared", "library.cpp", "-Wl,-soname,libpartxxs.so", "-o", "libpartxxs.so"], directory, environment)
-    must([*shared, expected, "program.cpp", "libpartxxs.so", "-o", "program-cxx-shared", "-lpthread", "-lm"], directory, environment)
-    runtime = must([tonic, "c++", *target, "-print-file-name=libc++_shared.so"], directory, environment)
-    shutil.copyfile(runtime.stdout.decode().strip(), directory / "libc++_shared.so")
-    for name in ("libpartxxs.so", "libc++_shared.so"):
+    must([*shared, "-fPIC", "-shared", "library.cpp", "-Wl,-soname,libpartxxs.so,-Map=libpartxxs.so.map", "-o", "libpartxxs.so"], directory, environment)
+    must([*shared, expected, "program.cpp", "libpartxxs.so", "-Wl,-Map=program-cxx-shared.map", "-o", "program-cxx-shared", "-lpthread", "-lm"], directory, environment)
+    for name in shared_runtime(row):
+        runtime = must([tonic, "c++", *target, f"-print-file-name={name}"], directory, environment)
+        shutil.copyfile(runtime.stdout.decode().strip(), directory / name)
+    for name in ("libpartxxs.so", *shared_runtime(row)):
         libraries[name] = directory / name
     executables["program-cxx-shared"] = directory / "program-cxx-shared"
     return executables, libraries
@@ -203,6 +221,7 @@ def check_elf(row, executables, libraries):
     for name, path in {**libraries, **executables}.items():
         file = elf_file.read(path)
         check_header(row, name, file)
+        check_shared_cxx(row, name, path, file)
         needed = {plain(entry, row) for entry in file.needed} - OWN_LIBRARIES
         if name.endswith("-static"):
             if file.interpreter or file.needed:
@@ -330,7 +349,9 @@ def run_qemu(row, directory, executables, settings):
             program.chmod(0o755)
         if not name.endswith("-static"):
             root = settings.sysroot(row)
-            command += ["-L", root, "-E", f"LD_LIBRARY_PATH={directory}"]
+            command += ["-L", root]
+            if not name.endswith("-shared"):
+                command += ["-E", f"LD_LIBRARY_PATH={directory}"]
         result = run([*command, program], directory, settings.environment, timeout=600)
         judge(row, name, result.returncode, result.stdout, result.stderr)
     return [LIMITS[limit] for limit in limits]

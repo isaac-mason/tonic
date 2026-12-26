@@ -176,7 +176,13 @@ shared-cxx-visibility | x86_64-linux | tests/shared-cxx.sh "$tonic" "$work/share
 shared-cxx-soname | x86_64-linux | tests/shared-cxx.sh "$tonic" "$work/shared" x86_64-linux-gnu | shared-cxx: x86_64-linux-gnu: wrong shared soname
 shared-cxx-install-name | aarch64-macos | tests/shared-cxx.sh "$tonic" "$work/shared" | shared-cxx: aarch64-macos: wrong shared install name
 shared-cxx-strong-names | aarch64-macos | tests/shared-cxx.sh "$tonic" "$work/shared" | aarch64-macos together output failed (
-shared-cxx-unwinder | x86_64-linux | tests/shared-cxx.sh "$tonic" "$work/shared" x86_64-linux-gnu | shared-cxx: x86_64-linux-gnu: wrong glibc unwinder
-shared-cxx-private | x86_64-linux | tests/shared-cxx.sh "$tonic" "$work/shared" x86_64-linux-gnu | shared-cxx: x86_64-linux-gnu: private exception runtime in libboundary.so
+shared-cxx-unwinder | x86_64-linux | tests/shared-cxx.sh "$tonic" "$work/shared" x86_64-linux-gnu | shared-cxx: x86_64-linux-gnu: libc++_shared.so holds an unwinder
+shared-cxx-private | x86_64-linux | tests/shared-cxx.sh "$tonic" "$work/shared" x86_64-linux-gnu | shared-cxx: x86_64-linux-gnu: libboundary.so holds its own copy of the runtime
 shared-cxx-path | x86_64-linux | tests/shared-cxx.sh "$tonic" "$work/shared" x86_64-linux-gnu | shared-cxx: x86_64-linux-gnu: libboundary.so does not look beside itself
 shared-cxx-static | x86_64-linux | tests/shared-cxx.sh "$tonic" "$work/shared" x86_64-linux-musl | shared-cxx: x86_64-linux-musl: -static was accepted
+shared-cxx-private-macos | aarch64-macos | tests/shared-cxx.sh "$tonic" "$work/shared" | shared-cxx: aarch64-macos: libboundary.dylib holds its own copy of the runtime
+shared-cxx-private-windows | x86_64-windows | tests/shared-cxx.sh "$tonic" "$work/shared" | shared-cxx: x86_64-windows-gnu: boundary.dll holds its own copy of the runtime
+shared-cxx-two-unwinders | x86_64-linux | tests/shared-cxx.sh "$tonic" "$work/shared" x86_64-linux-musl | shared-cxx: x86_64-linux-musl: libboundary.so holds its own copy of the runtime
+shared-cxx-unused | any | tests/driver-options.sh "$tonic" | driver-options: unused -shared-libstdc++
+shared-cxx-ignored | x86_64-linux | python3 -B tests/targets.py "$tonic" --work "$work/targets" --skip compare,symbols --filter riscv64-linux-musl | riscv64-linux-musl: failed: libpartxxs.so: does not need
+targets-shared-path | x86_64-linux | python3 -B tests/targets.py "$tonic" --work "$work/targets" --skip compare,symbols --filter riscv64-linux-musl | riscv64-linux-musl: failed: program-cxx-shared
