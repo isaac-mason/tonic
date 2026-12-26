@@ -6,11 +6,6 @@ on:
     branches:
       - main
   workflow_dispatch:
-    inputs:
-      put-back:
-        description: Also put back every fault of tests/faults/table.txt, on all six hosts
-        type: boolean
-        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
@@ -73,10 +68,6 @@ jobs:
     with:
       llvm: prebuilt
       pieces: true
-
-  faults:
-    if: ${{ inputs.put-back }}
-    uses: ./.github/workflows/faults.yml
 
   pieces:
     needs: earlier

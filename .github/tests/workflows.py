@@ -132,7 +132,7 @@ def unpinned(name, value):
 
 
 def faults(documents):
-    found = repeat_faults(documents["check.yml"]["jobs"])
+    found = repeat_faults(documents["check.yml"]["jobs"]) + sweep_faults(documents)
     for name, document in documents.items():
         for job in document.get("jobs", {}).values():
             earlier, keeps_going = set(), False
@@ -275,9 +275,25 @@ def repeat_faults(jobs):
     if [step.get("if") for step in jobs["earlier"]["steps"]] != ["${{ github.event_name == 'push' }}"]:
         found.append("check.yml: a run that is no push may be taken for a repeat")
     for key, job in jobs.items():
-        if key not in ("earlier", "faults") and \
+        if key != "earlier" and \
                 (job.get("needs"), job.get("if")) != ("earlier", "${{ !needs.earlier.outputs.url }}"):
             found.append(f"check.yml: {key} does not run exactly when no earlier run is green")
+    return found
+
+
+def sweep_faults(documents):
+    found = []
+    main = "github.ref == 'refs/heads/main'"
+    chosen = documents["faults.yml"]["jobs"]["host"]["with"]["chosen"]
+    if chosen != f"${{{{ inputs.host == matrix.host || inputs.host == 'all' && {main} }}}}":
+        found.append("faults.yml: every host may put its faults back outside main")
+    for key, start in (("hosts", ""), ("compare", "!cancelled() && ")):
+        if documents["targets.yml"]["jobs"][key].get("if") != f"${{{{ {start}inputs.all-hosts && {main} }}}}":
+            found.append(f"targets.yml: {key} may run outside main")
+    for name, asked in (("faults.yml", "inputs.host == 'all'"), ("targets.yml", "inputs.all-hosts")):
+        refusal = documents[name]["jobs"].get("only-main", {})
+        if refusal.get("if") != f"${{{{ {asked} && {main.replace('==', '!=')} }}}}" or "exit 1" not in text(refusal["steps"][-1]):
+            found.append(f"{name}: leaves out what was asked for and stays green")
     return found
 
 
@@ -526,9 +542,8 @@ class Workflows(unittest.TestCase):
 
     def test_inputs_of_a_caller(self):
         def name_it_alike(documents, _):
-            inputs = documents["check.yml"]["on"]["workflow_dispatch"]["inputs"]
-            inputs["faults"] = inputs.pop("put-back")
-        self.reject("check.yml: its input faults reaches faults.yml", name_it_alike)
+            documents["build.yml"]["on"]["workflow_call"]["inputs"].pop("llvm")
+        self.reject("stage1.yml: its input llvm reaches build.yml", name_it_alike)
 
     def test_keep_going(self):
         def edit(value):
@@ -596,6 +611,15 @@ class Workflows(unittest.TestCase):
         self.reject("may be taken for a repeat", lambda _, jobs: jobs["check.yml"]["earlier"]["steps"][0].pop("if"))
         self.reject("pieces does not run exactly", lambda _, jobs: jobs["check.yml"]["pieces"].pop("if"))
         self.reject("build does not run exactly", lambda _, jobs: jobs["check.yml"]["build"].pop("needs"))
+
+    def test_sweeps(self):
+        self.reject("every host may put its faults back outside main",
+                    lambda _, jobs: jobs["faults.yml"]["host"]["with"].update(chosen="${{ inputs.host == 'all' }}"))
+        self.reject("hosts may run outside main", lambda _, jobs: jobs["targets.yml"]["hosts"].pop("if"))
+        self.reject("compare may run outside main", lambda _, jobs: jobs["targets.yml"]["compare"].update({"if": "${{ !cancelled() }}"}))
+        for name in ("faults.yml", "targets.yml"):
+            self.reject(f"{name}: leaves out what was asked for", lambda _, jobs: jobs[name]["only-main"].update({"if": "false"}))
+            self.reject(f"{name}: leaves out what was asked for", lambda _, jobs: jobs[name]["only-main"]["steps"][-1].update(run="true"))
 
     def test_pins(self):
         def step(**changes):

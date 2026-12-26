@@ -8,7 +8,7 @@ on:
         type: string
         required: true
       all-hosts:
-        description: Also build every row on all six hosts and compare the bytes
+        description: Also build every row on all six hosts and compare the bytes, only on main, for a release
         type: boolean
         default: false
 
@@ -21,6 +21,15 @@ env:
   RUN_ID: ${{ inputs.run-id }}
 
 jobs:
+  only-main:
+    if: ${{ inputs.all-hosts && github.ref != 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "::error::The same bytes from all six hosts are for a release, on main: leave all-hosts off."
+          exit 1
+
   check:
     name: check (${{ matrix.shard }})
     strategy:
@@ -164,7 +173,7 @@ jobs:
 
   hosts:
     name: bytes (${{ matrix.host }}, ${{ matrix.shard }})
-    if: inputs.all-hosts
+    if: ${{ inputs.all-hosts && github.ref == 'refs/heads/main' }}
     strategy:
       fail-fast: false
       matrix:
@@ -213,7 +222,7 @@ jobs:
 
   compare:
     needs: hosts
-    if: ${{ !cancelled() && inputs.all-hosts }}
+    if: ${{ !cancelled() && inputs.all-hosts && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0

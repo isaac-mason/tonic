@@ -1,11 +1,10 @@
 name: faults
 
 on:
-  workflow_call:
   workflow_dispatch:
     inputs:
       host:
-        description: The only host whose rows of tests/faults/table.txt to run
+        description: The only host whose rows of tests/faults/table.txt to run; all of them only on main, for a release
         type: choice
         options:
           - all
@@ -26,6 +25,15 @@ permissions:
   actions: read
 
 jobs:
+  only-main:
+    if: ${{ inputs.host == 'all' && github.ref != 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "::error::Every fault on all six hosts is for a release, on main: choose one host, and the faults that the change can break."
+          exit 1
+
   host:
     name: ${{ matrix.host }}
     strategy:
@@ -45,5 +53,5 @@ jobs:
       builder: ${{ matrix.builder }}
       build-runner: ${{ matrix.build-runner }}
       target: ${{ matrix.target }}
-      chosen: ${{ !inputs.host || inputs.host == 'all' || inputs.host == matrix.host }}
-      faults: ${{ inputs.faults || '' }}
+      chosen: ${{ inputs.host == matrix.host || inputs.host == 'all' && github.ref == 'refs/heads/main' }}
+      faults: ${{ inputs.faults }}
