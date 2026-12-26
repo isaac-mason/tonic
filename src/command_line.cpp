@@ -342,10 +342,8 @@ CommandLine parseCommandLine(llvm::ArrayRef<const char *> arguments, bool clMode
     return line;
 }
 
-// Clang drops -static-libstdc++ without a word only when it links C++ and -nostdlib++ leaves nothing for it to do.
-std::string unusedSharedCxx(const CommandLine &line, const LinkOptions &link, bool linking) {
-    bool used = link.sharedCxx || (linking && line.cxxMode && !link.relocatable && link.defaultLibraries);
-    if (!line.sharedCxx || used || line.mayIgnoreSharedCxx || line.parsed.hasArg(options::OPT_Qunused_arguments)) {
+std::string unusedSharedCxx(const CommandLine &line, const LinkOptions &link) {
+    if (!line.sharedCxx || link.sharedCxx || line.mayIgnoreSharedCxx || line.parsed.hasArg(options::OPT_Qunused_arguments)) {
         return "";
     }
     return sharedCxxOption;
@@ -402,7 +400,7 @@ void silenceHandledOptions(CommandLine &line, const Target &target, bool linking
         line.silence({options::OPT_static_libstdcxx});
     }
     if (target.isWindows) {
-        line.silence({options::OPT_mthreads, options::OPT_coverage});
+        line.silence({options::OPT_shared_libgcc, options::OPT_mthreads, options::OPT_coverage});
     } else {
         line.silence({options::OPT_shared_libgcc, options::OPT_rdynamic, options::OPT_pthreads, options::OPT_static_openmp});
     }
@@ -709,6 +707,10 @@ static bool checkSharedCxx(const CommandLine &line, const Target &target, const 
         error = option + " cannot be used with -fsanitize=thread";
         return false;
     }
+    if (!sharedUnwinderFile(target).empty() && line.parsed.hasArg(options::OPT_static_libgcc)) {
+        error = option + " needs the shared unwinder for " + target.name + ", so it cannot be used with -static-libgcc";
+        return false;
+    }
     if (target.libc == Libc::Glibc && link.unwinder && link.unwindLink == UnwindLink::Archive) {
         error = option + " needs the system's libgcc_s.so.1 for " + target.name + ", so it cannot be used with -static-libgcc or libunwind";
         return false;
@@ -805,6 +807,9 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
         }
         scan.findsShared = true;
     }
+    link.sharedUnwinder = !sharedUnwinderFile(target).empty() && !link.relocatable &&
+                          (link.sharedCxx || (parsed.hasArg(options::OPT_shared_libgcc) &&
+                                              !parsed.hasArg(options::OPT_static_libgcc, options::OPT_static, options::OPT_static_pie)));
     if (!noLibraries && !link.relocatable && !chooseOpenMp(parsed, target, scan, error)) {
         return false;
     }
@@ -846,6 +851,7 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
     link.staticLink = !link.dynamic;
     if (link.staticLink) {
         link.unwindLink = UnwindLink::Archive;
+        link.sharedUnwinder = false;
     }
     link.staticMacro = parsed.hasArg(options::OPT_static);
     if (wantsStatic && link.libc && (target.libc == Libc::Glibc || isBsd(target) || (target.libc == Libc::Musl && interposes))) {

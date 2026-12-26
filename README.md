@@ -43,7 +43,8 @@ libc++. `-shared-libstdc++`, given to every link, makes them use one copy that s
     cp "$(tonic c++ -print-file-name=libunwind.so.1)" .    # musl and the BSDs only
 
 For Windows the two files are `libc++.dll` and `libunwind.dll`, for macOS the one is `libc++_shared.dylib`. This does not work
-with `-static` or `-fsanitize=thread`.
+with `-static` or `-fsanitize=thread`. A C program that is linked to such a library takes the same unwinder with
+`-shared-libgcc`.
 
 ## CMake
 

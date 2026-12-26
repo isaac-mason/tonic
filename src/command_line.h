@@ -48,6 +48,7 @@ struct LinkOptions {
     bool cxx = false;
     bool sharedCxx = false;
     bool unwinder = false;
+    bool sharedUnwinder = false;
     UnwindLink unwindLink = UnwindLink::Archive;
     bool staticLibgcc = false;
     bool staticOpenMp = false;
@@ -67,7 +68,7 @@ struct SystemHeaders {
 
 CommandLine parseCommandLine(llvm::ArrayRef<const char *> arguments, bool clMode, bool cxxMode);
 bool stopsBeforeLinking(const CommandLine &line);
-std::string unusedSharedCxx(const CommandLine &line, const LinkOptions &link, bool linking);
+std::string unusedSharedCxx(const CommandLine &line, const LinkOptions &link);
 bool hasCxxInput(const CommandLine &line);
 bool compilesCxx(const CommandLine &line);
 void silenceHandledOptions(CommandLine &line, const Target &target, bool linking);

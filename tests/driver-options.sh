@@ -317,6 +317,7 @@ for arguments in '-c helper.c' 'helper.c' '-r helper.c'; do
     # shellcheck disable=SC2086
     refuses "unused $option $arguments" "argument unused during compilation: '$option'" cc -target aarch64-linux-musl -Werror $arguments "$option" -o helper.o
 done
+refuses "unused $option -nostdlib++" "argument unused during compilation: '$option'" c++ -target aarch64-linux-musl -Werror -nostdlib++ "$option" -x c helper.c -o helper.o
 runs "unused $option allowed" cc -target aarch64-linux-musl -Werror -Qunused-arguments -c helper.c "$option" -o helper.o
 runs "unused $option in a region" cc -target aarch64-linux-musl -Werror --start-no-unused-arguments "$option" --end-no-unused-arguments -c helper.c -o helper.o
 runs 'unused options allowed' cc -target x86_64-linux-gnu -Werror -Qunused-arguments -c helper.c -Llib -lm -o helper.o

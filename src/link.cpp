@@ -198,7 +198,10 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
     }
 
     auto resolveRuntime = [&](const std::string &name, std::string &path) {
-        return resolve(options.sharedCxx && name == "libc++abi.a" ? sharedCxxLinkFile(target) : name, path);
+        if (options.sharedCxx && name == "libc++abi.a") {
+            return resolve(sharedCxxLinkFile(target), path);
+        }
+        return resolve(options.sharedUnwinder && name == "libunwind.a" ? sharedUnwinderLinkFile(target) : name, path);
     };
     RuntimeLink runtimes;
     if (!linkRuntimes(request.runtimePlan, target, arguments, resolveRuntime, runtimes)) {
@@ -227,12 +230,6 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
             trailing.push_back("-Bdynamic");
         }
         addLibrary(piece);
-        if (target.flavor != LinkerFlavor::Coff) {
-            trailing.insert(trailing.end(), {"-rpath", target.isDarwin ? "@loader_path" : "$ORIGIN"});
-        }
-        if (isBsd(target)) {
-            trailing.insert(trailing.end(), {"-z", "origin"});
-        }
     } else if (cxx && target.libc != Libc::None) {
         for (const char *name : {"libc++abi.a", "libc++.a"}) {
             std::string piece;
@@ -242,13 +239,19 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
             addLibrary(piece);
         }
     }
+    if ((options.sharedCxx || (options.sharedUnwinder && options.unwinder)) && target.flavor != LinkerFlavor::Coff) {
+        trailing.insert(trailing.end(), {"-rpath", target.isDarwin ? "@loader_path" : "$ORIGIN"});
+        if (isBsd(target)) {
+            trailing.insert(trailing.end(), {"-z", "origin"});
+        }
+    }
     if (options.unwinder && target.libc != Libc::None && target.libc != Libc::Darwin) {
         std::string piece;
-        std::string archive = options.sharedCxx ? sharedUnwinderLinkFile(target) : "libunwind.a";
+        std::string archive = options.sharedUnwinder ? sharedUnwinderLinkFile(target) : "libunwind.a";
         if (!resolve(options.unwindLink == UnwindLink::Archive ? archive : std::string("libgcc_s.so"), piece)) {
             return 1;
         }
-        if (options.unwindLink != UnwindLink::Archive) {
+        if (options.unwindLink != UnwindLink::Archive || (options.sharedUnwinder && target.flavor == LinkerFlavor::Elf)) {
             trailing.push_back("-Bdynamic");
         }
         if (options.unwindLink == UnwindLink::AsNeeded) {

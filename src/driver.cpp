@@ -673,7 +673,7 @@ int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<st
         return 1;
     }
 
-    if (std::string option = unusedSharedCxx(line, linkOptions, linking); !option.empty()) {
+    if (std::string option = unusedSharedCxx(line, linkOptions); !option.empty()) {
         diagnostics.Report(diag::warn_drv_unused_argument) << option;
     }
 
