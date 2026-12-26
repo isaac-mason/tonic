@@ -1,7 +1,7 @@
 diff --git a/src/command_line.cpp b/src/command_line.cpp
 --- a/src/command_line.cpp
 +++ b/src/command_line.cpp
-@@ -799,5 +799,5 @@
+@@ -801,5 +801,5 @@
          scan.findsShared = scan.findsShared || scan.unwindShared;
      }
 -    link.sharedCxx = line.sharedCxx && link.cxx && !link.relocatable;

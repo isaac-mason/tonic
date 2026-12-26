@@ -26,3 +26,5 @@ API std::error_code library_code();
 API std::ostream *stream();
 API void register_cleanup(int *count);
 API std::locale current_locale();
+extern "C" API void raise_for_c();
+extern "C" API int catch_for_c(void (*function)());

@@ -4,7 +4,7 @@ diff --git a/src/driver.cpp b/src/driver.cpp
 @@ -674,8 +674,4 @@
      }
  
--    if (std::string option = unusedSharedCxx(line, linkOptions, linking); !option.empty()) {
+-    if (std::string option = unusedSharedCxx(line, linkOptions); !option.empty()) {
 -        diagnostics.Report(diag::warn_drv_unused_argument) << option;
 -    }
 -

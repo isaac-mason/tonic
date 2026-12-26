@@ -1,10 +1,10 @@
 diff --git a/src/link.cpp b/src/link.cpp
 --- a/src/link.cpp
 +++ b/src/link.cpp
-@@ -243,5 +243,5 @@
+@@ -246,5 +246,5 @@
          }
      }
 -    if (options.unwinder && target.libc != Libc::None && target.libc != Libc::Darwin) {
 +    if (options.unwinder && options.unwindLink != UnwindLink::Shared && target.libc != Libc::None && target.libc != Libc::Darwin) {
          std::string piece;
-         std::string archive = options.sharedCxx ? sharedUnwinderLinkFile(target) : "libunwind.a";
+         std::string archive = options.sharedUnwinder ? sharedUnwinderLinkFile(target) : "libunwind.a";

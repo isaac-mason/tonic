@@ -53,3 +53,14 @@ void register_cleanup(int *count) {
 }
 
 std::locale current_locale() { return std::locale(); }
+
+void raise_for_c() { raise_error(1); }
+
+int catch_for_c(void (*function)()) {
+    try {
+        function();
+    } catch (const std::runtime_error &) {
+        return 1;
+    }
+    return 0;
+}

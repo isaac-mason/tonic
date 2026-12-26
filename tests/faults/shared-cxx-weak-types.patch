@@ -1,0 +1,13 @@
+diff --git a/src/strong_symbols.cpp b/src/strong_symbols.cpp
+--- a/src/strong_symbols.cpp
++++ b/src/strong_symbols.cpp
+@@ -79,4 +79,9 @@
+                 return false;
+             }
++            if (name->starts_with("__ZTISt") && (entry.n_type & MachO::N_TYPE) == MachO::N_SECT) {
++                size_t at = symbol.getRawDataRefImpl().p - reinterpret_cast<uintptr_t>(contents.data()) + offsetof(MachO::nlist_64, n_desc);
++                support::endian::write16le((*output)->getBufferStart() + at, entry.n_desc | MachO::N_WEAK_DEF);
++                continue;
++            }
+             if (!isExportedWeak(entry) || none_of(patterns, [&](const GlobPattern &pattern) { return pattern.match(*name); }) ||
+                 !strong.insert(*name).second)

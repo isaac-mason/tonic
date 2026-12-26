@@ -36,6 +36,8 @@ LIMITS = {
     "near-seek": "no seek past 4 GiB: qemu passes 32 bits of an n32 offset",
     "legacy-nan": "run without the flag of 2008 NaNs: qemu has no such 64-bit release 2 CPU",
 }
+# registered.hpp knows how a frame is laid out on x86_64, aarch64 and riscv.
+REGISTERED_FRAMES = ("62", "183", "243")
 OWN_LIBRARIES = {"libpart.so", "libpartxx.so", "libpartxxs.so", "libc++_shared.so", "libunwind.so.1"}
 SHARED_CXX = (HERE / "shared-cxx" / "option.txt").read_text().strip()
 
@@ -222,7 +224,7 @@ def check_elf(row, executables, libraries):
         file = elf_file.read(path)
         check_header(row, name, file)
         check_shared_cxx(row, name, path, file)
-        needed = {plain(entry, row) for entry in file.needed} - OWN_LIBRARIES
+        needed = {plain(entry, row) for entry in file.needed if entry not in OWN_LIBRARIES}
         if name.endswith("-static"):
             if file.interpreter or file.needed:
                 raise Failed(f"{name}: a static program needs {file.interpreter or file.needed}")
@@ -307,7 +309,8 @@ def check_symbols(row, executables, libraries, root):
 
 def expected_output(row, name):
     if "-cxx" in name:
-        return (PROGRAMS / "program-cxx.txt").read_bytes()
+        text = (PROGRAMS / "program-cxx.txt").read_bytes()
+        return text if row.machine in REGISTERED_FRAMES else text.replace(b"registered=caught", b"registered=skipped")
     # OpenBSD runs no destructor function of a program that has threads, not even one its own compiler built.
     return (PROGRAMS / ("program-openbsd.txt" if row.family == "openbsd" else "program.txt")).read_bytes()
 
@@ -420,6 +423,8 @@ def not_run(row, note):
 def one_row(row, settings):
     try:
         directory, executables, digests, note = measure(row, settings)
+        if "program-cxx" in executables and row.machine not in REGISTERED_FRAMES:
+            note = ", ".join([*filter(None, [note]), "no registered frame"])
         if settings.bytes_only:
             return "bytes recorded", digests, None
         group = group_of(row)

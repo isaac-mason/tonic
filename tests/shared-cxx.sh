@@ -15,7 +15,7 @@ source=$here/shared-cxx
 shift 2
 if [ "$#" -eq 0 ]; then
     case $host_os in
-    linux) set -- "$host_arch-linux-gnu" "$host_arch-linux-gnu.2.17" "$host_arch-linux-musl" ;;
+    linux) set -- "$host_arch-linux-gnu" "$host_arch-linux-gnu.2.17" "$host_arch-linux-musl" "$host_arch-freebsd" ;;
     windows) set -- "$host_arch-windows-gnu" ;;
     macos) set -- "$host_arch-macos" ;;
     esac
@@ -47,7 +47,9 @@ refuse() {
 
 members() {
     path=$("$tonic" c++ -target "$target" "-print-file-name=$1" | tr -d '\r')
-    "$tonic" ar t "$path" | tr -d '\r' | sort -u
+    "$tonic" ar t "$path" > listing || fail "$1 cannot be listed"
+    [ -s listing ] || fail "$1 has no members"
+    tr -d '\r' < listing
 }
 
 # Every copy of the runtime comes from an archive. The map of the link names it, but on Windows it names only the members.
@@ -56,11 +58,15 @@ one_copy() {
     case $target in
     *windows*)
         members libmingw32.a > system-members
-        for archive in libc++.a libc++abi.a libunwind.a; do members "$archive"; done | sort -u | comm -23 - system-members > members
-        [ -s members ] || fail "the archives of the runtime have no members"
+        : > runtime-members
+        members libc++.a >> runtime-members
+        members libc++abi.a >> runtime-members
+        members libunwind.a >> runtime-members
+        sort -u system-members > system
+        sort -u runtime-members | comm -23 - system > runtime
         grep -oE '[^ /\\]+\.o:\(' "$1.map" | sed 's/:($//' | sort -u > linked
-        grep -Fx dllcrt2.o linked > /dev/null || grep -Fx crt2.o linked > /dev/null || fail "the map of $1 names no objects"
-        copies=$(comm -12 members linked)
+        grep -E '^(dll)?crt2\.o$' linked > /dev/null || fail "the map of $1 names no objects"
+        copies=$(comm -12 runtime linked)
         ;;
     *) copies=$(grep -oE '(libc\+\+|libc\+\+abi|libunwind)\.a' "$1.map" | sort -u) ;;
     esac
@@ -68,6 +74,26 @@ one_copy() {
         echo "$copies" >&2
         fail "$1 holds its own copy of the runtime"
     fi
+}
+
+map() {
+    case $target in
+    *macos*) echo "-Wl,-map,$1.map" ;;
+    *) echo "-Wl,-Map=$1.map" ;;
+    esac
+}
+
+# A C program with cleanups or a backtrace uses the unwinder too, and so do the sanitizers.
+link_others() {
+    beside=
+    case $target in *macos*) beside=-Wl,-rpath,@loader_path ;; esac
+    "$tonic" cc -target "$target" -shared-libgcc -fexceptions -O2 "$source/main.c" "$1" ${beside:+"$beside"} "$(map "c$extension")" -o "c$extension"
+    one_copy "c$extension"
+    case $target in
+    *bsd*) return ;;
+    esac
+    link -fsanitize=undefined "$source/main.cpp" "$1" "$(map "sanitized$extension")" -o "sanitized$extension"
+    one_copy "sanitized$extension"
 }
 
 check_elf() {
@@ -90,9 +116,16 @@ check_elf() {
     fi
     grep -E ' DEFAULT +[0-9]+ __cxa_throw$' exports || fail "hidden exception interface"
     grep -F "$unwinder" dynamic || fail "wrong unwinder"
-    link -fPIC -shared -DBUILD_LIBRARY "$source/library.cpp" -Wl,-soname,libboundary.so,-Map=libboundary.so.map -o libboundary.so
-    link "$source/main.cpp" ./libboundary.so -Wl,-Map=program.map -o program
-    for file in libboundary.so program; do
+    link -fPIC -shared -DBUILD_LIBRARY "$source/library.cpp" -Wl,-soname,libboundary.so "$(map libboundary.so)" -o libboundary.so
+    link "$source/main.cpp" ./libboundary.so "$(map program)" -o program
+    link_others ./libboundary.so
+    readelf -d c > needs
+    grep -F "$unwinder" needs > /dev/null || fail "a C program does not need the shared unwinder"
+    grep -F '[libc++_shared.so]' needs > /dev/null && fail "a C program needs libc++_shared.so"
+    images="libboundary.so program"
+    if [ -f sanitized ]; then images="$images sanitized"; fi
+    link_others ./libboundary.so -Wl,-Map=c .map sanitized
+    for file in $images; do
         one_copy "$file"
         readelf -Ws "$file" > symbols
         if grep -E ' [0-9]+ __cxa_(throw|begin_catch)$' symbols; then
@@ -107,33 +140,37 @@ check_elf() {
     refuse -fsanitize=thread "cannot be used with -fsanitize=thread"
     case $target in
     *gnu*) refuse -static-libgcc "needs the system's libgcc_s.so.1" ;;
+    *) refuse -static-libgcc "needs the shared unwinder" ;;
     esac
 }
 
 check_macho() {
     copy_library libc++_shared.dylib
     if [ "$host_os" = macos ]; then
-        nm -gU libc++_shared.dylib > exports
-        otool -D libc++_shared.dylib > install-name
+        nm=nm
+        name() { otool -D "$1"; }
+        needs() { otool -L "$1"; }
     else
         PATH=$PATH:/usr/lib/llvm-18/bin
-        llvm-nm -gU libc++_shared.dylib > exports
-        llvm-objdump --macho --dylib-id libc++_shared.dylib > install-name
+        nm=llvm-nm
+        name() { llvm-objdump --macho --dylib-id "$1"; }
+        needs() { llvm-objdump --macho --dylibs-used "$1"; }
     fi
+    $nm -gU libc++_shared.dylib > exports
+    name libc++_shared.dylib > install-name
     grep -Fx '@rpath/libc++_shared.dylib' install-name || fail "wrong shared install name"
-    link -shared -DBUILD_LIBRARY "$source/library.cpp" -Wl,-install_name,@rpath/libboundary.dylib,-map,libboundary.dylib.map -o libboundary.dylib
-    link "$source/main.cpp" ./libboundary.dylib -Wl,-map,program.map -o program
-    one_copy libboundary.dylib
-    one_copy program
-    if [ "$host_os" = macos ]; then
-        for file in libboundary.dylib program; do
-            otool -L "$file" > needs
-            grep -F '@rpath/libc++_shared.dylib' needs > /dev/null || fail "$file does not need libc++_shared.dylib"
-            if nm "$file" | grep -E ' [Tt] ___cxa_(throw|begin_catch)$'; then
-                fail "private exception runtime in $file"
-            fi
-        done
-    fi
+    link -shared -DBUILD_LIBRARY "$source/library.cpp" -Wl,-install_name,@rpath/libboundary.dylib "$(map libboundary.dylib)" -o libboundary.dylib
+    link "$source/main.cpp" ./libboundary.dylib "$(map program)" -o program
+    link_others ./libboundary.dylib
+    for file in libboundary.dylib program sanitized; do
+        one_copy "$file"
+        needs "$file" > needs
+        grep -F '@rpath/libc++_shared.dylib' needs > /dev/null || fail "$file does not need libc++_shared.dylib"
+        $nm "$file" > symbols
+        if grep -E ' [Tt] ___cxa_(throw|begin_catch)$' symbols; then
+            fail "private exception runtime in $file"
+        fi
+    done
 }
 
 check_coff() {
@@ -143,9 +180,12 @@ check_coff() {
     llvm-readobj --coff-exports libc++.dll libunwind.dll > exports
     llvm-readobj --coff-imports libc++.dll > needs
     grep 'Name: libunwind.dll' needs > /dev/null || fail "libc++.dll does not need libunwind.dll"
-    link -shared -DBUILD_LIBRARY "$source/library.cpp" -Wl,--out-implib,libboundary.dll.a,-Map=boundary.dll.map -o boundary.dll
-    link "$source/main.cpp" ./libboundary.dll.a -Wl,-Map=program.exe.map -o program.exe
-    for file in boundary.dll program.exe; do
+    link -shared -DBUILD_LIBRARY "$source/library.cpp" -Wl,--out-implib,libboundary.dll.a "$(map boundary.dll)" -o boundary.dll
+    link "$source/main.cpp" ./libboundary.dll.a "$(map program.exe)" -o program.exe
+    link_others ./libboundary.dll.a
+    llvm-readobj --coff-imports c.exe > needs
+    grep 'Name: libunwind.dll' needs > /dev/null || fail "a C program does not need libunwind.dll"
+    for file in boundary.dll program.exe sanitized.exe; do
         one_copy "$file"
         llvm-readobj --coff-imports "$file" > needs
         grep 'Name: libc++.dll' needs > /dev/null || fail "$file does not need libc++.dll"
@@ -154,10 +194,16 @@ check_coff() {
 
 run_cases() {
     failed=0
-    for form in together program; do
+    actual=$("./c$extension" | tr -d '\r') || true
+    echo "$target $actual"
+    if [ "$actual" != "c ok" ]; then failed=1; fi
+    for form in together program sanitized; do
         for name in derived standard number text reverse type cast rethrow current uncaught category output thread tls registered locale; do
             expected="$name ok"
-            if [ "$name" = output ]; then expected="library 2a $expected"; fi
+            case $name-$target in
+            output-*) expected="library 2a $expected" ;;
+            registered-*macos* | registered-*windows*) expected="registered skipped" ;;
+            esac
             status=0
             "./$form$extension" "$name" > result 2>&1 || status=$?
             actual=$(tr -d '\r' < result)

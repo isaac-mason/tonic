@@ -83,6 +83,9 @@ int main() {
         }
         return false;
     }), "exceptions of the library through a registered frame");
+    const char *registered = "caught";
+#else
+    const char *registered = "skipped";
 #endif
 
     int frames = 0;
@@ -123,7 +126,7 @@ int main() {
     std::snprintf(text, sizeof text, "%.4Lf", root);
     check(std::string(text) == "2.0000", "long double in C++");
 
-    std::printf("cxx caught=%d through=%d threads=%d sum=%d root=%s\n", caught, passed, thrown,
+    std::printf("cxx caught=%d through=%d registered=%s threads=%d sum=%d root=%s\n", caught, passed, registered, thrown,
                 std::accumulate(sums.begin(), sums.end(), 0), text);
     return faults != 0;
 }

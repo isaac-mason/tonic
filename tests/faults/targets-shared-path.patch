@@ -1,10 +1,10 @@
 diff --git a/src/link.cpp b/src/link.cpp
 --- a/src/link.cpp
 +++ b/src/link.cpp
-@@ -229,5 +229,5 @@
-         addLibrary(piece);
-         if (target.flavor != LinkerFlavor::Coff) {
--            trailing.insert(trailing.end(), {"-rpath", target.isDarwin ? "@loader_path" : "$ORIGIN"});
-+            trailing.insert(trailing.end(), {"-rpath", target.isDarwin ? "@loader_path" : "/usr/lib"});
-         }
+@@ -241,5 +241,5 @@
+     }
+     if ((options.sharedCxx || (options.sharedUnwinder && options.unwinder)) && target.flavor != LinkerFlavor::Coff) {
+-        trailing.insert(trailing.end(), {"-rpath", target.isDarwin ? "@loader_path" : "$ORIGIN"});
++        trailing.insert(trailing.end(), {"-rpath", target.isDarwin ? "@loader_path" : "/usr/lib"});
          if (isBsd(target)) {
+             trailing.insert(trailing.end(), {"-z", "origin"});

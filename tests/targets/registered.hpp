@@ -20,7 +20,7 @@ extern "C" const void *_Unwind_Find_FDE(const void *address, FrameBases *bases);
 extern "C" void __register_frame(const void *frame);
 extern "C" void __deregister_frame(const void *frame);
 
-__attribute__((noinline)) inline int call_through(int (*function)(int), int value) {
+__attribute__((noinline, no_sanitize("undefined"))) inline int call_through(int (*function)(int), int value) {
     return function(value) + 1;
 }
 

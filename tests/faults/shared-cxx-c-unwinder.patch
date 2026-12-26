@@ -1,0 +1,10 @@
+diff --git a/src/command_line.cpp b/src/command_line.cpp
+--- a/src/command_line.cpp
++++ b/src/command_line.cpp
+@@ -809,5 +809,5 @@
+     }
+     link.sharedUnwinder = !sharedUnwinderFile(target).empty() && !link.relocatable &&
+-                          (link.sharedCxx || (parsed.hasArg(options::OPT_shared_libgcc) &&
++                          (link.sharedCxx || (false &&
+                                               !parsed.hasArg(options::OPT_static_libgcc, options::OPT_static, options::OPT_static_pie)));
+     if (!noLibraries && !link.relocatable && !chooseOpenMp(parsed, target, scan, error)) {

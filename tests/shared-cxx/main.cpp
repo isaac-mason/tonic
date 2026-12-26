@@ -81,8 +81,6 @@ static bool check(const char *name) {
             }
             return false;
         });
-#else
-        return true;
 #endif
     } else if (is("locale")) {
         struct Punctuation : std::numpunct<char> {
@@ -98,6 +96,12 @@ static bool check(const char *name) {
 }
 
 int main(int argc, char **argv) {
+#ifndef CAN_REGISTER_FRAMES
+    if (argc == 2 && std::strcmp(argv[1], "registered") == 0) {
+        std::cout << "registered skipped\n";
+        return 0;
+    }
+#endif
     if (argc != 2 || !check(argv[1])) return 1;
     std::cout << argv[1] << " ok\n";
 }

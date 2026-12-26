@@ -1,0 +1,10 @@
+diff --git a/src/link.cpp b/src/link.cpp
+--- a/src/link.cpp
++++ b/src/link.cpp
+@@ -202,5 +202,5 @@
+             return resolve(sharedCxxLinkFile(target), path);
+         }
+-        return resolve(options.sharedUnwinder && name == "libunwind.a" ? sharedUnwinderLinkFile(target) : name, path);
++        return resolve(false ? sharedUnwinderLinkFile(target) : name, path);
+     };
+     RuntimeLink runtimes;

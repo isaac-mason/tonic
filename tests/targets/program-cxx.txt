@@ -1,5 +1,5 @@
 library object constructed
 program object constructed
-cxx caught=3 through=2 threads=4 sum=3996 root=2.0000
+cxx caught=3 through=2 registered=caught threads=4 sum=3996 root=2.0000
 program object destroyed
 library object destroyed

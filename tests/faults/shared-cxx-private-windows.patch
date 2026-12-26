@@ -1,7 +1,7 @@
 diff --git a/src/link.cpp b/src/link.cpp
 --- a/src/link.cpp
 +++ b/src/link.cpp
-@@ -221,4 +221,8 @@
+@@ -224,4 +224,8 @@
      if (options.sharedCxx) {
          std::string piece;
 +        if (!resolve("libc++.a", piece)) {
