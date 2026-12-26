@@ -197,11 +197,16 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
         return 1;
     }
 
+    bool looksBeside = options.sharedCxx || (options.sharedUnwinder && options.unwinder);
     auto resolveRuntime = [&](const std::string &name, std::string &path) {
         if (options.sharedCxx && name == "libc++abi.a") {
             return resolve(sharedCxxLinkFile(target), path);
         }
-        return resolve(options.sharedUnwinder && name == "libunwind.a" ? sharedUnwinderLinkFile(target) : name, path);
+        if (options.sharedUnwinder && name == "libunwind.a") {
+            looksBeside = true;
+            return resolve(sharedUnwinderLinkFile(target), path);
+        }
+        return resolve(name, path);
     };
     RuntimeLink runtimes;
     if (!linkRuntimes(request.runtimePlan, target, arguments, resolveRuntime, runtimes)) {
@@ -239,7 +244,7 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
             addLibrary(piece);
         }
     }
-    if ((options.sharedCxx || (options.sharedUnwinder && options.unwinder)) && target.flavor != LinkerFlavor::Coff) {
+    if (looksBeside && target.flavor != LinkerFlavor::Coff) {
         trailing.insert(trailing.end(), {"-rpath", target.isDarwin ? "@loader_path" : "$ORIGIN"});
         if (isBsd(target)) {
             trailing.insert(trailing.end(), {"-z", "origin"});
