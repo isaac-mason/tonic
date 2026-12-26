@@ -11,18 +11,14 @@ targets=${TONIC_TSAN_TARGETS:-"x86_64-linux-musl aarch64-linux-musl x86_64-linux
 report="ThreadSanitizer: data race"
 out_of_memory="ThreadSanitizer: out of memory: allocator is trying to allocate"
 emulated="ThreadSanitizer: .*memory layout"
-cache_base=${TONIC_GLOBAL_CACHE_DIR:-$output/tonic-cache}
+export TONIC_GLOBAL_CACHE_DIR=${TONIC_GLOBAL_CACHE_DIR:-$output/tonic-cache}
 
 place_runtime() {
-    found=
-    for path in "$cache"/o/*/"$1"; do
-        if [ -f "$path" ]; then
-            found=$path
-            break
-        fi
-    done
-    if [ -z "$found" ]; then
-        echo "tsan: no cached $1 under $cache/o" >&2
+    found=$(tr -d '\r' < "$output/tsan-c-$target.pieces" | while read -r _ _ directory _; do
+        if [ -f "$directory/$1" ]; then echo "$directory/$1"; fi
+    done | sort -u)
+    if [ ! -f "$found" ]; then
+        echo "tsan: $target linked no $1: $found" >&2
         exit 1
     fi
     rm -f "$output/$1"
@@ -106,14 +102,15 @@ passed=
 cd "$here/programs"
 failed=0
 for target in $targets; do
-    cache=$cache_base/$target
-    mkdir -p "$cache"
-    export TONIC_GLOBAL_CACHE_DIR=$cache
     search_path=
     case $target in
     *-macos*) search_path=-fno-rtlib-add-rpath ;;
     esac
-    "$tonic" cc -target "$target" -O0 -g -fsanitize=thread $search_path tsan.c -o "$output/tsan-c-$target"
+    TONIC_CACHE_TRACE=1 "$tonic" cc -target "$target" -O0 -g -fsanitize=thread $search_path tsan.c -o "$output/tsan-c-$target" \
+        2> "$output/tsan-c-$target.pieces" || {
+        cat "$output/tsan-c-$target.pieces" >&2
+        exit 1
+    }
     case $target in
     *-macos*)
         place_runtime libclang_rt.tsan_osx_dynamic.dylib

@@ -156,7 +156,11 @@ run_program() {
     echo "cache-all: run $_rp_label ($_rp_target): $_rp_output"
 }
 
-export TONIC_GLOBAL_CACHE_DIR=$scratch/cache-all
+export TONIC_GLOBAL_CACHE_DIR=${TONIC_COLD_CACHE_DIR:-$scratch/cache-all}
+if [ -e "$TONIC_GLOBAL_CACHE_DIR" ]; then
+    echo "cache-all: the cold cache $TONIC_GLOBAL_CACHE_DIR is already there" >&2
+    exit 1
+fi
 export TONIC_CACHE_TRACE=1
 run_links cold
 

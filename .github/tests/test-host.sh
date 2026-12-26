@@ -11,7 +11,7 @@ mkdir -p "$stub/.github/scripts" "$stub/tests/bar" "$stub/tests/real" "$stub/tes
 stub=$(cd "$stub" && pwd)
 cp "$repo/.github/scripts/test-host.sh" "$stub/.github/scripts/test-host.sh"
 chmod +x "$stub/.github/scripts/test-host.sh"
-cp "$repo/tests/host.sh" "$stub/tests/host.sh"
+cp "$repo/tests/host.sh" "$repo/tests/rows.sh" "$stub/tests/"
 : > "$stub/tonic"
 chmod +x "$stub/tonic"
 printf 'archive\n' > "$stub/archive.tar"
@@ -125,7 +125,7 @@ EOF
 
 write_stub tests/cache-all.sh <<'EOF'
 echo "cache-all $*" >> "$TEST_LOG"
-[ "$TONIC_LLVM_SOURCE" = none ] && [ "$2" = "$(dirname "$1")/lib" ] || exit 1
+[ "$TONIC_LLVM_SOURCE" = none ] && [ ! -e "$TONIC_COLD_CACHE_DIR" ] && [ "$2" = "$(dirname "$1")/lib" ] || exit 1
 echo cache-all-output
 [ "${PHASE_FAIL:-}" != cache-all ] || exit 1
 EOF
@@ -442,7 +442,7 @@ for phase in install version plugin update frontend cmake-ar build-systems cache
     echo "ok: failing $phase fixture stops after $phase"
 done
 
-stage1_run=$(sequence_for aarch64-macos 0 0 "" | sed 's/^install version plugin //; s/ rc / rc cache-all pieces upstream-driver /')
+stage1_run=$(sequence_for aarch64-macos 0 0 "" | sed 's/^install version plugin /cache-all /; s/ rc / rc pieces upstream-driver /')
 start_case aarch64-macos "" 0 0 ""
 export TONIC_STAGE=stage1 TONIC_KEEP_GOING=1
 status=0
@@ -547,7 +547,7 @@ execute_case > /dev/null 2> "$CASE_DIR/err" || status=$?
 expect_eq "$status" 1 "failing cache-all in features"
 expect_eq "$(cat "$CASE_DIR/results/failure-stage")" cache-all "cache-all failure stage"
 expect_eq "$(cat "$CASE_DIR/results/cache-all.txt")" cache-all-output "failed cache-all output"
-check_durations "$CASE_DIR/results/durations.json" "install version frontend build-systems determinism cache-all asan tsan runtimes real"
+check_durations "$CASE_DIR/results/durations.json" "install version cache-all frontend build-systems determinism asan tsan runtimes real"
 start_case x86_64-linux "" 0 1 123
 export TONIC_PART=tests
 status=0

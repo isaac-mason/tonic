@@ -10,18 +10,14 @@ output=$(cd "$output" && pwd)
 targets=${TONIC_ASAN_TARGETS:-"x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linux-gnu x86_64-linux-gnu.2.28 aarch64-linux-gnu.2.38 x86_64-macos aarch64-macos x86_64-windows-gnu aarch64-windows-gnu"}
 report="AddressSanitizer: heap-use-after-free"
 mismatch="AddressSanitizer: alloc-dealloc-mismatch (operator new vs free)"
-cache_base=${TONIC_GLOBAL_CACHE_DIR:-$output/tonic-cache}
+export TONIC_GLOBAL_CACHE_DIR=${TONIC_GLOBAL_CACHE_DIR:-$output/tonic-cache}
 
 place_runtime() {
-    found=
-    for path in "$cache"/o/*/"$1"; do
-        if [ -f "$path" ]; then
-            found=$path
-            break
-        fi
-    done
-    if [ -z "$found" ]; then
-        echo "asan: no cached $1 under $cache/o" >&2
+    found=$(tr -d '\r' < "$output/asan-c-$target.pieces" | while read -r _ _ directory _; do
+        if [ -f "$directory/$1" ]; then echo "$directory/$1"; fi
+    done | sort -u)
+    if [ ! -f "$found" ]; then
+        echo "asan: $target linked no $1: $found" >&2
         exit 1
     fi
     rm -f "$output/$1"
@@ -110,14 +106,15 @@ for target in $targets; do
         extension=.exe
         ;;
     esac
-    cache=$cache_base/$target
-    mkdir -p "$cache"
-    export TONIC_GLOBAL_CACHE_DIR=$cache
     search_path=
     case $target in
     *-macos*) search_path=-fno-rtlib-add-rpath ;;
     esac
-    "$tonic" cc -target "$target" -O0 -g -fsanitize=address $search_path asan.c -o "$output/asan-c-$target$extension"
+    TONIC_CACHE_TRACE=1 "$tonic" cc -target "$target" -O0 -g -fsanitize=address $search_path asan.c -o "$output/asan-c-$target$extension" \
+        2> "$output/asan-c-$target.pieces" || {
+        cat "$output/asan-c-$target.pieces" >&2
+        exit 1
+    }
     case $target in
     x86_64-windows-gnu)
         place_runtime libclang_rt.asan_dynamic-x86_64.dll

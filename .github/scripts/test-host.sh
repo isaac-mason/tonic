@@ -3,6 +3,7 @@ set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 cd "$root"
+. "$root/tests/rows.sh"
 
 mode=${1:-}
 case $mode in
@@ -98,6 +99,24 @@ check() {
     }
 }
 
+timed_check() {
+    local start=$SECONDS status=0
+    "$@" || status=$?
+    echo "test-host: $* took $((SECONDS - start)) seconds"
+    [ "$status" -eq 0 ] || echo "test-host: $* failed" >&2
+    return "$status"
+}
+
+check_together() {
+    row timed_check "$@"
+}
+
+run_together() {
+    local TONIC_TEST_JOBS=2
+    run_rows
+    [ "$rows_failed" -eq 0 ] || failed_check=1
+}
+
 in_part() {
     case "$part install version reference " in
     all\ * | *" $1 "*) return 0 ;;
@@ -156,36 +175,42 @@ phase_update() {
 }
 
 phase_frontend() {
-    check tests/frontend.sh "$tonic"
-    check tests/link-defaults.sh "$tonic"
-    check tests/macos-unwind.sh "$tonic"
-    check tests/driver-options.sh "$tonic"
-    check tests/library-pairs.sh "$tonic"
-    check "$(command -v python3 || command -v python)" -B tests/linker-wrapper.py "$tonic"
-    check "$(command -v python3 || command -v python)" -B tests/unicode.py "$tonic"
-    check "$(command -v python3 || command -v python)" -B tests/compile-database.py "$tonic"
-    check "$(command -v python3 || command -v python)" -B tests/scan-deps.py "$tonic"
-    check tests/driver-jobs.sh "$tonic"
-    check tests/mingw-libc.sh "$tonic" "$host"
-    check tests/system.sh "$tonic"
-    check tests/libcxx-config.sh "$tonic"
-    check tests/glibc-symbols.sh "$tonic"
-    check "$(command -v python3 || command -v python)" -B tests/macos-images.py "$tonic"
+    begin_rows "$work/rows"
+    check_together tests/frontend.sh "$tonic"
+    check_together tests/link-defaults.sh "$tonic"
+    check_together tests/macos-unwind.sh "$tonic"
+    check_together tests/driver-options.sh "$tonic"
+    check_together tests/library-pairs.sh "$tonic"
+    check_together "$(command -v python3 || command -v python)" -B tests/linker-wrapper.py "$tonic"
+    check_together "$(command -v python3 || command -v python)" -B tests/unicode.py "$tonic"
+    check_together "$(command -v python3 || command -v python)" -B tests/compile-database.py "$tonic"
+    check_together "$(command -v python3 || command -v python)" -B tests/scan-deps.py "$tonic"
+    check_together tests/driver-jobs.sh "$tonic"
+    check_together tests/mingw-libc.sh "$tonic" "$host"
+    check_together tests/system.sh "$tonic"
+    check_together tests/libcxx-config.sh "$tonic"
+    check_together tests/glibc-symbols.sh "$tonic"
+    check_together "$(command -v python3 || command -v python)" -B tests/macos-images.py "$tonic"
+    run_together
 }
 
 phase_cmake_ar() {
-    check tests/cmake-ar.sh "$tonic"
-    check tests/cmake-checks.sh "$tonic"
-    check "$(command -v python3 || command -v python)" -B tests/cmake-macos.py "$tonic"
+    begin_rows "$work/rows"
+    check_together tests/cmake-ar.sh "$tonic"
+    check_together tests/cmake-checks.sh "$tonic"
+    check_together "$(command -v python3 || command -v python)" -B tests/cmake-macos.py "$tonic"
+    run_together
 }
 
 phase_cache() {
-    check tests/piece-identity.sh "$tonic"
-    check tests/piece-stale.sh "$tonic"
-    check tests/piece-rebuild.sh "$tonic"
-    check tests/cache-use.sh "$tonic"
-    check tests/cache-faults.sh "$tonic"
-    check tests/small-disk.sh "$tonic"
+    begin_rows "$work/rows"
+    check_together tests/piece-identity.sh "$tonic"
+    check_together tests/piece-stale.sh "$tonic"
+    check_together tests/piece-rebuild.sh "$tonic"
+    check_together tests/cache-use.sh "$tonic"
+    check_together tests/cache-faults.sh "$tonic"
+    check_together tests/small-disk.sh "$tonic"
+    run_together
 }
 
 phase_cache_programs() {
@@ -227,25 +252,27 @@ phase_rc() {
 }
 
 phase_cache_all() {
-    TONIC_LLVM_SOURCE=none tests/cache-all.sh "$tonic" "$(dirname "$tonic")/lib" | tee "$results/cache-all.txt"
+    TONIC_LLVM_SOURCE=none TONIC_COLD_CACHE_DIR=$TONIC_GLOBAL_CACHE_DIR tests/cache-all.sh "$tonic" "$(dirname "$tonic")/lib" | tee "$results/cache-all.txt"
 }
 
 phase_pieces() {
     local lib
     lib=$(dirname "$tonic")/lib
     export TONIC_LLVM_SOURCE=none
-    check "$(command -v python3 || command -v python)" -B tests/test_move.py "$tonic"
-    check tests/cache-builtins.sh "$tonic" "$lib"
-    check tests/cache-musl.sh "$tonic" "$lib"
-    check tests/cache-glibc.sh "$tonic" "$lib"
-    check tests/cache-glibc-stubs.sh "$tonic" "$lib"
-    check tests/cache-mingw.sh "$tonic" "$lib"
-    check tests/cache-mingw-imports.sh "$tonic" "$lib"
-    check tests/cache-unwind.sh "$tonic" "$lib"
-    check tests/cache-cxx.sh "$tonic" "$lib"
-    check tests/cache-ubsan.sh "$tonic" "$lib"
-    check tests/cache-asan.sh "$tonic" "$lib"
-    check tests/cache-tsan.sh "$tonic" "$lib"
+    begin_rows "$work/rows"
+    check_together "$(command -v python3 || command -v python)" -B tests/test_move.py "$tonic"
+    check_together tests/cache-builtins.sh "$tonic" "$lib"
+    check_together tests/cache-musl.sh "$tonic" "$lib"
+    check_together tests/cache-glibc.sh "$tonic" "$lib"
+    check_together tests/cache-glibc-stubs.sh "$tonic" "$lib"
+    check_together tests/cache-mingw.sh "$tonic" "$lib"
+    check_together tests/cache-mingw-imports.sh "$tonic" "$lib"
+    check_together tests/cache-unwind.sh "$tonic" "$lib"
+    check_together tests/cache-cxx.sh "$tonic" "$lib"
+    check_together tests/cache-ubsan.sh "$tonic" "$lib"
+    check_together tests/cache-asan.sh "$tonic" "$lib"
+    check_together tests/cache-tsan.sh "$tonic" "$lib"
+    run_together
 }
 
 phase_ubsan() {
@@ -330,6 +357,10 @@ if [ -n "$clang_run_id" ]; then
     fi
     run_phase update phase_update
 fi
+if [ "$stage" = stage1 ]; then
+    export TONIC_GLOBAL_CACHE_DIR=$work/cache
+    run_phase cache-all phase_cache_all
+fi
 run_phase frontend phase_frontend
 run_phase cmake-ar phase_cmake_ar
 run_phase build-systems phase_build_systems
@@ -341,7 +372,6 @@ run_phase run-programs phase_run_programs
 run_phase cxx phase_cxx
 run_phase rc phase_rc
 if [ "$stage" = stage1 ]; then
-    run_phase cache-all phase_cache_all
     run_phase pieces phase_pieces
     case $host in
     aarch64-macos | *-linux) run_phase upstream-driver phase_upstream_driver ;;

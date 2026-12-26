@@ -355,6 +355,7 @@ if [ -n "${TONIC_GLOBAL_CACHE_DIR:-}" ]; then
     for runtime in asan_dynamic-x86_64.dll asan_osx_dynamic.dylib tsan_osx_dynamic.dylib; do
         echo runtime > "$TONIC_GLOBAL_CACHE_DIR/o/piece/libclang_rt.$runtime"
     done
+    if [ -n "${TONIC_CACHE_TRACE:-}" ]; then echo "0 build $TONIC_GLOBAL_CACHE_DIR/o/piece 0" >&2; fi
 fi""",
     }.items():
         (stubs / name).write_text("#!/bin/sh\n" + text + "\n")
