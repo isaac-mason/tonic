@@ -66,14 +66,19 @@ def holders(tree, destination):
             else:
                 yield entry.path
 
-    tonics = [name for name in running() if name and is_ours(name, tree)]
+    # Scripts run beside each other. A tonic of another script's folder cannot be what this one left running.
+    tonics = [name for name in running() if name and is_within(name, tree.parent)]
     return [(path, *user) for place in (tree, destination) if place.exists()
             for path in contents(str(place)) for user in users(path)], tonics
 
 
-def is_ours(name, tree):
+def is_within(name, folder):
     path = Path(name)
-    return path.name.lower().startswith("tonic") or tree in path.parents or path.resolve().is_relative_to(tree.resolve())
+    return folder in path.parents or path.resolve().is_relative_to(folder.resolve())
+
+
+def is_ours(name, tree):
+    return Path(name).name.lower().startswith("tonic") or is_within(name, tree)
 
 
 def refuse(reason, error, tree, destination):

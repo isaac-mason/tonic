@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -43,10 +44,10 @@ class Move(unittest.TestCase):
         self.assertIn(message, result.stdout)
         self.assertTrue(self.file.is_file())
 
-    def blocked_tonic(self, **options):
+    def blocked_tonic(self, tonic=TONIC, **options):
         source = self.work / "long.c"
         source.write_text("int value;\n" * 100000)
-        return self.start(TONIC, "-cc1", "-E", str(source), **options)
+        return self.start(tonic, "-cc1", "-E", str(source), **options)
 
     def test_moves_a_free_folder(self):
         result = self.move()
@@ -81,6 +82,23 @@ class Move(unittest.TestCase):
     def test_refuses_when_tonic_works_in_the_folder(self):
         self.blocked_tonic(cwd=self.tree)
         self.refused(f"{self.tree} is held by {TONIC}")
+
+    @unittest.skipUnless(os.name == "nt", "an open file blocks a move only on Windows")
+    def test_waits_while_a_tonic_of_another_script_runs(self):
+        self.blocked_tonic()
+        self.start(sys.executable, "-c", HOLD, str(self.file), "3")
+        result = self.move()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertRegex(result.stdout, "move: moved after [0-9]+ seconds")
+
+    @unittest.skipUnless(os.name == "nt", "an open file blocks a move only on Windows")
+    def test_refuses_while_a_tonic_beside_the_folder_runs(self):
+        left = self.work / "left" / Path(TONIC).name
+        left.parent.mkdir()
+        shutil.copy2(TONIC, left)
+        self.blocked_tonic(str(left))
+        self.start(sys.executable, "-c", HOLD, str(self.file), "30")
+        self.refused(f"{self.tree} cannot move while {left} runs")
 
     def test_replaces_a_free_file(self):
         self.tree, self.moved = self.file, self.outside
