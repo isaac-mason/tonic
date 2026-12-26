@@ -70,6 +70,37 @@ checkout() {
     ( set -e; llvm_checkout "$source" "$1" "$2" )
 }
 
+git -C "$upstream" update-server-info
+cat > "$work/server.py" <<'EOF'
+import functools, http.server, sys, time
+
+class Handler(http.server.SimpleHTTPRequestHandler):
+    waits = 1
+    def do_GET(self):
+        if Handler.waits:
+            Handler.waits -= 1
+            time.sleep(20)
+        super().do_GET()
+
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Handler, directory=sys.argv[1]))
+print(server.server_port, flush=True)
+server.serve_forever()
+EOF
+python3 -B "$work/server.py" "$upstream/.git" > "$work/port" 2> /dev/null &
+server=$!
+trap 'kill "$server" 2> /dev/null; rm -rf "$work"' EXIT
+until [ -s "$work/port" ]; do sleep 0.1; done
+git init -q "$work/slow"
+git -C "$work/slow" remote add origin "http://127.0.0.1:$(cat "$work/port")/"
+stalled() {
+    ( dir=$work/slow; TONIC_STALL_SECONDS=2; llvm_download fetch origin tag fixture )
+}
+accept "a download that stands still once" stalled
+grep -q "Operation too slow" "$work/log" || fail "a download that stood still is not named as one"
+grep -q "git fetch failed after [2-9] seconds, trying again" "$work/log" || fail "the second try is not named"
+grep -q "git fetch took [0-9]* seconds" "$work/log" || fail "the time of the download is not named"
+kill "$server"
+
 accept "clean checkout" checkout fixture "$commit"
 accept "clean checkout again" checkout fixture "$commit"
 accept "stage a clean checkout" stage "$source"

@@ -36,12 +36,22 @@ llvm_paths_unmodified() {
     [ -z "$changes" ] || llvm_differs "$dir" "$commit" "$changes"
 }
 
+# git waits without end for a connection that stands still. This gives up, and git says "Operation too slow".
+llvm_git() {
+    git -C "$dir" -c http.lowSpeedLimit=1000 -c http.lowSpeedTime="${TONIC_STALL_SECONDS:-60}" "$@"
+}
+
 llvm_download() {
-    for wait in 1 2 4 8 16 32; do
-        git -C "$dir" "$@" && return
+    began=$(date +%s)
+    for wait in 1 2 4 8 16 32 last; do
+        if llvm_git "$@"; then
+            echo "LLVM's source: git $1 took $(($(date +%s) - began)) seconds" >&2
+            return
+        fi
+        [ "$wait" != last ] || return 1
+        echo "LLVM's source: git $1 failed after $(($(date +%s) - began)) seconds, trying again" >&2
         sleep "$wait"
     done
-    git -C "$dir" "$@"
 }
 
 llvm_checkout() {
@@ -65,7 +75,7 @@ llvm_checkout() {
     fi
     if [ "$(git -C "$dir" rev-parse HEAD 2>/dev/null || true)" != "$commit" ]; then
         llvm_download fetch --depth 1 --filter=blob:none origin tag "$tag" || return 1
-        git -C "$dir" reset -q --hard
+        llvm_git reset -q --hard
         llvm_download checkout -q "$tag" || return 1
     fi
     if [ "$(git -C "$dir" rev-parse HEAD)" != "$commit" ]; then
