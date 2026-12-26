@@ -1,0 +1,76 @@
+name: paths
+on:
+  push:
+    branches: [check-faster-paths]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  paths:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { host: aarch64-linux, runner: ubuntu-24.04-arm }
+          - { host: aarch64-macos, runner: macos-15 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Fetch tonic
+        run: |
+          mkdir -p dist/tree
+          python3 -B .github/scripts/provenance.py fetch 51921911628 "tonic-${{ matrix.host }}" dist
+          (cd dist/tree && cmake -E tar xf "$(ls ../../dist/*.tar* | head -n 1)")
+          tonic=$(find "$PWD/dist/tree" -maxdepth 2 -type f -name tonic | head -n 1)
+          .github/scripts/install.sh "$tonic"
+          . ./pins
+          . tools/llvm_source.sh
+          llvm_checkout "$PWD/llvm-project" "$llvm_tag" "$llvm_commit"
+          echo "tonic=$tonic" >> "$GITHUB_ENV"
+          TONIC_HOST=${{ matrix.host }} TONIC_EXECUTABLE=$tonic TONIC_STAGE=stage1 .github/scripts/test-host.sh pre
+          command -v strace || [ "$RUNNER_OS" = macOS ] || sudo apt-get install -y strace
+      - name: Run each script by itself with its writes recorded
+        run: |
+          mkdir -p /tmp/own /tmp/traces
+          cat > /tmp/one.sh <<'S'
+          script=$1
+          name=$(basename "$script")
+          mkdir -p "/tmp/own/$name"
+          export TMPDIR=/tmp/own/$name TONIC_GLOBAL_CACHE_DIR=/tmp/shared-cache
+          case $script in *.py) set -- python3 -B "$script" "$tonic" ;; *) set -- "$script" "$tonic" ;; esac
+          case $name in
+          mingw-libc.sh) set -- "$@" "$host" ;;
+          cache-use.sh | cache-faults.sh) ;;
+          cache-*.sh) set -- "$@" "$(dirname "$tonic")/lib"; export TONIC_LLVM_SOURCE=none ;;
+          esac
+          if [ "$RUNNER_OS" = Linux ]; then
+              set -- sudo -E env "PATH=$PATH" "HOME=$HOME" strace -f -qq -y -s 4096 --seccomp-bpf -u "$USER" -o "/tmp/traces/$name.trace" \
+                  -e trace=openat,mkdirat,unlinkat,renameat,renameat2,linkat,symlinkat,fchmodat,utimensat,truncate,mknodat,bind "$@"
+          fi
+          status=0
+          "$@" > "/tmp/traces/$name.log" 2>&1 < /dev/null || status=$?
+          echo "$name $status"
+          [ "$status" -eq 0 ] || tail -n 15 "/tmp/traces/$name.log"
+          S
+          export host=${{ matrix.host }}
+          find . dist "$HOME" /tmp -maxdepth 0 > /dev/null
+          touch /tmp/before; sleep 1
+          grep -oE 'check_together .*tests/[a-z_-]+\.(sh|py)' .github/scripts/test-host.sh | grep -oE 'tests/[a-z_-]+\.(sh|py)' > /tmp/scripts
+          xargs -P 3 -n 1 bash /tmp/one.sh < /tmp/scripts
+      - name: Files changed outside each script's own folder
+        run: |
+          echo "## the checkout, with the compiler that is tested"
+          find "$PWD" -newer /tmp/before -not -path "*/.git/*" | head -50
+          echo "## home and temporary folders"
+          find "$HOME" /tmp/ ${TMPDIR:+"$TMPDIR"} \( -path "$PWD" -o -path /tmp/own -o -path /tmp/shared-cache -o -path /tmp/traces -o -path "$HOME/runners" -o -path "$HOME/actions-runner" \) -prune -o -newer /tmp/before -print 2> /dev/null | head -200 || true
+      - name: Writes seen by strace
+        if: runner.os == 'Linux'
+        run: |
+          sudo chmod -R a+r /tmp/traces
+          python3 -B .github/paths.py /tmp/traces
