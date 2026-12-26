@@ -134,7 +134,9 @@ write_wrapper() {
         printf '@echo off\r\necho %%* | findstr /C:"-print-target-triple" >nul && echo %s&& exit /b 0\r\n"%s" %s %%*%s\r\n' \
             "$compiler_triple" "$tonic" "$1" "$2" >"$work/wrappers/$1.cmd"
     else
-        printf '#!/bin/sh\ncase " $* " in *" -print-target-triple "*) echo %s; exit ;; esac\nexec "%s" %s "$@"%s\n' \
+        # CMake links a program to identify the compiler, and compiler-rt to see the version of the linker. For either, tonic would
+        # build the C and C++ libraries of the target.
+        printf '#!/bin/sh\ncase " $* " in\n*" -print-target-triple "*) echo %s; exit ;;\n*CompilerId.c*) set -- -c "$@" ;;\n*" -Wl,--version "*) set -- -nostdlib "$@" ;;\nesac\nexec "%s" %s "$@"%s\n' \
             "$compiler_triple" "$tonic" "$1" "$2" >"$work/wrappers/$1.sh"
         chmod +x "$work/wrappers/$1.sh"
     fi
