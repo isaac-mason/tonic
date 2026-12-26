@@ -173,4 +173,6 @@ wanted="shared unhardened hardening-FAST hardening-EXTENSIVE hardening-warnings 
 if [ "$host_os" = linux ]; then wanted="$wanted pie"; fi
 require_native "$passed" $wanted || failed=1
 if [ "$host_os" = linux ]; then "$here/thread-exit.sh" "$tonic" "$output/thread-exit" || failed=1; fi
+"$here/shared-cxx.sh" "$tonic" "$output/shared-cxx" || failed=1
+if [ "$host_arch-$host_os" = x86_64-linux ]; then "$here/shared-cxx/mixed.sh" "$tonic" "$output/shared-cxx-mixed" || failed=1; fi
 exit $failed

@@ -27,6 +27,8 @@ namespace types = clang::driver::types;
 
 namespace {
 
+const char sharedCxxOption[] = "-shared-libstdc++";
+
 bool matches(const Arg &argument, llvm::ArrayRef<unsigned> ids) {
     return llvm::any_of(ids, [&](unsigned id) { return argument.getOption().matches(id); });
 }
@@ -319,6 +321,14 @@ CommandLine parseCommandLine(llvm::ArrayRef<const char *> arguments, bool clMode
     CommandLine line{clang::getDriverOptTable().ParseArgs(arguments, missingIndex, missingCount, visibility), {}, cxxMode};
     for (const char *argument : arguments) {
         line.words.push_back({argument ? argument : "", argument == nullptr, false});
+    }
+    for (const Arg *argument : line.parsed) {
+        if (matches(*argument, {options::OPT_static_libstdcxx})) {
+            line.sharedCxx = false;
+        } else if (!clMode && matches(*argument, {options::OPT_UNKNOWN}) && argument->getSpelling() == sharedCxxOption) {
+            line.sharedCxx = true;
+            line.drop(*argument);
+        }
     }
     for (unsigned id : {options::OPT__sysroot_EQ, options::OPT_isysroot}) {
         if (line.parsed.getLastArgValue(id).empty()) {
@@ -671,6 +681,28 @@ static bool checkCxxLibraryName(const CommandLine &line, const Target &target, b
     return false;
 }
 
+static bool checkSharedCxx(const CommandLine &line, const Target &target, const LinkOptions &link, std::string &error) {
+    std::string option = sharedCxxOption;
+    if (target.libc == Libc::None) {
+        error = option + " is not supported for " + target.name;
+        return false;
+    }
+    if (const Arg *argument = line.parsed.getLastArg(options::OPT_static, options::OPT_static_pie, options::OPT_dynamic);
+        argument && !matches(*argument, {options::OPT_dynamic})) {
+        error = option + " cannot be used with " + argument->getSpelling().str();
+        return false;
+    }
+    if (usesThreadSanitizer(line.remaining())) {
+        error = option + " cannot be used with -fsanitize=thread";
+        return false;
+    }
+    if (target.libc == Libc::Glibc && link.unwinder && link.unwindLink == UnwindLink::Archive) {
+        error = option + " needs the system's libgcc_s.so.1 for " + target.name + ", so it cannot be used with -static-libgcc or libunwind";
+        return false;
+    }
+    return true;
+}
+
 bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &sysroot, bool linking, LinkOptions &link, std::string &error) {
     const llvm::opt::InputArgList &parsed = line.parsed;
     if (!checkCxxLibraryName(line, target, linking, error)) {
@@ -752,6 +784,13 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
         link.unwindLink = line.cxxMode || parsed.hasArg(options::OPT_shared_libgcc) || scan.unwindShared ? UnwindLink::Shared
                                                                                                          : UnwindLink::AsNeeded;
         scan.findsShared = scan.findsShared || scan.unwindShared;
+    }
+    link.sharedCxx = line.sharedCxx && link.cxx && !link.relocatable;
+    if (link.sharedCxx) {
+        if (!checkSharedCxx(line, target, link, error)) {
+            return false;
+        }
+        scan.findsShared = true;
     }
     if (!noLibraries && !link.relocatable && !chooseOpenMp(parsed, target, scan, error)) {
         return false;

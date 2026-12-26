@@ -132,7 +132,7 @@ bool buildDarwin(const PieceContext &context, const PieceRequest &request, Cache
                        {"-o", "@work@/" + output, "-Wl,-install_name,@rpath/" + output, "-Wl,-undefined,dynamic_lookup",
                         "-Wl,-headerpad,32", "-Wl,-unexported_symbol,__Znw*", "-Wl,-unexported_symbol,__Zna*",
                         "-Wl,-unexported_symbol,__Zdl*", "-Wl,-unexported_symbol,__Zda*"},
-                       objects, recipe, error))
+                       objects, SharedRuntime::Sanitizer, recipe, error))
         return false;
     recipe.outputs.push_back(output);
     return runRecipe(context, recipe, entry, error);
@@ -189,7 +189,7 @@ bool buildWindowsDynamic(const PieceContext &context, const PieceRequest &reques
     if (!addSharedLink(context, target,
                        {"-o", "@work@/" + dll, "-Wl,--out-implib,@work@/" + importLibrary,
                         "-Wl,/nodefaultlib:synchronization.lib"},
-                       objects, recipe, error))
+                       objects, SharedRuntime::Sanitizer, recipe, error))
         return false;
     recipe.outputs.push_back(dll);
     recipe.outputs.push_back(importLibrary);

@@ -149,6 +149,7 @@ add_executable(tonic
     src/rc/source_mapping.cpp
     src/rc/utils.cpp
     src/rc/windows1252.cpp
+    src/strong_symbols.cpp
     ${CLANG_DRIVER_DIR}/cc1_main.cpp
     ${CLANG_DRIVER_DIR}/cc1as_main.cpp
     ${CLANG_SCAN_DEPS_DIR}/ClangScanDeps.cpp
@@ -299,7 +300,7 @@ add_custom_target(cache-test
     DEPENDS cache-test-exe
     USES_TERMINAL)
 
-add_executable(piece-runner-exe tests/piece-runner.cpp src/cache.cpp src/pieces.cpp src/runtime_exports.cpp)
+add_executable(piece-runner-exe tests/piece-runner.cpp src/cache.cpp src/pieces.cpp src/runtime_exports.cpp src/strong_symbols.cpp)
 set_target_properties(piece-runner-exe PROPERTIES OUTPUT_NAME piece-runner RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/test-bin)
 target_include_directories(piece-runner-exe PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/llvm-project/third-party/siphash/include)
 target_compile_definitions(piece-runner-exe PRIVATE TONIC_CACHE_TEST_BUILD=1)

@@ -1,0 +1,10 @@
+diff --git a/src/command_line.cpp b/src/command_line.cpp
+--- a/src/command_line.cpp
++++ b/src/command_line.cpp
+@@ -689,5 +689,5 @@
+     }
+     if (const Arg *argument = line.parsed.getLastArg(options::OPT_static, options::OPT_static_pie, options::OPT_dynamic);
+-        argument && !matches(*argument, {options::OPT_dynamic})) {
++        argument && matches(*argument, {options::OPT_static_pie})) {
+         error = option + " cannot be used with " + argument->getSpelling().str();
+         return false;

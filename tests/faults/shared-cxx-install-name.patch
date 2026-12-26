@@ -1,0 +1,10 @@
+diff --git a/src/pieces/cxx.cpp b/src/pieces/cxx.cpp
+--- a/src/pieces/cxx.cpp
++++ b/src/pieces/cxx.cpp
+@@ -157,5 +157,5 @@
+             recipe.outputs.push_back(importLibrary);
+         } else if (target.os == Os::Macos) {
+-            flags.push_back("-Wl,-install_name,@rpath/" + file);
++            flags.push_back("-Wl,-install_name,/usr/lib/" + file);
+             recipe.strongSymbols = "@root@/llvm/libcxx/lib/notweak.exp";
+         } else {

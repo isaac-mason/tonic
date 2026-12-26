@@ -59,5 +59,6 @@ bool resolvePiece(PieceSession &session, const Sysroot &sysroot, const PieceRequ
                   std::string &error);
 bool buildNamedLibrary(const Target &target, const Sysroot &sysroot, const std::string &self, llvm::StringRef name,
                        std::string &path, std::string &error);
+enum class SharedRuntime { Sanitizer, Cxx, Unwinder };
 bool addSharedLink(const PieceContext &context, const Target &target, const std::vector<std::string> &flags,
-                   const std::vector<std::string> &objects, PieceRecipe &recipe, std::string &error);
+                   const std::vector<std::string> &objects, SharedRuntime runtime, PieceRecipe &recipe, std::string &error);

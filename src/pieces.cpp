@@ -1,6 +1,7 @@
 #include "pieces.h"
 #include "pieces/common.h"
 #include "runtime_exports.h"
+#include "strong_symbols.h"
 
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringRef.h"
@@ -356,6 +357,14 @@ bool buildRecipe(const PieceRecipe &recipe, const PieceRunnerOptions &options, c
         return false;
     }
 
+    if (!recipe.strongSymbols.empty()) {
+        std::vector<std::string> objects;
+        for (const PieceCompile &compile : recipe.compiles)
+            objects.push_back(objectDirectory + "/" + compile.object);
+        if (!makeSymbolsStrong(objects, expandPlaceholders(recipe.strongSymbols, recipe, workDirectory), error))
+            return false;
+    }
+
     for (const PieceArchive &archive : recipe.archives) {
         std::string archiveName = expandPlaceholders(archive.name, recipe, workDirectory);
         std::string archivePath = resolveWorkPath(workDirectory, archiveName);
@@ -489,6 +498,8 @@ bool runPiece(Cache &cache, const PieceRecipe &recipe, const PieceRunnerOptions 
         inputs.push_back(CacheInput::stringsList(compile.flags));
         inputs.push_back(CacheInput::string(compile.object));
     }
+    if (!recipe.strongSymbols.empty())
+        inputs.push_back(CacheInput::file(expandPlaceholders(recipe.strongSymbols, recipe, ""), 1));
     for (const PieceArchive &archive : recipe.archives) {
         inputs.push_back(CacheInput::string(archive.name));
         inputs.push_back(CacheInput::stringsList(archive.objects));

@@ -197,8 +197,11 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
         return 1;
     }
 
+    auto resolveRuntime = [&](const std::string &name, std::string &path) {
+        return resolve(options.sharedCxx && name == "libc++abi.a" ? sharedCxxLinkFile(target) : name, path);
+    };
     RuntimeLink runtimes;
-    if (!linkRuntimes(request.runtimePlan, target, arguments, resolve, runtimes)) {
+    if (!linkRuntimes(request.runtimePlan, target, arguments, resolveRuntime, runtimes)) {
         return 1;
     }
     cxx = cxx || (runtimes.cxxLibrary && options.cxxLibrary);
@@ -215,7 +218,22 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
             trailing.push_back("-Bdynamic");
         }
     }
-    if (cxx && target.libc != Libc::None) {
+    if (options.sharedCxx) {
+        std::string piece;
+        if (!resolve(sharedCxxLinkFile(target), piece)) {
+            return 1;
+        }
+        if (target.flavor == LinkerFlavor::Elf) {
+            trailing.push_back("-Bdynamic");
+        }
+        addLibrary(piece);
+        if (target.flavor != LinkerFlavor::Coff) {
+            trailing.insert(trailing.end(), {"-rpath", target.isDarwin ? "@loader_path" : "$ORIGIN"});
+        }
+        if (isBsd(target)) {
+            trailing.insert(trailing.end(), {"-z", "origin"});
+        }
+    } else if (cxx && target.libc != Libc::None) {
         for (const char *name : {"libc++abi.a", "libc++.a"}) {
             std::string piece;
             if (!resolve(name, piece)) {
@@ -226,7 +244,8 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
     }
     if (options.unwinder && target.libc != Libc::None && target.libc != Libc::Darwin) {
         std::string piece;
-        if (!resolve(options.unwindLink == UnwindLink::Archive ? "libunwind.a" : "libgcc_s.so", piece)) {
+        const char *archive = options.sharedCxx && target.libc == Libc::Mingw ? "libunwind.dll.a" : "libunwind.a";
+        if (!resolve(options.unwindLink == UnwindLink::Archive ? archive : "libgcc_s.so", piece)) {
             return 1;
         }
         if (options.unwindLink != UnwindLink::Archive) {

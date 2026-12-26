@@ -1,10 +1,10 @@
 diff --git a/src/link.cpp b/src/link.cpp
 --- a/src/link.cpp
 +++ b/src/link.cpp
-@@ -199,5 +199,5 @@
-     if (options.unwinder && target.libc != Libc::None && target.libc != Libc::Darwin) {
+@@ -246,5 +246,5 @@
          std::string piece;
--        if (!resolve(options.unwindLink == UnwindLink::Archive ? "libunwind.a" : "libgcc_s.so", piece)) {
-+        if (!resolve("libunwind.a", piece)) {
+         const char *archive = options.sharedCxx && target.libc == Libc::Mingw ? "libunwind.dll.a" : "libunwind.a";
+-        if (!resolve(options.unwindLink == UnwindLink::Archive ? archive : "libgcc_s.so", piece)) {
++        if (!resolve(archive, piece)) {
              return 1;
          }

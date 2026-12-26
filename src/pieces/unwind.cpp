@@ -32,7 +32,8 @@ std::string unwindTarget(const Target &target) {
 
 bool providesUnwind(const PieceRequest &request) {
     return (request.name == "libunwind.a" && isUnwindTarget(request.target)) ||
-           (request.name == "libgcc_s.so" && request.target.libc == Libc::Glibc);
+           (request.name == "libgcc_s.so" && request.target.libc == Libc::Glibc) ||
+           ((request.name == "libunwind.dll" || request.name == "libunwind.dll.a") && request.target.libc == Libc::Mingw);
 }
 
 bool buildUnwind(const PieceContext &context, const PieceRequest &request, CacheEntry &entry, std::string &error) {
@@ -63,6 +64,7 @@ bool buildUnwind(const PieceContext &context, const PieceRequest &request, Cache
         return runPiece(context.cache, recipe, options, entry, error);
     }
 
+    bool shared = request.name != "libunwind.a";
     std::vector<std::string> names;
     if (!readSourceList(context.sysroot.library + "/pieces/libunwind-sources.txt", names, error))
         return false;
@@ -85,17 +87,28 @@ bool buildUnwind(const PieceContext &context, const PieceRequest &request, Cache
             compile.flags.push_back("-DCOMPILER_RT_ARMHF_TARGET");
         compile.flags.push_back("-I");
         compile.flags.push_back("@root@/llvm/libunwind/include");
-        for (const char *flag : {"-D_LIBUNWIND_HIDE_SYMBOLS", "-Wa,--noexecstack", "-fvisibility=hidden", "-fvisibility-inlines-hidden", "-fvisibility-global-new-delete=force-hidden", "-D_LIBUNWIND_IS_NATIVE_ONLY", "-nostdinc++"})
+        for (const char *flag : {"-Wa,--noexecstack", "-D_LIBUNWIND_IS_NATIVE_ONLY", "-nostdinc++"})
             compile.flags.push_back(flag);
+        if (!shared) {
+            for (const char *flag : {"-D_LIBUNWIND_HIDE_SYMBOLS", "-fvisibility=hidden", "-fvisibility-inlines-hidden", "-fvisibility-global-new-delete=force-hidden"})
+                compile.flags.push_back(flag);
+        }
         recipe.compiles.push_back(std::move(compile));
     }
 
-    PieceArchive archive;
-    archive.name = "libunwind.a";
+    std::vector<std::string> objects;
     for (const PieceCompile &compile : recipe.compiles)
-        archive.objects.push_back(compile.object);
-    recipe.archives.push_back(std::move(archive));
-    recipe.outputs.push_back("libunwind.a");
+        objects.push_back(compile.object);
+    if (shared) {
+        recipe.kind = "unwind-shared";
+        if (!addSharedLink(context, target, {"-o", "@work@/libunwind.dll", "-Wl,--out-implib,@work@/libunwind.dll.a"}, objects,
+                           SharedRuntime::Unwinder, recipe, error))
+            return false;
+        recipe.outputs = {"libunwind.dll", "libunwind.dll.a"};
+    } else {
+        recipe.archives.push_back({"libunwind.a", std::move(objects)});
+        recipe.outputs.push_back("libunwind.a");
+    }
 
     return runPiece(context.cache, recipe, options, entry, error);
 }

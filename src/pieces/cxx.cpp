@@ -1,4 +1,5 @@
 #include "glibc_symbols.h"
+#include "libraries.h"
 #include "pieces.h"
 #include "pieces/common.h"
 #include "pieces/registry.h"
@@ -22,7 +23,7 @@ bool isCxxTarget(const Target &target) {
     return isBsd(target);
 }
 
-std::vector<std::string> cxxFlags(const Target &target) {
+std::vector<std::string> cxxFlags(const Target &target, bool shared) {
     std::vector<std::string> flags = commonFlags(target, true);
     flags.push_back("-O3");
     for (const char *flag : {
@@ -31,8 +32,6 @@ std::vector<std::string> cxxFlags(const Target &target) {
              "-D_LIBCPP_HAS_THREADS=1",
              "-D_LIBCPP_HAS_MONOTONIC_CLOCK",
              "-D_LIBCPP_HAS_TERMINAL",
-             "-D_LIBCXXABI_DISABLE_VISIBILITY_ANNOTATIONS",
-             "-D_LIBCPP_DISABLE_VISIBILITY_ANNOTATIONS",
              "-D_LIBCPP_HAS_VENDOR_AVAILABILITY_ANNOTATIONS=0",
              "-D_LIBCPP_HAS_FILESYSTEM",
              "-D_LIBCPP_HAS_RANDOM_DEVICE",
@@ -46,12 +45,17 @@ std::vector<std::string> cxxFlags(const Target &target) {
              "-w",
              "-DNDEBUG",
              "-D_LIBCPP_BUILDING_LIBRARY",
-             "-fvisibility=hidden",
              "-fvisibility-inlines-hidden",
              "-nostdinc++",
              "-std=c++26",
          })
         flags.push_back(flag);
+    if (!shared) {
+        flags.push_back("-D_LIBCXXABI_DISABLE_VISIBILITY_ANNOTATIONS");
+        flags.push_back("-D_LIBCPP_DISABLE_VISIBILITY_ANNOTATIONS");
+    }
+    if (!shared || target.os != Os::Windows)
+        flags.push_back("-fvisibility=hidden");
     flags.push_back(target.libc == Libc::Musl ? "-D_LIBCPP_HAS_MUSL_LIBC=1" : "-D_LIBCPP_HAS_MUSL_LIBC=0");
     if (target.os == Os::Linux)
         flags.push_back("-D_LIBCPP_HAS_TIME_ZONE_DATABASE");
@@ -72,28 +76,32 @@ std::string recipeTarget(const Target &target) {
     return target.name;
 }
 
-bool buildLibrary(const PieceContext &context, const PieceRequest &request, CacheEntry &entry,
-                  std::vector<std::string> sources, bool abi, std::string &error) {
+bool addCompiles(const PieceContext &context, const PieceRequest &request, PieceRecipe &recipe,
+                 std::set<std::string> &used, bool abi, bool shared, std::string &error) {
     const Target &target = request.target;
-    PieceRecipe recipe;
-    recipe.kind = abi ? "cxx-libcxxabi" : "cxx-libcxx";
-    recipe.target = recipeTarget(target);
-    recipe.sourceRoot = context.sysroot.library;
-    recipe.identity = pieceIdentity();
-
-    std::set<std::string> used;
+    std::vector<std::string> sources;
+    if (!readSourceList(context.sysroot.library + (abi ? "/pieces/libcxxabi-sources.txt" : "/pieces/libcxx-sources.txt"),
+                        sources, error))
+        return false;
     for (const std::string &name : sources) {
+        if (!abi && startsWith(name, "src/support/win32/") && target.os != Os::Windows)
+            continue;
+        if (abi && name == "src/cxa_noexception.cpp")
+            continue;
+        // libc++ defines operator new and delete too, and one library cannot hold both.
+        if (abi && shared && name == "src/stdlib_new_delete.cpp")
+            continue;
         PieceCompile compile;
         compile.source = std::string("@root@/llvm/") + (abi ? "libcxxabi/" : "libcxx/") + name;
         compile.object = pieceObjectName(compile.source, used);
-        compile.flags = cxxFlags(target);
+        compile.flags = cxxFlags(target, shared);
         if (request.threadSanitizer)
             compile.flags.push_back("-fsanitize=thread");
         if (abi) {
             for (const char *flag : {"-D_LIBCXXABI_BUILDING_LIBRARY", "-fstrict-aliasing", "-funwind-tables", "-D_LIBCXXABI_ASSERT(expr,msg)=((void)0)"})
                 compile.flags.push_back(flag);
             // LLD calls __tls_get_addr through a PLT that nothing fills in a static Hexagon program.
-            if (target.arch == Arch::Hexagon)
+            if (target.arch == Arch::Hexagon && !shared)
                 compile.flags.push_back("-ftls-model=initial-exec");
             if (target.libc == Libc::Glibc && compareVersions(target.glibc, {2, 18, 0}) >= 0)
                 compile.flags.push_back("-DHAVE___CXA_THREAD_ATEXIT_IMPL");
@@ -109,41 +117,64 @@ bool buildLibrary(const PieceContext &context, const PieceRequest &request, Cach
         }
         recipe.compiles.push_back(std::move(compile));
     }
-
-    PieceArchive archive;
-    archive.name = abi ? "libc++abi.a" : "libc++.a";
-    for (const PieceCompile &compile : recipe.compiles)
-        archive.objects.push_back(compile.object);
-    recipe.outputs.push_back(abi ? "libc++abi.a" : "libc++.a");
-    recipe.archives.push_back(std::move(archive));
-
-    PieceRunnerOptions options;
-    options.tonic = context.self;
-    options.jobs = context.jobs < 1 ? 1 : context.jobs;
-    return runPiece(context.cache, recipe, options, entry, error);
+    return true;
 }
 
 } // namespace
 
 bool providesCxx(const PieceRequest &request) {
-    return (request.name == "libc++.a" || request.name == "libc++abi.a") && isCxxTarget(request.target);
+    return isCxxTarget(request.target) &&
+           (request.name == "libc++.a" || request.name == "libc++abi.a" ||
+            (!request.threadSanitizer && (request.name == sharedCxxFile(request.target) || request.name == sharedCxxLinkFile(request.target))));
 }
 
 bool buildCxx(const PieceContext &context, const PieceRequest &request, CacheEntry &entry, std::string &error) {
+    const Target &target = request.target;
     bool abi = request.name == "libc++abi.a";
-    std::vector<std::string> sources;
-    if (!readSourceList(context.sysroot.library + (abi ? "/pieces/libcxxabi-sources.txt" : "/pieces/libcxx-sources.txt"),
-                        sources, error))
+    bool shared = !abi && request.name != "libc++.a";
+    PieceRecipe recipe;
+    recipe.kind = shared ? "cxx-shared" : abi ? "cxx-libcxxabi" : "cxx-libcxx";
+    recipe.target = recipeTarget(target);
+    recipe.sourceRoot = context.sysroot.library;
+    recipe.identity = pieceIdentity();
+
+    std::set<std::string> used;
+    if (!addCompiles(context, request, recipe, used, abi, shared, error))
         return false;
-    std::vector<std::string> selected;
-    for (const std::string &name : sources) {
-        if (!abi && startsWith(name, "src/support/win32/") && request.target.os != Os::Windows)
-            continue;
-        if (abi && name == "src/cxa_noexception.cpp")
-            continue;
-        selected.push_back(name);
+    if (shared && !addCompiles(context, request, recipe, used, true, true, error))
+        return false;
+    std::vector<std::string> objects;
+    for (const PieceCompile &compile : recipe.compiles)
+        objects.push_back(compile.object);
+
+    if (shared) {
+        std::string file = sharedCxxFile(target);
+        recipe.outputs.push_back(file);
+        std::vector<std::string> flags = {"-o", "@work@/" + file};
+        if (target.os == Os::Windows) {
+            std::string importLibrary = sharedCxxLinkFile(target);
+            flags.push_back("-Wl,--out-implib,@work@/" + importLibrary);
+            recipe.outputs.push_back(importLibrary);
+        } else if (target.os == Os::Macos) {
+            flags.push_back("-Wl,-install_name,@rpath/" + file);
+            recipe.strongSymbols = "@root@/llvm/libcxx/lib/notweak.exp";
+        } else {
+            flags.push_back("-Wl,-soname," + file);
+        }
+        if (!addSharedLink(context, target, flags, objects, SharedRuntime::Cxx, recipe, error))
+            return false;
+    } else {
+        PieceArchive archive;
+        archive.name = request.name;
+        archive.objects = std::move(objects);
+        recipe.outputs.push_back(request.name);
+        recipe.archives.push_back(std::move(archive));
     }
-    return buildLibrary(context, request, entry, std::move(selected), abi, error);
+
+    PieceRunnerOptions options;
+    options.tonic = context.self;
+    options.jobs = context.jobs < 1 ? 1 : context.jobs;
+    return runPiece(context.cache, recipe, options, entry, error);
 }
 
 extern const PieceFamily pieceFamily_cxx = {

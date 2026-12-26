@@ -1,12 +1,10 @@
 diff --git a/src/link.cpp b/src/link.cpp
 --- a/src/link.cpp
 +++ b/src/link.cpp
-@@ -196,7 +196,7 @@
-             addLibrary(piece);
+@@ -243,5 +243,5 @@
          }
      }
 -    if (options.unwinder && target.libc != Libc::None && target.libc != Libc::Darwin) {
 +    if (options.unwinder && options.unwindLink != UnwindLink::Shared && target.libc != Libc::None && target.libc != Libc::Darwin) {
          std::string piece;
-         if (!resolve(options.unwindLink == UnwindLink::Archive ? "libunwind.a" : "libgcc_s.so", piece)) {
-             return 1;
+         const char *archive = options.sharedCxx && target.libc == Libc::Mingw ? "libunwind.dll.a" : "libunwind.a";

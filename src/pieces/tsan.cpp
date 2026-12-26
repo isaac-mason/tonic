@@ -103,7 +103,7 @@ bool buildTsan(const PieceContext &context, const PieceRequest &request, CacheEn
         if (!addSharedLink(context, target,
                            {"-o", "@work@/" + output, "-Wl,-install_name,@rpath/" + output, "-Wl,-undefined,dynamic_lookup",
                             "-Wl,-headerpad,32"},
-                           objects, recipe, error))
+                           objects, SharedRuntime::Sanitizer, recipe, error))
             return false;
         recipe.outputs.push_back(output);
     } else {

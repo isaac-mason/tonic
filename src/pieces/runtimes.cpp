@@ -137,7 +137,7 @@ bool buildRuntime(const PieceContext &context, const PieceRequest &request, Cach
         if (!addSharedLink(context, target,
                            {"-o", "@work@/" + request.name, "-Wl,-install_name,@rpath/" + request.name,
                             "-Wl,-undefined,dynamic_lookup", "-Wl,-headerpad,32"},
-                           objects, recipe, error))
+                           objects, SharedRuntime::Sanitizer, recipe, error))
             return false;
     } else {
         PieceArchive archive;

@@ -224,6 +224,7 @@ llvm/libc/src/__support/wctype/wctype_classification_utils.h
 llvm/libc/src/__support/wctype/wctype_conversion_utils.h
 llvm/libc/src/__support/wctype_utils.h
 llvm/libcxx/LICENSE.TXT
+llvm/libcxx/lib/notweak.exp
 llvm/libcxx/src
 llvm/libcxxabi/LICENSE.TXT
 llvm/libcxxabi/include

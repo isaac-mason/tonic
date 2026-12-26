@@ -1,6 +1,7 @@
 llvm:libcxx/LICENSE.TXT llvm/libcxx/LICENSE.TXT
 llvm:libcxxabi/LICENSE.TXT llvm/libcxxabi/LICENSE.TXT
 llvm:libcxx/src llvm/libcxx/src
+llvm:libcxx/lib/notweak.exp llvm/libcxx/lib/notweak.exp
 llvm:libcxxabi/src llvm/libcxxabi/src
 llvm:libcxxabi/include llvm/libcxxabi/include
 tools/pieces/libcxx-sources.txt pieces/libcxx-sources.txt

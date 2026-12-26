@@ -171,3 +171,11 @@ targets-dynamic-linker | x86_64-linux | python3 -B tests/targets.py "$tonic" --w
 targets-glibc-guard | x86_64-linux | python3 -B tests/targets.py "$tonic" --work "$work/targets" --skip compare,symbols --filter riscv32-linux-gnu | riscv32-linux-gnu: failed:
 targets-netbsd-note | x86_64-linux | python3 -B tests/targets.py "$tonic" --work "$work/targets" --skip compare,symbols --filter arm-netbsd | arm-netbsd: failed: program: no NetBSD note of type 5
 targets-bsd-version | x86_64-linux | python3 -B tests/targets.py "$tonic" --work "$work/targets" --skip compare,symbols --filter x86_64-freebsd | x86_64-freebsd: failed: program: the FreeBSD note says
+shared-cxx-visibility | x86_64-linux | tests/shared-cxx.sh "$tonic" "$work/shared" x86_64-linux-gnu | shared-cxx: x86_64-linux-gnu: hidden exception interface
+shared-cxx-soname | x86_64-linux | tests/shared-cxx.sh "$tonic" "$work/shared" x86_64-linux-gnu | shared-cxx: x86_64-linux-gnu: wrong shared soname
+shared-cxx-install-name | aarch64-macos | tests/shared-cxx.sh "$tonic" "$work/shared" | shared-cxx: aarch64-macos: wrong shared install name
+shared-cxx-strong-names | aarch64-macos | tests/shared-cxx.sh "$tonic" "$work/shared" | aarch64-macos together output failed (
+shared-cxx-unwinder | x86_64-linux | tests/shared-cxx.sh "$tonic" "$work/shared" x86_64-linux-gnu | shared-cxx: x86_64-linux-gnu: wrong glibc unwinder
+shared-cxx-private | x86_64-linux | tests/shared-cxx.sh "$tonic" "$work/shared" x86_64-linux-gnu | shared-cxx: x86_64-linux-gnu: private exception runtime in libboundary.so
+shared-cxx-path | x86_64-linux | tests/shared-cxx.sh "$tonic" "$work/shared" x86_64-linux-gnu | shared-cxx: x86_64-linux-gnu: libboundary.so does not look beside itself
+shared-cxx-static | x86_64-linux | tests/shared-cxx.sh "$tonic" "$work/shared" x86_64-linux-musl | shared-cxx: x86_64-linux-musl: -static was accepted

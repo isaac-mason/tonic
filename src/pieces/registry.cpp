@@ -5,6 +5,7 @@
 #include "llvm/Support/Path.h"
 #include "llvm/Support/Threading.h"
 
+#include "bsd_stubs.h"
 #include "glibc_stubs.h"
 #include "libraries.h"
 #include "mingw_implibs.h"
@@ -136,7 +137,7 @@ bool buildNamedLibrary(const Target &target, const Sysroot &sysroot, const std::
 }
 
 bool addSharedLink(const PieceContext &context, const Target &target, const std::vector<std::string> &flags,
-                   const std::vector<std::string> &objects, PieceRecipe &recipe, std::string &error) {
+                   const std::vector<std::string> &objects, SharedRuntime runtime, PieceRecipe &recipe, std::string &error) {
     PieceCommand command;
     command.arguments = {"cc", "-target", recipe.target, "-shared", "-nostdlib"};
     command.arguments.insert(command.arguments.end(), flags.begin(), flags.end());
@@ -155,18 +156,59 @@ bool addSharedLink(const PieceContext &context, const Target &target, const std:
         return true;
     };
 
+    auto addStubs = [&](const std::vector<std::string> &stubs) {
+        command.arguments.push_back("-Wl,--as-needed");
+        for (const std::string &stub : stubs)
+            addFile(stub);
+        command.arguments.push_back("-Wl,--no-as-needed");
+    };
+
     bool mingw = target.libc == Libc::Mingw;
     if (mingw && !addPieces({"dllcrt2.o"}))
         return false;
+    if (isBsd(target) && target.libc != Libc::Openbsd && !addPieces({"crti.o"}))
+        return false;
+    if (isBsd(target) && !addPieces({"crtbeginS.o"}))
+        return false;
     for (const std::string &object : objects)
         command.arguments.push_back("@work@/obj/" + object);
-    if (!addPieces({"libc++abi.a", "libc++.a"}))
+    if (runtime == SharedRuntime::Sanitizer && !addPieces({"libc++abi.a", "libc++.a"}))
         return false;
-    if (mingw) {
-        if (!addPieces({"libunwind.a", "libmingw32.a"}))
+    std::vector<std::string> stubs;
+    switch (target.libc) {
+    case Libc::None:
+        break;
+    case Libc::Mingw:
+        if (runtime == SharedRuntime::Sanitizer && !addPieces({"libunwind.a"}))
             return false;
-    } else {
+        if (runtime == SharedRuntime::Cxx && !addPieces({"libunwind.dll.a"}))
+            return false;
+        if (!addPieces({"libmingw32.a"}))
+            return false;
+        break;
+    case Libc::Darwin:
         addFile(context.sysroot.libc + "/darwin/libSystem.tbd");
+        break;
+    case Libc::Musl:
+        if (!addPieces({"libunwind.a", "libc.so"}))
+            return false;
+        break;
+    case Libc::Glibc: {
+        if (!addPieces({"libgcc_s.so"}) || !generateGlibcStubs(context.session, target, context.sysroot, context.self, "", stubs, error))
+            return false;
+        addStubs(stubs);
+        std::string nonshared = glibcVariant(target.glibc) + "/libc_nonshared.a";
+        if (!addPieces({nonshared.c_str()}))
+            return false;
+        break;
+    }
+    case Libc::Freebsd:
+    case Libc::Netbsd:
+    case Libc::Openbsd:
+        if (!addPieces({"libunwind.a"}) || !generateBsdStubs(context.session, target, context.sysroot, context.self, stubs, error))
+            return false;
+        addStubs(stubs);
+        break;
     }
     if (!addPieces({"libcompiler_rt.a"}))
         return false;
@@ -184,6 +226,10 @@ bool addSharedLink(const PieceContext &context, const Target &target, const std:
         for (const std::string &path : paths)
             addFile(path);
     }
+    if (isBsd(target) && !addPieces({target.libc == Libc::Netbsd ? "crtend.o" : "crtendS.o"}))
+        return false;
+    if (isBsd(target) && target.libc != Libc::Openbsd && !addPieces({"crtn.o"}))
+        return false;
     recipe.commands.push_back(std::move(command));
     return true;
 }

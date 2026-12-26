@@ -129,6 +129,14 @@ bool isShared(const Target &target, const std::string &path, const std::vector<s
 
 }
 
+std::string sharedCxxFile(const Target &target) {
+    return target.isWindows ? "libc++.dll" : target.isDarwin ? "libc++_shared.dylib" : "libc++_shared.so";
+}
+
+std::string sharedCxxLinkFile(const Target &target) {
+    return sharedCxxFile(target) + (target.isWindows ? ".a" : "");
+}
+
 LibraryRole libraryRole(const Target &target, llvm::StringRef name) {
     bool ignoreCase = target.isDarwin || target.isWindows;
     if (isLibcName(target, name, ignoreCase)) {

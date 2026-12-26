@@ -40,6 +40,7 @@ struct PieceRecipe {
     std::string sourceRoot; // registered as cache prefix 1
     std::vector<PieceDependency> dependencies; // resolved before the key is computed
     std::vector<PieceCompile> compiles; // run first, in parallel
+    std::string strongSymbols; // when set, the file that lists which names the objects must not define as weak
     std::vector<PieceArchive> archives; // then in order
     std::vector<PieceCommand> commands; // then in order
     std::vector<std::string> outputs; // files in the work directory to publish, by name

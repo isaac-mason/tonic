@@ -10,4 +10,5 @@ add_llvm_executable(piece-runner
     "${tonic}/tests/piece-runner.cpp"
     "${tonic}/src/cache.cpp"
     "${tonic}/src/pieces.cpp"
-    "${tonic}/src/runtime_exports.cpp")
+    "${tonic}/src/runtime_exports.cpp"
+    "${tonic}/src/strong_symbols.cpp")

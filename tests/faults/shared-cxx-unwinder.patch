@@ -1,0 +1,10 @@
+diff --git a/src/pieces/registry.cpp b/src/pieces/registry.cpp
+--- a/src/pieces/registry.cpp
++++ b/src/pieces/registry.cpp
+@@ -195,5 +195,5 @@
+         break;
+     case Libc::Glibc: {
+-        if (!addPieces({"libgcc_s.so"}) || !generateGlibcStubs(context.session, target, context.sysroot, context.self, "", stubs, error))
++        if (!addPieces({"libunwind.a"}) || !generateGlibcStubs(context.session, target, context.sysroot, context.self, "", stubs, error))
+             return false;
+         addStubs(stubs);

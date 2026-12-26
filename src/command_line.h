@@ -21,6 +21,7 @@ struct CommandLine {
     llvm::opt::InputArgList parsed;
     std::vector<Word> words;
     bool cxxMode = false;
+    bool sharedCxx = false;
 
     size_t endOf(const llvm::opt::Arg &argument) const;
     void drop(const llvm::opt::Arg &argument);
@@ -44,6 +45,7 @@ struct LinkOptions {
     bool libc = true;
     bool cxxLibrary = true;
     bool cxx = false;
+    bool sharedCxx = false;
     bool unwinder = false;
     UnwindLink unwindLink = UnwindLink::Archive;
     bool staticLibgcc = false;

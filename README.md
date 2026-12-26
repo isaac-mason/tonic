@@ -36,7 +36,13 @@ target, so an older one than that, as in `-target x86-linux-musl -march=i486`, d
 Runtime libraries are built on first use, which can take a minute or two, and cached; `TONIC_GLOBAL_CACHE_DIR` chooses where.
 
 C++ exceptions and `dynamic_cast` do not work reliably between shared libraries, because each one contains its own copy of
-libc++.
+libc++. `-shared-libstdc++`, given to every link, makes them use one copy that ships beside the program:
+
+    tonic c++ -shared-libstdc++ app.cpp -o app
+    cp "$(tonic c++ -print-file-name=libc++_shared.so)" .
+
+The file is `libc++_shared.dylib` for macOS, and `libc++.dll` with `libunwind.dll` for Windows. This does not work with
+`-static` or `-fsanitize=thread`.
 
 ## CMake
 

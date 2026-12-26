@@ -1,14 +1,9 @@
 diff --git a/src/pieces/asan.cpp b/src/pieces/asan.cpp
-index e0ba16e..88b981e 100644
 --- a/src/pieces/asan.cpp
 +++ b/src/pieces/asan.cpp
-@@ -124,8 +124,7 @@ bool buildDarwin(const PieceContext &context, const PieceRequest &request, Cache
-     std::string output = "libclang_rt.asan_osx_dynamic.dylib";
-     if (!addSharedLink(context, target,
+@@ -132,4 +132,3 @@
                         {"-o", "@work@/" + output, "-Wl,-install_name,@rpath/" + output, "-Wl,-undefined,dynamic_lookup",
 -                        "-Wl,-headerpad,32", "-Wl,-unexported_symbol,__Znw*", "-Wl,-unexported_symbol,__Zna*",
 -                        "-Wl,-unexported_symbol,__Zdl*", "-Wl,-unexported_symbol,__Zda*"},
 +                        "-Wl,-headerpad,32"},
-                        objects, recipe, error))
-         return false;
-     recipe.outputs.push_back(output);
+                        objects, SharedRuntime::Sanitizer, recipe, error))
