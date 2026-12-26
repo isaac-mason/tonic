@@ -75,7 +75,7 @@ llvm_checkout() {
     fi
     if [ "$(git -C "$dir" rev-parse HEAD 2>/dev/null || true)" != "$commit" ]; then
         llvm_download fetch --depth 1 --filter=blob:none origin tag "$tag" || return 1
-        llvm_git reset -q --hard
+        llvm_git reset -q --hard || return 1
         llvm_download checkout -q "$tag" || return 1
     fi
     if [ "$(git -C "$dir" rev-parse HEAD)" != "$commit" ]; then
