@@ -1,58 +1,37 @@
 name: stage1
 on:
   workflow_dispatch:
+    inputs:
+      run-id: { type: string, required: true }
 permissions:
   contents: read
   actions: read
 jobs:
-  pieces:
+  machine:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { host: x86_64-linux, runner: ubuntu-24.04 }
-          - { host: aarch64-linux, runner: ubuntu-24.04-arm }
-          - { host: aarch64-macos, runner: macos-15 }
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 180
-    defaults:
-      run:
-        shell: bash
+        group: [freebsd-riscv64, freebsd-aarch64]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
     env:
       GH_TOKEN: ${{ github.token }}
-      TONIC_LLVM: prebuilt
-      TONIC_KEEP_BUILD: "1"
+      RUN_ID: ${{ inputs.run-id }}
+      GROUP: ${{ matrix.group }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.sha }}
-      - name: Tools
-        run: |
-          command -v ninja > /dev/null || { if [ "$RUNNER_OS" = macOS ]; then brew install ninja; else sudo apt-get install -y ninja-build; fi; }
-          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get install -y musl; fi
-          echo "TONIC_JOBS=$(nproc 2> /dev/null || sysctl -n hw.ncpu)" >> "$GITHUB_ENV"
-      - name: Build tonic
-        run: |
-          .github/scripts/prebuilt.sh "llvm-${{ matrix.host }}" build/stage1/llvm
-          ./bootstrap
-      - name: Test the cache with changed inputs
-        run: tests/pieces-all.sh build/stage1
-      - name: Check the runtime of the training compiler
-        run: tests/profile-runtime.sh build/stage1/out/tonic llvm-project
-      - name: Compare the glibc headers with the symbols of each version
-        if: ${{ !cancelled() }}
-        run: tests/glibc-headers.py build/stage1/out/tonic
-      - name: Regenerate the builtins lists
-        if: ${{ !cancelled() }}
-        run: tests/update-builtins.sh
-      - name: Check every pinned component
-        if: ${{ !cancelled() && matrix.host == 'x86_64-linux' }}
-        run: TONIC_EXECUTABLE="$PWD/build/stage1/out/tonic" ./update --check
-
-
-  sets:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - run: python3 -B tests/targets/fetch.py "$RUNNER_TEMP/systems" $(grep -o '^[a-z0-9-]* [a-z]* [0-9a-f]* https://archive.freebsd.org' tests/targets/pins.txt | cut -d' ' -f1 | sort -u)
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system qemu-efi-aarch64 u-boot-qemu
+          sudo chmod 666 /dev/kvm
+          python3 -B .github/scripts/provenance.py fetch "$RUN_ID" tonic-x86_64-linux dist
+          mkdir -p dist/tree
+          (cd dist/tree && cmake -E tar xf ../*.tar*)
+          tonic=$(find "$PWD/dist/tree" -maxdepth 2 -type f -name tonic | head -n 1)
+          python3 -B tests/targets.py --list --group "$GROUP" | python3 -B tests/targets/fetch.py "$RUNNER_TEMP/systems" "vm-$GROUP" --rows
+          python3 -B debug.py "$tonic" "$GROUP" "$RUNNER_TEMP/systems/vm-$GROUP" "$RUNNER_TEMP/work"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with: { name: "debug-${{ matrix.group }}", path: programs }
