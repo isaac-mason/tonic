@@ -6,5 +6,5 @@ diff --git a/src/pieces/cxx.cpp b/src/pieces/cxx.cpp
          } else {
 -            flags.push_back("-Wl,-soname," + file);
 +            flags.push_back("-Wl,-soname,libc++.so.1");
-         }
-         if (!addSharedLink(context, target, flags, objects, SharedRuntime::Cxx, recipe, error))
+             if (!sharedUnwinderFile(target).empty())
+                 flags.push_back("-Wl,-rpath,$ORIGIN");

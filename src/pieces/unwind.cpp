@@ -1,3 +1,4 @@
+#include "libraries.h"
 #include "pieces.h"
 #include "pieces/common.h"
 #include "pieces/registry.h"
@@ -33,7 +34,8 @@ std::string unwindTarget(const Target &target) {
 bool providesUnwind(const PieceRequest &request) {
     return (request.name == "libunwind.a" && isUnwindTarget(request.target)) ||
            (request.name == "libgcc_s.so" && request.target.libc == Libc::Glibc) ||
-           ((request.name == "libunwind.dll" || request.name == "libunwind.dll.a") && request.target.libc == Libc::Mingw);
+           (!sharedUnwinderFile(request.target).empty() &&
+            (request.name == sharedUnwinderFile(request.target) || request.name == sharedUnwinderLinkFile(request.target)));
 }
 
 bool buildUnwind(const PieceContext &context, const PieceRequest &request, CacheEntry &entry, std::string &error) {
@@ -101,10 +103,18 @@ bool buildUnwind(const PieceContext &context, const PieceRequest &request, Cache
         objects.push_back(compile.object);
     if (shared) {
         recipe.kind = "unwind-shared";
-        if (!addSharedLink(context, target, {"-o", "@work@/libunwind.dll", "-Wl,--out-implib,@work@/libunwind.dll.a"}, objects,
-                           SharedRuntime::Unwinder, recipe, error))
+        std::string file = sharedUnwinderFile(target);
+        std::vector<std::string> flags = {"-o", "@work@/" + file};
+        recipe.outputs.push_back(file);
+        if (target.isWindows) {
+            std::string importLibrary = sharedUnwinderLinkFile(target);
+            flags.push_back("-Wl,--out-implib,@work@/" + importLibrary);
+            recipe.outputs.push_back(importLibrary);
+        } else {
+            flags.push_back("-Wl,-soname," + file);
+        }
+        if (!addSharedLink(context, target, flags, objects, SharedRuntime::Unwinder, recipe, error))
             return false;
-        recipe.outputs = {"libunwind.dll", "libunwind.dll.a"};
     } else {
         recipe.archives.push_back({"libunwind.a", std::move(objects)});
         recipe.outputs.push_back("libunwind.a");

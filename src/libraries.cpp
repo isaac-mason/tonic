@@ -137,6 +137,14 @@ std::string sharedCxxLinkFile(const Target &target) {
     return sharedCxxFile(target) + (target.isWindows ? ".a" : "");
 }
 
+std::string sharedUnwinderFile(const Target &target) {
+    return target.libc == Libc::Mingw ? "libunwind.dll" : target.libc == Libc::Musl || isBsd(target) ? "libunwind.so.1" : "";
+}
+
+std::string sharedUnwinderLinkFile(const Target &target) {
+    return sharedUnwinderFile(target) + (target.isWindows ? ".a" : "");
+}
+
 LibraryRole libraryRole(const Target &target, llvm::StringRef name) {
     bool ignoreCase = target.isDarwin || target.isWindows;
     if (isLibcName(target, name, ignoreCase)) {

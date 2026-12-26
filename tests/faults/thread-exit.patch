@@ -3,8 +3,8 @@ diff --git a/src/link.cpp b/src/link.cpp
 +++ b/src/link.cpp
 @@ -246,5 +246,5 @@
          std::string piece;
-         const char *archive = options.sharedCxx && target.libc == Libc::Mingw ? "libunwind.dll.a" : "libunwind.a";
--        if (!resolve(options.unwindLink == UnwindLink::Archive ? archive : "libgcc_s.so", piece)) {
+         std::string archive = options.sharedCxx ? sharedUnwinderLinkFile(target) : "libunwind.a";
+-        if (!resolve(options.unwindLink == UnwindLink::Archive ? archive : std::string("libgcc_s.so"), piece)) {
 +        if (!resolve(archive, piece)) {
              return 1;
          }

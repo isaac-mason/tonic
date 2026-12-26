@@ -244,8 +244,8 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
     }
     if (options.unwinder && target.libc != Libc::None && target.libc != Libc::Darwin) {
         std::string piece;
-        const char *archive = options.sharedCxx && target.libc == Libc::Mingw ? "libunwind.dll.a" : "libunwind.a";
-        if (!resolve(options.unwindLink == UnwindLink::Archive ? archive : "libgcc_s.so", piece)) {
+        std::string archive = options.sharedCxx ? sharedUnwinderLinkFile(target) : "libunwind.a";
+        if (!resolve(options.unwindLink == UnwindLink::Archive ? archive : std::string("libgcc_s.so"), piece)) {
             return 1;
         }
         if (options.unwindLink != UnwindLink::Archive) {

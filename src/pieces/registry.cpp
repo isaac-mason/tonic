@@ -156,6 +156,10 @@ bool addSharedLink(const PieceContext &context, const Target &target, const std:
         return true;
     };
 
+    auto addUnwinder = [&] {
+        std::string shared = sharedUnwinderLinkFile(target);
+        return runtime == SharedRuntime::Unwinder || addPieces({runtime == SharedRuntime::Cxx ? shared.c_str() : "libunwind.a"});
+    };
     auto addStubs = [&](const std::vector<std::string> &stubs) {
         command.arguments.push_back("-Wl,--as-needed");
         for (const std::string &stub : stubs)
@@ -179,18 +183,14 @@ bool addSharedLink(const PieceContext &context, const Target &target, const std:
     case Libc::None:
         break;
     case Libc::Mingw:
-        if (runtime == SharedRuntime::Sanitizer && !addPieces({"libunwind.a"}))
-            return false;
-        if (runtime == SharedRuntime::Cxx && !addPieces({"libunwind.dll.a"}))
-            return false;
-        if (!addPieces({"libmingw32.a"}))
+        if (!addUnwinder() || !addPieces({"libmingw32.a"}))
             return false;
         break;
     case Libc::Darwin:
         addFile(context.sysroot.libc + "/darwin/libSystem.tbd");
         break;
     case Libc::Musl:
-        if (!addPieces({"libunwind.a", "libc.so"}))
+        if (!addUnwinder() || !addPieces({"libc.so"}))
             return false;
         break;
     case Libc::Glibc: {
@@ -205,7 +205,7 @@ bool addSharedLink(const PieceContext &context, const Target &target, const std:
     case Libc::Freebsd:
     case Libc::Netbsd:
     case Libc::Openbsd:
-        if (!addPieces({"libunwind.a"}) || !generateBsdStubs(context.session, target, context.sysroot, context.self, stubs, error))
+        if (!addUnwinder() || !generateBsdStubs(context.session, target, context.sysroot, context.self, stubs, error))
             return false;
         addStubs(stubs);
         break;

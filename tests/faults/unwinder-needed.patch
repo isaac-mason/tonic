@@ -7,4 +7,4 @@ diff --git a/src/link.cpp b/src/link.cpp
 -    if (options.unwinder && target.libc != Libc::None && target.libc != Libc::Darwin) {
 +    if (options.unwinder && options.unwindLink != UnwindLink::Shared && target.libc != Libc::None && target.libc != Libc::Darwin) {
          std::string piece;
-         const char *archive = options.sharedCxx && target.libc == Libc::Mingw ? "libunwind.dll.a" : "libunwind.a";
+         std::string archive = options.sharedCxx ? sharedUnwinderLinkFile(target) : "libunwind.a";

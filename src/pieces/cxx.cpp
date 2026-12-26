@@ -160,6 +160,10 @@ bool buildCxx(const PieceContext &context, const PieceRequest &request, CacheEnt
             recipe.strongSymbols = "@root@/llvm/libcxx/lib/notweak.exp";
         } else {
             flags.push_back("-Wl,-soname," + file);
+            if (!sharedUnwinderFile(target).empty())
+                flags.push_back("-Wl,-rpath,$ORIGIN");
+            if (isBsd(target))
+                flags.push_back("-Wl,-z,origin");
         }
         if (!addSharedLink(context, target, flags, objects, SharedRuntime::Cxx, recipe, error))
             return false;

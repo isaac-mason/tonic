@@ -41,8 +41,8 @@ libc++. `-shared-libstdc++`, given to every link, makes them use one copy that s
     tonic c++ -shared-libstdc++ app.cpp -o app
     cp "$(tonic c++ -print-file-name=libc++_shared.so)" .
 
-The file is `libc++_shared.dylib` for macOS, and `libc++.dll` with `libunwind.dll` for Windows. This does not work with
-`-static` or `-fsanitize=thread`.
+The file is `libc++_shared.dylib` for macOS, and `libc++.dll` for Windows. The unwinder ships beside it too: `libunwind.dll` for
+Windows, `libunwind.so.1` for musl and the BSDs. This does not work with `-static` or `-fsanitize=thread`.
 
 ## CMake
 
