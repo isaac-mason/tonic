@@ -34,7 +34,7 @@ identity() {
 
 mkdir -p "$install" "$tree/tools" "$tree/lib"
 cp "$1" "$tonic"
-cp -R "$(dirname "$1")/lib" "$install/lib"
+copy_tree "$(dirname "$1")/lib" "$install/lib"
 for input in CMakeLists.txt bootstrap cross pins; do
     cp "$source/$input" "$tree/$input"
 done

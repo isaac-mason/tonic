@@ -20,7 +20,7 @@ install=$scratch/install
 mkdir -p "$install"
 tonic=$install/$(basename "$tonic_source")
 cp "$tonic_source" "$tonic"
-cp -R "$install_source" "$install/lib"
+copy_tree "$install_source" "$install/lib"
 llvm_source=${TONIC_LLVM_SOURCE:-$repo/llvm-project}
 if [ -d "$llvm_source" ]; then
     sh "$repo/tools/stage-pieces.sh" "$repo" "$install/lib" "$llvm_source"

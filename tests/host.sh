@@ -26,6 +26,14 @@ digest() {
     fi
 }
 
+copy_tree() {
+    if [ "$host_os" = macos ]; then
+        cp -cR "$1" "$2"
+    else
+        cp -R "$1" "$2"
+    fi
+}
+
 names_runtime_source() {
     "$(command -v python3 || command -v python)" -B "$here/line-tables.py" "$2" "$1"
 }

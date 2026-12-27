@@ -20,7 +20,7 @@ identity=$(sed 's/.*"\(.*\)".*/\1/' "$scratch/identity.cpp")
 [ "${#identity}" -eq 64 ]
 
 mkdir "$scratch/install"
-cp -R "$(dirname "$1")/lib" "$scratch/install/lib"
+copy_tree "$(dirname "$1")/lib" "$scratch/install/lib"
 tonic=$scratch/install/$name
 cp "$1" "$tonic"
 export TONIC_GLOBAL_CACHE_DIR=$scratch/cache

@@ -134,7 +134,7 @@ separates_flags() {
     copy=$directory/$(basename "$tonic")
     sources=$directory/lib/llvm/compiler-rt/lib
     cp "$tonic" "$copy"
-    cp -R "$(dirname "$tonic")/lib" "$directory/lib"
+    copy_tree "$(dirname "$tonic")/lib" "$directory/lib"
     chmod u+w "$sources/sanitizer_common/sanitizer_errno.cpp" "$sources/tysan/tysan.cpp"
     printf '%s\n' '#if !__STDC_HOSTED__ || defined(TYSAN_DYNAMIC)' '#error a flag of tysan alone' '#endif' \
         >> "$sources/sanitizer_common/sanitizer_errno.cpp"
