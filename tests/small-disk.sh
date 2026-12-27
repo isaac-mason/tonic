@@ -38,7 +38,8 @@ cleanup() {
     if [ "$mounted" = 1 ]; then
         if [ "$host_os" = macos ]; then
             attempt=1
-            until hdiutil detach -force "$disk" > "$scratch/detach.log" 2>&1; do
+            # A detach that fails may have unmounted the folder already, so only the device still names the disk.
+            until hdiutil detach -force "$device" >> "$scratch/detach.log" 2>&1 || [ ! -e "$device" ]; do
                 if [ "$attempt" = 10 ]; then
                     echo "small-disk: the disk did not detach: $(cat "$scratch/detach.log")" >&2
                     exit 1
@@ -59,7 +60,8 @@ cd "$scratch"
 
 if [ "$host_os" = macos ]; then
     hdiutil create -quiet -size 12m -fs HFS+ -volname tonic-small-disk small.dmg
-    hdiutil attach -quiet -nobrowse -mountpoint "$disk" small.dmg
+    hdiutil attach -nobrowse -mountpoint "$disk" small.dmg > attach.log
+    device=$(awk 'NR == 1 { print $1 }' attach.log)
 else
     $root mount -t tmpfs -o size=12m,mode=1777 tmpfs "$disk"
 fi
