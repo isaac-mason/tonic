@@ -262,7 +262,8 @@ def release_faults(documents):
     found = []
     for name, document in documents.items():
         for job_id, job in document.get("jobs", {}).items():
-            if (name, job_id) != ("release.yml", "publish") and any(re.search(r"gh release (create|edit|upload|delete)", text(step)) for step in job.get("steps", [])):
+            if (name, job_id) not in (("release.yml", "publish"), ("canary.yml", "publish")) and any(
+                    re.search(r"gh release (create|edit|upload|delete)", text(step)) for step in job.get("steps", [])):
                 found.append(f"{name}: {job_id} may publish")
     jobs = documents["release.yml"]["jobs"]
     checked = [step for step in jobs["verify"]["steps"] if "release.py plan" in text(step) and "if" not in step]
@@ -493,6 +494,8 @@ def wiring_faults(documents):
     for name, document in documents.items():
         for job_id, job in [("", document), *document["jobs"].items()]:
             granted = job.get("permissions", {} if job_id else None)
+            if (name, job_id) == ("canary.yml", "publish") and granted == {"contents": "write"}:
+                continue
             if not isinstance(granted, dict) or set(granted.values()) - {"read", "none"}:
                 found.append(f"{name}: {job_id or 'the workflow'} may write to the repository")
     inputs = documents["stage2.yml"]["on"]["workflow_dispatch"]["inputs"]
@@ -670,6 +673,34 @@ class Workflows(unittest.TestCase):
                     lambda _, jobs: jobs["build.yml"]["compare"].update({"with": {"hosts": "x86_64-linux"}}))
         self.reject("test.yml: leaves out a host", lambda documents, _:
                     documents["test.yml"]["on"]["workflow_dispatch"]["inputs"]["hosts"].update(default="x86_64-linux"))
+
+    def test_canary(self):
+        document = self.documents["canary.yml"]
+        self.assertEqual(document["on"], {"workflow_run": {"workflows": ["check"], "types": ["completed"], "branches": ["main"]}})
+        jobs = document["jobs"]
+        self.assertEqual(set(jobs), {"packages", "publish"})
+        self.assertEqual(jobs["packages"]["if"], " && ".join([
+            "github.event.workflow_run.conclusion == 'success'", "github.event.workflow_run.event == 'push'",
+            "github.event.workflow_run.head_branch == 'main'", "github.event.workflow_run.head_repository.full_name == github.repository",
+            "github.event.workflow_run.path == '.github/workflows/check.yml'"]))
+        self.assertEqual(jobs["publish"]["needs"], "packages")
+        self.assertEqual(jobs["publish"]["if"], "needs.packages.outputs.ready == 'true'")
+        self.assertEqual(jobs["publish"]["permissions"], {"contents": "write"})
+        for job in jobs.values():
+            self.assertEqual(job["steps"][0]["with"]["ref"], "${{ github.event.workflow_run.head_sha }}")
+            self.assertFalse(any("${{" in step.get("run", "") for step in job["steps"]))
+        self.reject("packages may publish", lambda _, jobs: jobs["canary.yml"]["packages"]["steps"].append({"run": "gh release upload v1"}))
+        self.reject("publish may write", lambda _, jobs: jobs["canary.yml"]["publish"]["permissions"].update(actions="write"))
+        broken = copy.deepcopy(self.documents)
+        for name, workflow in broken.items():
+            for key, part in [("", workflow), *workflow["jobs"].items()]:
+                if (name, key) == ("canary.yml", "publish"):
+                    continue
+                before = dict(part)
+                part["permissions"] = {"contents": "write"}
+                self.assertIn(f"{name}: {key or 'the workflow'} may write to the repository", wiring_faults(broken))
+                part.clear()
+                part.update(before)
 
     def test_release(self):
         self.reject("release.yml: does not require", lambda _, jobs: jobs["release.yml"]["verify"]["steps"].pop(2))
