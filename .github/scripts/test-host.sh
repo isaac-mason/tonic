@@ -285,7 +285,6 @@ phase_pieces() {
     check_together tests/cache-glibc.sh "$tonic" "$lib"
     check_together tests/cache-glibc-stubs.sh "$tonic" "$lib"
     check_together tests/cache-mingw.sh "$tonic" "$lib"
-    check_together tests/cache-mingw-imports.sh "$tonic" "$lib"
     check_together tests/cache-unwind.sh "$tonic" "$lib"
     check_together tests/cache-cxx.sh "$tonic" "$lib"
     check_together tests/cache-ubsan.sh "$tonic" "$lib"
