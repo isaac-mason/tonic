@@ -15,10 +15,6 @@ on:
         description: How the macOS compiler is linked, as machine-build.yml says
         type: string
         default: whole
-      leave:
-        description: The host that a landing leaves to main's run, but for the short test
-        type: string
-        default: ""
 
 permissions:
   contents: read
@@ -47,11 +43,8 @@ jobs:
       target: ${{ matrix.target }}
       cross-runner: ${{ matrix.cross-runner }}
       link: ${{ inputs.link }}
-      leave: ${{ inputs.leave }}
 
   compare:
     needs: machine
     if: ${{ !cancelled() }}
     uses: ./.github/workflows/compare.yml
-    with:
-      hosts: ${{ inputs.leave == 'x86_64-macos' && 'x86_64-linux aarch64-linux aarch64-macos x86_64-windows aarch64-windows' || '' }}

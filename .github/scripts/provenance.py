@@ -43,7 +43,7 @@ BUILDERS = {
 PARTS = ("test", "features")
 TEST_HOST = ".github/workflows/test-host.yml"
 # machine.yml skips these where they do not apply. .github/tests/workflows.py fails if it may skip any other.
-SKIPPED = ("windows-pieces", "short")
+SKIPPED = ("windows-pieces",)
 
 
 def require(condition, message):

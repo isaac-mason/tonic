@@ -20,7 +20,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      run: ${{ steps.plan.outputs.run }}
       jobs: ${{ steps.plan.outputs.jobs }}
     env:
       GH_TOKEN: ${{ github.token }}
@@ -36,16 +35,14 @@ jobs:
         id: plan
         run: |
           set -o pipefail
-          python3 -B .github/scripts/landing.py plan origin/main "$GITHUB_OUTPUT" "$REPAIRS" | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 -B .github/scripts/landing.py plan origin/main "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
 
   scripts:
     needs: plan
-    if: ${{ needs.plan.outputs.run == 'short' }}
     uses: ./.github/workflows/scripts.yml
 
   machine:
     needs: plan
-    if: ${{ needs.plan.outputs.run == 'short' }}
     name: ${{ matrix.host }}
     strategy:
       fail-fast: false
@@ -63,31 +60,15 @@ jobs:
       cross-runner: ${{ matrix.cross-runner }}
       jobs: ${{ needs.plan.outputs.jobs }}
 
-  whole:
-    needs: plan
-    if: ${{ needs.plan.outputs.run != 'short' }}
-    uses: ./.github/workflows/build.yml
-    with:
-      llvm: prebuilt
-      pieces: true
-      leave: ${{ needs.plan.outputs.run == 'most' && 'x86_64-macos' || '' }}
-      link: ${{ needs.plan.outputs.run == 'most' && 'reuse' || 'whole' }}
-
-  pieces:
-    needs: plan
-    if: ${{ needs.plan.outputs.run != 'short' }}
-    uses: ./.github/workflows/pieces.yml
-
   land:
-    needs: [plan, scripts, machine, whole, pieces]
+    needs: [plan, scripts, machine]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     env:
       GH_TOKEN: ${{ github.token }}
       REPAIRS: ${{ inputs.repairs }}
-      RESULTS: ${{ needs.plan.result }} ${{ needs.scripts.result }} ${{ needs.machine.result }} ${{ needs.whole.result }} ${{ needs.pieces.result }}
-      RUN: ${{ needs.plan.outputs.run }}
+      RESULTS: ${{ needs.plan.result }} ${{ needs.scripts.result }} ${{ needs.machine.result }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -95,10 +76,9 @@ jobs:
           fetch-depth: 0
       - name: Say whether this commit may land
         run: |
-          case "$RUN $RESULTS" in
-          "whole success skipped skipped success success" | "most success skipped skipped success success" | \
-          "short success success success skipped skipped") ;;
+          case "$RESULTS" in
+          "success success success") ;;
           *) echo "this commit may not land: $RESULTS"; exit 1 ;;
           esac
           python3 -B .github/scripts/landing.py gate "$REPAIRS"
-          python3 -B .github/scripts/landing.py plan origin/main /dev/null "$REPAIRS"
+          python3 -B .github/scripts/landing.py plan origin/main /dev/null
