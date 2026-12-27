@@ -10,7 +10,6 @@ on:
       cross: { type: string, required: true }
       target: { type: string, required: true }
       cross-runner: { type: string, required: true }
-      parts-at-once: { type: number, default: 3 }
       link: { type: string, default: whole }
       leave: { type: string, default: "" }
 
@@ -44,7 +43,6 @@ jobs:
       host: ${{ matrix.host }}
       runner: ${{ matrix.runner }}
       run-id: ${{ github.run_id }}
-      at-once: ${{ inputs.parts-at-once }}
       wanted: ${{ matrix.host != inputs.leave }}
 
   short:
@@ -57,7 +55,7 @@ jobs:
       jobs: '["short"]'
 
   sources:
-    needs: [build, test]
+    needs: build
     if: ${{ !cancelled() }}
     uses: ./.github/workflows/sources.yml
     with:

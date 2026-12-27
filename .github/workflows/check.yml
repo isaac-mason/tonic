@@ -22,11 +22,7 @@ jobs:
     with:
       llvm: prebuilt
       pieces: true
-      places: ${{ github.event_name == 'push' && 1 || 3 }}
       link: ${{ github.event_name == 'push' && 'keep' || 'whole' }}
 
-  # The Macs of build are done by then, so that main's long run leaves landings the other places.
   pieces:
-    needs: build
-    if: ${{ !cancelled() }}
     uses: ./.github/workflows/pieces.yml

@@ -325,15 +325,9 @@ def landing_faults(documents):
             concurrency.get("cancel-in-progress") != "${{ github.event_name == 'pull_request' }}":
         found.append("check.yml: main's long runs are not one at a time, to their end")
     build, pieces = check["jobs"]["build"], check["jobs"]["pieces"]
-    if "if" in build or "needs" in build or (pieces.get("needs"), pieces.get("if")) != ("build", "${{ !cancelled() }}") or \
+    if any(key in job for job in (build, pieces) for key in ("if", "needs")) or \
             set(check["jobs"]) != {"build", "pieces"}:
         found.append("check.yml: main's long run may leave something out")
-    if build["with"].get("places") != f"${{{{ {push} && 1 || 3 }}}}" or \
-            documents["build.yml"]["jobs"]["machine"]["with"].get("parts-at-once") != "${{ endsWith(matrix.host, '-macos') && inputs.places || 3 }}" or \
-            documents["machine.yml"]["jobs"]["test"]["with"].get("at-once") != "${{ inputs.parts-at-once }}" or \
-            documents["machine.yml"]["jobs"].get("sources", {}).get("needs") != ["build", "test"] or \
-            documents["test-host.yml"]["jobs"]["test"]["strategy"].get("max-parallel") != "${{ inputs.at-once }}":
-        found.append("check.yml: main's long run may take more than two Macs")
     for name, document in documents.items():
         for job_id, job in document["jobs"].items():
             link = job.get("with", {}).get("link")
@@ -346,7 +340,7 @@ def landing_faults(documents):
             found.append(f"landing.yml: {job_id} does not follow the plan")
     if jobs["whole"]["uses"] != build["uses"] or jobs["pieces"]["uses"] != pieces["uses"] or \
             {key: value for key, value in jobs["whole"]["with"].items() if key not in ("link", "leave")} != \
-            {key: value for key, value in build["with"].items() if key not in ("link", "places")}:
+            {key: value for key, value in build["with"].items() if key != "link"}:
         found.append("landing.yml: a whole landing runs less than main's long run")
     chosen = "needs.plan.outputs.run == 'most'"
     if jobs["whole"]["with"].get("leave") != f"${{{{ {chosen} && 'x86_64-macos' || '' }}}}" or \
@@ -807,14 +801,8 @@ class Workflows(unittest.TestCase):
         self.reject("not one at a time", lambda documents, _: documents["check.yml"]["concurrency"].update({"cancel-in-progress": True}))
         message = "main's long run may leave something out"
         self.reject(message, lambda _, jobs: jobs["check.yml"]["build"].update({"if": "github.event_name != 'push'"}))
-        self.reject(message, lambda _, jobs: jobs["check.yml"]["pieces"].pop("if"))
+        self.reject(message, lambda _, jobs: jobs["check.yml"]["pieces"].update({"if": "github.event_name != 'push'"}))
         self.reject(message, lambda _, jobs: jobs["check.yml"].update(earlier={"steps": []}))
-        message = "main's long run may take more than two Macs"
-        self.reject(message, lambda _, jobs: jobs["check.yml"]["build"]["with"].pop("places"))
-        self.reject(message, lambda _, jobs: jobs["build.yml"]["machine"]["with"].pop("parts-at-once"))
-        self.reject(message, lambda _, jobs: jobs["machine.yml"]["test"]["with"].pop("at-once"))
-        self.reject(message, lambda _, jobs: jobs["machine.yml"]["sources"].update(needs="build"))
-        self.reject(message, lambda _, jobs: jobs["test-host.yml"]["test"]["strategy"].pop("max-parallel"))
         message = "may link with the objects of an earlier run"
         self.reject(f"check.yml: build {message}", lambda _, jobs: jobs["check.yml"]["build"]["with"].update(link="reuse"))
         self.reject(f"stage1.yml: build {message}", lambda _, jobs: jobs["stage1.yml"]["build"]["with"].update(link="reuse"))

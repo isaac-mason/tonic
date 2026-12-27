@@ -8,7 +8,6 @@ on:
       run-id: { type: string, default: "" }
       release: { type: string, default: "" }
       wanted: { type: boolean, default: true }
-      at-once: { type: number, default: 3 }
 
 permissions:
   contents: read
@@ -20,7 +19,6 @@ jobs:
     name: ${{ matrix.part }}
     strategy:
       fail-fast: false
-      max-parallel: ${{ inputs.at-once }}
       matrix:
         include:
           - { part: test, results: "results-${{ inputs.host }}" }
