@@ -350,14 +350,18 @@ def landing_faults(documents):
         found.append("landing.yml: may land without every result")
     if machines(documents, "landing.yml") != machines(documents, "build.yml"):
         found.append("landing.yml: leaves out a host")
-    for name in ("landing-machine.yml", "landing-host.yml"):
+    sources = "contains(matrix.phases, 'cache-programs') || contains(matrix.phases, 'upstream-driver')"
+    conditions = []
+    for name in ("landing.yml", "landing-machine.yml", "landing-host.yml"):
         for job_id, job in documents[name]["jobs"].items():
-            if job.get("if", "${{ !cancelled() }}") != "${{ !cancelled() }}" or job.get("continue-on-error"):
+            if name != "landing.yml" and job.get("if", "${{ !cancelled() }}") != "${{ !cancelled() }}":
                 found.append(f"{name}: {job_id} may be left out")
+            if any(part.get("continue-on-error") for part in [job, *job.get("steps", [])]):
+                found.append(f"{name}: {job_id} stays green after a failure")
+            conditions += [(name, step_name(step), step["if"]) for step in job.get("steps", []) if "if" in step]
+    if conditions != [("landing-host.yml", "Fetch the LLVM sources", sources)]:
+        found.append(f"a landing leaves out steps: {conditions}")
     host = documents["landing-host.yml"]["jobs"]["test"]
-    sources = [step.get("if") for step in host["steps"] if step_name(step) == "Fetch the LLVM sources"]
-    if sources != ["contains(matrix.phases, 'cache-programs') || contains(matrix.phases, 'upstream-driver')"]:
-        found.append("landing-host.yml: may skip the LLVM sources")
     options = next((step["with"] for step in host["steps"] if step.get("uses") == "./.github/actions/test-host" and "if" not in step), {})
     if host["strategy"]["matrix"] != {"phases": "${{ fromJSON(inputs.jobs) }}"} or options.get("phases") != "${{ matrix.phases }}" or \
             (options.get("host"), options.get("stage")) != ("${{ inputs.host }}", "stage1") or \
@@ -829,7 +833,12 @@ class Workflows(unittest.TestCase):
         message = "missing plan or repair input"
         self.reject(message, lambda _, jobs: jobs["landing.yml"]["plan"]["env"].update(REPAIRS=""))
         self.reject(message, lambda _, jobs: jobs["landing.yml"]["plan"]["steps"][-1].update(run="true"))
-        self.reject("may skip the LLVM sources", lambda _, jobs: jobs["landing-host.yml"]["test"]["steps"][-2].update({"if": "false"}))
+        for name, job, steps in (("landing.yml", "plan", (1, -1)), ("landing.yml", "land", (-1,)), ("landing-host.yml", "test", (1, -2, -1))):
+            for step in steps:
+                self.reject("a landing leaves out steps", lambda _, jobs: jobs[name][job]["steps"][step].update({"if": "false"}))
+                self.reject(f"{job} stays green after a failure", lambda _, jobs: jobs[name][job]["steps"][step].update({"continue-on-error": True}))
+        for name, job in (("landing.yml", "scripts"), ("landing-machine.yml", "test"), ("landing-host.yml", "test")):
+            self.reject(f"{job} stays green after a failure", lambda _, jobs: jobs[name][job].update({"continue-on-error": True}))
         message = "does not run what the plan names"
         self.reject(message, lambda _, jobs: jobs["landing-host.yml"]["test"]["strategy"]["matrix"].update(phases=["short"]))
         self.reject(message, lambda _, jobs: jobs["landing-machine.yml"]["test"]["with"].update(jobs='["short"]'))
