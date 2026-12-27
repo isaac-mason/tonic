@@ -196,6 +196,19 @@ for name, option, target in (("combined_database", "-MJ", disk / "database.json"
         print(f"small-disk: {name} with a full disk: exit {code}\n{text[:1500]}", file=sys.stderr)
     filler.unlink()
     print(f"small-disk: {name}: 1 compile", flush=True)
+messages = disk / "messages"
+messages.write_bytes(b"")
+fill(0)
+for name, source, expected in (("lost_error", "int main(void) { return missing; }\n", 1), ("lost_warning", "#warning lost\n", 0)):
+    pathlib.Path("message.c").write_text(source)
+    with open(messages, "ab") as stderr:
+        code = subprocess.run([tonic, "cc", "-target", "x86_64-linux-musl", "-c", "message.c", "-o", "message.o"],
+                              stdin=subprocess.DEVNULL, stderr=stderr, timeout=LIMIT).returncode
+    if code != expected:
+        failed.append(name)
+        print(f"small-disk: {name}: exit {code}, expected {expected}", file=sys.stderr)
+    print(f"small-disk: {name}: 1 compile", flush=True)
+filler.unlink()
 for name, options, output in (("resource_file", [], disk / "resource.res"),
                               ("resource_object", ["/:output-format", "coff"], disk / "resource.obj"),
                               ("resource_text", ["/p"], disk / "resource.rcpp"),

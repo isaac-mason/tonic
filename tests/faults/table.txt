@@ -115,6 +115,7 @@ empty-cache-folder | any | tests/cache-use.sh "$tonic" | cache-use: an empty TON
 rc-name | any | tests/rc.sh "$tonic" | rc: --help prints Usage: zig rc
 resource-full-disk | any | tests/small-disk.sh "$tonic" | small-disk: failed resource_file, resource_object, resource_text, resource_help
 full-disk | any | tests/small-disk.sh "$tonic" | import_library, glibc_stubs, combined_database
+full-disk-messages | any | tests/small-disk.sh "$tonic" | small-disk: lost_warning: exit
 asan-macos-new | macos | TONIC_ASAN_TARGETS=$native tests/asan.sh "$tonic" "$work/asan" | $native mismatch failed(0)
 asan-macos-exports | macos | TONIC_ASAN_TARGETS=$native tests/asan.sh "$tonic" "$work/asan" | $native mismatch failed(0)
 runtime-line-tables | any | TONIC_RUNTIMES=leak TONIC_RUNTIMES_TARGETS=x86_64-linux-musl tests/runtimes.sh "$tonic" "$work/runtimes" | leak has no line table for compiler-rt/lib/lsan

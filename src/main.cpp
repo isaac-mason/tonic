@@ -1,6 +1,7 @@
 #include "driver.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <string>
@@ -10,6 +11,7 @@
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/InitLLVM.h"
 #include "llvm/Support/Path.h"
+#include "llvm/Support/raw_ostream.h"
 #include "rc/main.h"
 #include "sysroot.h"
 
@@ -39,6 +41,10 @@ bool isScannerName(llvm::StringRef name) {
 
 int main(int argc, char **argv) {
     llvm::InitLLVM init(argc, argv);
+    // The destructor of errs() makes a failed write a fatal error. By then the lock that a fatal error takes is gone,
+    // and the program crashes. A message that did not fit on a full disk is lost either way.
+    llvm::errs();
+    atexit([] { llvm::errs().clear_error(); });
     llvm::StringRef invoked = llvm::sys::path::filename(argc > 0 ? argv[0] : "");
     invoked.consume_back_insensitive(".exe");
     if (isLinkerName(invoked)) {

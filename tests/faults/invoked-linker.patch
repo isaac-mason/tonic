@@ -1,8 +1,8 @@
 diff --git a/src/main.cpp b/src/main.cpp
 --- a/src/main.cpp
 +++ b/src/main.cpp
-@@ -37,7 +37,7 @@
-     llvm::InitLLVM init(argc, argv);
+@@ -47,7 +47,7 @@
+     atexit([] { llvm::errs().clear_error(); });
      llvm::StringRef invoked = llvm::sys::path::filename(argc > 0 ? argv[0] : "");
      invoked.consume_back_insensitive(".exe");
 -    if (isLinkerName(invoked)) {

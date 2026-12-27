@@ -1,0 +1,14 @@
+diff --git a/src/main.cpp b/src/main.cpp
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -41,10 +41,6 @@ bool isScannerName(llvm::StringRef name) {
+ 
+ int main(int argc, char **argv) {
+     llvm::InitLLVM init(argc, argv);
+-    // The destructor of errs() makes a failed write a fatal error. By then the lock that a fatal error takes is gone,
+-    // and the program crashes. A message that did not fit on a full disk is lost either way.
+-    llvm::errs();
+-    atexit([] { llvm::errs().clear_error(); });
+     llvm::StringRef invoked = llvm::sys::path::filename(argc > 0 ? argv[0] : "");
+     invoked.consume_back_insensitive(".exe");
+     if (isLinkerName(invoked)) {
