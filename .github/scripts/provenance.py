@@ -84,6 +84,12 @@ def release_version(text):
     return None if "-practice" in text else VERSION.fullmatch(text)
 
 
+def print_version(args):
+    version = (ROOT / "version").read_text(encoding="utf-8").removesuffix("\n")
+    require(release_version(version), f"{version!r} is not a version to release")
+    print(version, end="")
+
+
 def require_kind(practice, data, *names):
     for name in names:
         require(("-practice" in Path(name).name) == practice, f"{name} is {'not ' if practice else ''}a practice build")
@@ -430,6 +436,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--practice", action="store_true")
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("version").set_defaults(run_command=print_version)
     command = commands.add_parser("verify-run")
     command.add_argument("run")
     command.add_argument("producer")

@@ -34,7 +34,7 @@ class Reach(unittest.TestCase):
         for path in ("src/driver.cpp", "src/cache.cpp", "src/new.cpp", "src/pieces/cxx.cpp", "lib/libc/x", "tools/pieces/x.txt", "update",
                      "cmake/tonic.cmake", "tests/shared-cxx.sh", "tests/shared-cxx/main.cpp", "tests/update-builtins.sh"):
             self.assertEqual(self.reach(path), {"most"}, path)
-        for path in ("README.md", ".github/tests/landing.py", "tests/version.sh"):
+        for path in ("version", "README.md", ".github/tests/landing.py", "tests/version.sh"):
             self.assertEqual(self.reach(path), set(), path)
         self.assertEqual(self.reach("tests/driver-options.sh"), {"frontend"})
 

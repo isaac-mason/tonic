@@ -11,9 +11,9 @@ fi
 host=$1
 raw=$2
 metadata=$3
-version=${4:-0.0.1-alpha.1}$suffix
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 python=$(command -v python3 || command -v python)
+version=$("$python" -B "$here/provenance.py" version)$suffix
 
 "$python" -B "$here/provenance.py" $practice check-raw "$host" "$metadata"
 rm -rf dist/tree

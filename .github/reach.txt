@@ -18,6 +18,7 @@ tools/README.md | -
 LICENSE | -
 .github/tests/* | -
 package | -
+version | -
 tests/defaults.sh | -
 tests/response.sh | -
 tests/windows-compile.py | -

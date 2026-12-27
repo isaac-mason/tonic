@@ -11,10 +11,6 @@ on:
         description: Speed run that compared its packages with an earlier run
         type: string
         required: true
-      version:
-        description: Version to release
-        type: string
-        default: 0.0.1-alpha.1
       publish:
         description: Ask for approval to publish after the checks. Off, the checks only list what would be published
         type: boolean
@@ -32,7 +28,6 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       RUN_ID: ${{ inputs.run-id }}
       SPEED_RUN_ID: ${{ inputs.speed-run-id }}
-      VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -45,6 +40,7 @@ jobs:
       - name: Check the run, its seed and its speed, and list what would be published
         run: |
           set -o pipefail
+          VERSION=$(python3 -B .github/scripts/provenance.py version)
           python3 -B .github/scripts/release.py plan "$RUN_ID" "$SPEED_RUN_ID" "$VERSION" packages results speeds plan.json | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -62,7 +58,6 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       RUN_ID: ${{ inputs.run-id }}
-      TAG: v${{ inputs.version }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -76,6 +71,7 @@ jobs:
         run: |
           python3 -B .github/scripts/provenance.py fetch "$RUN_ID" "tonic-*" packages
           python3 -B .github/scripts/release.py check-files plan.json packages
+          echo "TAG=$(jq -r .tag plan.json)" >> "$GITHUB_ENV"
       - name: Upload a draft
         run: gh release create "$TAG" --draft --prerelease="$(jq .prerelease plan.json)" --title "$TAG" --notes "" --target "$(jq -r .commit plan.json)" packages/*/*
       - name: Check the uploaded files

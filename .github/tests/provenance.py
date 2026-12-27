@@ -22,7 +22,7 @@ CHECK = ".github/workflows/check.yml"
 TEST_HOST = ".github/workflows/test-host.yml"
 STAGE1, CLANG = ".github/workflows/stage1.yml", ".github/workflows/clang.yml"
 PRACTICE = ("--practice",)
-VERSION = "0.0.1-alpha.1"
+VERSION = (REPO / "version").read_text().removesuffix("\n")
 BUILT_LLVM = {
     "aarch64-macos": "llvm-aarch64-macos",
     "x86_64-macos": "llvm-cross-x86_64-macos",
@@ -52,7 +52,7 @@ class Fixture(unittest.TestCase):
         self.repo = self.work / "repo"
         shutil.copytree(REPO / ".github" / "scripts", self.repo / ".github" / "scripts",
                         ignore=shutil.ignore_patterns("__pycache__"))
-        for name in ("package", "LICENSE", "NOTICES", "README.md", "cmake/tonic.cmake"):
+        for name in ("package", "version", "LICENSE", "NOTICES", "README.md", "cmake/tonic.cmake"):
             (self.repo / name).parent.mkdir(exist_ok=True)
             shutil.copy2(REPO / name, self.repo / name)
         self.write("src/main.cpp", "main")
@@ -572,7 +572,7 @@ class Release(Fixture):
             self.change(self.manifests[host], "archive", "1" * 64, f"{archive} is not the archive that its manifest names")
             self.change(self.archives, host, "", f"not one package of {host}")
             self.change(self.archives, host, f"tonic-other-{VERSION}{ending}", f"not one package of {host}")
-            self.change(self.archives, host, f"tonic-{host}-0.0.2{ending}", f"different versions: ['{VERSION}', '0.0.2']")
+            self.change(self.archives, host, f"tonic-{host}-{VERSION}-other{ending}", f"different versions: ['{VERSION}', '{VERSION}-other']")
             for version in (f"{VERSION}-practice", "0.0.1-practice", "0.1", "0.0.1-", "0.0.1-alpha.01", "0.0.1-alpha..1", "0.0.1+1", "00.0.1"):
                 self.change(self.archives, host, f"tonic-{host}-{version}{ending}", f"not one package of {host}")
 
@@ -635,8 +635,13 @@ class Release(Fixture):
         self.accept(proc)
         self.assertNotIn("title=x86_64-linux is slower", proc.stdout)
 
+    def test_refuses_packages_from_another_version(self):
+        for host, archive in self.archives.items():
+            self.archives[host] = archive.replace(VERSION, VERSION + "-other")
+        self.reject(self.release(), f"tonic-aarch64-linux-{VERSION}.tar.xz")
+
     def test_refuses_another_version(self):
-        self.reject(self.release("0.0.2"), "tonic-aarch64-linux-0.0.2.tar.xz")
+        self.reject(self.release(VERSION + "-other"), f"tonic-aarch64-linux-{VERSION}-other.tar.xz")
 
     def test_refuses_a_used_version_or_a_commit_outside_main(self):
         self.change(self.answers, f"repos-owner-tonic-compare-{self.sha}...main", {"status": "diverged"}, "is not on main")
@@ -648,14 +653,18 @@ class Release(Fixture):
 
     def test_publishes_a_pre_release_as_one_and_never_as_the_latest(self):
         workflow = (REPO / ".github/workflows/release.yml").read_text()
-        self.assertIn(f"default: {VERSION}\n", workflow)
+        self.assertNotIn("inputs.version", workflow)
+        self.assertNotRegex(workflow, r"(?m)^ +version:")
+        self.assertIn('VERSION=$(python3 -B .github/scripts/provenance.py version)\n', workflow)
+        self.assertIn('release.py plan "$RUN_ID" "$SPEED_RUN_ID" "$VERSION"', workflow)
+        self.assertIn('echo "TAG=$(jq -r .tag plan.json)" >> "$GITHUB_ENV"', workflow)
         steps = re.findall("run: (gh release (?:create|edit) .*)", workflow)
         self.assertEqual(len(steps), 2)
-        for version, kind, wanted, latest in ((VERSION, "a pre-release", "--prerelease=true", "--latest=false"),
+        for version, kind, wanted, latest in (("1.2.3-beta.1", "a pre-release", "--prerelease=true", "--latest=false"),
                                               ("0.0.1", "a full release", "--prerelease=false", "--latest=true")):
             with self.subTest(version):
                 for host, archive in self.archives.items():
-                    self.archives[host] = archive.replace(VERSION, version)
+                    self.archives[host] = f"tonic-{host}-{version}{'.zip' if host.endswith('windows') else '.tar.xz'}"
                 self.answers[f"repos-owner-tonic-git-matching-refs-tags-v{version}"] = []
                 proc = self.release(version)
                 self.accept(proc)
@@ -774,6 +783,25 @@ class Package(Fixture):
             (tree / name).write_bytes(text)
         subprocess.run(["tar", "-cf", self.repo / "raw.tar", "-C", tree, "."], check=True)
         return self.run_script("bash", ".github/scripts/package.sh", *practice, host, "raw.tar", "raw.json")
+
+    def check_version(self, ending):
+        self.write("version", "1.2.3-beta.4" + ending)
+        self.accept(self.package("aarch64-linux", "aarch64-linux", "aarch64-linux-musl", "tonic"))
+        self.assertTrue((self.repo / "build/package/tonic-aarch64-linux-1.2.3-beta.4.tar.xz").is_file())
+
+    def test_version_from_file(self):
+        self.check_version("\n")
+
+    def test_version_from_windows_checkout(self):
+        self.check_version("\r\n")
+
+    def test_refuses_invalid_version_before_packaging(self):
+        for text in ("", "1.2.3\n2.3.4\n", "1.2.3\n\n", "latest\n", "1.2.3-practice\n"):
+            with self.subTest(text):
+                self.write("version", text)
+                self.reject(self.run_script("bash", ".github/scripts/package.sh", "aarch64-linux", "raw.tar", "raw.json"),
+                            "is not a version")
+                self.assertFalse((self.repo / "dist").exists())
 
     def check_practice(self, host, builder, target, executable, extension):
         self.accept(self.package(host, builder, target, executable, PRACTICE))
