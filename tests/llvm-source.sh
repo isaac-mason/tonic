@@ -88,7 +88,7 @@ server.serve_forever()
 EOF
 python3 -B "$work/server.py" "$upstream/.git" > "$work/port" 2> /dev/null &
 server=$!
-trap 'kill "$server" 2> /dev/null; rm -rf "$work"' EXIT
+trap 'kill "$server" 2> /dev/null || :; rm -rf "$work"' EXIT
 until [ -s "$work/port" ]; do sleep 0.1; done
 git init -q "$work/slow"
 git -C "$work/slow" remote add origin "http://127.0.0.1:$(cat "$work/port")/"
