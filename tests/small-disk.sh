@@ -38,8 +38,8 @@ cleanup() {
     if [ "$mounted" = 1 ]; then
         if [ "$host_os" = macos ]; then
             attempt=1
-            # A detach that fails may have unmounted the folder already, so only the device still names the disk.
-            until hdiutil detach -force "$device" >> "$scratch/detach.log" 2>&1 || [ ! -e "$device" ]; do
+            # The folder may be busy for a moment or unmounted already, so only the device tells whether the disk is gone.
+            until { umount -f "$disk" >> "$scratch/detach.log" 2>&1 || true; } && hdiutil detach -force "$device" >> "$scratch/detach.log" 2>&1 || [ ! -e "$device" ]; do
                 if [ "$attempt" = 10 ]; then
                     echo "small-disk: the disk did not detach: $(cat "$scratch/detach.log")" >&2
                     exit 1
@@ -59,13 +59,16 @@ mkdir "$disk"
 cd "$scratch"
 
 if [ "$host_os" = macos ]; then
-    hdiutil create -quiet -size 12m -fs HFS+ -volname tonic-small-disk small.dmg
-    hdiutil attach -nobrowse -mountpoint "$disk" small.dmg > attach.log
+    # In memory, since a disk image in a file waits for minutes when the machine's own disk is slow.
+    hdiutil attach -nomount ram://24576 > attach.log
     device=$(awk 'NR == 1 { print $1 }' attach.log)
+    mounted=1
+    newfs_hfs -v tonic-small-disk "$device" > format.log
+    mount -t hfs -o nobrowse "$device" "$disk"
 else
     $root mount -t tmpfs -o size=12m,mode=1777 tmpfs "$disk"
+    mounted=1
 fi
-mounted=1
 
 cat > start.c <<'EOF'
 int main(void) { return 0; }
