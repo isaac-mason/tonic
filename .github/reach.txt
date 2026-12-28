@@ -3,8 +3,8 @@
 # landing phases that call it, and other paths add nothing. Main runs the rest after the landing, and macs.yml after main.
 #
 # The Intel Mac takes twice as long as any other host and there are few of them, so it alone would hold a landing for 40
-# minutes. A line "leaves HOST" names the phases that HOST leaves to main's run after the landing. The other Mac runs them
-# before it. A path with HOST in its third column is particular to that machine, and HOST runs its phases before the landing.
+# minutes. A line "leaves HOST" names the phases that HOST leaves to main's run and macs.yml after the landing. The other
+# Mac runs them before it. A path with HOST in its third column is particular to that machine, and HOST runs its phases before the landing.
 leaves x86_64-macos | frontend cmake-ar build-systems cache cache-programs determinism programs run-programs cxx rc ubsan asan tsan runtimes cache-all pieces real
 
 # These two are programs of their own beside the compiler.

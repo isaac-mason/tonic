@@ -387,9 +387,9 @@ class Release(Fixture):
                             "head_branch": "main"},
                      "88": {"id": 88, "path": SPEED, "head_sha": self.sha, "status": "completed", "conclusion": "success"},
                      "66": {"id": 66, "path": CHECK, "head_sha": self.sha, "status": "completed", "conclusion": "success",
-                            "head_branch": "main", "event": "push"},
+                            "head_branch": "main", "event": "push", "run_started_at": "2026-01-01T01:00:00Z"},
                      "99": {"id": 99, "path": MACS, "head_sha": self.sha, "status": "completed", "conclusion": "success",
-                            "head_branch": "main", "event": "workflow_run", "display_title": "macs 66"}}
+                            "head_branch": "main", "event": "workflow_run", "display_title": "macs 66", "created_at": "2026-01-01T02:00:00Z"}}
         self.jobs = {"9001": {f"{host} / {job}": "success" for host in HOSTS for job in ("build", "package", "test", "features")},
                      "77": {f"build / machine / {host} / {part}": "success" for host in HOSTS for part in ("test", "features", "pieces")},
                      "88": {f"speed ({host})": "success" for host in HOSTS}}
@@ -516,7 +516,22 @@ class Release(Fixture):
             self.reject(self.release(), message)
         self.macs_runs = [dict(macs, id=98), dict(macs, event="workflow_dispatch")]
         self.accept(self.release())
+        self.macs_runs = [macs, dict(macs, id=100, conclusion="failure")]
+        self.runs["100"], self.jobs["100"] = self.macs_runs[1], self.jobs["99"]
+        self.reject(self.release(), "run 100 is 'failure', not successful")
+        del self.runs["100"], self.jobs["100"]
         self.macs_runs = None
+        self.change(macs, "created_at", "2026-01-01T00:59:59Z", "run 99 tested an earlier attempt of run 66")
+        workflow = (self.repo / TEST_HOST).read_text()
+        self.write(TEST_HOST, "".join(line for line in workflow.splitlines(True) if "{ part: pieces," not in line))
+        head = self.commit()
+        self.answers[f"repos-owner-tonic-compare-{head}...main"] = {"status": "identical"}
+        for name in ("aarch64-macos / pieces", "x86_64-macos / pieces"):
+            del self.jobs["99"][name]
+        self.change(macs, "head_sha", head, "run 99 has 0 jobs named aarch64-macos / pieces")
+        for name in ("aarch64-macos / pieces", "x86_64-macos / pieces"):
+            self.jobs["99"][name] = "success"
+        self.accept(self.release())
         self.change(macs, "conclusion", "failure", "run 99 is 'failure', not successful")
         self.change(macs, "conclusion", "skipped", "run 99 is 'skipped', not successful")
         self.change(macs, "status", "in_progress", "run 99 is 'in_progress', not completed")

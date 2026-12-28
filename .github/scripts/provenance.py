@@ -391,9 +391,12 @@ def require_macs(tested):
     require(runs, f"the Macs never ran all their tests on the compilers of run {tested['id']}")
     newest = max(run["id"] for run in runs)
     macs = api(f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{newest}")
-    names = [f"{host} / {part}" for host in sorted(BUILDERS) if host.endswith("-macos") for part in parts_of(macs["head_sha"])]
+    # The workflows are of main's head and the scripts of the tested commit, so the parts of both must have run.
+    parts = sorted({*parts_of(macs["head_sha"]), *parts_of(tested["head_sha"])})
+    names = [f"{host} / {part}" for host in sorted(BUILDERS) if host.endswith("-macos") for part in parts]
     macs = require_green(newest, MACS, [*names, "aarch64-macos / changed", "compare", "tested"])
     require_main(macs)
+    require(macs["created_at"] >= tested["run_started_at"], f"run {newest} tested an earlier attempt of run {tested['id']}")
     warn_of_repeats("the Macs' run", macs)
 
 

@@ -488,6 +488,12 @@ def macs_faults(documents):
     defaults = {(name, option): documents[name]["on"]["workflow_call"]["inputs"][option].get("default")
                 for name, option in (("test-host.yml", "scope"), ("test-host.yml", "commit"), ("compare.yml", "own"),
                                      ("compare.yml", "run-id"), ("compare.yml", "commit"), ("changed-inputs.yml", "commit"))}
+    for name, job_id in (("test-host.yml", "test"), ("compare.yml", "compare"), ("changed-inputs.yml", "changed")):
+        if documents[name]["jobs"][job_id]["steps"][0]["with"] != {"ref": "${{ inputs.commit || github.sha }}"}:
+            found.append(f"{name}: does not test the commit it was given")
+    if not any('fetch "$TESTED_RUN" "results-*" tested\nrm -r tested/results-*-macos*\nmv tested/results-* results/' in text(step)
+               for step in documents["compare.yml"]["jobs"]["compare"]["steps"]):
+        found.append("compare.yml: does not take the other hosts' results")
     if options.get("scope") != "${{ inputs.scope }}" or defaults.pop(("test-host.yml", "scope")) != "all" or set(defaults.values()) != {""}:
         found.append("a run tests less by default")
     compare = documents["compare.yml"]["jobs"]["compare"]
@@ -936,6 +942,11 @@ class Workflows(unittest.TestCase):
         self.reject("compare takes results of another run", lambda _, jobs: jobs["hosts.yml"]["compare"]["with"].update({"run-id": "1"}))
         self.reject("a run tests less by default", lambda documents, _:
                     documents["test-host.yml"]["on"]["workflow_call"]["inputs"]["scope"].update(default="own"))
+        for name, job in (("test-host.yml", "test"), ("compare.yml", "compare"), ("changed-inputs.yml", "changed")):
+            self.reject(f"{name}: does not test the commit it was given",
+                        lambda _, jobs: jobs[name][job]["steps"][0]["with"].update(ref="${{ github.sha }}"))
+        self.reject("does not take the other hosts' results", lambda _, jobs: jobs["compare.yml"]["compare"]["steps"].__setitem__(
+            slice(None), [step for step in jobs["compare.yml"]["compare"]["steps"] if "TESTED_RUN" not in text(step)]))
         self.reject("does not compare what it was given", lambda _, jobs: jobs["compare.yml"]["compare"]["env"].pop("OWN_TARGETS"))
 
     def test_stored(self):
