@@ -19,6 +19,7 @@ A, B = "sha256:" + "a" * 64, "sha256:" + "b" * 64
 STAGE2 = ".github/workflows/stage2.yml"
 SPEED = ".github/workflows/speed.yml"
 CHECK = ".github/workflows/check.yml"
+MACS = ".github/workflows/macs.yml"
 TEST_HOST = ".github/workflows/test-host.yml"
 STAGE1, CLANG = ".github/workflows/stage1.yml", ".github/workflows/clang.yml"
 PRACTICE = ("--practice",)
@@ -34,7 +35,7 @@ BUILT_LLVM = {
 GH = """#!/usr/bin/env python3
 import os, sys
 path = sys.argv[-1]
-name = "long-runs" if "/check.yml/runs?" in path else path.split("/runs/")[-1].partition("?")[0].replace("/", "-") if "GREEN" in os.environ else "zip" if path.endswith("/zip") else "found" if "/artifacts?name=" in path else \\
+name = "long-runs" if "/check.yml/runs?" in path else "macs-runs" if "/macs.yml/runs?" in path else path.split("/runs/")[-1].partition("?")[0].replace("/", "-") if "GREEN" in os.environ else "zip" if path.endswith("/zip") else "found" if "/artifacts?name=" in path else \\
     "contents" if "/contents/pins?" in path else "artifacts" if "/artifacts?" in path else "run"
 if name == "artifacts" and os.path.exists(os.path.join(os.environ["FAKE"], "artifacts-" + path.split("/")[-2])):
     name = "artifacts-" + path.split("/")[-2]
@@ -386,7 +387,9 @@ class Release(Fixture):
                             "head_branch": "main"},
                      "88": {"id": 88, "path": SPEED, "head_sha": self.sha, "status": "completed", "conclusion": "success"},
                      "66": {"id": 66, "path": CHECK, "head_sha": self.sha, "status": "completed", "conclusion": "success",
-                            "head_branch": "main", "event": "push"}}
+                            "head_branch": "main", "event": "push"},
+                     "99": {"id": 99, "path": MACS, "head_sha": self.sha, "status": "completed", "conclusion": "success",
+                            "head_branch": "main", "event": "workflow_run", "display_title": "macs 66"}}
         self.jobs = {"9001": {f"{host} / {job}": "success" for host in HOSTS for job in ("build", "package", "test", "features")},
                      "77": {f"build / machine / {host} / {part}": "success" for host in HOSTS for part in ("test", "features", "pieces")},
                      "88": {f"speed ({host})": "success" for host in HOSTS}}
@@ -394,7 +397,9 @@ class Release(Fixture):
         self.jobs["77"]["build / machine / windows-pieces"] = "skipped"
         self.jobs["77"]["build / x86_64-windows / native"] = "skipped"
         self.jobs["66"] = dict(self.jobs["77"], **{"pieces / compiler": "success"})
-        self.long_runs = None
+        self.jobs["99"] = {f"{host} / {part}": "success" for host in HOSTS if host.endswith("-macos") for part in ("test", "features", "pieces")}
+        self.jobs["99"] |= {"tested": "success", "aarch64-macos / changed": "success", "compare / compare": "success"}
+        self.long_runs = self.macs_runs = None
         self.answers = {f"repos-owner-tonic-compare-{self.sha}...main": {"status": "ahead"},
                         f"repos-owner-tonic-git-matching-refs-tags-v{VERSION}": [{"ref": f"refs/tags/v{VERSION}0"}],
                         "repos-owner-tonic-releases": [{"tag_name": f"v{VERSION}0"}]}
@@ -424,6 +429,9 @@ class Release(Fixture):
             (self.fake / f"{run}-jobs").write_text("\n".join(json.dumps({"jobs": page}) for page in (jobs[:4], jobs[4:])))
         long_runs = [dict(self.runs["66"], path=CHECK)] if self.long_runs is None else self.long_runs
         (self.fake / "long-runs").write_text(json.dumps({"workflow_runs": long_runs}))
+        macs_runs = [dict(self.runs["99"], path=MACS)] if self.macs_runs is None else self.macs_runs
+        pages = [{"workflow_runs": macs_runs[:1]}, {"workflow_runs": macs_runs[1:]}]
+        (self.fake / "macs-runs").write_text("\n".join(json.dumps(page) for page in pages))
         for name, answer in self.answers.items():
             (self.fake / name).write_text(json.dumps(answer))
         packages, speeds = self.work / "packages", self.work / "speeds"
@@ -477,7 +485,7 @@ class Release(Fixture):
         for runs in ([], [landing], [dict(long, head_sha="e" * 40)], [dict(long, event="workflow_dispatch")]):
             self.long_runs = runs
             self.reject(self.release(), message)
-        self.long_runs = [dict(landing, id=99), long, dict(long, id=65)]
+        self.long_runs = [dict(landing, id=67), long, dict(long, id=65)]
         self.accept(self.release())
         self.long_runs = None
         self.change(long, "conclusion", "failure", "run 66 is 'failure', not successful")
@@ -500,12 +508,47 @@ class Release(Fixture):
             self.change(self.jobs["66"], name, "failure", f"{name} of run 66 is 'failure'")
             self.change(self.jobs["66"], name, None, "run 66 has 0 jobs named")
 
+    def test_refuses_a_commit_whose_macs_did_not_pass_every_test(self):
+        macs, message = self.runs["99"], "the Macs never ran all their tests on the compilers of run 66"
+        for runs in ([], [dict(macs, display_title="macs 65")], [dict(macs, display_title="macs 660")],
+                     [dict(macs, path=CHECK)], [dict(macs, event="pull_request")]):
+            self.macs_runs = runs
+            self.reject(self.release(), message)
+        self.macs_runs = [dict(macs, id=98), dict(macs, event="workflow_dispatch")]
+        self.accept(self.release())
+        self.macs_runs = None
+        self.change(macs, "conclusion", "failure", "run 99 is 'failure', not successful")
+        self.change(macs, "conclusion", "skipped", "run 99 is 'skipped', not successful")
+        self.change(macs, "status", "in_progress", "run 99 is 'in_progress', not completed")
+        self.change(macs, "head_branch", "other", "run 99 is of 'other', not of main")
+        macs["run_attempt"] = 2
+        for attempt, conclusion in ((1, "failure"), (2, "success")):
+            job = {"name": "x86_64-macos / test", "started_at": str(attempt), "conclusion": conclusion}
+            (self.fake / f"99-attempts-{attempt}-jobs").write_text(json.dumps({"jobs": [job]}))
+        self.assertIn("A job of the Macs' run ran more than once", self.release().stdout)
+        del macs["run_attempt"]
+        for name in self.jobs["99"]:
+            self.change(self.jobs["99"], name, "failure", f"{name} of run 99 is 'failure'")
+            self.change(self.jobs["99"], name, "skipped", f"{name} of run 99 is 'skipped'")
+            self.change(self.jobs["99"], name, None, "run 99 has 0 jobs named")
+
+    def test_the_macs_take_the_compilers_of_a_green_long_run_alone(self):
+        self.accept(self.release())
+        proc = self.python("provenance.py", "long-run", "66", GREEN="1")
+        self.accept(proc)
+        self.assertEqual(proc.stdout.strip(), self.sha)
+        self.reject(self.python("provenance.py", "long-run", "77", GREEN="1"), "run 77 is '.github/workflows/stage1.yml'")
+        for key, value, message in (("conclusion", "failure", "not successful"), ("event", "workflow_dispatch", "is not main's long run"),
+                                    ("head_branch", "other", "not of main")):
+            (self.fake / "66").write_text(json.dumps(dict(self.runs["66"], **{key: value})))
+            self.reject(self.python("provenance.py", "long-run", "66", GREEN="1"), message)
+
     def test_reports_a_profile_older_than_what_ships(self):
         self.assertNotIn("::warning", self.release().stdout)
         self.write("src/main.cpp", "changed")
         self.write("pins", "llvm_commit=second\n")
         head = self.commit()
-        self.runs["9001"]["head_sha"] = self.runs["66"]["head_sha"] = head
+        self.runs["9001"]["head_sha"] = self.runs["66"]["head_sha"] = self.runs["99"]["head_sha"] = head
         for data in (*self.manifests.values(), *(speed["new"] for speed in self.speeds.values())):
             data["head_sha"] = head
         self.answers[f"repos-owner-tonic-compare-{head}...main"] = {"status": "identical"}
@@ -1101,6 +1144,35 @@ class Compare(Fixture):
                 shutil.rmtree(self.repo / f"results/results-{host}")
             proc = self.run_script(*script, ONLY_HOSTS=only)
             self.accept(proc) if accepted else self.reject(proc, "expected results from exactly")
+
+    def test_a_mac_may_leave_out_the_other_targets_alone(self):
+        script = ("bash", ".github/scripts/compare-digests.sh")
+        macs = "aarch64-macos x86_64-macos"
+        rows = {name: "".join(f"{target} c passed {target}-digest\n" for target in
+                              ("aarch64-macos", "x86_64-macos", "x86_64-macos.11.0", "x86_64-linux-musl")) for name in ("ubsan", "asan", "tsan")}
+
+        def results(mac):
+            shutil.rmtree(self.repo / "results", ignore_errors=True)
+            self.results()
+            for host in HOSTS:
+                for name, text in rows.items():
+                    if host.endswith("-macos"):
+                        text = "".join(line for line in text.splitlines(True) if line.split()[0] in (host, f"{host}.11.0"))
+                    self.write(f"results/results-{host}/{name}.txt", mac(text) if host == "x86_64-macos" else text)
+        results(str)
+        self.accept(self.run_script(*script, OWN_TARGETS=macs))
+        self.reject(self.run_script(*script), "ubsan: ")
+        self.reject(self.run_script(*script, OWN_TARGETS="aarch64-macos"), "ubsan: x86_64-macos differs")
+        self.reject(self.run_script(*script, OWN_TARGETS=" ".join(HOSTS)), "nothing to compare")
+        for name, change in (("a lost row", lambda text: text.replace("x86_64-macos.11.0 c passed x86_64-macos.11.0-digest\n", "")),
+                             ("another digest", lambda text: text.replace("macos-digest", "other")),
+                             ("a row of another target", lambda text: text + "x86_64-linux-musl c passed other\n")):
+            with self.subTest(name):
+                results(change)
+                self.reject(self.run_script(*script, OWN_TARGETS=macs), "asan: x86_64-macos differs")
+        results(str)
+        self.write("results/results-x86_64-macos/programs.txt", "x86_64-macos hello passed digest\n")
+        self.reject(self.run_script(*script, OWN_TARGETS=macs), "programs: x86_64-macos differs")
 
     def test_chains(self):
         script = ("bash", ".github/scripts/require-chains.sh")

@@ -26,16 +26,31 @@ for host in $hosts; do
     esac
   done
 done
+own() {
+  case "$name ${OWN_TARGETS:-} " in
+  ubsan*" $1 "* | asan*" $1 "* | tsan*" $1 "*) ;;
+  *) return 1 ;;
+  esac
+}
 for name in determinism programs ubsan asan tsan; do
   reference=
   for host in $hosts; do
+    if [ -f "results/$host-$name.digests" ] && ! own "$host"; then reference=$host; break; fi
+  done
+  for host in $hosts; do
     file=results/$host-$name.digests
-    [ -f "$file" ] || continue
+    [ -f "$file" ] && [ "$host" != "$reference" ] || continue
     if [ -z "$reference" ]; then
-      reference=$host
+      echo "$name: nothing to compare $host with" | tee -a "$GITHUB_STEP_SUMMARY"
+      status=1
       continue
     fi
-    if diff "results/$reference-$name.digests" "$file" > "results/$reference-$host-$name.diff"; then
+    expected=results/$reference-$name.digests
+    if own "$host"; then
+      awk -v host="$host" '$1 == host || index($1, host ".") == 1' "$expected" > "results/$reference-$host-$name.own"
+      expected=results/$reference-$host-$name.own
+    fi
+    if diff "$expected" "$file" > "results/$reference-$host-$name.diff"; then
       echo "$name: $host matches $reference" | tee -a "$GITHUB_STEP_SUMMARY"
     else
       echo "$name: $host differs from $reference" | tee -a "$GITHUB_STEP_SUMMARY"

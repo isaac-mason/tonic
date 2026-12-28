@@ -115,6 +115,9 @@ EOF
 
 write_stub tests/cxx.sh <<'EOF'
 echo "cxx $*" >> "$TEST_LOG"
+if [ -n "${OWN_LOG:-}" ]; then
+    echo "${TONIC_CXX_TARGETS:-} ${TONIC_BUILD_SYSTEMS_TARGETS:-} ${TONIC_ASAN_TARGETS:-} ${TONIC_TSAN_TARGETS:-} ${TONIC_RUNTIMES_TARGETS:-} ${TONIC_REAL_TARGETS:-} ${TONIC_UBSAN_TARGETS:-}" >> "$OWN_LOG"
+fi
 [ "${PHASE_FAIL:-}" != cxx ] || exit 1
 EOF
 
@@ -285,7 +288,7 @@ start_case() {
     export TEST_LOG=$CASE_DIR/log
     export TONIC_STAGE=stage2
     export TONIC_KEEP_GOING=0
-    export TONIC_PART=all TONIC_PHASES=
+    export TONIC_PART=all TONIC_PHASES= TONIC_SCOPE=all
     export PHASE_FAIL=$phase_fail
     export UPDATE_LOG=$CASE_DIR/updates
     export ROOT=$stub
@@ -614,6 +617,52 @@ done
 for process in $running; do wait "$process"; done
 echo "ok: a landing runs the phases it names, and a failed script of the short test is red"
 echo "ok: the parts of a host run every phase of the whole, and only fetch the reference twice"
+
+own_run() {
+    local host=$1 part
+    : > "$tmp/own-scripts"
+    : > "$tmp/own-phases"
+    for part in test features pieces; do
+        start_case "$host" "" 0 1 ""
+        export TONIC_STAGE=stage1 TONIC_KEEP_GOING=1 TONIC_PART=$part TONIC_SCOPE=$2 OWN_LOG=$tmp/own-targets
+        : > "$OWN_LOG"
+        execute_case > /dev/null || fail "$part of $host with scope $2 failed"
+        cat "$SCRIPT_LOG" >> "$tmp/own-scripts"
+        cat "$OWN_LOG" >> "$tmp/own-all-targets"
+        python3 -c 'import json, sys; print(*json.load(open(sys.argv[1])), sep="\n")' "$CASE_DIR/results/durations.json" |
+            grep -vx -e install -e version >> "$tmp/own-phases" || true
+    done
+}
+for host in aarch64-macos x86_64-macos; do
+    : > "$tmp/own-all-targets"
+    own_run "$host" all
+    sort "$tmp/own-phases" > "$tmp/whole-phases"
+    grep '^tests/' "$tmp/own-scripts" | sort -u > "$tmp/whole-scripts"
+    expect_eq "$(sort -u "$tmp/own-all-targets")" "      " "the targets of the whole on $host"
+    : > "$tmp/own-all-targets"
+    own_run "$host" own
+    expect_eq "$(sort "$tmp/own-phases" | uniq -d)" "" "phases of $host that run twice"
+    expect_eq "$(sort -u "$tmp/own-all-targets")" "$host $host $host $host $host $host $host $host.11.0" "the targets of $host alone"
+    left=$(sort "$tmp/own-phases" | comm -13 - "$tmp/whole-phases" | tr '\n' ' ')
+    left_scripts=$(grep '^tests/' "$tmp/own-scripts" | sort -u | comm -13 - "$tmp/whole-scripts" | tr '\n' ' ')
+    case $host in
+    aarch64-macos)
+        expect_eq "$left" "" "the phases that the ARM Mac leaves out"
+        expect_eq "$left_scripts" "$(printf '%s\n' $piece_scripts tests/piece-rebuild.sh | grep -Fxv tests/cache-cxx.sh | sort | tr '\n' ' ')" \
+            "the scripts that the ARM Mac leaves out"
+        ;;
+    *) expect_eq "$left" "cache cache-all cmake-ar frontend " "the phases that the Intel Mac leaves out" ;;
+    esac
+done
+for refused in "x86_64-linux stage1 own" "aarch64-macos stage2 own" "aarch64-macos stage1 none"; do
+    start_case x86_64-linux "" 0 1 ""
+    read -r TONIC_HOST TONIC_STAGE TONIC_SCOPE <<< "$refused"
+    export TONIC_HOST TONIC_STAGE TONIC_SCOPE
+    status=0
+    execute_case 2> /dev/null || status=$?
+    expect_eq "$status $(cat "$CASE_DIR/log")" "2 " "the scope of $refused"
+done
+echo "ok: a Mac leaves to macs.yml the phases and scripts named here and no other"
 
 running=
 for script in $scripts; do

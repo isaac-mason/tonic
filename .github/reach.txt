@@ -1,6 +1,6 @@
 # Every landing builds and runs the short test on six hosts, runs the CI scripts and checks the Windows sources.
 # The first matching row adds phases of .github/scripts/test-host.sh. Without a row, a script runs in the
-# landing phases that call it, and other paths add nothing. Main runs the full suite after the landing.
+# landing phases that call it, and other paths add nothing. Main runs the rest after the landing, and macs.yml after main.
 #
 # The Intel Mac takes twice as long as any other host and there are few of them, so it alone would hold a landing for 40
 # minutes. A line "leaves HOST" names the phases that HOST leaves to main's run after the landing. The other Mac runs them

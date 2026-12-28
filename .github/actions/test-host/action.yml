@@ -55,6 +55,10 @@ inputs:
     description: test, features or, at stage 1, pieces to run that share of the phases, all to run every one
     required: false
     default: all
+  scope:
+    description: all, or own for a Mac at stage 1 that leaves the tests of other targets to other hosts
+    required: false
+    default: all
   phases:
     description: The phases of stage 1 to run instead of a part
     required: false
@@ -79,6 +83,7 @@ runs:
         TONIC_STAGE: ${{ inputs.stage }}
         TONIC_KEEP_GOING: ${{ inputs.keep-going == 'true' && '1' || '0' }}
         TONIC_PART: ${{ inputs.part }}
+        TONIC_SCOPE: ${{ inputs.scope }}
         TONIC_PHASES: ${{ inputs.phases }}
       run: .github/scripts/test-host.sh pre
     - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -105,5 +110,6 @@ runs:
         TONIC_STAGE: ${{ inputs.stage }}
         TONIC_KEEP_GOING: ${{ inputs.keep-going == 'true' && '1' || '0' }}
         TONIC_PART: ${{ inputs.part }}
+        TONIC_SCOPE: ${{ inputs.scope }}
         TONIC_PHASES: ${{ inputs.phases }}
       run: .github/scripts/test-host.sh run

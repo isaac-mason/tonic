@@ -70,6 +70,28 @@ case $stage in
 stage1) test_phases="cmake-ar cache cache-programs programs run-programs cxx rc upstream-driver ubsan" pieces_phases="pieces real" ;;
 stage2) test_phases="plugin update cache-programs programs run-programs ubsan asan tsan bar" pieces_phases= ;;
 esac
+scope=${TONIC_SCOPE:-all}
+left_phases=
+case "$scope $stage $host" in
+all\ *) ;;
+"own stage1 aarch64-macos")
+    test_phases="cmake-ar cache cache-programs cxx rc upstream-driver ubsan"
+    pieces_phases="pieces real frontend build-systems programs run-programs"
+    ;;
+"own stage1 x86_64-macos")
+    test_phases="build-systems cache-programs cxx rc ubsan"
+    left_phases="cache-all frontend cmake-ar cache"
+    ;;
+*)
+    echo "test-host: $host $stage has no scope $scope" >&2
+    exit 2
+    ;;
+esac
+if [ "$scope" = own ]; then
+    # The other hosts build for the other targets, and .github/workflows/macs.yml runs what is left out here.
+    export TONIC_BUILD_SYSTEMS_TARGETS=$host TONIC_CXX_TARGETS=$host TONIC_ASAN_TARGETS=$host TONIC_TSAN_TARGETS=$host \
+        TONIC_RUNTIMES_TARGETS=$host TONIC_REAL_TARGETS=$host TONIC_UBSAN_TARGETS="$host $host.11.0"
+fi
 failed_phases=
 
 mkdir -p "$results" "$work"
@@ -127,6 +149,9 @@ run_together() {
 }
 
 in_part() {
+    case " $left_phases " in
+    *" $1 "*) return 1 ;;
+    esac
     case " $phases " in
     *" $1 "*) return 0 ;;
     esac
@@ -225,7 +250,7 @@ phase_cache() {
     begin_rows "$work/rows"
     check_together tests/piece-identity.sh "$tonic"
     check_together tests/piece-stale.sh "$tonic"
-    check_together tests/piece-rebuild.sh "$tonic"
+    [ "$scope" = own ] || check_together tests/piece-rebuild.sh "$tonic"
     check_together tests/cache-use.sh "$tonic"
     check_together tests/cache-faults.sh "$tonic"
     check_together tests/small-disk.sh "$tonic"
@@ -280,6 +305,11 @@ phase_pieces() {
     export TONIC_LLVM_SOURCE=none
     begin_rows "$work/rows"
     check_together "$(command -v python3 || command -v python)" -B tests/test_move.py "$tonic"
+    if [ "$scope" = own ]; then
+        [ "$host" = x86_64-macos ] || check_together tests/cache-cxx.sh "$tonic" "$lib"
+        run_together
+        return
+    fi
     check_together tests/cache-builtins.sh "$tonic" "$lib"
     check_together tests/cache-musl.sh "$tonic" "$lib"
     check_together tests/cache-glibc.sh "$tonic" "$lib"

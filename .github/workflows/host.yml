@@ -29,6 +29,7 @@ jobs:
       host: ${{ inputs.host }}
       runner: ${{ inputs.runner }}
       run-id: ${{ github.run_id }}
+      scope: ${{ endsWith(inputs.host, '-macos') && 'own' || 'all' }}
 
   native:
     needs: build

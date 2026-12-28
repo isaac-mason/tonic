@@ -1,0 +1,85 @@
+name: macs
+run-name: macs ${{ github.event.workflow_run.id || inputs.run-id }}
+
+on:
+  workflow_run:
+    workflows: [check]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run-id:
+        description: Main's green full run whose compilers to test
+        type: string
+        required: true
+
+concurrency:
+  # A run that leaves its jobs out must not replace one that waits.
+  group: macs-${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && 'main' || github.run_id }}
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  tested:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      commit: ${{ steps.tested.outputs.commit }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+      - id: tested
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id || inputs.run-id }}
+        run: |
+          commit=$(python3 -B .github/scripts/provenance.py long-run "$RUN_ID")
+          echo "commit=$commit" | tee -a "$GITHUB_OUTPUT"
+
+  # Main and landings need the few Macs there are, so this run holds two at a time.
+  aarch64:
+    name: aarch64-macos
+    needs: tested
+    uses: ./.github/workflows/test-host.yml
+    with:
+      host: aarch64-macos
+      runner: macos-15
+      run-id: ${{ github.event.workflow_run.id || inputs.run-id }}
+      commit: ${{ needs.tested.outputs.commit }}
+      parallel: 1
+
+  x86_64:
+    name: x86_64-macos
+    needs: tested
+    uses: ./.github/workflows/test-host.yml
+    with:
+      host: x86_64-macos
+      runner: macos-15-intel
+      run-id: ${{ github.event.workflow_run.id || inputs.run-id }}
+      commit: ${{ needs.tested.outputs.commit }}
+      parallel: 1
+
+  pieces:
+    name: aarch64-macos
+    needs: [tested, aarch64]
+    if: ${{ !cancelled() && needs.tested.result == 'success' }}
+    uses: ./.github/workflows/changed-inputs.yml
+    with:
+      host: aarch64-macos
+      runner: macos-15
+      commit: ${{ needs.tested.outputs.commit }}
+
+  compare:
+    needs: [tested, aarch64, x86_64]
+    if: ${{ !cancelled() && needs.tested.result == 'success' }}
+    uses: ./.github/workflows/compare.yml
+    with:
+      run-id: ${{ github.event.workflow_run.id || inputs.run-id }}
+      commit: ${{ needs.tested.outputs.commit }}

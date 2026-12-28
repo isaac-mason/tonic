@@ -8,6 +8,9 @@ on:
       run-id: { type: string, default: "" }
       release: { type: string, default: "" }
       wanted: { type: boolean, default: true }
+      scope: { type: string, default: all }
+      commit: { type: string, default: "" }
+      parallel: { type: number, default: 3 }
 
 permissions:
   contents: read
@@ -19,6 +22,7 @@ jobs:
     name: ${{ matrix.part }}
     strategy:
       fail-fast: false
+      max-parallel: ${{ inputs.parallel }}
       matrix:
         include:
           - { part: test, results: "results-${{ inputs.host }}" }
@@ -40,7 +44,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ inputs.commit || github.sha }}
 
       - name: Test LLVM tool extraction on Windows
         if: inputs.host == 'x86_64-windows' && matrix.part == 'test'
@@ -86,6 +90,7 @@ jobs:
           tonic: ${{ steps.fetch.outputs.tonic }}
           stage: stage1
           part: ${{ matrix.part }}
+          scope: ${{ inputs.scope }}
           keep-going: "true"
 
       - name: Report

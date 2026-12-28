@@ -75,7 +75,29 @@ CONDITIONS = {
     ("sources.yml", "sources", "Unpack the prebuilt LLVM"): "inputs.llvm == 'prebuilt'",
     ("host.yml", "windows-pieces", "Build pieces under another environment"): "${{ !cancelled() && steps.fetch.outcome == 'success' }}",
     ("host.yml", "windows-pieces", "Change the files that sanitizer libraries link"): "${{ !cancelled() && steps.fetch.outcome == 'success' }}",
-    ("pieces.yml", "pieces", "Check every pinned component"): "${{ !cancelled() && matrix.host == 'x86_64-linux' }}",
+    ("changed-inputs.yml", "changed", "Check every pinned component"): "${{ !cancelled() && inputs.host == 'x86_64-linux' }}",
+}
+
+
+TESTED_RUN = "${{ github.event.workflow_run.id || inputs.run-id }}"
+TESTED_COMMIT = "${{ needs.tested.outputs.commit }}"
+AFTER_TESTED = "${{ !cancelled() && needs.tested.result == 'success' }}"
+# macs.yml runs every test that the Macs leave out of main's long run, on the compilers of that run.
+MACS = {
+    "aarch64": {"name": "aarch64-macos", "needs": "tested", "uses": "./.github/workflows/test-host.yml", "with": {
+        "host": "aarch64-macos", "runner": "macos-15", "run-id": TESTED_RUN, "commit": TESTED_COMMIT, "parallel": 1}},
+    "x86_64": {"name": "x86_64-macos", "needs": "tested", "uses": "./.github/workflows/test-host.yml", "with": {
+        "host": "x86_64-macos", "runner": "macos-15-intel", "run-id": TESTED_RUN, "commit": TESTED_COMMIT, "parallel": 1}},
+    "pieces": {"name": "aarch64-macos", "needs": ["tested", "aarch64"], "if": AFTER_TESTED,
+               "uses": "./.github/workflows/changed-inputs.yml",
+               "with": {"host": "aarch64-macos", "runner": "macos-15", "commit": TESTED_COMMIT}},
+    "compare": {"needs": ["tested", "aarch64", "x86_64"], "if": AFTER_TESTED, "uses": "./.github/workflows/compare.yml",
+                "with": {"run-id": TESTED_RUN, "commit": TESTED_COMMIT}},
+}
+# What makes a run test less than the whole, or test another commit than its own, and who may ask for it.
+NARROWER = {
+    ("scope", "host.yml", "test"): "${{ endsWith(inputs.host, '-macos') && 'own' || 'all' }}",
+    ("own", "hosts.yml", "compare"): "aarch64-macos x86_64-macos",
 }
 
 
@@ -170,7 +192,7 @@ def unpinned(name, value):
 
 
 def faults(documents):
-    found = landing_faults(documents) + stored_faults(documents) + sweep_faults(documents) + full_run_faults(documents)
+    found = landing_faults(documents) + stored_faults(documents) + sweep_faults(documents) + full_run_faults(documents) + macs_faults(documents)
     for name, document in documents.items():
         for job in document.get("jobs", {}).values():
             earlier, keeps_going = set(), False
@@ -230,7 +252,7 @@ def faults(documents):
                         found.append(f"{name}: {key} packages less than the whole output folder")
                 options = step.get("with", {})
                 if step.get("uses", "").startswith("actions/checkout@") and "repository" not in options and \
-                        options.get("ref") != "${{ github.sha }}":
+                        options.get("ref") not in ("${{ github.sha }}", "${{ inputs.commit || github.sha }}"):
                     found.append(f"{name}: {key} does not check out the dispatched commit")
             for upload in artifacts(job, "upload"):
                 if upload["name"] in producers:
@@ -426,9 +448,51 @@ def full_run_faults(documents):
     if [documents["check.yml"]["jobs"][job_id].get("uses") for job_id in ("build", "pieces")] != [LOCAL + "hosts.yml", LOCAL + "pieces.yml"] or \
             "windows-pieces" not in documents["host.yml"]["jobs"]:
         found.append("check.yml: main's long run leaves out a test")
-    rows = documents["pieces.yml"]["jobs"]["pieces"]["strategy"]["matrix"]["include"]
-    if [row["host"] for row in rows] != ["x86_64-linux", "aarch64-linux", "aarch64-macos"]:
+    pieces = documents["pieces.yml"]["jobs"]["pieces"]
+    if [row["host"] for row in pieces["strategy"]["matrix"]["include"]] != ["x86_64-linux", "aarch64-linux"] or \
+            pieces.get("uses") != LOCAL + "changed-inputs.yml" or \
+            pieces.get("with") != {"host": "${{ matrix.host }}", "runner": "${{ matrix.runner }}"}:
         found.append("pieces.yml: leaves out a host")
+    return found
+
+
+def macs_faults(documents):
+    found = []
+    macs = documents["macs.yml"]
+    green = "github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'"
+    if macs["on"] != {"workflow_run": {"workflows": ["check"], "types": ["completed"], "branches": ["main"]},
+                      "workflow_dispatch": macs["on"]["workflow_dispatch"]} or \
+            macs["concurrency"] != {"group": f"macs-${{{{ {green} && 'main' || github.run_id }}}}"} or \
+            macs.get("run-name") != f"macs {TESTED_RUN}":
+        found.append("macs.yml: does not follow each green long run of main")
+    jobs = dict(macs["jobs"])
+    tested = jobs.pop("tested")
+    step = tested["steps"][-1]
+    if tested.get("if") != f"github.event_name == 'workflow_dispatch' || {green}" or \
+            tested.get("outputs") != {"commit": "${{ steps.tested.outputs.commit }}"} or \
+            (step.get("id"), step["env"].get("RUN_ID")) != ("tested", TESTED_RUN) or \
+            not text(step).startswith('\ncommit=$(python3 -B .github/scripts/provenance.py long-run "$RUN_ID")\necho "commit=$commit"') or \
+            any("if" in step or step.get("continue-on-error") for step in tested["steps"]):
+        found.append("macs.yml: may test compilers that main's long run did not pass")
+    if jobs != MACS:
+        found.append("macs.yml: leaves out a test, or tests something else")
+    for name, document in documents.items():
+        for job_id, job in document["jobs"].items():
+            given = job.get("with", {})
+            for option in ("scope", "own", "commit", "parallel"):
+                if option in given and name != "macs.yml" and given[option] != NARROWER.get((option, name, job_id)):
+                    found.append(f"{name}: {job_id} may test less, or another commit, by {option}")
+            if "run-id" in given and job.get("uses") == LOCAL + "compare.yml" and name != "macs.yml":
+                found.append(f"{name}: {job_id} takes results of another run")
+    options = next(step["with"] for step in documents["test-host.yml"]["jobs"]["test"]["steps"] if step.get("uses") == "./.github/actions/test-host")
+    defaults = {(name, option): documents[name]["on"]["workflow_call"]["inputs"][option].get("default")
+                for name, option in (("test-host.yml", "scope"), ("test-host.yml", "commit"), ("compare.yml", "own"),
+                                     ("compare.yml", "run-id"), ("compare.yml", "commit"), ("changed-inputs.yml", "commit"))}
+    if options.get("scope") != "${{ inputs.scope }}" or defaults.pop(("test-host.yml", "scope")) != "all" or set(defaults.values()) != {""}:
+        found.append("a run tests less by default")
+    compare = documents["compare.yml"]["jobs"]["compare"]
+    if (compare["env"].get("OWN_TARGETS"), compare["env"].get("TESTED_RUN")) != ("${{ inputs.own }}", "${{ inputs.run-id }}"):
+        found.append("compare.yml: does not compare what it was given")
     return found
 
 
@@ -850,6 +914,30 @@ class Workflows(unittest.TestCase):
             self.reject(f"check.yml: build {message}", lambda _, jobs: jobs["check.yml"]["build"]["with"].update(link=link))
         self.reject(f"landing-machine.yml: build {message}", lambda _, jobs: jobs["landing-machine.yml"]["build"]["with"].update(link="keep"))
 
+    def test_the_macs_run_the_rest_after_main(self):
+        message = "does not follow each green long run of main"
+        self.reject(message, lambda documents, _: documents["macs.yml"]["on"]["workflow_run"].update(workflows=["landing"]))
+        self.reject(message, lambda documents, _: documents["macs.yml"]["concurrency"].update(group="macs"))
+        self.reject(message, lambda documents, _: documents["macs.yml"].update({"run-name": "macs"}))
+        message = "may test compilers that main's long run did not pass"
+        self.reject(message, lambda _, jobs: jobs["macs.yml"]["tested"].pop("if"))
+        self.reject(message, lambda _, jobs: jobs["macs.yml"]["tested"]["steps"][-1].update(run="echo commit=main"))
+        self.reject(message, lambda _, jobs: jobs["macs.yml"]["tested"]["steps"][-1].update({"continue-on-error": True}))
+        message = "macs.yml: leaves out a test"
+        for job in MACS:
+            self.reject(message, lambda _, jobs: jobs["macs.yml"].pop(job))
+        self.reject(message, lambda _, jobs: jobs["macs.yml"]["x86_64"]["with"].update(scope="own"))
+        self.reject(message, lambda _, jobs: jobs["macs.yml"]["x86_64"]["with"].pop("run-id"))
+        self.reject(message, lambda _, jobs: jobs["macs.yml"]["compare"]["with"].update(own="x86_64-macos"))
+        self.reject("test may test less", lambda _, jobs: jobs["machine.yml"]["test"]["with"].update(scope="own"))
+        self.reject("test may test less", lambda _, jobs: jobs["host.yml"]["test"]["with"].update(scope="own"))
+        self.reject("compare may test less", lambda _, jobs: jobs["hosts.yml"]["compare"]["with"].update(own="x86_64-linux"))
+        self.reject("test may test less, or another commit", lambda _, jobs: jobs["host.yml"]["test"]["with"].update(commit="main"))
+        self.reject("compare takes results of another run", lambda _, jobs: jobs["hosts.yml"]["compare"]["with"].update({"run-id": "1"}))
+        self.reject("a run tests less by default", lambda documents, _:
+                    documents["test-host.yml"]["on"]["workflow_call"]["inputs"]["scope"].update(default="own"))
+        self.reject("does not compare what it was given", lambda _, jobs: jobs["compare.yml"]["compare"]["env"].pop("OWN_TARGETS"))
+
     def test_stored(self):
         message = "host-build.yml: builds with a compiler or an LLVM that llvm.txt does not name"
         self.reject(message, lambda _, jobs: jobs["host-build.yml"]["build"]["steps"].insert(3, {"run": ".github/scripts/prebuilt.sh llvm-aarch64-linux build/stage1/llvm"}))
@@ -876,7 +964,8 @@ class Workflows(unittest.TestCase):
                 slice(None), [step for step in jobs["llvm.yml"][job]["steps"] if "stored-compiler.sh" not in text(step)]))
 
     def test_what_a_full_run_may_leave_out(self):
-        for host in range(3):
+        self.reject("pieces.yml: leaves out a host", lambda _, jobs: jobs["pieces.yml"]["pieces"]["with"].update(commit="main"))
+        for host in range(2):
             self.reject("pieces.yml: leaves out a host", lambda _, jobs: jobs["pieces.yml"]["pieces"]["strategy"]["matrix"]["include"].pop(host))
         self.reject("long run leaves out a test", lambda _, jobs: jobs["host.yml"].pop("windows-pieces"))
         self.reject("long run leaves out a test", lambda _, jobs: jobs["check.yml"]["build"].update(uses=LOCAL + "build.yml"))
