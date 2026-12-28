@@ -128,13 +128,13 @@ def newest(repository, runs):
     return None, False
 
 
-def macs_runs(repository):
+def macs_runs(repository, long_runs):
     tested = []
     for page in api(f"repos/{repository}/actions/workflows/macs.yml/runs?branch=main&per_page=100", paginate=True):
         for run in page["workflow_runs"]:
             title = re.fullmatch("macs ([0-9]+)", run["display_title"])
             # macs.yml leaves out all its jobs after a long run that is not green.
-            if run["path"] == MACS and title and run["conclusion"] != "skipped":
+            if run["path"] == MACS and title and int(title[1]) in long_runs and run["conclusion"] != "skipped":
                 tested.append((int(title[1]), run["run_number"], run))
     # A run for an older commit, which a release may need, says nothing about a newer one.
     return [run for *_, run in sorted(tested, key=lambda entry: entry[:2], reverse=True)]
@@ -147,7 +147,7 @@ def gate(args):
     run, red = long, _ = newest(repository, runs)
     require(long, "main has no finished long run to go by")
     if not red:
-        run, red = newest(repository, macs_runs(repository))
+        run, red = newest(repository, macs_runs(repository, {run["id"] for run in runs}))
     if red:
         require(args.repairs == str(run["id"]),
                 f"main is red in run {run['id']}: only a landing that names it as the run it repairs may go on")

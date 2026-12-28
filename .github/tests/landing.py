@@ -184,7 +184,7 @@ class Command(unittest.TestCase):
     def rows(self, first, path, runs, tested=()):
         rows = []
         for number, (status, conclusion, jobs, *attempt) in enumerate(runs, 1):
-            rows.append({"id": first + number, "run_number": number, "path": path, "display_title": f"macs {tested[number - 1] if tested else number}", "head_sha": "a" * 40, "status": status, "conclusion": conclusion, "run_attempt": attempt[0] if attempt else 1})
+            rows.append({"id": first + number, "run_number": number, "path": path, "display_title": f"macs {tested[number - 1] if tested else 101}", "head_sha": "a" * 40, "status": status, "conclusion": conclusion, "run_attempt": attempt[0] if attempt else 1})
             pages = [[{"runner_id": runner, "conclusion": result}] for runner, result in jobs]
             (self.work / f"jobs-{first + number}").write_text("\n".join(json.dumps({"jobs": page}) for page in pages or [[]]))
         return json.dumps({"workflow_runs": rows})
@@ -229,16 +229,17 @@ class Command(unittest.TestCase):
                 self.assertIn(message, output)
         skipped = ("completed", "skipped", ())
         for repairs, long, macs, passes, message, *tested in (
-                ("", green, [green], True, "main is green in run 101"),
+                ("", green, [green], True, "main is green in run 102"),
                 ("", green, [red], False, "main is red in run 201"),
                 ("201", green, [red], True, "repairs run 201"),
                 ("", green, [red, skipped], False, "main is red in run 201"),
                 ("", green, [red, waiting, replaced], False, "main is red in run 201"),
-                ("", green, [red, green], True, "main is green in run 101"),
+                ("", green, [red, green], True, "main is green in run 102"),
                 ("201", green, [red, green], False, "there is no red run to repair"),
-                ("", green, [red, green], False, "main is red in run 201", 9, 8),
-                ("", green, [red, green], True, "main is green in run 101", 9, 10),
-                ("", green, [red, green], True, "main is green in run 101", 9, 9),
+                ("", green, [red, green], False, "main is red in run 201", 102, 101),
+                ("", green, [red, green], True, "main is green in run 102", 101, 102),
+                ("", green, [red, green], True, "main is green in run 102", 101, 101),
+                ("", green, [green, red], True, "main is green in run 102", 101, 9999),
                 ("", red, [red], False, "main is red in run 101:"),
                 ("201", red, [red], False, "main is red in run 101:"),
                 ("", skipped, [], False, "main is red in run 101:"),
@@ -246,7 +247,7 @@ class Command(unittest.TestCase):
                 ("201", red, [green], False, "main is red in run 101:"),
                 ("", green, [failing], False, "main is red in run 201")):
             with self.subTest(repairs=repairs, long=long, macs=macs):
-                passed, output = self.gate(repairs, long, macs=macs, tested=tested)
+                passed, output = self.gate(repairs, *([long] if long is not green else [green, green]), macs=macs, tested=tested)
                 self.assertEqual(passed, passes, output)
                 self.assertIn(message, output)
 
