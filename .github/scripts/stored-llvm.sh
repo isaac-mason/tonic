@@ -13,8 +13,9 @@ fi
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 name=llvm-release-$host
-if [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" -q .conclusion)" != success ]; then
-    echo "stored-llvm: run $run did not build the same LLVM twice" >&2
+made=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" -q '"\(.path) \(.head_branch) \(.head_repository.full_name) \(.conclusion)"')
+if [ "$made" != ".github/workflows/llvm.yml main $GITHUB_REPOSITORY success" ]; then
+    echo "stored-llvm: run $run is '$made', not a green run of llvm.yml on main" >&2
     exit 1
 fi
 id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?name=$name" -q '[.artifacts[] | select(.expired | not)][0].id // empty')

@@ -14,7 +14,7 @@ GITHUB = Path(__file__).resolve().parents[1]
 HOSTS = {"aarch64-linux", "aarch64-macos", "aarch64-windows", "x86_64-linux", "x86_64-macos", "x86_64-windows"}
 GH = """#!/bin/sh
 case $2 in
-*/actions/runs/7) cat "$FAKE/conclusion" ;;
+*/actions/runs/7) cat "$FAKE/made" ;;
 */actions/runs/7/artifacts*name=llvm-release-x86_64-macos) cat "$FAKE/id" ;;
 */actions/artifacts/5/zip) cat "$FAKE/zip" ;;
 *) echo "unexpected $*" >&2; exit 9 ;;
@@ -30,7 +30,7 @@ class StoredLlvm(unittest.TestCase):
         (self.fake / "gh").write_text(GH)
         (self.fake / "gh").chmod(0o755)
         (self.fake / "id").write_text("5\n")
-        (self.fake / "conclusion").write_text("success\n")
+        (self.fake / "made").write_text(".github/workflows/llvm.yml main o/r success\n")
         self.digest = self.store("the library")
         self.out = self.fake / "out"
         self.out.mkdir()
@@ -98,9 +98,11 @@ class StoredLlvm(unittest.TestCase):
                 self.assertIn(message or name, result.stdout)
         self.assertEqual((self.fake / "url").read_text(), f"https://github.com/o/r/releases/download/v1.2.3-alpha.1/{name}.tar.xz\n")
 
-    def test_refuses_a_run_that_failed(self):
-        (self.fake / "conclusion").write_text("failure\n")
-        self.refuse("did not build the same LLVM twice", f"x86_64-macos {self.digest} 7")
+    def test_refuses_any_other_run(self):
+        for made in ("llvm.yml main o/r failure", "llvm.yml main o/r null", "llvm.yml other o/r success", "speed.yml main o/r success", "llvm.yml main fork/r success"):
+            with self.subTest(made):
+                (self.fake / "made").write_text(f".github/workflows/{made}\n")
+                self.refuse("not a green run of llvm.yml on main", f"x86_64-macos {self.digest} 7")
 
     def test_names_an_archive_that_is_gone(self):
         (self.fake / "id").write_text("")
