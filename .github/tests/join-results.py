@@ -42,6 +42,17 @@ class Join(unittest.TestCase):
                          {"durations.json": "1", "durations-features.json": "2", "durations-pieces.json": "3", "programs.txt": "p",
                           "asan.txt": "s", "real.txt": "r", "inputs.json": "i", "failure-stage": "bar\nreal\npieces\n"})
 
+    def test_a_part_of_one_system_is_asked_of_its_hosts_alone(self):
+        for name in ("results-x-windows", "results-x-windows-features", "results-x-windows-real"):
+            self.write(name, f"{name}.txt", "r")
+        self.assertEqual(self.join("features", "windows:real").returncode, 0)
+        self.assertEqual(len(list((self.root / "results-x-windows").iterdir())), 3)
+        self.write("results-x-windows-features", "asan.txt", "s")
+        proc = self.join("features", "windows:real")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("no results-x-windows-real", proc.stderr)
+        self.assertNotIn("results-a-real", proc.stderr)
+
     def test_refuses_a_lost_third_part(self):
         self.write("results-a-pieces", "real.txt", "r")
         self.write("results-b", "programs.txt", "p")

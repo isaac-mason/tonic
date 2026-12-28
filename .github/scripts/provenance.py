@@ -328,7 +328,12 @@ def check_manifest(args):
         warn_of_another_commit(seed)
 
 
-def parts_in(workflow):
+def parts_in(workflow, host):
+    row = re.search(r"""^ +part: \$\{\{ fromJSON\(endsWith\(inputs\.host, '-windows'\) && '([^']*)' \|\| '([^']*)'\) \}\}$""", workflow, re.MULTILINE)
+    if row:
+        parts = json.loads(row[1 if host.endswith("-windows") else 2])
+        require("test" in parts and len(set(parts)) == len(parts), f"the workflow has test parts {parts}")
+        return parts
     if "matrix.part" not in workflow:
         return ["test"]
     parts = re.findall(r"^ +- \{ part: ([a-z]+),", workflow, re.MULTILINE)
@@ -338,7 +343,8 @@ def parts_in(workflow):
 
 def parts_of(commit):
     fetch(commit)
-    return parts_in(git("show", f"{commit}:{TEST_HOST}"))
+    workflow = git("show", f"{commit}:{TEST_HOST}")
+    return {host: parts_in(workflow, host) for host in BUILDERS}
 
 
 def require_green(run_id, producer, names=None):
@@ -352,8 +358,8 @@ def require_green(run_id, producer, names=None):
     for job in jobs:
         optional = producer in (STAGE1, CHECK) and job["name"].endswith(tuple(f" / {name}" for name in SKIPPED)) and job["conclusion"] == "skipped"
         require(job["conclusion"] == "success" or optional, f"{job['name']} of run {run_id} is {job['conclusion']!r}, not successful")
-    parts = PARTS if producer == STAGE2 else parts_of(run["head_sha"]) if producer in (STAGE1, CHECK) else ()
-    for name in names or [f"{host} / {part}" for host in sorted(BUILDERS) for part in parts] + ["compare"] + ["compiler"] * (producer == CHECK):
+    parts = dict.fromkeys(BUILDERS, PARTS) if producer == STAGE2 else parts_of(run["head_sha"]) if producer in (STAGE1, CHECK) else {}
+    for name in names or [f"{host} / {part}" for host in sorted(parts) for part in parts[host]] + ["compare"] + ["compiler"] * (producer == CHECK):
         found = [job for job in jobs if job["name"] == name or job["name"].endswith(f" / {name}")]
         require(len(found) == 1, f"run {run_id} has {len(found)} jobs named {name}")
     return run
@@ -392,8 +398,8 @@ def require_macs(tested):
     newest = max(run["id"] for run in runs)
     macs = api(f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{newest}")
     # The workflows are of main's head and the scripts of the tested commit, so the parts of both must have run.
-    parts = sorted({*parts_of(macs["head_sha"]), *parts_of(tested["head_sha"])})
-    names = [f"{host} / {part}" for host in sorted(BUILDERS) if host.endswith("-macos") for part in parts]
+    ours, theirs = parts_of(macs["head_sha"]), parts_of(tested["head_sha"])
+    names = [f"{host} / {part}" for host in sorted(BUILDERS) if host.endswith("-macos") for part in sorted({*ours[host], *theirs[host]})]
     macs = require_green(newest, MACS, [*names, "aarch64-macos / changed", "compare", "tested"])
     require_main(macs)
     require(macs["created_at"] >= tested["run_started_at"], f"run {newest} tested an earlier attempt of run {tested['id']}")

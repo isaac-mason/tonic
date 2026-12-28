@@ -29,10 +29,12 @@ ORDER = {
 ORDER["features"] = ORDER["test"]
 PARTS = {"test": "results-HOST", "features": "results-HOST-features"}
 CHECKED_PARTS = PARTS | {"pieces": "results-HOST-pieces"}
+WINDOWS_PARTS = CHECKED_PARTS | {"builds": "results-HOST-builds", "real": "results-HOST-real"}
+RESULTS = "results-${{ inputs.host }}${{ matrix.part != 'test' && format('-{0}', matrix.part) || '' }}"
 COMPARED = {
     "stage2.yml": ("update-failures.sh", "test_scoreboard.py", "results-*", "join_results.py results features", "ci.sh collect", "bar.sh --summary --live",
                    "cores-*", "compare-digests.sh", "coverage.py results --strict", "require-chains.sh"),
-    "compare.yml": ("update-failures.sh", "test_scoreboard.py", "results-*", "join_results.py results features pieces", "compare-digests.sh",
+    "compare.yml": ("update-failures.sh", "test_scoreboard.py", "results-*", "join_results.py results features pieces windows:builds windows:real", "compare-digests.sh",
                     "coverage.py results --strict"),
 }
 TESTED = {
@@ -69,7 +71,7 @@ CONDITIONS = {
     ("test-host.yml", "test", "Test LLVM tool extraction on Windows"): "inputs.host == 'x86_64-windows' && matrix.part == 'test'",
     ("test-host.yml", "test", "Fetch the LLVM sources"): "matrix.part == 'test'",
     ("test-host.yml", "test", "Report"): "always() && steps.fetch.outcome == 'success'",
-    ("test-host.yml", "test", "${{ matrix.results }}"): "always() && steps.fetch.outcome == 'success'",
+    ("test-host.yml", "test", RESULTS): "always() && steps.fetch.outcome == 'success'",
 
     ("sources.yml", "sources", "Fetch the LLVM that this run built"): "inputs.llvm == 'build'",
     ("sources.yml", "sources", "Unpack the prebuilt LLVM"): "inputs.llvm == 'prebuilt'",
@@ -124,6 +126,8 @@ def resolve(value, scope):
         return [resolve(item, scope) for item in value]
     if not isinstance(value, str):
         return value
+    if value == RESULTS and "matrix.part" in scope:
+        value = WINDOWS_PARTS.get(scope["matrix.part"], "").replace("HOST", "${{ inputs.host }}")
     value = re.sub(r"\$\{\{ *inputs\.practice && '([^']*)' \|\| '([^']*)' *\}\}",
                    lambda match: match[1 if str(scope.get("inputs.practice")) == "True" else 2], value)
     return re.sub(r"\$\{\{ *((?:matrix|inputs)\.[\w-]+) *\}\}",
@@ -155,7 +159,10 @@ def expand(documents, name, inputs, prefix="", outer=frozenset()):
             instances[job_id] = before
             return before
         given = {f"inputs.{key}": value for key, value in inputs.items()}
-        for row in resolve(job.get("strategy", {}).get("matrix", {}).get("include", [{}]), given):
+        matrix = job.get("strategy", {}).get("matrix", {})
+        rows = [{"part": part} for part in parts_in(f"  part: {matrix['part']}", inputs["host"])] if "part" in matrix else \
+            matrix.get("include", [{}])
+        for row in resolve(rows, given):
             scope = {f"matrix.{key}": value for key, value in row.items()} | given
             key = prefix + row.get("part", job_id) + (f"[{row['host']}]" if "host" in row else "")
             uses = job.get("uses", "")
@@ -267,8 +274,9 @@ def faults(documents):
                 if not matches or any(producers[artifact] not in job["before"] for artifact in matches):
                     found.append(f"{name}: {key} downloads {pattern}, which no earlier job uploads")
         if name != "stage2.yml":
-            parts = [None] if name == "landing.yml" else CHECKED_PARTS
-            found += machine_faults(name, jobs, runners, {(host, part) for host in BUILDERS for part in parts})
+            found += machine_faults(name, jobs, runners, {
+                (host, part) for host in BUILDERS
+                for part in ([None] if name == "landing.yml" else WINDOWS_PARTS if host.endswith("-windows") else CHECKED_PARTS)})
     try:
         found += chain_faults(expand(documents, "stage2.yml", {}), runners) + wiring_faults(documents)
     except ValueError:
@@ -304,7 +312,7 @@ def release_faults(documents):
 def part_faults(name, key, job, host, part):
     options = next(step["with"] for step in job["steps"] if step.get("uses") == "./.github/actions/test-host")
     uploads = [upload["name"] for upload in artifacts(job, "upload")]
-    if job["job"].get("name") != part or options.get("part") != part or uploads != [CHECKED_PARTS.get(part, "").replace("HOST", host)]:
+    if job["job"].get("name") != part or options.get("part") != part or uploads != [WINDOWS_PARTS.get(part, "").replace("HOST", host)]:
         return [f"{name}: {key} runs {options.get('part')!r} as {job['job'].get('name')!r} and uploads {uploads}"]
     return []
 
@@ -761,13 +769,27 @@ class Workflows(unittest.TestCase):
         self.reject("is built by", seed)
 
     def test_parts(self):
-        self.assertEqual(parts_in((GITHUB / "workflows/test-host.yml").read_text()), list(CHECKED_PARTS))
+        workflow = (GITHUB / "workflows/test-host.yml").read_text()
+        for host in BUILDERS:
+            self.assertEqual(parts_in(workflow, host), list(WINDOWS_PARTS if host.endswith("-windows") else CHECKED_PARTS))
+
+        def rows(jobs):
+            return jobs["stage2-host.yml"]["test"]["strategy"]["matrix"]["include"]
+        self.reject("compare does not wait", lambda _, jobs: rows(jobs).pop())
+        self.reject("both upload", lambda _, jobs: rows(jobs)[1].update(results=rows(jobs)[0]["results"]))
+        self.reject("as 'features' and uploads", lambda _, jobs: rows(jobs)[1].update(results="results-features-${{ inputs.host }}"))
+        for lost in (', "real"', ', "pieces"', ', "builds"', ', "features"'):
+            def lose(_, jobs):
+                matrix = jobs["test-host.yml"]["test"]["strategy"]["matrix"]
+                matrix["part"] = matrix["part"].replace(lost, "")
+            self.reject(": tests [", lose)
+
+        def upload(name):
+            return lambda _, jobs: next(step for step in jobs["test-host.yml"]["test"]["steps"]
+                                        if step.get("with", {}).get("name") == RESULTS)["with"].update(name=name)
+        self.reject("both upload", upload("results-${{ inputs.host }}"))
+        self.reject("as 'features' and uploads", upload("results-${{ matrix.part }}-${{ inputs.host }}"))
         for name in ("stage2-host.yml", "test-host.yml"):
-            def rows(jobs):
-                return jobs[name]["test"]["strategy"]["matrix"]["include"]
-            self.reject(": tests [" if name == "test-host.yml" else "compare does not wait", lambda _, jobs: rows(jobs).pop())
-            self.reject("both upload", lambda _, jobs: rows(jobs)[1].update(results=rows(jobs)[0]["results"]))
-            self.reject("as 'features' and uploads", lambda _, jobs: rows(jobs)[1].update(results="results-features-${{ inputs.host }}"))
             self.reject("runs 'all' as", lambda _, jobs: next(
                 step for step in jobs[name]["test"]["steps"] if step.get("uses") == "./.github/actions/test-host")["with"].update(part="all"))
 

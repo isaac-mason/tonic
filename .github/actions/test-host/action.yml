@@ -52,7 +52,7 @@ inputs:
     required: false
     default: "false"
   part:
-    description: test, features or, at stage 1, pieces to run that share of the phases, all to run every one
+    description: test, features or, at stage 1, pieces and on Windows builds and real to run that share of the phases, all to run every one
     required: false
     default: all
   scope:

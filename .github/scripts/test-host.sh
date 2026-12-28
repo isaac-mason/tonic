@@ -52,7 +52,15 @@ keep_going=${TONIC_KEEP_GOING:-0}
 part=${TONIC_PART:-all}
 case $part in
 all | test | features) ;;
-pieces) [ "$stage" = stage1 ] || { echo "test-host: $stage has no part pieces" >&2; exit 2; } ;;
+pieces | builds | real)
+    case "$part $stage $host_os" in
+    "pieces stage1 "* | *" stage1 windows") ;;
+    *)
+        echo "test-host: $host $stage has no part $part" >&2
+        exit 2
+        ;;
+    esac
+    ;;
 *)
     echo "test-host: unsupported part: $part" >&2
     exit 2
@@ -66,8 +74,20 @@ for phase in $phases; do
         exit 2
     fi
 done
+builds_phases=
+real_phases=
 case $stage in
-stage1) test_phases="cmake-ar cache cache-programs programs run-programs cxx rc upstream-driver ubsan" pieces_phases="pieces real" ;;
+stage1)
+    if [ "$host_os" = windows ]; then
+        test_phases="cmake-ar cache cache-programs programs run-programs rc"
+        pieces_phases=pieces
+        builds_phases="frontend build-systems"
+        real_phases="real cxx ubsan"
+    else
+        test_phases="cmake-ar cache cache-programs programs run-programs cxx rc upstream-driver ubsan"
+        pieces_phases="pieces real"
+    fi
+    ;;
 stage2) test_phases="plugin update cache-programs programs run-programs ubsan asan tsan bar" pieces_phases= ;;
 esac
 scope=${TONIC_SCOPE:-all}
@@ -166,7 +186,13 @@ in_part() {
     *" $1 "*) [ "$part" = test ]; return ;;
     esac
     case " $pieces_phases " in
-    *" $1 "*) [ "$part" = pieces ] ;;
+    *" $1 "*) [ "$part" = pieces ]; return ;;
+    esac
+    case " $builds_phases " in
+    *" $1 "*) [ "$part" = builds ]; return ;;
+    esac
+    case " $real_phases " in
+    *" $1 "*) [ "$part" = real ] ;;
     *) [ "$part" = features ] ;;
     esac
 }

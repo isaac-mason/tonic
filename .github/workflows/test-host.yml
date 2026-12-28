@@ -10,7 +10,7 @@ on:
       wanted: { type: boolean, default: true }
       scope: { type: string, default: all }
       commit: { type: string, default: "" }
-      parallel: { type: number, default: 3 }
+      parallel: { type: number, default: 5 }
 
 permissions:
   contents: read
@@ -24,10 +24,7 @@ jobs:
       fail-fast: false
       max-parallel: ${{ inputs.parallel }}
       matrix:
-        include:
-          - { part: test, results: "results-${{ inputs.host }}" }
-          - { part: features, results: "results-${{ inputs.host }}-features" }
-          - { part: pieces, results: "results-${{ inputs.host }}-pieces" }
+        part: ${{ fromJSON(endsWith(inputs.host, '-windows') && '["test", "features", "pieces", "builds", "real"]' || '["test", "features", "pieces"]') }}
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 180
     defaults:
@@ -106,6 +103,6 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always() && steps.fetch.outcome == 'success'
         with:
-          name: ${{ matrix.results }}
+          name: results-${{ inputs.host }}${{ matrix.part != 'test' && format('-{0}', matrix.part) || '' }}
           path: results
           if-no-files-found: ignore

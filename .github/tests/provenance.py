@@ -391,7 +391,8 @@ class Release(Fixture):
                      "99": {"id": 99, "path": MACS, "head_sha": self.sha, "status": "completed", "conclusion": "success",
                             "head_branch": "main", "event": "workflow_run", "display_title": "macs 66", "created_at": "2026-01-01T02:00:00Z"}}
         self.jobs = {"9001": {f"{host} / {job}": "success" for host in HOSTS for job in ("build", "package", "test", "features")},
-                     "77": {f"build / machine / {host} / {part}": "success" for host in HOSTS for part in ("test", "features", "pieces")},
+                     "77": {f"build / machine / {host} / {part}": "success" for host in HOSTS
+                            for part in ("test", "features", "pieces", *(("builds", "real") if host.endswith("-windows") else ()))},
                      "88": {f"speed ({host})": "success" for host in HOSTS}}
         self.jobs["9001"]["compare"] = self.jobs["77"]["build / compare / compare"] = "success"
         self.jobs["77"]["build / machine / windows-pieces"] = "skipped"
@@ -523,7 +524,7 @@ class Release(Fixture):
         self.macs_runs = None
         self.change(macs, "created_at", "2026-01-01T00:59:59Z", "run 99 tested an earlier attempt of run 66")
         workflow = (self.repo / TEST_HOST).read_text()
-        self.write(TEST_HOST, "".join(line for line in workflow.splitlines(True) if "{ part: pieces," not in line))
+        self.write(TEST_HOST, workflow.replace("""|| '["test", "features", "pieces"]'""", """|| '["test", "features"]'"""))
         head = self.commit()
         self.answers[f"repos-owner-tonic-compare-{head}...main"] = {"status": "identical"}
         for name in ("aarch64-macos / pieces", "x86_64-macos / pieces"):
@@ -770,17 +771,25 @@ class Release(Fixture):
         for name in [name for name in jobs if name.endswith(" / features")]:
             del jobs[name]
         self.reject(self.release(), "run 77 has 0 jobs named aarch64-linux / features")
-        for name in [name for name in jobs if name.endswith(" / pieces")]:
+        for name in [name for name in jobs if name.endswith((" / pieces", " / builds", " / real"))]:
             del jobs[name]
         seed_at("jobs:\n  test:\n    runs-on: x\n")
         self.accept(self.release())
         self.change(jobs, "build / machine / x86_64-linux / test", None, "run 77 has 0 jobs named x86_64-linux / test")
         self.change(self.jobs["9001"], "x86_64-linux / features", None, "run 9001 has 0 jobs named x86_64-linux / features")
-        rows = (REPO / TEST_HOST).read_text()
-        for workflow in (re.sub(r"- \{ part: test,.*", "", rows), rows.replace("{ part: features,", "{ results: x, part: features,"),
-                         rows.replace("{ part: features,", "{ part: test,")):
+        rows = "matrix.part\n          - { part: test, x }\n          - { part: features, x }\n"
+        seed_at(rows)
+        self.reject(self.release(), "run 77 has 0 jobs named aarch64-linux / features")
+        now = (REPO / TEST_HOST).read_text()
+        for workflow in (rows.replace("{ part: test,", "{ x"), rows.replace("{ part: features,", "{ results: x, part: features,"),
+                         rows.replace("{ part: features,", "{ part: test,"), now.replace('["test", ', "["),
+                         now.replace('"features"', '"test"'), now.replace("fromJSON(", "fromJSON( ")):
             seed_at(workflow)
             self.reject(self.release(), "the workflow has test parts [")
+
+    def test_a_windows_host_has_more_parts(self):
+        self.change(self.jobs["66"], "build / machine / x86_64-windows / builds", None, "run 66 has 0 jobs named x86_64-windows / builds")
+        self.change(self.jobs["77"], "build / machine / aarch64-windows / real", None, "run 77 has 0 jobs named aarch64-windows / real")
 
     def test_refuses_features_that_are_not_of_the_newest_package(self):
         host = "x86_64-linux"

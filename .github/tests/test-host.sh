@@ -517,7 +517,10 @@ for host in aarch64-macos x86_64-macos x86_64-linux aarch64-linux x86_64-windows
         shared=
         if [ "$stage" = stage2 ]; then shared=reference; fi
         parts="all test features"
-        if [ "$stage" = stage1 ]; then parts="$parts pieces"; fi
+        case "$stage $host" in
+        "stage1 "*-windows) parts="$parts pieces builds real" ;;
+        "stage1 "*) parts="$parts pieces" ;;
+        esac
         for part in $parts; do
             start_case "$host" "" "$compare" 1 "$clang_id"
             if [ "$stage" = stage1 ]; then export TONIC_WINDOWS_CLANG_RUN_ID=; fi
@@ -528,13 +531,16 @@ for host in aarch64-macos x86_64-macos x86_64-linux aarch64-linux x86_64-windows
             all) whole=$ran ;;
             *) phases="$phases ${ran#install version}" ;;
             esac
-            if [ "$stage" = stage1 ] && [ "$part" != test ] && [ "$part" != pieces ]; then
+            case "$stage $part" in
+            "stage1 all" | "stage1 features")
                 expect_eq "$(grep -Fxc tests/cache-all.sh "$SCRIPT_LOG")" 1 "cache-all in $host $part"
                 expect_eq "$(cat "$CASE_DIR/results/cache-all.txt")" cache-all-output "cache-all output"
-            else
+                ;;
+            *)
                 ! grep -Fxq tests/cache-all.sh "$SCRIPT_LOG" || fail "unexpected cache-all in $host $stage $part"
                 [ ! -e "$CASE_DIR/results/cache-all.txt" ] || fail "unexpected cache-all output"
-            fi
+                ;;
+            esac
             if [ "$part $stage" = "features stage2" ]; then
                 expect_eq "$(cat "$CASE_DIR/results/features.json")" \
                     "{\"attempt\": \"3\", \"compiler\": \"$(. "$repo/tests/host.sh" && digest "$stub/tonic")\"}" "evidence of $host features"
@@ -576,11 +582,14 @@ for refused in "stage1 all cx" "stage1 features cxx" "stage2 all cxx"; do
     execute_case 2> /dev/null || status=$?
     expect_eq "$status $(cat "$CASE_DIR/log")" "2 " "the phases of $refused"
 done
-start_case x86_64-linux "" 0 1 123
-export TONIC_PART=pieces
-status=0
-execute_case 2> /dev/null || status=$?
-expect_eq "$status $(cat "$CASE_DIR/log")" "2 " "pieces of a stage 2 host"
+for refused in "x86_64-linux stage2 pieces" "x86_64-windows stage2 builds" "x86_64-linux stage1 builds" "aarch64-macos stage1 real"; do
+    read -r refused_host refused_stage refused_part <<< "$refused"
+    start_case "$refused_host" "" 0 1 123
+    export TONIC_STAGE=$refused_stage TONIC_PART=$refused_part
+    status=0
+    execute_case 2> /dev/null || status=$?
+    expect_eq "$status $(cat "$CASE_DIR/log")" "2 " "the part of $refused"
+done
 running=
 for host in x86_64-linux aarch64-macos aarch64-windows; do
     for phases in short cxx "cmake-ar build-systems" "programs run-programs cache-programs"; do

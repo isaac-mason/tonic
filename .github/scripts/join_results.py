@@ -19,13 +19,17 @@ def join(host, part):
 
 
 def main():
-    root, wanted = Path(sys.argv[1]), sys.argv[2:]
+    root, wanted = Path(sys.argv[1]), {}
+    # A part named SYSTEM:PART is one that only the hosts of that system have.
+    for argument in sys.argv[2:]:
+        system, _, part = argument.rpartition(":")
+        wanted[part] = system
     names = {path.name for path in root.glob("results-*") if path.is_dir()}
     hosts = {name.removesuffix(next((f"-{part}" for part in wanted if name.endswith(f"-{part}")), "")) for name in names}
     lost = False
     for name in sorted(hosts):
         (root / name).mkdir(exist_ok=True)
-        for part in ("", *(f"-{part}" for part in wanted)):
+        for part in ("", *(f"-{part}" for part, system in wanted.items() if name.endswith(system))):
             if name + part not in names:
                 print(f"join-results: there is no {name}{part}", file=sys.stderr)
                 lost = True
