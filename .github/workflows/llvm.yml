@@ -1,0 +1,104 @@
+name: llvm
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  tools:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+      - name: Build the LLVM tools that ./cross runs
+        run: |
+          command -v ninja > /dev/null || sudo apt-get install -y ninja-build
+          TONIC_BUILD=$PWD/build tests/native-tools.sh --tools
+          . tools/llvm_tools.sh
+          mkdir -p tools-only/bin
+          for tool in $(llvm_tools linux); do cp -L "build/stage1/llvm/bin/$tool" tools-only/bin/; done
+          tar -cf llvm-tools.tar -C tools-only bin
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: llvm-tools
+          path: llvm-tools.tar
+          if-no-files-found: error
+
+  build:
+    needs: tools
+    name: ${{ matrix.host }} (${{ matrix.copy }})
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [aarch64-macos, x86_64-macos, aarch64-linux, x86_64-linux, aarch64-windows, x86_64-windows]
+        copy: [first, second]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    env:
+      HOST: ${{ matrix.host }}
+      TONIC_KEEP_TOOLS: ${{ matrix.host == 'aarch64-linux' && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: llvm-tools
+      - name: Take the released compiler
+        run: |
+          command -v ninja > /dev/null || sudo apt-get install -y ninja-build
+          echo "TONIC_JOBS=$(nproc)" >> "$GITHUB_ENV"
+          root=$PWD
+          . tools/fetch.sh
+          read -r sha256 version <<< "$(awk '$1 == "compiler" { print $2, $3 }' .github/llvm.txt)"
+          name=tonic-aarch64-linux-$version
+          fetch_archive "$name.tar.xz" "$sha256" "https://github.com/$GITHUB_REPOSITORY/releases/download/v$version/$name.tar.xz"
+          mkdir -p build/stage1/llvm
+          tar -xf "$archive" -C build/stage1
+          mv "build/stage1/$name" build/stage1/out
+          tar -xf llvm-tools.tar -C build/stage1/llvm
+      - name: Build LLVM
+        run: |
+          case $HOST in *-macos) target=$HOST ;; *-linux) target=$HOST-musl ;; *) target=$HOST-gnu ;; esac
+          ./cross "$target"
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf "llvm-release-$HOST.tar" -C "build/cross/$target/prefix" .
+          mkdir digest
+          echo "$HOST $(sha256sum < "llvm-release-$HOST.tar" | cut -d' ' -f1)" | tee "digest/$HOST"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: llvm-digest-${{ matrix.copy }}-${{ matrix.host }}
+          path: digest
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: matrix.copy == 'first'
+        with:
+          name: llvm-release-${{ matrix.host }}
+          path: llvm-release-${{ matrix.host }}.tar
+          if-no-files-found: error
+
+  compare:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: llvm-digest-first-*
+          path: first
+          merge-multiple: true
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: llvm-digest-second-*
+          path: second
+          merge-multiple: true
+      - name: Require the same bytes from both builds
+        run: |
+          diff -r first second
+          test "$(ls first | wc -l)" = 6
+          sed "s/$/ $GITHUB_RUN_ID/" first/* | tee -a "$GITHUB_STEP_SUMMARY"

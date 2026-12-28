@@ -8,8 +8,6 @@ on:
       runner: { type: string, required: true }
       cross: { type: string, required: true }
       target: { type: string, required: true }
-      # whole links from nothing. keep does too, and hands the objects of the macOS link to later runs. reuse takes them.
-      link: { type: string, required: true }
 
 permissions:
   contents: read
@@ -115,19 +113,9 @@ jobs:
           if-no-files-found: error
           compression-level: 9
 
-      - name: Take the linked objects of the newest long run on main
-        if: ${{ !cancelled() && inputs.link == 'reuse' && endsWith(inputs.cross, '-macos') }}
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: ${{ runner.temp }}/lto
-          key: lto-${{ inputs.target }}-${{ github.run_id }}
-          restore-keys: lto-${{ inputs.target }}-
-
       - name: Cross-compile for ${{ inputs.cross }}
         id: cross
         if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
-        env:
-          TONIC_LTO_CACHE: ${{ inputs.link != 'whole' && format('{0}/lto', runner.temp) || '' }}
         run: |
           python3 -B .github/scripts/stage1_inputs.py isolate
           TONIC_KEEP_TOOLS=${{ inputs.llvm == 'build' && '1' || '0' }} ./cross "${{ inputs.target }}"
@@ -140,13 +128,6 @@ jobs:
           path: tonic-${{ inputs.cross }}.tar
           if-no-files-found: error
           compression-level: 9
-
-      - name: Keep the linked objects for landings
-        if: ${{ !cancelled() && inputs.link == 'keep' && endsWith(inputs.cross, '-macos') && steps.cross.outcome == 'success' }}
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: ${{ runner.temp }}/lto
-          key: lto-${{ inputs.target }}-${{ github.run_id }}
 
       - name: Keep the cross-built LLVM for later pushes
         if: ${{ !cancelled() && inputs.llvm == 'build' }}

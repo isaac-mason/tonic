@@ -1,0 +1,58 @@
+name: host-build
+
+on:
+  workflow_call:
+    inputs:
+      host: { type: string, required: true }
+      target: { type: string, required: true }
+      keep-link: { type: boolean, required: true }
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TONIC_LLVM: prebuilt
+      TONIC_LTO_CACHE: ${{ github.workspace }}/build/lto
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+      - name: Tools
+        run: |
+          command -v ninja > /dev/null || sudo apt-get install -y ninja-build
+          echo "TONIC_JOBS=$(nproc)" >> "$GITHUB_ENV"
+          mkdir -p "$TONIC_LTO_CACHE"
+      - name: Fetch both LLVMs
+        run: |
+          .github/scripts/prebuilt.sh llvm-aarch64-linux build/stage1/llvm
+          .github/scripts/stored-llvm.sh "${{ inputs.host }}" "build/cross/${{ inputs.target }}/prefix"
+      - name: Build the tonic that compiles the others
+        run: ./bootstrap
+      # The linker names an object after everything that goes into it, so an old folder can only save time.
+      - name: Take the linked objects of an earlier run on main
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ env.TONIC_LTO_CACHE }}
+          key: lto-${{ inputs.host }}-${{ github.run_id }}
+          restore-keys: lto-${{ inputs.host }}-
+      - name: Build tonic for ${{ inputs.host }}
+        run: |
+          ./cross "${{ inputs.target }}"
+          tar -cf "tonic-${{ inputs.host }}.tar" -C "build/cross/${{ inputs.target }}/out" .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: tonic-${{ inputs.host }}
+          path: tonic-${{ inputs.host }}.tar
+          if-no-files-found: error
+      - name: Keep the linked objects for later runs
+        if: ${{ inputs.keep-link && !endsWith(inputs.host, '-windows') }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ env.TONIC_LTO_CACHE }}
+          key: lto-${{ inputs.host }}-${{ github.run_id }}

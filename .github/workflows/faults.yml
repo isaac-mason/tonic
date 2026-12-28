@@ -40,18 +40,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { host: x86_64-linux, runner: ubuntu-24.04, builder: x86_64-linux, build-runner: ubuntu-24.04, target: "" }
-          - { host: aarch64-linux, runner: ubuntu-24.04-arm, builder: aarch64-linux, build-runner: ubuntu-24.04-arm, target: "" }
-          - { host: aarch64-macos, runner: macos-15, builder: aarch64-macos, build-runner: macos-15, target: "" }
-          - { host: x86_64-windows, runner: windows-2025, builder: x86_64-linux, build-runner: ubuntu-24.04, target: x86_64-windows-gnu }
-          - { host: aarch64-windows, runner: windows-11-arm, builder: aarch64-linux, build-runner: ubuntu-24.04-arm, target: aarch64-windows-gnu }
-          - { host: x86_64-macos, runner: macos-15-intel, builder: aarch64-macos, build-runner: macos-15, target: x86_64-macos }
+          - { host: x86_64-linux, runner: ubuntu-24.04, target: "" }
+          - { host: aarch64-linux, runner: ubuntu-24.04-arm, target: "" }
+          - { host: aarch64-macos, runner: macos-15, target: "" }
+          - { host: x86_64-windows, runner: windows-2025, target: x86_64-windows-gnu }
+          - { host: aarch64-windows, runner: windows-11-arm, target: aarch64-windows-gnu }
+          - { host: x86_64-macos, runner: macos-15-intel, target: x86_64-macos }
     uses: ./.github/workflows/fault-host.yml
     with:
       host: ${{ matrix.host }}
       runner: ${{ matrix.runner }}
-      builder: ${{ matrix.builder }}
-      build-runner: ${{ matrix.build-runner }}
       target: ${{ matrix.target }}
       chosen: ${{ inputs.host == matrix.host || inputs.host == 'all' && github.ref == 'refs/heads/main' }}
       faults: ${{ inputs.faults }}

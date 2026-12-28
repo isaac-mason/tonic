@@ -1,0 +1,62 @@
+name: host
+
+on:
+  workflow_call:
+    inputs:
+      host: { type: string, required: true }
+      target: { type: string, required: true }
+      runner: { type: string, required: true }
+      keep-link: { type: boolean, required: true }
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/host-build.yml
+    with:
+      host: ${{ inputs.host }}
+      target: ${{ inputs.target }}
+      keep-link: ${{ inputs.keep-link }}
+
+  test:
+    name: ${{ inputs.host }}
+    needs: build
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/test-host.yml
+    with:
+      host: ${{ inputs.host }}
+      runner: ${{ inputs.runner }}
+      run-id: ${{ github.run_id }}
+
+  windows-pieces:
+    needs: build
+    if: ${{ !cancelled() && inputs.host == 'x86_64-windows' }}
+    runs-on: windows-2025
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GIT_CONFIG_COUNT: 1
+      GIT_CONFIG_KEY_0: core.longpaths
+      GIT_CONFIG_VALUE_0: "true"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+      - name: Fetch tonic
+        id: fetch
+        run: |
+          mkdir -p dist/tree /d/t
+          python=$(command -v python3 || command -v python)
+          "$python" -B .github/scripts/provenance.py fetch "$GITHUB_RUN_ID" tonic-x86_64-windows dist
+          (cd dist/tree && cmake -E tar xf ../tonic-x86_64-windows.tar)
+      - name: Build pieces under another environment
+        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
+        run: TMPDIR=/d/t tests/cache-environment.sh dist/tree/tonic.exe dist/tree/lib
+      - name: Change the files that sanitizer libraries link
+        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
+        run: TMPDIR=/d/t tests/cache-link-inputs.sh dist/tree/tonic.exe dist/tree/lib

@@ -41,6 +41,21 @@ jobs:
     needs: plan
     uses: ./.github/workflows/scripts.yml
 
+  bootstrap:
+    needs: plan
+    name: bootstrap ${{ matrix.host }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { host: x86_64-linux, runner: ubuntu-24.04 }
+          - { host: aarch64-linux, runner: ubuntu-24.04-arm }
+          - { host: aarch64-macos, runner: macos-15 }
+    uses: ./.github/workflows/bootstrap.yml
+    with:
+      host: ${{ matrix.host }}
+      runner: ${{ matrix.runner }}
+
   machine:
     needs: plan
     name: ${{ matrix.host }}
@@ -48,27 +63,28 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { host: x86_64-linux, runner: ubuntu-24.04, cross: x86_64-windows, target: x86_64-windows-gnu, cross-runner: windows-2025 }
-          - { host: aarch64-linux, runner: ubuntu-24.04-arm, cross: aarch64-windows, target: aarch64-windows-gnu, cross-runner: windows-11-arm }
-          - { host: aarch64-macos, runner: macos-15, cross: x86_64-macos, target: x86_64-macos, cross-runner: macos-15-intel }
+          - { host: x86_64-linux, target: x86_64-linux-musl, runner: ubuntu-24.04 }
+          - { host: aarch64-linux, target: aarch64-linux-musl, runner: ubuntu-24.04-arm }
+          - { host: x86_64-windows, target: x86_64-windows-gnu, runner: windows-2025 }
+          - { host: aarch64-windows, target: aarch64-windows-gnu, runner: windows-11-arm }
+          - { host: aarch64-macos, target: aarch64-macos, runner: macos-15 }
+          - { host: x86_64-macos, target: x86_64-macos, runner: macos-15-intel }
     uses: ./.github/workflows/landing-machine.yml
     with:
       host: ${{ matrix.host }}
-      runner: ${{ matrix.runner }}
-      cross: ${{ matrix.cross }}
       target: ${{ matrix.target }}
-      cross-runner: ${{ matrix.cross-runner }}
+      runner: ${{ matrix.runner }}
       jobs: ${{ needs.plan.outputs.jobs }}
 
   land:
-    needs: [plan, scripts, machine]
+    needs: [plan, scripts, bootstrap, machine]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     env:
       GH_TOKEN: ${{ github.token }}
       REPAIRS: ${{ inputs.repairs }}
-      RESULTS: ${{ needs.plan.result }} ${{ needs.scripts.result }} ${{ needs.machine.result }}
+      RESULTS: ${{ needs.plan.result }} ${{ needs.scripts.result }} ${{ needs.bootstrap.result }} ${{ needs.machine.result }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -77,7 +93,7 @@ jobs:
       - name: Say whether this commit may land
         run: |
           case "$RESULTS" in
-          "success success success") ;;
+          "success success success success") ;;
           *) echo "this commit may not land: $RESULTS"; exit 1 ;;
           esac
           python3 -B .github/scripts/landing.py gate "$REPAIRS"

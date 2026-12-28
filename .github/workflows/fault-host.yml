@@ -5,8 +5,6 @@ on:
     inputs:
       host: { type: string, required: true }
       runner: { type: string, required: true }
-      builder: { type: string, required: true }
-      build-runner: { type: string, required: true }
       target: { type: string, required: true }
       chosen: { type: boolean, required: true }
       faults: { type: string, required: true }
@@ -57,23 +55,22 @@ jobs:
   build:
     needs: plan
     if: inputs.target != ''
-    runs-on: ${{ inputs.build-runner }}
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 300
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.sha }}
       - name: Free disk space
-        if: runner.os == 'Linux'
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
       - name: Tools
         run: |
-          command -v ninja > /dev/null || { if [ "$RUNNER_OS" = macOS ]; then brew install ninja; else sudo apt-get install -y ninja-build; fi; }
-          echo "TONIC_JOBS=$(nproc 2> /dev/null || sysctl -n hw.ncpu)" >> "$GITHUB_ENV"
+          command -v ninja > /dev/null || sudo apt-get install -y ninja-build
+          echo "TONIC_JOBS=$(nproc)" >> "$GITHUB_ENV"
       - name: Build tonic for ${{ inputs.host }}
         run: |
-          .github/scripts/prebuilt.sh "llvm-${{ inputs.builder }}" build/stage1/llvm
-          .github/scripts/prebuilt.sh "llvm-cross-$HOST" "build/cross/$TARGET/prefix"
+          .github/scripts/prebuilt.sh llvm-aarch64-linux build/stage1/llvm
+          .github/scripts/stored-llvm.sh "$HOST" "build/cross/$TARGET/prefix"
           ./bootstrap
           TONIC_KEEP_BUILD=1 ./cross "$TARGET"
       - name: Build it again with each fault

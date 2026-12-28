@@ -1,0 +1,49 @@
+name: bootstrap
+
+on:
+  workflow_call:
+    inputs:
+      host: { type: string, required: true }
+      runner: { type: string, required: true }
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  bootstrap:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TONIC_LLVM: prebuilt
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+      - name: Tools
+        run: |
+          command -v ninja > /dev/null || { if [ "$RUNNER_OS" = macOS ]; then brew install ninja; else sudo apt-get install -y ninja-build; fi; }
+          echo "TONIC_JOBS=$(nproc 2> /dev/null || sysctl -n hw.ncpu)" >> "$GITHUB_ENV"
+      - name: Build tonic with the system's compiler
+        run: |
+          .github/scripts/prebuilt.sh "llvm-${{ inputs.host }}" build/stage1/llvm
+          ./bootstrap
+      - name: Check compiler defaults and response files
+        run: |
+          tests/defaults.sh build/stage1/out/tonic
+          tests/response.sh build/stage1/out/tonic
+          tests/frontend.sh build/stage1/out/tonic
+      - name: Load a Clang frontend plugin
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        run: tests/plugin.sh build/stage1/out/tonic build/stage1/llvm/include
+      - name: Compile every source for Windows
+        if: ${{ !cancelled() }}
+        run: |
+          . ./pins
+          . tools/llvm_source.sh
+          llvm_checkout "$PWD/llvm-project" "$llvm_tag" "$llvm_commit"
+          python3 -B tests/windows-compile.py build/stage1/out/tonic build/stage1/llvm

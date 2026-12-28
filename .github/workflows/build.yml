@@ -7,14 +7,6 @@ on:
         description: build compiles LLVM from source, prebuilt takes it from the newest stage 1 run on main or this branch
         type: string
         required: true
-      pieces:
-        description: Also test the cache of the Windows compiler under changed inputs
-        type: boolean
-        default: false
-      link:
-        description: How the macOS compiler is linked, as machine-build.yml says
-        type: string
-        default: whole
 
 permissions:
   contents: read
@@ -36,13 +28,11 @@ jobs:
     uses: ./.github/workflows/machine.yml
     with:
       llvm: ${{ inputs.llvm }}
-      pieces: ${{ inputs.pieces }}
       host: ${{ matrix.host }}
       runner: ${{ matrix.runner }}
       cross: ${{ matrix.cross }}
       target: ${{ matrix.target }}
       cross-runner: ${{ matrix.cross-runner }}
-      link: ${{ inputs.link }}
 
   compare:
     needs: machine

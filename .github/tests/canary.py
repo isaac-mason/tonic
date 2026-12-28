@@ -136,7 +136,7 @@ class Canary(Fixture):
         create, upload, download, edit = self.calls()
         flags = ["--prerelease", "--latest=false", "--target", self.sha]
         self.assertEqual(create[:-1], ["create", self.tag, "--draft", *flags, "--title", self.tag, "--notes"])
-        for phrase in (self.sha, "actions/runs/66", "profile", "speed", "glibc 2.38", "libstdc++", "Ubuntu 24.04", "larger downloads"):
+        for phrase in (self.sha, "actions/runs/66", "speed"):
             self.assertIn(phrase, create[-1])
         names = [f"canary/packages/tonic-{host}-{self.tag[1:]}{'.zip' if host.endswith('windows') else '.tar.xz'}" for host in HOSTS]
         self.assertEqual(upload, ["upload", self.tag, *sorted(names + [name + ".sha256" for name in names])])

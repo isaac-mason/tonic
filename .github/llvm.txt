@@ -1,0 +1,13 @@
+# Each compiler links an LLVM that llvm.yml built and stored. A line names the host that it is for, the SHA-256 of its archive
+# and the run that holds it. .github/scripts/stored-llvm.sh takes no other archive.
+# GitHub deletes an archive after 90 days. llvm.yml makes the same one again, and then only the run changes here.
+#
+# The first line is the release that compiles them all, and the SHA-256 of its archive for ARM Linux.
+compiler 65d304f305e77d949c4660fea1144faf1c267d7e4b26a291727f77a5ca4eb239 0.0.1-alpha.1
+
+aarch64-linux 38cf40c8abdce233530993e3f7bf021a78102f1463042f621516504ba21bc3d9 52215844144
+aarch64-macos 137d86cfd42bf12e8d86e26b25899000c4b0f583314c9f890a2aa0efc99cb8c9 52215844144
+aarch64-windows ce3ef153d1cd8ba48a816ed2e62bf489dfcbc9a75990ae2b3f58c62ac677e0d2 52215844144
+x86_64-linux b4a98bbc6637dc8662b10ad38cadd846041086745e891da1e25e3514d5ae14d1 52215844144
+x86_64-macos ec0471ae182b80f90f1823002b3d82aac133be02d96e97ace23c989c8d3d139a 52215844144
+x86_64-windows 5895f8c893b8eba9d2515b3e4b2e743acbf80d838a61119662157bbbd5056cef 52215844144

@@ -4,13 +4,11 @@ on:
   workflow_call:
     inputs:
       llvm: { type: string, required: true }
-      pieces: { type: boolean, required: true }
       host: { type: string, required: true }
       runner: { type: string, required: true }
       cross: { type: string, required: true }
       target: { type: string, required: true }
       cross-runner: { type: string, required: true }
-      link: { type: string, default: whole }
 
 permissions:
   contents: read
@@ -25,7 +23,6 @@ jobs:
       runner: ${{ inputs.runner }}
       cross: ${{ inputs.cross }}
       target: ${{ inputs.target }}
-      link: ${{ inputs.link }}
 
   test:
     name: ${{ matrix.host }}
@@ -51,34 +48,3 @@ jobs:
       llvm: ${{ inputs.llvm }}
       host: ${{ inputs.host }}
       runner: ${{ inputs.runner }}
-
-  windows-pieces:
-    needs: build
-    if: ${{ !cancelled() && inputs.pieces && inputs.cross == 'x86_64-windows' }}
-    runs-on: windows-2025
-    timeout-minutes: 90
-    defaults:
-      run:
-        shell: bash
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GIT_CONFIG_COUNT: 1
-      GIT_CONFIG_KEY_0: core.longpaths
-      GIT_CONFIG_VALUE_0: "true"
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: ${{ github.sha }}
-      - name: Fetch tonic
-        id: fetch
-        run: |
-          mkdir -p dist/tree /d/t
-          python=$(command -v python3 || command -v python)
-          "$python" -B .github/scripts/provenance.py fetch "$GITHUB_RUN_ID" tonic-x86_64-windows dist
-          (cd dist/tree && cmake -E tar xf ../tonic-x86_64-windows.tar)
-      - name: Build pieces under another environment
-        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
-        run: TMPDIR=/d/t tests/cache-environment.sh dist/tree/tonic.exe dist/tree/lib
-      - name: Change the files that sanitizer libraries link
-        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
-        run: TMPDIR=/d/t tests/cache-link-inputs.sh dist/tree/tonic.exe dist/tree/lib

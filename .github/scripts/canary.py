@@ -103,11 +103,9 @@ def packages(run_id, commit, version, repository):
 
 
 def notes(repository, run_id, commit):
-    return f"""First-stage tonic from {commit}, tested by [run {run_id}](https://github.com/{repository}/actions/runs/{run_id}).
+    return f"""tonic from {commit}, tested by [run {run_id}](https://github.com/{repository}/actions/runs/{run_id}).
 
-This canary has no profile training or speed measurements.
-On Linux it needs glibc 2.38 and the system's libstdc++ (Ubuntu 24.04 or newer). A release runs on any Linux.
-Expect larger downloads."""
+This canary has no speed measurements."""
 
 
 def publish(run_id, commit, version, repository):

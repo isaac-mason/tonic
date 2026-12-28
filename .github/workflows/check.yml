@@ -18,11 +18,9 @@ permissions:
 
 jobs:
   build:
-    uses: ./.github/workflows/build.yml
+    uses: ./.github/workflows/hosts.yml
     with:
-      llvm: prebuilt
-      pieces: true
-      link: ${{ github.event_name == 'push' && 'keep' || 'whole' }}
+      keep-link: ${{ github.event_name == 'push' }}
 
   pieces:
     uses: ./.github/workflows/pieces.yml
