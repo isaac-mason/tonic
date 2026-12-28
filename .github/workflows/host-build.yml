@@ -52,9 +52,6 @@ jobs:
           python3 -B .github/scripts/stage1_inputs.py isolate
           ./cross "${{ inputs.target }}"
           tar -cf "tonic-${{ inputs.host }}.tar" -C "build/cross/${{ inputs.target }}/out" .
-      - name: Compare it with the tonic that this run tests
-        if: inputs.link == 'keep'
-        run: diff -r --no-dereference "$RUNNER_TEMP/tested/tree" "build/cross/${{ inputs.target }}/out"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: inputs.link != 'keep'
         with:
@@ -67,3 +64,6 @@ jobs:
         with:
           path: ${{ env.LTO }}
           key: lto-${{ inputs.host }}-${{ github.run_id }}
+      - name: Compare it with the tonic that this run tests
+        if: inputs.link == 'keep'
+        run: diff -r --no-dereference "$RUNNER_TEMP/tested/tree" "build/cross/${{ inputs.target }}/out"

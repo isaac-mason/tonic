@@ -13,7 +13,8 @@ sys.dont_write_bytecode = True
 from provenance import BUILDERS, SKIPPED, parts_in
 
 LOCAL = "./.github/workflows/"
-WHOLE = "${{ inputs.link == 'keep' && !endsWith(inputs.host, '-windows') }}"
+WHOLE = {"needs": "build", "if": "${{ inputs.link == 'keep' && !endsWith(inputs.host, '-windows') }}", "uses": "./.github/workflows/host-build.yml",
+         "with": {"host": "${{ inputs.host }}", "target": "${{ inputs.target }}", "link": "keep"}}
 ONLY_NATIVE = "${{ !cancelled() && contains(fromJSON('[\"x86_64-linux\", \"aarch64-linux\", \"aarch64-macos\"]'), inputs.host) }}"
 NATIVE = {"x86_64-linux", "aarch64-linux", "aarch64-macos"}
 ENTRIES = (("stage1.yml", {}), ("stage2.yml", {"practice": False}), ("stage2.yml", {"practice": True}), ("check.yml", {}),
@@ -67,9 +68,9 @@ CONDITIONS = {
     ("machine-build.yml", "build", "llvm-cross-${{ inputs.cross }}"): "${{ !cancelled() && inputs.llvm == 'build' }}",
     ("host-build.yml", "build", "Fetch the tonic that this run tests"): "inputs.link == 'keep'",
     ("host-build.yml", "build", "Take the linked objects of an earlier run on main"): "inputs.link == 'reuse'",
-    ("host-build.yml", "build", "Compare it with the tonic that this run tests"): "inputs.link == 'keep'",
     ("host-build.yml", "build", "tonic-${{ inputs.host }}"): "inputs.link != 'keep'",
     ("host-build.yml", "build", "Keep the linked objects for later runs"): "${{ inputs.link == 'keep' && !endsWith(inputs.host, '-windows') }}",
+    ("host-build.yml", "build", "Compare it with the tonic that this run tests"): "inputs.link == 'keep'",
     ("bootstrap.yml", "bootstrap", "Load a Clang frontend plugin"): "${{ !cancelled() && runner.os == 'macOS' }}",
     ("native.yml", "test", "Load a Clang frontend plugin"): "${{ !cancelled() && runner.os == 'macOS' }}",
     ("test-host.yml", "test", "Test LLVM tool extraction on Windows"): "inputs.host == 'x86_64-windows' && matrix.part == 'test'",
@@ -447,7 +448,7 @@ def full_run_faults(documents):
                 if step.get("continue-on-error"):
                     found.append(f"{name}: {job_id} stays green after a failure")
             allowed = {("host.yml", "windows-pieces"): "${{ !cancelled() && inputs.host == 'x86_64-windows' }}",
-                       ("host.yml", "whole"): WHOLE, ("host.yml", "native"): ONLY_NATIVE, ("test-host.yml", "test"): "inputs.wanted"}.get((name, job_id), "${{ !cancelled() }}")
+                       ("host.yml", "whole"): WHOLE["if"], ("host.yml", "native"): ONLY_NATIVE, ("test-host.yml", "test"): "inputs.wanted"}.get((name, job_id), "${{ !cancelled() }}")
             if job.get("if") not in (None, allowed):
                 found.append(f"{name}: a full run may leave out {job_id}")
             for step in job.get("steps", []):
@@ -461,7 +462,7 @@ def full_run_faults(documents):
     if documents["check.yml"]["on"].get("push") != {"branches": ["main"]}:
         found.append("check.yml: a push to main may start no long run")
     if [documents["check.yml"]["jobs"][job_id].get("uses") for job_id in ("build", "pieces")] != [LOCAL + "hosts.yml", LOCAL + "pieces.yml"] or \
-            not {"windows-pieces", "whole"} <= documents["host.yml"]["jobs"].keys():
+            "windows-pieces" not in documents["host.yml"]["jobs"] or documents["host.yml"]["jobs"].get("whole") != WHOLE:
         found.append("check.yml: main's long run leaves out a test")
     pieces = documents["pieces.yml"]["jobs"]["pieces"]
     if [row["host"] for row in pieces["strategy"]["matrix"]["include"]] != ["x86_64-linux", "aarch64-linux"] or \
@@ -1022,6 +1023,9 @@ class Workflows(unittest.TestCase):
             self.reject("pieces.yml: leaves out a host", lambda _, jobs: jobs["pieces.yml"]["pieces"]["strategy"]["matrix"]["include"].pop(host))
         for job in ("windows-pieces", "whole"):
             self.reject("long run leaves out a test", lambda _, jobs: jobs["host.yml"].pop(job))
+        self.reject("long run leaves out a test", lambda _, jobs: jobs["host.yml"]["whole"].pop("if"))
+        for option in ("host", "target"):
+            self.reject("long run leaves out a test", lambda _, jobs: jobs["host.yml"]["whole"]["with"].update({option: "x86_64-linux"}))
         self.reject("a full run may leave out whole", lambda _, jobs: jobs["host.yml"]["whole"].update({"if": "false"}))
         self.reject("whole may link what another run linked", lambda _, jobs: jobs["host.yml"]["whole"]["with"].update(link="reuse"))
         for step in ("Fetch the tonic that this run tests", "Compare it with the tonic that this run tests"):
