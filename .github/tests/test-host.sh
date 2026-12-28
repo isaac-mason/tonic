@@ -331,7 +331,7 @@ check_named_scripts() {
             continue
         fi
         case $script in
-        *.py | *.ps1 | pins | tools/llvm_source.sh) ;;
+        *.py | *.ps1 | pins | tools/fetch.sh | tools/llvm_source.sh | tools/llvm_tools.sh) ;;
         *) [ "$mode" = 100755 ] || { echo "$script is not executable"; result=1; } ;;
         esac
     done
