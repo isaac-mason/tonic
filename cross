@@ -97,6 +97,14 @@ cross_flags="
 -DCMAKE_PREFIX_PATH=$prefix
 "
 
+# CMake refuses to build for a Mac without install_name_tool.
+if [ "$system" = Darwin ] && [ "$(uname -s)" != Darwin ]; then
+    printf '#!/bin/sh\nexec "%s" install_name_tool "$@"\n' "$host_tonic" > "$work/install_name_tool"
+    chmod +x "$work/install_name_tool"
+    cross_flags="$cross_flags
+-DCMAKE_INSTALL_NAME_TOOL=$work/install_name_tool"
+fi
+
 cmake_configure() {
     source_directory=$1
     build_directory=$2
@@ -198,6 +206,12 @@ case $system in
         ;;
     *) echo "cross: no static link mode for $system" >&2; exit 2 ;;
 esac
+
+# Clang records the version of the building machine's linker otherwise. src/driver.cpp passes the same number.
+if [ "$system" = Darwin ]; then
+    llvm_flags="$llvm_flags
+-DHOST_LINK_VERSION=1115"
+fi
 
 # Clang's Darwin bootstrap selects the same LLVM version for both bitcode
 # generation and indexing (clang/CMakeLists.txt:706).
@@ -308,8 +322,11 @@ if [ -n "$driver_flags" ]; then
         link_flags="$link_flags,--thinlto-jobs=$CMAKE_BUILD_PARALLEL_LEVEL"
     fi
     # An object from this folder is the one that lld would make again, so a warm folder changes no byte.
-    if [ "$system" = Darwin ] && [ -n "${TONIC_LTO_CACHE:-}" ]; then
-        link_flags="$link_flags,-cache_path_lto,$TONIC_LTO_CACHE"
+    if [ -n "${TONIC_LTO_CACHE:-}" ]; then
+        case $system in
+            Darwin) link_flags="$link_flags,-cache_path_lto,$TONIC_LTO_CACHE" ;;
+            Linux) link_flags="$link_flags,--thinlto-cache-dir=$TONIC_LTO_CACHE" ;;
+        esac
     fi
 fi
 if [ -n "$mimalloc" ]; then
