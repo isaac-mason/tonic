@@ -112,16 +112,34 @@ CASES = {
 }
 
 
+def processes(process):
+    listed = subprocess.run(["ps", "-A", "-o", "pid=,ppid=,stat=,etime=,command="], stdout=subprocess.PIPE, encoding="utf-8", errors="replace").stdout
+    family, lines = [str(process)], []
+    for line in sorted(listed.splitlines(), key=lambda line: int(line.split()[0])):
+        pid, parent = line.split()[:2]
+        if pid in family or parent in family:
+            family.append(pid)
+            lines.append(line[:400])
+    if shutil.which("sample"):
+        for pid in dict.fromkeys(family):
+            lines.append(subprocess.run(["sample", pid, "1"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace").stdout[:4000])
+    return "\n".join(lines)
+
+
 def link(folder, arguments):
     output = pathlib.Path(arguments[-1])
     output.unlink(missing_ok=True)
+    process = subprocess.Popen([tonic, "cc", *arguments], env=dict(os.environ, TONIC_GLOBAL_CACHE_DIR=str(folder)),
+                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     try:
-        result = subprocess.run([tonic, "cc", *arguments], env=dict(os.environ, TONIC_GLOBAL_CACHE_DIR=str(folder)),
-                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=LIMIT)
+        text, _ = process.communicate(timeout=LIMIT)
     except subprocess.TimeoutExpired:
-        return None, f"still running after {LIMIT} s", None
+        state = processes(process.pid)
+        process.kill()
+        process.wait()
+        return None, f"still running after {LIMIT} s\n{state}", None
     contents = output.read_bytes() if output.exists() else None
-    return result.returncode, result.stdout.decode(errors="replace"), contents
+    return process.returncode, text.decode(errors="replace"), contents
 
 
 def fill(free):
