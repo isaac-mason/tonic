@@ -48,7 +48,10 @@ jobs:
           mv tested/results-* results/
       - name: Join the parts of each host's results
         if: ${{ !cancelled() }}
-        run: python3 -B .github/scripts/join_results.py results features pieces windows:builds windows:real
+        env:
+          # macs.yml runs this with the scripts of an older commit, whose Windows hosts have no such parts.
+          WINDOWS_PARTS: builds real
+        run: python3 -B .github/scripts/join_results.py results features pieces
 
       - name: Compare digests across hosts
         if: ${{ !cancelled() }}

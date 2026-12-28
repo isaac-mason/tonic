@@ -34,7 +34,7 @@ RESULTS = "results-${{ inputs.host }}${{ matrix.part != 'test' && format('-{0}',
 COMPARED = {
     "stage2.yml": ("update-failures.sh", "test_scoreboard.py", "results-*", "join_results.py results features", "ci.sh collect", "bar.sh --summary --live",
                    "cores-*", "compare-digests.sh", "coverage.py results --strict", "require-chains.sh"),
-    "compare.yml": ("update-failures.sh", "test_scoreboard.py", "results-*", "join_results.py results features pieces windows:builds windows:real", "compare-digests.sh",
+    "compare.yml": ("update-failures.sh", "test_scoreboard.py", "results-*", "join_results.py results features pieces", "compare-digests.sh",
                     "coverage.py results --strict"),
 }
 TESTED = {
@@ -505,6 +505,9 @@ def macs_faults(documents):
     if options.get("scope") != "${{ inputs.scope }}" or defaults.pop(("test-host.yml", "scope")) != "all" or set(defaults.values()) != {""}:
         found.append("a run tests less by default")
     compare = documents["compare.yml"]["jobs"]["compare"]
+    joins = next((step for step in compare["steps"] if "join_results.py" in text(step)), {})
+    if joins.get("env") != {"WINDOWS_PARTS": " ".join(part for part in WINDOWS_PARTS if part not in CHECKED_PARTS)}:
+        found.append("compare.yml: may miss a part of a Windows host")
     if (compare["env"].get("OWN_TARGETS"), compare["env"].get("TESTED_RUN")) != ("${{ inputs.own }}", "${{ inputs.run-id }}"):
         found.append("compare.yml: does not compare what it was given")
     return found
@@ -969,6 +972,8 @@ class Workflows(unittest.TestCase):
                         lambda _, jobs: jobs[name][job]["steps"][0]["with"].update(ref="${{ github.sha }}"))
         self.reject("does not take the other hosts' results", lambda _, jobs: jobs["compare.yml"]["compare"]["steps"].__setitem__(
             slice(None), [step for step in jobs["compare.yml"]["compare"]["steps"] if "TESTED_RUN" not in text(step)]))
+        self.reject("may miss a part of a Windows host", lambda _, jobs: next(
+            step for step in jobs["compare.yml"]["compare"]["steps"] if "WINDOWS_PARTS" in step.get("env", {}))["env"].update(WINDOWS_PARTS="real"))
         self.reject("does not compare what it was given", lambda _, jobs: jobs["compare.yml"]["compare"]["env"].pop("OWN_TARGETS"))
 
     def test_stored(self):

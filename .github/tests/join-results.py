@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import os
 import subprocess
 import sys
 import tempfile
@@ -22,8 +23,9 @@ class Join(unittest.TestCase):
         (self.root / name).mkdir(exist_ok=True)
         (self.root / name / file).write_text(text)
 
-    def join(self, *parts):
-        return subprocess.run([sys.executable, "-B", SCRIPT, self.root, *(parts or ("features",))], stderr=subprocess.PIPE, encoding="utf-8")
+    def join(self, *parts, windows=""):
+        return subprocess.run([sys.executable, "-B", SCRIPT, self.root, *(parts or ("features",))], stderr=subprocess.PIPE, encoding="utf-8",
+                              env=dict(os.environ, WINDOWS_PARTS=windows))
 
     def test_joins_both_parts(self):
         self.write("results-a-features", "cache-all.txt", "cache")
@@ -45,10 +47,10 @@ class Join(unittest.TestCase):
     def test_a_part_of_one_system_is_asked_of_its_hosts_alone(self):
         for name in ("results-x-windows", "results-x-windows-features", "results-x-windows-real"):
             self.write(name, f"{name}.txt", "r")
-        self.assertEqual(self.join("features", "windows:real").returncode, 0)
+        self.assertEqual(self.join("features", windows="real").returncode, 0)
         self.assertEqual(len(list((self.root / "results-x-windows").iterdir())), 3)
         self.write("results-x-windows-features", "asan.txt", "s")
-        proc = self.join("features", "windows:real")
+        proc = self.join("features", windows="real")
         self.assertEqual(proc.returncode, 1)
         self.assertIn("no results-x-windows-real", proc.stderr)
         self.assertNotIn("results-a-real", proc.stderr)

@@ -332,7 +332,7 @@ def parts_in(workflow, host):
     row = re.search(r"""^ +part: \$\{\{ fromJSON\(endsWith\(inputs\.host, '-windows'\) && '([^']*)' \|\| '([^']*)'\) \}\}$""", workflow, re.MULTILINE)
     if row:
         parts = json.loads(row[1 if host.endswith("-windows") else 2])
-        require("test" in parts and len(set(parts)) == len(parts), f"the workflow has test parts {parts}")
+        require("test" in parts and len(set(parts)) == len(parts) and not re.search(r"\bpart: (?!\$)", workflow), f"the workflow has test parts {parts}")
         return parts
     if "matrix.part" not in workflow:
         return ["test"]

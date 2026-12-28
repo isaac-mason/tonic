@@ -783,7 +783,7 @@ class Release(Fixture):
         now = (REPO / TEST_HOST).read_text()
         for workflow in (rows.replace("{ part: test,", "{ x"), rows.replace("{ part: features,", "{ results: x, part: features,"),
                          rows.replace("{ part: features,", "{ part: test,"), now.replace('["test", ', "["),
-                         now.replace('"features"', '"test"'), now.replace("fromJSON(", "fromJSON( ")):
+                         now.replace('"features"', '"test"'), now + "\n          - { part: more, x }\n", now.replace("fromJSON(", "fromJSON( ")):
             seed_at(workflow)
             self.reject(self.release(), "the workflow has test parts [")
 
