@@ -14,11 +14,12 @@ sys.dont_write_bytecode = True
 import landing
 
 CHECK = ".github/workflows/check.yml"
+MACS = ".github/workflows/macs.yml"
 TABLE = (GITHUB / "reach.txt").read_text()
 SCRIPTS = (GITHUB / "scripts/test-host.sh").read_text()
 GH = """#!/usr/bin/env python3
 import os, sys
-name = "runs" if "/check.yml/runs?" in sys.argv[-1] else "jobs-" + sys.argv[-1].split("/runs/")[1].split("/")[0]
+name = "runs" if "/check.yml/runs?" in sys.argv[-1] else "macs-runs" if "/macs.yml/runs?" in sys.argv[-1] else "jobs-" + sys.argv[-1].split("/runs/")[1].split("/")[0]
 print(open(os.path.join(os.environ["FAKE"], name)).read())
 """
 
@@ -180,13 +181,17 @@ class Command(unittest.TestCase):
         self.assertIn("changes nothing", proc.stdout)
         self.assertNotEqual(proc.returncode, 0)
 
-    def gate(self, repairs, *runs):
+    def rows(self, first, path, runs, tested=()):
         rows = []
         for number, (status, conclusion, jobs, *attempt) in enumerate(runs, 1):
-            rows.append({"id": 100 + number, "run_number": number, "path": CHECK, "head_sha": "a" * 40, "status": status, "conclusion": conclusion, "run_attempt": attempt[0] if attempt else 1})
+            rows.append({"id": first + number, "run_number": number, "path": path, "display_title": f"macs {tested[number - 1] if tested else number}", "head_sha": "a" * 40, "status": status, "conclusion": conclusion, "run_attempt": attempt[0] if attempt else 1})
             pages = [[{"runner_id": runner, "conclusion": result}] for runner, result in jobs]
-            (self.work / f"jobs-{100 + number}").write_text("\n".join(json.dumps({"jobs": page}) for page in pages or [[]]))
-        (self.work / "runs").write_text(json.dumps({"workflow_runs": rows}))
+            (self.work / f"jobs-{first + number}").write_text("\n".join(json.dumps({"jobs": page}) for page in pages or [[]]))
+        return json.dumps({"workflow_runs": rows})
+
+    def gate(self, repairs, *runs, macs=(), tested=()):
+        (self.work / "runs").write_text(self.rows(100, CHECK, runs))
+        (self.work / "macs-runs").write_text(self.rows(200, MACS, macs, tested))
         proc = self.run_script("gate", repairs)
         return proc.returncode == 0, proc.stdout
 
@@ -220,6 +225,28 @@ class Command(unittest.TestCase):
                 ("", [], False, "no finished long run")):
             with self.subTest(repairs=repairs, runs=runs):
                 passed, output = self.gate(repairs, *runs)
+                self.assertEqual(passed, passes, output)
+                self.assertIn(message, output)
+        skipped = ("completed", "skipped", ())
+        for repairs, long, macs, passes, message, *tested in (
+                ("", green, [green], True, "main is green in run 101"),
+                ("", green, [red], False, "main is red in run 201"),
+                ("201", green, [red], True, "repairs run 201"),
+                ("", green, [red, skipped], False, "main is red in run 201"),
+                ("", green, [red, waiting, replaced], False, "main is red in run 201"),
+                ("", green, [red, green], True, "main is green in run 101"),
+                ("201", green, [red, green], False, "there is no red run to repair"),
+                ("", green, [red, green], False, "main is red in run 201", 9, 8),
+                ("", green, [red, green], True, "main is green in run 101", 9, 10),
+                ("", green, [red, green], True, "main is green in run 101", 9, 9),
+                ("", red, [red], False, "main is red in run 101:"),
+                ("201", red, [red], False, "main is red in run 101:"),
+                ("", skipped, [], False, "main is red in run 101:"),
+                ("101", red, [red], True, "repairs run 101"),
+                ("201", red, [green], False, "main is red in run 101:"),
+                ("", green, [failing], False, "main is red in run 201")):
+            with self.subTest(repairs=repairs, long=long, macs=macs):
+                passed, output = self.gate(repairs, long, macs=macs, tested=tested)
                 self.assertEqual(passed, passes, output)
                 self.assertIn(message, output)
 

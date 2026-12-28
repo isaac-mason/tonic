@@ -7,7 +7,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from provenance import BUILDERS, CHECK, api, require
+from provenance import BUILDERS, CHECK, MACS, api, require
 
 ROOT = Path(__file__).resolve().parents[2]
 # These need a stage 2 package or a reference clang, which no landing has.
@@ -120,22 +120,41 @@ def failed(repository, run):
     return True if bad else None
 
 
+def newest(repository, runs):
+    for run in runs:
+        red = failed(repository, run)
+        if red is not None:
+            return run, red
+    return None, False
+
+
+def macs_runs(repository):
+    tested = []
+    for page in api(f"repos/{repository}/actions/workflows/macs.yml/runs?branch=main&per_page=100", paginate=True):
+        for run in page["workflow_runs"]:
+            title = re.fullmatch("macs ([0-9]+)", run["display_title"])
+            # macs.yml leaves out all its jobs after a long run that is not green.
+            if run["path"] == MACS and title and run["conclusion"] != "skipped":
+                tested.append((int(title[1]), run["run_number"], run))
+    # A run for an older commit, which a release may need, says nothing about a newer one.
+    return [run for *_, run in sorted(tested, key=lambda entry: entry[:2], reverse=True)]
+
+
 def gate(args):
     repository = os.environ["GITHUB_REPOSITORY"]
     runs = api(f"repos/{repository}/actions/workflows/check.yml/runs?branch=main&event=push&per_page=50")["workflow_runs"]
-    for run in sorted(runs, key=lambda run: run["run_number"], reverse=True):
-        red = failed(repository, run) if run["path"] == CHECK else None
-        if red is None:
-            continue
-        if red:
-            require(args.repairs == str(run["id"]),
-                    f"main is red in run {run['id']}: only a landing that names it as the run it repairs may go on")
-            print(f"this landing repairs run {run['id']}")
-        else:
-            require(not args.repairs, f"main is green in run {run['id']}: there is no red run to repair")
-            print(f"main is green in run {run['id']}, at {run['head_sha']}")
-        return
-    require(False, "main has no finished long run to go by")
+    runs = sorted((run for run in runs if run["path"] == CHECK), key=lambda run: run["run_number"], reverse=True)
+    run, red = long, _ = newest(repository, runs)
+    require(long, "main has no finished long run to go by")
+    if not red:
+        run, red = newest(repository, macs_runs(repository))
+    if red:
+        require(args.repairs == str(run["id"]),
+                f"main is red in run {run['id']}: only a landing that names it as the run it repairs may go on")
+        print(f"this landing repairs run {run['id']}")
+    else:
+        require(not args.repairs, f"main is green in run {long['id']}: there is no red run to repair")
+        print(f"main is green in run {long['id']}, at {long['head_sha']}")
 
 
 def main():
