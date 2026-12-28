@@ -31,7 +31,11 @@ jobs:
       - name: Build tonic with the system's compiler
         run: |
           .github/scripts/prebuilt.sh "llvm-${{ inputs.host }}" build/stage1/llvm
+          python3 -B .github/scripts/stage1_inputs.py isolate
           ./bootstrap
+      - name: Restore the files outside the stage 1 inputs
+        if: ${{ !cancelled() }}
+        run: git ls-files --deleted -z | git checkout-index -f -z --stdin
       - name: Check compiler defaults and response files
         run: |
           tests/defaults.sh build/stage1/out/tonic

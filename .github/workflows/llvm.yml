@@ -19,7 +19,12 @@ jobs:
       - name: Build the LLVM tools that ./cross runs
         run: |
           command -v ninja > /dev/null || sudo apt-get install -y ninja-build
-          TONIC_BUILD=$PWD/build tests/native-tools.sh --tools
+          .github/scripts/stored-compiler.sh "$PWD/build/compiler"
+          for driver in cc c++; do
+            printf '#!/bin/sh\nexec "%s" %s -target aarch64-linux-musl "$@"\n' "$PWD/build/compiler/tonic" "$driver" > "build/$driver"
+            chmod +x "build/$driver"
+          done
+          CC=$PWD/build/cc CXX=$PWD/build/c++ TONIC_BUILD=$PWD/build tests/native-tools.sh --tools
           . tools/llvm_tools.sh
           mkdir -p tools-only/bin
           for tool in $(llvm_tools linux); do cp -L "build/stage1/llvm/bin/$tool" tools-only/bin/; done
@@ -42,7 +47,7 @@ jobs:
     timeout-minutes: 120
     env:
       HOST: ${{ matrix.host }}
-      TONIC_KEEP_TOOLS: ${{ matrix.host == 'aarch64-linux' && '1' || '0' }}
+      TONIC_KEEP_TOOLS: ${{ contains(fromJSON('["x86_64-linux", "aarch64-linux", "aarch64-macos"]'), matrix.host) && '1' || '0' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -54,14 +59,8 @@ jobs:
         run: |
           command -v ninja > /dev/null || sudo apt-get install -y ninja-build
           echo "TONIC_JOBS=$(nproc)" >> "$GITHUB_ENV"
-          root=$PWD
-          . tools/fetch.sh
-          read -r sha256 version <<< "$(awk '$1 == "compiler" { print $2, $3 }' .github/llvm.txt)"
-          name=tonic-aarch64-linux-$version
-          fetch_archive "$name.tar.xz" "$sha256" "https://github.com/$GITHUB_REPOSITORY/releases/download/v$version/$name.tar.xz"
+          .github/scripts/stored-compiler.sh build/stage1/out
           mkdir -p build/stage1/llvm
-          tar -xf "$archive" -C build/stage1
-          mv "build/stage1/$name" build/stage1/out
           tar -xf llvm-tools.tar -C build/stage1/llvm
       - name: Build LLVM
         run: |

@@ -14,6 +14,7 @@ GITHUB = Path(__file__).resolve().parents[1]
 HOSTS = {"aarch64-linux", "aarch64-macos", "aarch64-windows", "x86_64-linux", "x86_64-macos", "x86_64-windows"}
 GH = """#!/bin/sh
 case $2 in
+*/actions/runs/7) cat "$FAKE/conclusion" ;;
 */actions/runs/7/artifacts*name=llvm-release-x86_64-macos) cat "$FAKE/id" ;;
 */actions/artifacts/5/zip) cat "$FAKE/zip" ;;
 *) echo "unexpected $*" >&2; exit 9 ;;
@@ -29,6 +30,7 @@ class StoredLlvm(unittest.TestCase):
         (self.fake / "gh").write_text(GH)
         (self.fake / "gh").chmod(0o755)
         (self.fake / "id").write_text("5\n")
+        (self.fake / "conclusion").write_text("success\n")
         self.digest = self.store("the library")
         self.out = self.fake / "out"
         self.out.mkdir()
@@ -72,6 +74,33 @@ class StoredLlvm(unittest.TestCase):
         for rows in ((), (row, row), (f"x86_64-macos {self.digest}",), (f"{row} 8",), (f"x86_64-macos {self.digest[:12]} 7",),
                      ("x86_64-macos latest 7",), (f"x86_64-macos {self.digest} main",)):
             self.refuse("no single LLVM", *rows)
+
+    def test_compiler(self):
+        name = "tonic-aarch64-linux-1.2.3-alpha.1"
+        archive = self.fake / f"{name}.tar.xz"
+        with tarfile.open(archive, "w:xz") as tar:
+            tar.add(self.fake / "id", f"{name}/tonic")
+        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+        (self.fake / "curl").write_text('#!/bin/sh\nfor last; do :; done\necho "$last" > "$FAKE/url"\ncp "$FAKE/' + archive.name + '" "$8"\n')
+        (self.fake / "curl").chmod(0o755)
+        for row, message in ((f"compiler {digest} 1.2.3-alpha.1", None), (f"compiler {'0' * 64} 1.2.3-alpha.1", "pinned"),
+                             (f"compiler {digest} 1.2.3-alpha.1 more", "no single compiler"), (f"compiler {digest} ../1", "no single compiler"),
+                             (f"compiler {digest} 1.2.3-alpha.1\ncompiler {digest} 1.2.3-alpha.1", "no single compiler"), ("", "no single compiler")):
+            with self.subTest(row):
+                (self.fake / "list").write_text(f"{row}\n")
+                out, build = self.fake / f"compiler{abs(hash(row))}", self.fake / f"build{abs(hash(row))}"
+                environment = dict(os.environ, PATH=f"{self.fake}:{os.environ['PATH']}", FAKE=str(self.fake), TONIC_BUILD=str(build),
+                                   LLVM_LIST=str(self.fake / "list"), GITHUB_REPOSITORY="o/r")
+                result = subprocess.run(["bash", GITHUB / "scripts/stored-compiler.sh", out], env=environment,
+                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                self.assertEqual(result.returncode == 0, message is None, result.stdout)
+                self.assertEqual((out / "tonic").exists(), message is None)
+                self.assertIn(message or name, result.stdout)
+        self.assertEqual((self.fake / "url").read_text(), f"https://github.com/o/r/releases/download/v1.2.3-alpha.1/{name}.tar.xz\n")
+
+    def test_refuses_a_run_that_failed(self):
+        (self.fake / "conclusion").write_text("failure\n")
+        self.refuse("did not build the same LLVM twice", f"x86_64-macos {self.digest} 7")
 
     def test_names_an_archive_that_is_gone(self):
         (self.fake / "id").write_text("")

@@ -18,7 +18,7 @@ jobs:
     with:
       host: ${{ inputs.host }}
       target: ${{ inputs.target }}
-      keep-link: false
+      link: reuse
 
   test:
     name: ${{ inputs.host }}
@@ -29,3 +29,11 @@ jobs:
       host: ${{ inputs.host }}
       runner: ${{ inputs.runner }}
       jobs: ${{ toJSON(fromJSON(inputs.jobs)[inputs.host]) }}
+
+  native:
+    needs: build
+    if: ${{ !cancelled() && contains(fromJSON('["x86_64-linux", "aarch64-linux", "aarch64-macos"]'), inputs.host) }}
+    uses: ./.github/workflows/native.yml
+    with:
+      host: ${{ inputs.host }}
+      runner: ${{ inputs.runner }}

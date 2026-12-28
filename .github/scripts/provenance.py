@@ -42,8 +42,8 @@ BUILDERS = {
 }
 PARTS = ("test", "features")
 TEST_HOST = ".github/workflows/test-host.yml"
-# machine.yml skips these where they do not apply. .github/tests/workflows.py fails if it may skip any other.
-SKIPPED = ("windows-pieces",)
+# host.yml skips these where they do not apply. .github/tests/workflows.py fails if it may skip any other.
+SKIPPED = ("windows-pieces", "x86_64-macos / native", "x86_64-windows / native", "aarch64-windows / native")
 
 
 def require(condition, message):

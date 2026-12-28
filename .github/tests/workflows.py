@@ -13,6 +13,7 @@ sys.dont_write_bytecode = True
 from provenance import BUILDERS, SKIPPED, parts_in
 
 LOCAL = "./.github/workflows/"
+ONLY_NATIVE = "${{ !cancelled() && contains(fromJSON('[\"x86_64-linux\", \"aarch64-linux\", \"aarch64-macos\"]'), inputs.host) }}"
 NATIVE = {"x86_64-linux", "aarch64-linux", "aarch64-macos"}
 ENTRIES = (("stage1.yml", {}), ("stage2.yml", {"practice": False}), ("stage2.yml", {"practice": True}), ("check.yml", {}),
            ("landing.yml", {}))
@@ -61,8 +62,10 @@ CONDITIONS = {
     ("machine-build.yml", "build", "tonic-${{ inputs.cross }}"): "${{ !cancelled() && steps.cross.outcome == 'success' }}",
     ("machine-build.yml", "build", "Keep the cross-built LLVM for later pushes"): "${{ !cancelled() && inputs.llvm == 'build' }}",
     ("machine-build.yml", "build", "llvm-cross-${{ inputs.cross }}"): "${{ !cancelled() && inputs.llvm == 'build' }}",
-    ("host-build.yml", "build", "Keep the linked objects for later runs"): "${{ inputs.keep-link && !endsWith(inputs.host, '-windows') }}",
+    ("host-build.yml", "build", "Take the linked objects of an earlier run on main"): "inputs.link == 'reuse'",
+    ("host-build.yml", "build", "Keep the linked objects for later runs"): "${{ inputs.link == 'keep' && !endsWith(inputs.host, '-windows') }}",
     ("bootstrap.yml", "bootstrap", "Load a Clang frontend plugin"): "${{ !cancelled() && runner.os == 'macOS' }}",
+    ("native.yml", "test", "Load a Clang frontend plugin"): "${{ !cancelled() && runner.os == 'macOS' }}",
     ("test-host.yml", "test", "Test LLVM tool extraction on Windows"): "inputs.host == 'x86_64-windows' && matrix.part == 'test'",
     ("test-host.yml", "test", "Fetch the LLVM sources"): "matrix.part == 'test'",
     ("test-host.yml", "test", "Report"): "always() && steps.fetch.outcome == 'success'",
@@ -167,7 +170,7 @@ def unpinned(name, value):
 
 
 def faults(documents):
-    found = landing_faults(documents) + sweep_faults(documents) + full_run_faults(documents)
+    found = landing_faults(documents) + stored_faults(documents) + sweep_faults(documents) + full_run_faults(documents)
     for name, document in documents.items():
         for job in document.get("jobs", {}).values():
             earlier, keeps_going = set(), False
@@ -323,9 +326,10 @@ def landing_faults(documents):
         found.append("check.yml: main's long run may leave something out")
     for name, document in documents.items():
         for job_id, job in document["jobs"].items():
-            keeps = job.get("with", {}).get("keep-link")
-            if keeps not in (None, False, "${{ inputs.keep-link }}") and (name, job_id, keeps) != ("check.yml", "build", f"${{{{ {push} }}}}"):
-                found.append(f"{name}: {job_id} may keep the linked objects of another branch")
+            link = job.get("with", {}).get("link")
+            if link not in (None, "${{ inputs.link }}") and (name, job_id, link) not in (
+                    ("check.yml", "build", f"${{{{ {push} && 'keep' || 'whole' }}}}"), ("landing-machine.yml", "build", "reuse")):
+                found.append(f"{name}: {job_id} may link what another run linked, or keep the objects of another branch")
     jobs = landing["jobs"]
     if set(jobs) != {"plan", "scripts", "bootstrap", "machine", "land"} or jobs["plan"]["outputs"] != {"jobs": "${{ steps.plan.outputs.jobs }}"}:
         found.append("landing.yml: unexpected jobs or plan outputs")
@@ -354,16 +358,21 @@ def landing_faults(documents):
         found.append("landing.yml: leaves out a host")
     sources = "contains(matrix.phases, 'cache-programs') || contains(matrix.phases, 'upstream-driver')"
     conditions = []
-    for name in ("landing.yml", "landing-machine.yml", "landing-host.yml", "host-build.yml", "bootstrap.yml"):
+    for name in ("landing.yml", "landing-machine.yml", "landing-host.yml", "host-build.yml", "bootstrap.yml", "native.yml"):
         for job_id, job in documents[name]["jobs"].items():
-            if name != "landing.yml" and job.get("if", "${{ !cancelled() }}") != "${{ !cancelled() }}":
+            allowed = ONLY_NATIVE if (name, job_id) == ("landing-machine.yml", "native") else "${{ !cancelled() }}"
+            if name != "landing.yml" and job.get("if", "${{ !cancelled() }}") != allowed:
                 found.append(f"{name}: {job_id} may be left out")
             if any(part.get("continue-on-error") for part in [job, *job.get("steps", [])]):
                 found.append(f"{name}: {job_id} stays green after a failure")
             conditions += [(name, step_name(step), step["if"]) for step in job.get("steps", []) if "if" in step]
     if conditions != [("landing-host.yml", "Fetch the LLVM sources", sources),
-                      *((name, step, CONDITIONS[name, job_id, step]) for name, job_id, step in CONDITIONS if name in ("host-build.yml", "bootstrap.yml")),
-                      ("bootstrap.yml", "Compile every source for Windows", "${{ !cancelled() }}")]:
+                      *((name, step, CONDITIONS[name, job_id, step]) for name, job_id, step in CONDITIONS if name == "host-build.yml"),
+                      ("bootstrap.yml", "Restore the files outside the stage 1 inputs", "${{ !cancelled() }}"),
+                      ("bootstrap.yml", "Load a Clang frontend plugin", CONDITIONS["bootstrap.yml", "bootstrap", "Load a Clang frontend plugin"]),
+                      ("bootstrap.yml", "Compile every source for Windows", "${{ !cancelled() }}"),
+                      ("native.yml", "Load a Clang frontend plugin", CONDITIONS["native.yml", "test", "Load a Clang frontend plugin"]),
+                      ("native.yml", "Compile every source for Windows", "${{ !cancelled() }}")]:
         found.append(f"a landing leaves out steps: {conditions}")
     host = documents["landing-host.yml"]["jobs"]["test"]
     options = next((step["with"] for step in host["steps"] if step.get("uses") == "./.github/actions/test-host" and "if" not in step), {})
@@ -395,13 +404,13 @@ def full_run_faults(documents):
     for entry in ("check.yml", "stage1.yml"):
         for name, job_id, job in reached(documents, entry):
             needs = job.get("needs") or []
-            if set([needs] if isinstance(needs, str) else needs) & set(SKIPPED):
+            if set([needs] if isinstance(needs, str) else needs) & {name.split(" / ")[-1] for name in SKIPPED}:
                 found.append(f"{name}: {job_id} waits for a job that a full run skips")
             for step in [job, *job.get("steps", [])]:
                 if step.get("continue-on-error"):
                     found.append(f"{name}: {job_id} stays green after a failure")
             allowed = {("host.yml", "windows-pieces"): "${{ !cancelled() && inputs.host == 'x86_64-windows' }}",
-                       ("test-host.yml", "test"): "inputs.wanted"}.get((name, job_id), "${{ !cancelled() }}")
+                       ("host.yml", "native"): ONLY_NATIVE, ("test-host.yml", "test"): "inputs.wanted"}.get((name, job_id), "${{ !cancelled() }}")
             if job.get("if") not in (None, allowed):
                 found.append(f"{name}: a full run may leave out {job_id}")
             for step in job.get("steps", []):
@@ -468,6 +477,37 @@ def chain_faults(jobs, runners):
     if any(not re.search("(mac|host)", key) for key in jobs["compare"]["before"]) or \
             any(sum(key.endswith(f"/{part}") for key in jobs["compare"]["before"]) != len(BUILDERS) for part in PARTS):
         found.append("stage2.yml: compare does not wait for every host")
+    return found
+
+
+def stored_faults(documents):
+    found = []
+    building = "\n".join(text(step) for step in documents["host-build.yml"]["jobs"]["build"]["steps"])
+    wanted = ("stored-compiler.sh build/stage1/out", "stored-llvm.sh aarch64-linux build/stage1/llvm", 'stored-llvm.sh "${{ inputs.host }}"', "stage1_inputs.py isolate", "./cross ")
+    order = [building.find(part) for part in wanted]
+    if -1 in order or order != sorted(order) or "prebuilt.sh" in building or "./bootstrap" in building:
+        found.append("host-build.yml: builds with a compiler or an LLVM that llvm.txt does not name")
+    for name in ("host.yml", "landing-machine.yml"):
+        native = documents[name]["jobs"].get("native", {})
+        if (native.get("uses"), native.get("needs"), native.get("if"), native.get("with")) != (
+                LOCAL + "native.yml", "build", ONLY_NATIVE, {"host": "${{ inputs.host }}", "runner": "${{ inputs.runner }}"}):
+            found.append(f"{name}: a compiler that ships misses the native tests")
+    native = documents["native.yml"]["jobs"]["test"]
+    for script in ("tests/defaults.sh dist/tree/tonic", "tests/response.sh dist/tree/tonic", "tests/plugin.sh dist/tree/tonic", "tests/windows-compile.py dist/tree/tonic"):
+        if not any(script in text(step) for step in native["steps"]):
+            found.append(f"native.yml: does not run {script}")
+    jobs = documents["llvm.yml"]["jobs"]
+    build, compare = jobs["build"], jobs["compare"]
+    names = [step["with"]["name"] for step in build["steps"] if step.get("uses", "").startswith("actions/upload-artifact@")]
+    if build["strategy"]["matrix"] != {"host": build["strategy"]["matrix"]["host"], "copy": ["first", "second"]} or \
+            set(build["strategy"]["matrix"]["host"]) != set(BUILDERS) or \
+            names != ["llvm-digest-${{ matrix.copy }}-${{ matrix.host }}", "llvm-release-${{ matrix.host }}"] or \
+            compare.get("needs") != "build" or "if" in compare or \
+            not text(compare["steps"][-1]).startswith("\ndiff -r first second\n") or "if" in compare["steps"][-1] or \
+            any(part.get("continue-on-error") for job in jobs.values() for part in [job, *job["steps"]]):
+        found.append("llvm.yml: stores an LLVM that two builds did not agree on")
+    if any("stored-compiler.sh" not in "\n".join(text(step) for step in jobs[job_id]["steps"]) for job_id in ("tools", "build")):
+        found.append("llvm.yml: builds with a compiler that llvm.txt does not name")
     return found
 
 
@@ -799,9 +839,30 @@ class Workflows(unittest.TestCase):
         self.reject(message, lambda _, jobs: jobs["check.yml"]["build"].update({"if": "github.event_name != 'push'"}))
         self.reject(message, lambda _, jobs: jobs["check.yml"]["pieces"].update({"if": "github.event_name != 'push'"}))
         self.reject(message, lambda _, jobs: jobs["check.yml"].update(earlier={"steps": []}))
-        message = "may keep the linked objects of another branch"
-        self.reject(f"check.yml: build {message}", lambda _, jobs: jobs["check.yml"]["build"]["with"].update({"keep-link": True}))
-        self.reject(f"landing-machine.yml: build {message}", lambda _, jobs: jobs["landing-machine.yml"]["build"]["with"].update({"keep-link": True}))
+        message = "may link what another run linked"
+        for link in ("keep", "reuse"):
+            self.reject(f"check.yml: build {message}", lambda _, jobs: jobs["check.yml"]["build"]["with"].update(link=link))
+        self.reject(f"landing-machine.yml: build {message}", lambda _, jobs: jobs["landing-machine.yml"]["build"]["with"].update(link="keep"))
+
+    def test_stored(self):
+        message = "host-build.yml: builds with a compiler or an LLVM that llvm.txt does not name"
+        self.reject(message, lambda _, jobs: jobs["host-build.yml"]["build"]["steps"].insert(3, {"run": ".github/scripts/prebuilt.sh llvm-aarch64-linux build/stage1/llvm"}))
+        self.reject(message, lambda _, jobs: jobs["host-build.yml"]["build"]["steps"].insert(3, {"run": "./bootstrap"}))
+        self.reject(message, lambda _, jobs: jobs["host-build.yml"]["build"]["steps"].pop(2))
+        for name in ("host.yml", "landing-machine.yml"):
+            message = f"{name}: a compiler that ships misses the native tests"
+            self.reject(message, lambda _, jobs: jobs[name].pop("native"))
+            self.reject(message, lambda _, jobs: jobs[name]["native"]["with"].update(host="x86_64-linux"))
+        for index in (2, 3, 4):
+            self.reject("native.yml: does not run", lambda _, jobs: jobs["native.yml"]["test"]["steps"].pop(index))
+        message = "llvm.yml: stores an LLVM that two builds did not agree on"
+        self.reject(message, lambda _, jobs: jobs["llvm.yml"]["build"]["strategy"]["matrix"].update(copy=["first"]))
+        self.reject(message, lambda _, jobs: jobs["llvm.yml"]["build"]["strategy"]["matrix"]["host"].pop())
+        self.reject(message, lambda _, jobs: jobs["llvm.yml"]["compare"]["steps"][-1].update(run="true"))
+        self.reject(message, lambda _, jobs: jobs["llvm.yml"]["compare"]["steps"][-1].update({"continue-on-error": True}))
+        for job in ("tools", "build"):
+            self.reject("llvm.yml: builds with a compiler", lambda _, jobs: jobs["llvm.yml"][job]["steps"].__setitem__(
+                slice(None), [step for step in jobs["llvm.yml"][job]["steps"] if "stored-compiler.sh" not in text(step)]))
 
     def test_what_a_full_run_may_leave_out(self):
         for host in range(3):
@@ -810,6 +871,8 @@ class Workflows(unittest.TestCase):
         self.reject("long run leaves out a test", lambda _, jobs: jobs["check.yml"]["build"].update(uses=LOCAL + "build.yml"))
         self.reject("test waits for a job that a full run skips", lambda _, jobs: jobs["host.yml"]["test"].update(needs=["build", "windows-pieces"]))
         self.reject("a full run may leave out compiler", lambda _, jobs: jobs["pieces.yml"]["compiler"].update({"if": "github.event_name != 'push'"}))
+        self.reject("test waits for a job that a full run skips", lambda _, jobs: jobs["host.yml"]["test"].update(needs=["build", "native"]))
+        self.reject("a full run may leave out native", lambda _, jobs: jobs["host.yml"]["native"].update({"if": "false"}))
         self.reject("a full run may leave out windows-pieces", lambda _, jobs: jobs["host.yml"]["windows-pieces"].update({"if": "false"}))
         self.reject("may start no long run", lambda documents, _: documents["check.yml"]["on"]["push"].update({"paths-ignore": ["src/**"]}))
         self.reject("compiler has two steps named 'Tools'",

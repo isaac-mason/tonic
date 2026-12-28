@@ -259,7 +259,7 @@ if [ -n "$driver_flags" ]; then
     # standalone LLVM tools that are never run by the cross build.
     install_target=install-distribution
     llvm_flags="$llvm_flags
--DLLVM_DISTRIBUTION_COMPONENTS=llvm-libraries;llvm-headers;cmake-exports;clang-libraries;clang-headers;clang-cmake-exports;lld-libraries;lld-headers;lld-cmake-exports"
+-DLLVM_DISTRIBUTION_COMPONENTS=llvm-libraries;llvm-headers;cmake-exports;clang-libraries;clang-headers;clang-cmake-exports;lld-libraries;lld-headers;lld-cmake-exports;clang-resource-headers"
     if [ "$system" = Windows ]; then
         # llvm/utils/release/build_llvm_release.bat uses IR PGO without LTO.
         llvm_flags="$llvm_flags
@@ -346,7 +346,7 @@ for tool in $(cat "$work/tonic-build/tool-names.txt"); do
         *) ln -s tonic "$output/$tool" ;;
     esac
 done
-cp -R "$stage1/out/lib" "$output/lib"
+sh "$root/tools/stage-install.sh" "$root" "$output" "$llvm_source" "$prefix"
 cp "$root/LICENSE" "$root/NOTICES" "$root/README.md" "$output/"
 
 if [ "${TONIC_KEEP_BUILD:-0}" != 1 ]; then

@@ -20,7 +20,7 @@ jobs:
   build:
     uses: ./.github/workflows/hosts.yml
     with:
-      keep-link: ${{ github.event_name == 'push' }}
+      link: ${{ github.event_name == 'push' && 'keep' || 'whole' }}
 
   pieces:
     uses: ./.github/workflows/pieces.yml

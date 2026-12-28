@@ -6,7 +6,7 @@ on:
       host: { type: string, required: true }
       target: { type: string, required: true }
       runner: { type: string, required: true }
-      keep-link: { type: boolean, required: true }
+      link: { type: string, required: true }
 
 permissions:
   contents: read
@@ -18,7 +18,7 @@ jobs:
     with:
       host: ${{ inputs.host }}
       target: ${{ inputs.target }}
-      keep-link: ${{ inputs.keep-link }}
+      link: ${{ inputs.link }}
 
   test:
     name: ${{ inputs.host }}
@@ -29,6 +29,14 @@ jobs:
       host: ${{ inputs.host }}
       runner: ${{ inputs.runner }}
       run-id: ${{ github.run_id }}
+
+  native:
+    needs: build
+    if: ${{ !cancelled() && contains(fromJSON('["x86_64-linux", "aarch64-linux", "aarch64-macos"]'), inputs.host) }}
+    uses: ./.github/workflows/native.yml
+    with:
+      host: ${{ inputs.host }}
+      runner: ${{ inputs.runner }}
 
   windows-pieces:
     needs: build
