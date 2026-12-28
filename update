@@ -641,7 +641,12 @@ bsd_fetch() {
         staged_pins="$staged_pins ${key}_sha256=$sha256"
     else
         sha256=$(eval printf '%s' "\${${key}_sha256}")
-        fetch_archive "${fetched##*/}" "$sha256" "$url" || fail "$url is not the pinned file"
+        # FreeBSD's archive has stopped answering over HTTP for a day while the same files stayed there over FTP.
+        other=
+        case $url in
+            https://archive.freebsd.org/*) other=ftp://ftp-archive.freebsd.org/pub/FreeBSD-Archive/${url#https://archive.freebsd.org/} ;;
+        esac
+        fetch_archive "${fetched##*/}" "$sha256" "$url" "$other" || fail "$url is not the pinned file"
     fi
 }
 
