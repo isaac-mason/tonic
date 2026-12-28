@@ -18,7 +18,17 @@ jobs:
     with:
       host: ${{ inputs.host }}
       target: ${{ inputs.target }}
-      link: ${{ inputs.link }}
+      link: ${{ inputs.link == 'keep' && 'reuse' || inputs.link }}
+
+  # The tests start on a tonic that reuses linked objects, and this one, linked from nothing, must be the same.
+  whole:
+    needs: build
+    if: ${{ inputs.link == 'keep' && !endsWith(inputs.host, '-windows') }}
+    uses: ./.github/workflows/host-build.yml
+    with:
+      host: ${{ inputs.host }}
+      target: ${{ inputs.target }}
+      link: keep
 
   test:
     name: ${{ inputs.host }}

@@ -13,6 +13,7 @@ sys.dont_write_bytecode = True
 from provenance import BUILDERS, SKIPPED, parts_in
 
 LOCAL = "./.github/workflows/"
+WHOLE = "${{ inputs.link == 'keep' && !endsWith(inputs.host, '-windows') }}"
 ONLY_NATIVE = "${{ !cancelled() && contains(fromJSON('[\"x86_64-linux\", \"aarch64-linux\", \"aarch64-macos\"]'), inputs.host) }}"
 NATIVE = {"x86_64-linux", "aarch64-linux", "aarch64-macos"}
 ENTRIES = (("stage1.yml", {}), ("stage2.yml", {"practice": False}), ("stage2.yml", {"practice": True}), ("check.yml", {}),
@@ -64,7 +65,10 @@ CONDITIONS = {
     ("machine-build.yml", "build", "tonic-${{ inputs.cross }}"): "${{ !cancelled() && steps.cross.outcome == 'success' }}",
     ("machine-build.yml", "build", "Keep the cross-built LLVM for later pushes"): "${{ !cancelled() && inputs.llvm == 'build' }}",
     ("machine-build.yml", "build", "llvm-cross-${{ inputs.cross }}"): "${{ !cancelled() && inputs.llvm == 'build' }}",
+    ("host-build.yml", "build", "Fetch the tonic that this run tests"): "inputs.link == 'keep'",
     ("host-build.yml", "build", "Take the linked objects of an earlier run on main"): "inputs.link == 'reuse'",
+    ("host-build.yml", "build", "Compare it with the tonic that this run tests"): "inputs.link == 'keep'",
+    ("host-build.yml", "build", "tonic-${{ inputs.host }}"): "inputs.link != 'keep'",
     ("host-build.yml", "build", "Keep the linked objects for later runs"): "${{ inputs.link == 'keep' && !endsWith(inputs.host, '-windows') }}",
     ("bootstrap.yml", "bootstrap", "Load a Clang frontend plugin"): "${{ !cancelled() && runner.os == 'macOS' }}",
     ("native.yml", "test", "Load a Clang frontend plugin"): "${{ !cancelled() && runner.os == 'macOS' }}",
@@ -136,6 +140,8 @@ def resolve(value, scope):
 
 def runs(step, scope):
     condition = str(step.get("if", ""))
+    if condition == "inputs.link != 'keep'":
+        return scope.get("inputs.link") != "keep"
     match = re.search(r"(!?)endsWith\(inputs\.host, '([^']+)'\)", condition)
     return not match or str(scope["inputs.host"]).endswith(match[2]) != bool(match[1])
 
@@ -358,7 +364,8 @@ def landing_faults(documents):
         for job_id, job in document["jobs"].items():
             link = job.get("with", {}).get("link")
             if link not in (None, "${{ inputs.link }}") and (name, job_id, link) not in (
-                    ("check.yml", "build", f"${{{{ {push} && 'keep' || 'whole' }}}}"), ("landing-machine.yml", "build", "reuse")):
+                    ("check.yml", "build", f"${{{{ {push} && 'keep' || 'whole' }}}}"), ("landing-machine.yml", "build", "reuse"),
+                    ("host.yml", "build", "${{ inputs.link == 'keep' && 'reuse' || inputs.link }}"), ("host.yml", "whole", "keep")):
                 found.append(f"{name}: {job_id} may link what another run linked, or keep the objects of another branch")
     jobs = landing["jobs"]
     if set(jobs) != {"plan", "scripts", "bootstrap", "machine", "land"} or jobs["plan"]["outputs"] != {"jobs": "${{ steps.plan.outputs.jobs }}"}:
@@ -440,7 +447,7 @@ def full_run_faults(documents):
                 if step.get("continue-on-error"):
                     found.append(f"{name}: {job_id} stays green after a failure")
             allowed = {("host.yml", "windows-pieces"): "${{ !cancelled() && inputs.host == 'x86_64-windows' }}",
-                       ("host.yml", "native"): ONLY_NATIVE, ("test-host.yml", "test"): "inputs.wanted"}.get((name, job_id), "${{ !cancelled() }}")
+                       ("host.yml", "whole"): WHOLE, ("host.yml", "native"): ONLY_NATIVE, ("test-host.yml", "test"): "inputs.wanted"}.get((name, job_id), "${{ !cancelled() }}")
             if job.get("if") not in (None, allowed):
                 found.append(f"{name}: a full run may leave out {job_id}")
             for step in job.get("steps", []):
@@ -454,7 +461,7 @@ def full_run_faults(documents):
     if documents["check.yml"]["on"].get("push") != {"branches": ["main"]}:
         found.append("check.yml: a push to main may start no long run")
     if [documents["check.yml"]["jobs"][job_id].get("uses") for job_id in ("build", "pieces")] != [LOCAL + "hosts.yml", LOCAL + "pieces.yml"] or \
-            "windows-pieces" not in documents["host.yml"]["jobs"]:
+            not {"windows-pieces", "whole"} <= documents["host.yml"]["jobs"].keys():
         found.append("check.yml: main's long run leaves out a test")
     pieces = documents["pieces.yml"]["jobs"]["pieces"]
     if [row["host"] for row in pieces["strategy"]["matrix"]["include"]] != ["x86_64-linux", "aarch64-linux"] or \
@@ -575,6 +582,11 @@ def stored_faults(documents):
     if [step.get("if") for step in build["steps"] if step.get("uses", "").startswith(("actions/cache/restore@", "actions/cache@"))] != ["inputs.link == 'reuse'"] or \
             build["env"].get("TONIC_LTO_CACHE") != "${{ inputs.link != 'whole' && format('{0}/build/lto', github.workspace) || '' }}":
         found.append("host-build.yml: may link what another run linked")
+    steps = {step_name(step): text(step) for step in build["steps"]}
+    if 'provenance.py fetch "$GITHUB_RUN_ID" "tonic-${{ inputs.host }}" "$RUNNER_TEMP/tested"' not in steps.get("Fetch the tonic that this run tests", "") or \
+            steps.get("Compare it with the tonic that this run tests", "").strip() != \
+            'diff -r --no-dereference "$RUNNER_TEMP/tested/tree" "build/cross/${{ inputs.target }}/out"':
+        found.append("host-build.yml: main may test another tonic than one linked from nothing")
     for name in ("host.yml", "landing-machine.yml"):
         native = documents[name]["jobs"].get("native", {})
         if (native.get("uses"), native.get("needs"), native.get("if"), native.get("with")) != (
@@ -1008,7 +1020,13 @@ class Workflows(unittest.TestCase):
         self.reject("pieces.yml: leaves out a host", lambda _, jobs: jobs["pieces.yml"]["pieces"]["with"].update(commit="main"))
         for host in range(2):
             self.reject("pieces.yml: leaves out a host", lambda _, jobs: jobs["pieces.yml"]["pieces"]["strategy"]["matrix"]["include"].pop(host))
-        self.reject("long run leaves out a test", lambda _, jobs: jobs["host.yml"].pop("windows-pieces"))
+        for job in ("windows-pieces", "whole"):
+            self.reject("long run leaves out a test", lambda _, jobs: jobs["host.yml"].pop(job))
+        self.reject("a full run may leave out whole", lambda _, jobs: jobs["host.yml"]["whole"].update({"if": "false"}))
+        self.reject("whole may link what another run linked", lambda _, jobs: jobs["host.yml"]["whole"]["with"].update(link="reuse"))
+        for step in ("Fetch the tonic that this run tests", "Compare it with the tonic that this run tests"):
+            self.reject("main may test another tonic than one linked from nothing", lambda _, jobs: next(
+                found for found in jobs["host-build.yml"]["build"]["steps"] if found.get("name") == step).update(run="true"))
         self.reject("long run leaves out a test", lambda _, jobs: jobs["check.yml"]["build"].update(uses=LOCAL + "build.yml"))
         self.reject("test waits for a job that a full run skips", lambda _, jobs: jobs["host.yml"]["test"].update(needs=["build", "windows-pieces"]))
         for job in ("compiler", "pins"):
@@ -1055,7 +1073,7 @@ class Workflows(unittest.TestCase):
         self.reject(message, lambda _, jobs: jobs["landing.yml"]["plan"]["env"].update(REPAIRS=""))
         self.reject(message, lambda _, jobs: jobs["landing.yml"]["plan"]["steps"][-1].update(run="true"))
         for name, job, steps in (("landing.yml", "plan", (1, -1)), ("landing.yml", "land", (-1,)), ("landing-host.yml", "test", (1, -2, -1)),
-                                 ("host-build.yml", "build", (2, 3, 5, 6)), ("bootstrap.yml", "bootstrap", (2, 3, 4, 5))):
+                                 ("host-build.yml", "build", (2, 3, 4, 6, 7, 8)), ("bootstrap.yml", "bootstrap", (2, 3, 4, 5))):
             for step in steps:
                 self.reject("a landing leaves out steps", lambda _, jobs: jobs[name][job]["steps"][step].update({"if": "false"}))
                 self.reject(f"{job} stays green after a failure", lambda _, jobs: jobs[name][job]["steps"][step].update({"continue-on-error": True}))

@@ -5,7 +5,7 @@ on:
     inputs:
       host: { type: string, required: true }
       target: { type: string, required: true }
-      link: { description: "whole, keep the linked objects, or reuse kept ones", type: string, required: true }
+      link: { description: "whole, reuse kept objects, or keep them and compare with the tonic that this run tests", type: string, required: true }
 
 permissions:
   contents: read
@@ -34,6 +34,12 @@ jobs:
           .github/scripts/stored-compiler.sh build/stage1/out
           .github/scripts/stored-llvm.sh aarch64-linux build/stage1/llvm
           .github/scripts/stored-llvm.sh "${{ inputs.host }}" "build/cross/${{ inputs.target }}/prefix"
+      - name: Fetch the tonic that this run tests
+        if: inputs.link == 'keep'
+        run: |
+          mkdir -p "$RUNNER_TEMP/tested/tree"
+          python3 -B .github/scripts/provenance.py fetch "$GITHUB_RUN_ID" "tonic-${{ inputs.host }}" "$RUNNER_TEMP/tested"
+          tar -xf "$RUNNER_TEMP/tested/tonic-${{ inputs.host }}.tar" -C "$RUNNER_TEMP/tested/tree"
       - name: Take the linked objects of an earlier run on main
         if: inputs.link == 'reuse'
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
@@ -46,7 +52,11 @@ jobs:
           python3 -B .github/scripts/stage1_inputs.py isolate
           ./cross "${{ inputs.target }}"
           tar -cf "tonic-${{ inputs.host }}.tar" -C "build/cross/${{ inputs.target }}/out" .
+      - name: Compare it with the tonic that this run tests
+        if: inputs.link == 'keep'
+        run: diff -r --no-dereference "$RUNNER_TEMP/tested/tree" "build/cross/${{ inputs.target }}/out"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: inputs.link != 'keep'
         with:
           name: tonic-${{ inputs.host }}
           path: tonic-${{ inputs.host }}.tar

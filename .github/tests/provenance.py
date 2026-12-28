@@ -397,6 +397,7 @@ class Release(Fixture):
         self.jobs["9001"]["compare"] = self.jobs["77"]["build / compare / compare"] = "success"
         self.jobs["77"]["build / machine / windows-pieces"] = "skipped"
         self.jobs["77"]["build / x86_64-windows / native"] = "skipped"
+        self.jobs["77"]["build / x86_64-windows / whole"] = "skipped"
         self.jobs["66"] = dict(self.jobs["77"], **{"pieces / compiler": "success"})
         self.jobs["99"] = {f"{host} / {part}": "success" for host in HOSTS if host.endswith("-macos") for part in ("test", "features", "pieces")}
         self.jobs["99"] |= {"tested": "success", "aarch64-macos / changed": "success", "compare / compare": "success"}
@@ -504,6 +505,7 @@ class Release(Fixture):
         self.change(self.jobs["66"], "build / x86_64-linux / short", "skipped", "short of run 66 is 'skipped'")
         self.change(self.jobs["66"], "build / x86_64-linux / short", "failure", "short of run 66 is 'failure'")
         self.change(self.jobs["66"], "build / aarch64-macos / native", "skipped", "native of run 66 is 'skipped'")
+        self.change(self.jobs["66"], "build / aarch64-macos / whole", "skipped", "whole of run 66 is 'skipped'")
         self.change(self.jobs["66"], "build / machine / x86_64-macos / features", "skipped", "features of run 66 is 'skipped'")
         for name in ("build / machine / x86_64-macos / features", "build / compare / compare", "pieces / compiler"):
             self.change(self.jobs["66"], name, "failure", f"{name} of run 66 is 'failure'")
