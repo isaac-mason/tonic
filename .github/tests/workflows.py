@@ -487,6 +487,10 @@ def stored_faults(documents):
     order = [building.find(part) for part in wanted]
     if -1 in order or order != sorted(order) or "prebuilt.sh" in building or "./bootstrap" in building:
         found.append("host-build.yml: builds with a compiler or an LLVM that llvm.txt does not name")
+    build = documents["host-build.yml"]["jobs"]["build"]
+    if [step.get("if") for step in build["steps"] if step.get("uses", "").startswith(("actions/cache/restore@", "actions/cache@"))] != ["inputs.link == 'reuse'"] or \
+            build["env"].get("TONIC_LTO_CACHE") != "${{ inputs.link != 'whole' && format('{0}/build/lto', github.workspace) || '' }}":
+        found.append("host-build.yml: may link what another run linked")
     for name in ("host.yml", "landing-machine.yml"):
         native = documents[name]["jobs"].get("native", {})
         if (native.get("uses"), native.get("needs"), native.get("if"), native.get("with")) != (
@@ -508,6 +512,8 @@ def stored_faults(documents):
         found.append("llvm.yml: stores an LLVM that two builds did not agree on")
     if any("stored-compiler.sh" not in "\n".join(text(step) for step in jobs[job_id]["steps"]) for job_id in ("tools", "build")):
         found.append("llvm.yml: builds with a compiler that llvm.txt does not name")
+    if not any("CC=$PWD/build/cc CXX=$PWD/build/c++ TONIC_BUILD=$PWD/build tests/native-tools.sh --tools" in text(step) for step in jobs["tools"]["steps"]):
+        found.append("llvm.yml: builds its tools with the runner's compiler")
     return found
 
 
@@ -849,6 +855,11 @@ class Workflows(unittest.TestCase):
         self.reject(message, lambda _, jobs: jobs["host-build.yml"]["build"]["steps"].insert(3, {"run": ".github/scripts/prebuilt.sh llvm-aarch64-linux build/stage1/llvm"}))
         self.reject(message, lambda _, jobs: jobs["host-build.yml"]["build"]["steps"].insert(3, {"run": "./bootstrap"}))
         self.reject(message, lambda _, jobs: jobs["host-build.yml"]["build"]["steps"].pop(2))
+        message = "host-build.yml: may link what another run linked"
+        self.reject(message, lambda _, jobs: jobs["host-build.yml"]["build"]["steps"].insert(3, {"uses": "actions/cache/restore@" + "0" * 40}))
+        self.reject(message, lambda _, jobs: jobs["host-build.yml"]["build"]["env"].update(TONIC_LTO_CACHE="${{ env.LTO }}"))
+        self.reject("llvm.yml: builds its tools with the runner's compiler", lambda _, jobs: next(
+            step for step in jobs["llvm.yml"]["tools"]["steps"] if "CC=$PWD" in step.get("run", "")).update(run="tests/native-tools.sh --tools"))
         for name in ("host.yml", "landing-machine.yml"):
             message = f"{name}: a compiler that ships misses the native tests"
             self.reject(message, lambda _, jobs: jobs[name].pop("native"))

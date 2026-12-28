@@ -2,7 +2,8 @@
 # and the run that holds it. .github/scripts/stored-llvm.sh takes no other archive.
 # GitHub deletes an archive after 90 days. llvm.yml makes the same one again, and then only the run changes here.
 #
-# The first line is the release that compiles them all, and the SHA-256 of its archive for ARM Linux.
+# The first line is the release that compiles them all, and the SHA-256 of its archive for ARM Linux. Each compiler is
+# linked with that release's C and C++ libraries, so a fix to those here reaches the compilers when a later release is named.
 compiler 65d304f305e77d949c4660fea1144faf1c267d7e4b26a291727f77a5ca4eb239 0.0.1-alpha.1
 
 aarch64-linux 7a536486757a32bc5e113f46ebabf72cd0baad74dceff95f47ba216e60f87e8f 52225264885
