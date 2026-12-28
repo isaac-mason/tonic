@@ -30,6 +30,8 @@ jobs:
       runner: ${{ inputs.runner }}
       run-id: ${{ github.run_id }}
       scope: ${{ endsWith(inputs.host, '-macos') && 'own' || 'all' }}
+      # Five Macs run at once, and the Intel Mac's tests take longest, so they must not wait for one.
+      parallel: ${{ inputs.host == 'aarch64-macos' && 2 || 5 }}
 
   native:
     needs: build

@@ -45,6 +45,3 @@ jobs:
       - name: Regenerate the builtins lists
         if: ${{ !cancelled() }}
         run: tests/update-builtins.sh
-      - name: Check every pinned component
-        if: ${{ !cancelled() && inputs.host == 'x86_64-linux' }}
-        run: TONIC_EXECUTABLE="$PWD/build/stage1/out/tonic" ./update --check

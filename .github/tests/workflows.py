@@ -77,7 +77,6 @@ CONDITIONS = {
     ("sources.yml", "sources", "Unpack the prebuilt LLVM"): "inputs.llvm == 'prebuilt'",
     ("host.yml", "windows-pieces", "Build pieces under another environment"): "${{ !cancelled() && steps.fetch.outcome == 'success' }}",
     ("host.yml", "windows-pieces", "Change the files that sanitizer libraries link"): "${{ !cancelled() && steps.fetch.outcome == 'success' }}",
-    ("changed-inputs.yml", "changed", "Check every pinned component"): "${{ !cancelled() && inputs.host == 'x86_64-linux' }}",
 }
 
 
@@ -100,6 +99,7 @@ MACS = {
 NARROWER = {
     ("scope", "host.yml", "test"): "${{ endsWith(inputs.host, '-macos') && 'own' || 'all' }}",
     ("own", "hosts.yml", "compare"): "aarch64-macos x86_64-macos",
+    ("parallel", "host.yml", "test"): "${{ inputs.host == 'aarch64-macos' && 2 || 5 }}",
 }
 
 
@@ -461,6 +461,9 @@ def full_run_faults(documents):
             pieces.get("uses") != LOCAL + "changed-inputs.yml" or \
             pieces.get("with") != {"host": "${{ matrix.host }}", "runner": "${{ matrix.runner }}"}:
         found.append("pieces.yml: leaves out a host")
+    for job_id, command in (("compiler", "tests/cache-compiler.sh "), ("pins", "./update --check")):
+        if command not in "".join(map(text, documents["pieces.yml"]["jobs"].get(job_id, {}).get("steps", []))):
+            found.append(f"pieces.yml: leaves out {job_id}")
     return found
 
 
@@ -1008,6 +1011,9 @@ class Workflows(unittest.TestCase):
         self.reject("long run leaves out a test", lambda _, jobs: jobs["host.yml"].pop("windows-pieces"))
         self.reject("long run leaves out a test", lambda _, jobs: jobs["check.yml"]["build"].update(uses=LOCAL + "build.yml"))
         self.reject("test waits for a job that a full run skips", lambda _, jobs: jobs["host.yml"]["test"].update(needs=["build", "windows-pieces"]))
+        for job in ("compiler", "pins"):
+            self.reject(f"pieces.yml: leaves out {job}", lambda _, jobs: jobs["pieces.yml"].pop(job))
+            self.reject(f"pieces.yml: leaves out {job}", lambda _, jobs: jobs["pieces.yml"][job]["steps"].pop())
         self.reject("a full run may leave out compiler", lambda _, jobs: jobs["pieces.yml"]["compiler"].update({"if": "github.event_name != 'push'"}))
         self.reject("test waits for a job that a full run skips", lambda _, jobs: jobs["host.yml"]["test"].update(needs=["build", "native"]))
         self.reject("a full run may leave out native", lambda _, jobs: jobs["host.yml"]["native"].update({"if": "false"}))

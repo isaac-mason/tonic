@@ -100,6 +100,7 @@ all\ *) ;;
     ;;
 "own stage1 x86_64-macos")
     test_phases="build-systems cache-programs cxx rc ubsan"
+    pieces_phases="pieces real asan tsan runtimes"
     left_phases="cache-all frontend cmake-ar cache"
     ;;
 *)
