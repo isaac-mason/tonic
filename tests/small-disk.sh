@@ -101,6 +101,7 @@ import errno
 import os
 import pathlib
 import shutil
+import signal
 import subprocess
 import sys
 
@@ -116,7 +117,7 @@ CASES = {
 
 
 def processes(process):
-    listed = subprocess.run(["ps", "-A", "-o", "pid=,ppid=,stat=,etime=,command="], stdout=subprocess.PIPE, encoding="utf-8", errors="replace").stdout
+    listed = subprocess.run(["ps", "-A", "-o", "pid=,ppid=,stat=,etime=,command="], stdout=subprocess.PIPE, encoding="utf-8", errors="replace", timeout=30).stdout
     family, lines = [str(process)], []
     for line in sorted(listed.splitlines(), key=lambda line: int(line.split()[0])):
         pid, parent = line.split()[:2]
@@ -125,7 +126,7 @@ def processes(process):
             lines.append(line[:400])
     if shutil.which("sample"):
         for pid in dict.fromkeys(family):
-            lines.append(subprocess.run(["sample", pid, "1"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace").stdout[:4000])
+            lines.append(subprocess.run(["sample", pid, "1"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", timeout=30).stdout[:4000])
     return "\n".join(lines)
 
 
@@ -133,14 +134,18 @@ def link(folder, arguments):
     output = pathlib.Path(arguments[-1])
     output.unlink(missing_ok=True)
     process = subprocess.Popen([tonic, "cc", *arguments], env=dict(os.environ, TONIC_GLOBAL_CACHE_DIR=str(folder)),
-                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
     try:
         text, _ = process.communicate(timeout=LIMIT)
     except subprocess.TimeoutExpired:
-        state = processes(process.pid)
-        process.kill()
+        try:
+            print(processes(process.pid), file=sys.stderr)
+        except subprocess.TimeoutExpired as error:
+            print(f"small-disk: {error}", file=sys.stderr)
+        # The compiles that it started would go on writing to the disk of the next case.
+        os.killpg(process.pid, signal.SIGKILL)
         process.wait()
-        return None, f"still running after {LIMIT} s\n{state}", None
+        return None, f"still running after {LIMIT} s", None
     contents = output.read_bytes() if output.exists() else None
     return process.returncode, text.decode(errors="replace"), contents
 
