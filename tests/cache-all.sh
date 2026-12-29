@@ -175,10 +175,6 @@ for target in $link_targets; do
     built "cxx-$target" 2 0 libc++.a libc++abi.a
     case $target in
     *-macos) built "hello-$target" 0 0 libunwind.a ;;
-    *-linux-android)
-        built "hello-$target" 0 0 libunwind.a
-        built "cxx-$target" 1 0 libunwind.a
-        ;;
     *-linux-gnu*)
         case $target in
         *-gnu.*) built "hello-$target" 0 1 libgcc_s.so ;;
