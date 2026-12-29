@@ -8,11 +8,6 @@ on:
         description: The hosts that ran the sanitizers for their own targets alone
         type: string
         default: ""
-      run-id:
-        description: The run on main that tested the hosts which this run leaves out
-        type: string
-        default: ""
-      commit: { type: string, default: "" }
 
 permissions:
   contents: read
@@ -24,12 +19,10 @@ jobs:
     env:
       ONLY_HOSTS: ${{ inputs.hosts }}
       OWN_TARGETS: ${{ inputs.own }}
-      TESTED_RUN: ${{ inputs.run-id }}
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ inputs.commit || github.sha }}
+          ref: ${{ github.sha }}
       - name: Reject failed source generators
         run: tests/update-failures.sh
       - name: Reject corrupted measurements
@@ -39,17 +32,9 @@ jobs:
         with:
           pattern: results-*
           path: results
-      - name: Take the results of the other hosts
-        if: ${{ !cancelled() }}
-        run: |
-          [ -n "$TESTED_RUN" ] || exit 0
-          python3 -B .github/scripts/provenance.py fetch "$TESTED_RUN" "results-*" tested
-          rm -r tested/results-*-macos*
-          mv tested/results-* results/
       - name: Join the parts of each host's results
         if: ${{ !cancelled() }}
         env:
-          # macs.yml runs this with the scripts of an older commit, whose Windows hosts have no such parts.
           WINDOWS_PARTS: builds real
         run: python3 -B .github/scripts/join_results.py results features pieces
 

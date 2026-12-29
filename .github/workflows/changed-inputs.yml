@@ -5,7 +5,6 @@ on:
     inputs:
       host: { type: string, required: true }
       runner: { type: string, required: true }
-      commit: { type: string, default: "" }
 
 permissions:
   contents: read
@@ -25,7 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ inputs.commit || github.sha }}
+          ref: ${{ github.sha }}
       - name: Tools
         run: |
           command -v ninja > /dev/null || { if [ "$RUNNER_OS" = macOS ]; then brew install ninja; else sudo apt-get install -y ninja-build; fi; }

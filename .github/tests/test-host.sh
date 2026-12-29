@@ -673,7 +673,7 @@ for refused in "x86_64-linux stage1 own" "aarch64-macos stage2 own" "aarch64-mac
     execute_case 2> /dev/null || status=$?
     expect_eq "$status $(cat "$CASE_DIR/log")" "2 " "the scope of $refused"
 done
-echo "ok: a Mac leaves to macs.yml the phases and scripts named here and no other"
+echo "ok: a Mac leaves to the other hosts the phases and scripts named here and no other"
 
 running=
 for script in $scripts; do

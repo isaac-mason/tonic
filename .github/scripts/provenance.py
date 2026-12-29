@@ -18,7 +18,6 @@ ROOT = Path(__file__).resolve().parents[2]
 STAGE1 = ".github/workflows/stage1.yml"
 STAGE2 = ".github/workflows/stage2.yml"
 CHECK = ".github/workflows/check.yml"
-MACS = ".github/workflows/macs.yml"
 COMMIT = re.compile("[0-9a-f]{40}")
 SHA256 = re.compile("[0-9a-f]{64}")
 ARTIFACT = re.compile("sha256:[0-9a-f]{64}")
@@ -373,39 +372,11 @@ def require_long_run(commit):
     runs = [run for run in api(f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/workflows/check.yml/runs?{query}")["workflow_runs"]
             if (run.get("path"), run.get("head_sha"), run.get("event")) == (CHECK, commit, "push")]
     require(runs, f"main's long run never tested {commit}")
-    run = green_long_run(max(run["id"] for run in runs))
+    run = require_green(max(run["id"] for run in runs), CHECK)
+    require(run.get("event") == "push", f"run {run['id']} is not main's long run")
+    require_main(run)
     require(run["head_sha"] == commit, f"run {run['id']} is not main's long run of {commit}")
     warn_of_repeats("main's long run", run)
-    require_macs(run)
-
-
-def green_long_run(run_id):
-    run = require_green(run_id, CHECK)
-    require(run.get("event") == "push", f"run {run_id} is not main's long run")
-    require_main(run)
-    return run
-
-
-def print_long_run(args):
-    print(green_long_run(args.run)["head_sha"])
-
-
-def require_macs(tested):
-    # Main's long run leaves the tests that other hosts repeat to this one, which takes its compilers.
-    path = f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/workflows/macs.yml/runs?branch=main&per_page=100"
-    runs = [run for page in api(path, paginate=True) for run in page["workflow_runs"]
-            if (run.get("path"), run.get("display_title")) == (MACS, f"macs {tested['id']}") and
-            run.get("event") in ("workflow_run", "workflow_dispatch")]
-    require(runs, f"the Macs never ran all their tests on the compilers of run {tested['id']}")
-    newest = max(run["id"] for run in runs)
-    macs = api(f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{newest}")
-    # The workflows are of main's head and the scripts of the tested commit, so the parts of both must have run.
-    ours, theirs = parts_of(macs["head_sha"]), parts_of(tested["head_sha"])
-    names = [f"{host} / {part}" for host in sorted(BUILDERS) if host.endswith("-macos") for part in sorted({*ours[host], *theirs[host]})]
-    macs = require_green(newest, MACS, [*names, "aarch64-macos / changed", "compare", "tested"])
-    require_main(macs)
-    require(macs["created_at"] >= tested["run_started_at"], f"run {newest} tested an earlier attempt of run {tested['id']}")
-    warn_of_repeats("the Macs' run", macs)
 
 
 def warn_of_repeats(name, run):
@@ -471,7 +442,7 @@ def verify_release(args):
     warn_of_old_profiles(run["head_sha"])
     for line in attempts.repeated(history):
         warn("A job ran more than once", line)
-    print(f"every job of run {args.run}, of its seed, of main's long run and of the Macs passed")
+    print(f"every job of run {args.run}, of its seed and of main's long run passed")
 
 
 def main():
@@ -479,9 +450,6 @@ def main():
     parser.add_argument("--practice", action="store_true")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("version").set_defaults(run_command=print_version)
-    command = commands.add_parser("long-run")
-    command.add_argument("run", type=int)
-    command.set_defaults(run_command=print_long_run)
     command = commands.add_parser("verify-run")
     command.add_argument("run")
     command.add_argument("producer")

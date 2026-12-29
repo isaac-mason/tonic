@@ -9,8 +9,6 @@ on:
       release: { type: string, default: "" }
       wanted: { type: boolean, default: true }
       scope: { type: string, default: all }
-      commit: { type: string, default: "" }
-      parallel: { type: number, default: 5 }
 
 permissions:
   contents: read
@@ -22,7 +20,6 @@ jobs:
     name: ${{ matrix.part }}
     strategy:
       fail-fast: false
-      max-parallel: ${{ inputs.parallel }}
       matrix:
         part: ${{ fromJSON(endsWith(inputs.host, '-windows') && '["test", "features", "pieces", "builds", "real"]' || '["test", "features", "pieces"]') }}
     runs-on: ${{ inputs.runner }}
@@ -41,7 +38,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ inputs.commit || github.sha }}
+          ref: ${{ github.sha }}
 
       - name: Test LLVM tool extraction on Windows
         if: inputs.host == 'x86_64-windows' && matrix.part == 'test'

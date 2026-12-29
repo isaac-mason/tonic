@@ -109,7 +109,7 @@ all\ *) ;;
     ;;
 esac
 if [ "$scope" = own ]; then
-    # The other hosts build for the other targets, and .github/workflows/macs.yml runs what is left out here.
+    # The other hosts build for the other targets.
     export TONIC_BUILD_SYSTEMS_TARGETS="aarch64-macos x86_64-macos" TONIC_REAL_TARGETS="aarch64-macos x86_64-macos" \
         TONIC_CXX_TARGETS=$host TONIC_ASAN_TARGETS=$host TONIC_TSAN_TARGETS=$host TONIC_RUNTIMES_TARGETS=$host \
         TONIC_UBSAN_TARGETS="$host $host.11.0"

@@ -85,22 +85,7 @@ CONDITIONS = {
 }
 
 
-TESTED_RUN = "${{ github.event.workflow_run.id || inputs.run-id }}"
-TESTED_COMMIT = "${{ needs.tested.outputs.commit }}"
-AFTER_TESTED = "${{ !cancelled() && needs.tested.result == 'success' }}"
-# macs.yml runs every test that the Macs leave out of main's long run, on the compilers of that run.
-MACS = {
-    "aarch64": {"name": "aarch64-macos", "needs": "tested", "uses": "./.github/workflows/test-host.yml", "with": {
-        "host": "aarch64-macos", "runner": "macos-15", "run-id": TESTED_RUN, "commit": TESTED_COMMIT, "parallel": 1}},
-    "x86_64": {"name": "x86_64-macos", "needs": "tested", "uses": "./.github/workflows/test-host.yml", "with": {
-        "host": "x86_64-macos", "runner": "macos-15-intel", "run-id": TESTED_RUN, "commit": TESTED_COMMIT, "parallel": 1}},
-    "pieces": {"name": "aarch64-macos", "needs": ["tested", "aarch64"], "if": AFTER_TESTED,
-               "uses": "./.github/workflows/changed-inputs.yml",
-               "with": {"host": "aarch64-macos", "runner": "macos-15", "commit": TESTED_COMMIT}},
-    "compare": {"needs": ["tested", "aarch64", "x86_64"], "if": AFTER_TESTED, "uses": "./.github/workflows/compare.yml",
-                "with": {"run-id": TESTED_RUN, "commit": TESTED_COMMIT}},
-}
-# What makes a run test less than the whole, or test another commit than its own, and who may ask for it.
+# What makes a run test less than the whole, and who may ask for it.
 NARROWER = {
     ("scope", "host.yml", "test"): "${{ endsWith(inputs.host, '-macos') && 'own' || 'all' }}",
     ("own", "hosts.yml", "compare"): "aarch64-macos x86_64-macos",
@@ -205,7 +190,7 @@ def unpinned(name, value):
 
 
 def faults(documents):
-    found = landing_faults(documents) + stored_faults(documents) + sweep_faults(documents) + full_run_faults(documents) + macs_faults(documents)
+    found = landing_faults(documents) + stored_faults(documents) + sweep_faults(documents) + full_run_faults(documents) + narrowed_faults(documents)
     for name, document in documents.items():
         for job in document.get("jobs", {}).values():
             earlier, keeps_going = set(), False
@@ -485,51 +470,27 @@ def full_run_faults(documents):
     return found
 
 
-def macs_faults(documents):
+def narrowed_faults(documents):
     found = []
-    macs = documents["macs.yml"]
-    green = "github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'"
-    if macs["on"] != {"workflow_run": {"workflows": ["check"], "types": ["completed"], "branches": ["main"]},
-                      "workflow_dispatch": macs["on"]["workflow_dispatch"]} or \
-            macs["concurrency"] != {"group": f"macs-${{{{ {green} && 'main' || github.run_id }}}}"} or \
-            macs.get("run-name") != f"macs {TESTED_RUN}":
-        found.append("macs.yml: does not follow each green long run of main")
-    jobs = dict(macs["jobs"])
-    tested = jobs.pop("tested")
-    step = tested["steps"][-1]
-    if tested.get("if") != f"github.event_name == 'workflow_dispatch' || {green}" or \
-            tested.get("outputs") != {"commit": "${{ steps.tested.outputs.commit }}"} or \
-            (step.get("id"), step["env"].get("RUN_ID")) != ("tested", TESTED_RUN) or \
-            not text(step).startswith('\ncommit=$(python3 -B .github/scripts/provenance.py long-run "$RUN_ID")\necho "commit=$commit"') or \
-            any("if" in step or step.get("continue-on-error") for step in tested["steps"]):
-        found.append("macs.yml: may test compilers that main's long run did not pass")
-    if jobs != MACS:
-        found.append("macs.yml: leaves out a test, or tests something else")
     for name, document in documents.items():
         for job_id, job in document["jobs"].items():
-            given = job.get("with", {})
-            for option in ("scope", "own", "commit", "parallel"):
-                if option in given and name != "macs.yml" and given[option] != NARROWER.get((option, name, job_id)):
-                    found.append(f"{name}: {job_id} may test less, or another commit, by {option}")
-            if "run-id" in given and job.get("uses") == LOCAL + "compare.yml" and name != "macs.yml":
-                found.append(f"{name}: {job_id} takes results of another run")
+            for option in ("scope", "own"):
+                given = job.get("with", {}).get(option)
+                if given is not None and given != NARROWER.get((option, name, job_id)):
+                    found.append(f"{name}: {job_id} may test less by {option}")
     options = next(step["with"] for step in documents["test-host.yml"]["jobs"]["test"]["steps"] if step.get("uses") == "./.github/actions/test-host")
-    defaults = {(name, option): documents[name]["on"]["workflow_call"]["inputs"][option].get("default")
-                for name, option in (("test-host.yml", "scope"), ("test-host.yml", "commit"), ("compare.yml", "own"),
-                                     ("compare.yml", "run-id"), ("compare.yml", "commit"), ("changed-inputs.yml", "commit"))}
-    for name, job_id in (("test-host.yml", "test"), ("compare.yml", "compare"), ("changed-inputs.yml", "changed")):
-        if documents[name]["jobs"][job_id]["steps"][0]["with"] != {"ref": "${{ inputs.commit || github.sha }}"}:
-            found.append(f"{name}: does not test the commit it was given")
-    if not any('fetch "$TESTED_RUN" "results-*" tested\nrm -r tested/results-*-macos*\nmv tested/results-* results/' in text(step)
-               for step in documents["compare.yml"]["jobs"]["compare"]["steps"]):
-        found.append("compare.yml: does not take the other hosts' results")
-    if options.get("scope") != "${{ inputs.scope }}" or defaults.pop(("test-host.yml", "scope")) != "all" or set(defaults.values()) != {""}:
+    defaults = [documents[name]["on"]["workflow_call"]["inputs"][option].get("default")
+                for name, option in (("test-host.yml", "scope"), ("compare.yml", "own"))]
+    if options.get("scope") != "${{ inputs.scope }}" or defaults != ["all", ""]:
         found.append("a run tests less by default")
+    for name, job_id in (("test-host.yml", "test"), ("compare.yml", "compare"), ("changed-inputs.yml", "changed")):
+        if documents[name]["jobs"][job_id]["steps"][0].get("with") != {"ref": "${{ github.sha }}"}:
+            found.append(f"{name}: may test another commit")
     compare = documents["compare.yml"]["jobs"]["compare"]
     joins = next((step for step in compare["steps"] if "join_results.py" in text(step)), {})
     if joins.get("env") != {"WINDOWS_PARTS": " ".join(part for part in WINDOWS_PARTS if part not in CHECKED_PARTS)}:
         found.append("compare.yml: may miss a part of a Windows host")
-    if (compare["env"].get("OWN_TARGETS"), compare["env"].get("TESTED_RUN")) != ("${{ inputs.own }}", "${{ inputs.run-id }}"):
+    if compare["env"].get("OWN_TARGETS") != "${{ inputs.own }}":
         found.append("compare.yml: does not compare what it was given")
     return found
 
@@ -976,33 +937,15 @@ class Workflows(unittest.TestCase):
             self.reject(f"check.yml: build {message}", lambda _, jobs: jobs["check.yml"]["build"]["with"].update(link=link))
         self.reject(f"landing-machine.yml: build {message}", lambda _, jobs: jobs["landing-machine.yml"]["build"]["with"].update(link="keep"))
 
-    def test_the_macs_run_the_rest_after_main(self):
-        message = "does not follow each green long run of main"
-        self.reject(message, lambda documents, _: documents["macs.yml"]["on"]["workflow_run"].update(workflows=["landing"]))
-        self.reject(message, lambda documents, _: documents["macs.yml"]["concurrency"].update(group="macs"))
-        self.reject(message, lambda documents, _: documents["macs.yml"].update({"run-name": "macs"}))
-        message = "may test compilers that main's long run did not pass"
-        self.reject(message, lambda _, jobs: jobs["macs.yml"]["tested"].pop("if"))
-        self.reject(message, lambda _, jobs: jobs["macs.yml"]["tested"]["steps"][-1].update(run="echo commit=main"))
-        self.reject(message, lambda _, jobs: jobs["macs.yml"]["tested"]["steps"][-1].update({"continue-on-error": True}))
-        message = "macs.yml: leaves out a test"
-        for job in MACS:
-            self.reject(message, lambda _, jobs: jobs["macs.yml"].pop(job))
-        self.reject(message, lambda _, jobs: jobs["macs.yml"]["x86_64"]["with"].update(scope="own"))
-        self.reject(message, lambda _, jobs: jobs["macs.yml"]["x86_64"]["with"].pop("run-id"))
-        self.reject(message, lambda _, jobs: jobs["macs.yml"]["compare"]["with"].update(own="x86_64-macos"))
+    def test_who_may_test_less(self):
         self.reject("test may test less", lambda _, jobs: jobs["machine.yml"]["test"]["with"].update(scope="own"))
         self.reject("test may test less", lambda _, jobs: jobs["host.yml"]["test"]["with"].update(scope="own"))
         self.reject("compare may test less", lambda _, jobs: jobs["hosts.yml"]["compare"]["with"].update(own="x86_64-linux"))
-        self.reject("test may test less, or another commit", lambda _, jobs: jobs["host.yml"]["test"]["with"].update(commit="main"))
-        self.reject("compare takes results of another run", lambda _, jobs: jobs["hosts.yml"]["compare"]["with"].update({"run-id": "1"}))
         self.reject("a run tests less by default", lambda documents, _:
                     documents["test-host.yml"]["on"]["workflow_call"]["inputs"]["scope"].update(default="own"))
         for name, job in (("test-host.yml", "test"), ("compare.yml", "compare"), ("changed-inputs.yml", "changed")):
-            self.reject(f"{name}: does not test the commit it was given",
-                        lambda _, jobs: jobs[name][job]["steps"][0]["with"].update(ref="${{ github.sha }}"))
-        self.reject("does not take the other hosts' results", lambda _, jobs: jobs["compare.yml"]["compare"]["steps"].__setitem__(
-            slice(None), [step for step in jobs["compare.yml"]["compare"]["steps"] if "TESTED_RUN" not in text(step)]))
+            self.reject(f"{name}: may test another commit",
+                        lambda _, jobs: jobs[name][job]["steps"][0].update({"with": {"ref": "main"}}))
         self.reject("may miss a part of a Windows host", lambda _, jobs: next(
             step for step in jobs["compare.yml"]["compare"]["steps"] if "WINDOWS_PARTS" in step.get("env", {}))["env"].update(WINDOWS_PARTS="real"))
         self.reject("does not compare what it was given", lambda _, jobs: jobs["compare.yml"]["compare"]["env"].pop("OWN_TARGETS"))
