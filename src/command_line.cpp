@@ -539,7 +539,6 @@ static std::string targetChosenByVersion(const Arg &argument, const Target &targ
 bool checkTargetOptions(const CommandLine &line, const Target &target, std::string &error) {
     if (target.libc == Libc::Bionic) {
         for (const Arg *argument : line.parsed) {
-            llvm::StringRef flag = argument->getSpelling();
             if (matches(*argument, {options::OPT_Wl_COMMA, options::OPT_Xlinker})) {
                 for (llvm::StringRef word : argument->getValues()) {
                     if (isLinkerFlag(word, {"-static", "--static", "-static-pie", "-no-pie", "--no-pie", "-nopie"})) {
@@ -549,12 +548,21 @@ bool checkTargetOptions(const CommandLine &line, const Target &target, std::stri
                 }
             }
             if (matches(*argument, {options::OPT_static, options::OPT_static_pie, options::OPT_no_pie, options::OPT_nopie,
-                                    options::OPT_pg, options::OPT_coverage, options::OPT_fcreate_profile, options::OPT_ftest_coverage}) ||
-                flag.starts_with("-fsanitize") || flag.starts_with("-fprofile") || flag.starts_with("-fcs-profile") ||
-                flag.starts_with("-fcoverage") || flag.starts_with("-fxray") || flag.starts_with("-fmemory-profile")) {
+                                    options::OPT_pg, options::OPT_coverage, options::OPT_fcreate_profile,
+                                    options::OPT_fprofile_generate_cold_function_coverage, options::OPT_fprofile_generate_cold_function_coverage_EQ})) {
                 error = "'" + argument->getAsString(line.parsed) + "' is not supported for " + target.name;
                 return false;
             }
+        }
+        const auto &args = line.parsed;
+        if (args.hasFlag(options::OPT_fprofile_generate, options::OPT_fprofile_generate_EQ, options::OPT_fno_profile_generate, false) ||
+            args.hasFlag(options::OPT_fcs_profile_generate, options::OPT_fcs_profile_generate_EQ, options::OPT_fno_profile_generate, false) ||
+            args.hasFlag(options::OPT_fprofile_instr_generate, options::OPT_fprofile_instr_generate_EQ, options::OPT_fno_profile_instr_generate, false) ||
+            args.hasFlag(options::OPT_fprofile_arcs, options::OPT_fno_profile_arcs, false) ||
+            args.hasFlag(options::OPT_fcoverage_mapping, options::OPT_fno_coverage_mapping, false) ||
+            args.hasFlag(options::OPT_fxray_instrument, options::OPT_fno_xray_instrument, false)) {
+            error = "profile, coverage or XRay instrumentation is not supported for " + target.name;
+            return false;
         }
     }
     auto refuses = [&](const Arg &argument, const std::string &name) {

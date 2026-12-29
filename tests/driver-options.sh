@@ -292,10 +292,27 @@ for arch in aarch64 x86_64; do
     done
     for mode in -c -r -shared; do
         for flag in -static -static-pie -no-pie -nopie -Wl,--no-pie -fsanitize=address -fsanitize=thread -fsanitize=undefined \
-            -fsanitize=fuzzer -fsanitize=fuzzer-no-link -fprofile-generate -fprofile-instr-generate -fcoverage-mapping --coverage -pg; do
+            -fsanitize=fuzzer -fsanitize=fuzzer-no-link -fsanitize-coverage=trace-pc-guard -fprofile-generate -fprofile-instr-generate \
+            -fprofile-generate=out -fprofile-instr-generate=out -fcs-profile-generate=out -fprofile-arcs -fcoverage-mapping \
+            -fmemory-profile -fxray-instrument --coverage -pg; do
             android_refuses "$target $mode $flag" 'not supported' cc -target "$target" "$mode" "$flag" main.c -o refused
         done
     done
+    printf 'main:1:1\n 1: 1\n' > sample.prof
+    for flag in -fcoverage-prefix-map=old=new -fcoverage-compilation-dir=. -fprofile-sample-use=sample.prof \
+        -fno-sanitize=all -fno-profile-generate; do
+        runs "$target $flag" cc -target "$target" "$flag" -O2 -c main.c -o main.o
+    done
+    # Clang reads indexed profiles even under -### when it compiles a source.
+    for flag in -fprofile-use=missing.profdata -fprofile-instr-use=missing.profdata; do
+        runs "$target $flag link" cc -target "$target" "$flag" -### main.o -o main
+        refuses "$target $flag input" 'Error in reading profile missing.profdata' cc -target "$target" "$flag" -c main.c -o main.o
+    done
+    runs "$target disabled instrumentation" cc -target "$target" -fsanitize=address -fno-sanitize=all \
+        -fprofile-instr-generate -fno-profile-instr-generate -c main.c -o main.o
+    runs "$target trap-only checks" cc -target "$target" -fsanitize=undefined -fsanitize-trap=all -c main.c -o main.o
+    android_refuses "$target nontrapping check" 'not supported' cc -target "$target" -fsanitize=undefined \
+        -fsanitize-trap=all -fno-sanitize-trap=alignment -c main.c -o main.o
     runs "$target C++" c++ -target "$target" -### named_class.cpp -o main
     runs "$target shared C++" c++ -target "$target" -shared-libstdc++ -### named_class.cpp -o main
 done

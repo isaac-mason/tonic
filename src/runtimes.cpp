@@ -165,6 +165,13 @@ void planOthers(const SanitizerArgs &sanitizers, const XRayArgs &xray, RuntimePl
     }
 }
 
+bool needsSanitizerRuntime(const SanitizerArgs &san) {
+    return san.needsAsanRt() || san.needsHwasanRt() || san.needsTsanRt() || san.needsTysanRt() || san.needsUbsanRt() ||
+           san.needsUbsanLoopDetectRt() || san.needsLsanRt() || san.needsMsanRt() || san.needsNsanRt() || san.needsRtsanRt() ||
+           san.needsDfsanRt() || san.needsSafeStackRt() || san.needsScudoRt() || san.needsCfiCrossDsoRt() ||
+           san.needsCfiCrossDsoDiagRt() || san.needsStatsRt() || san.needsMemProfRt() || san.needsFuzzer() || san.hasMemTag();
+}
+
 bool refuse(const std::string &name, const Target &target, std::string &error) {
     bool shared = target.flavor == LinkerFlavor::Elf && llvm::StringRef(name).ends_with(".so");
     bool otherTarget = (target.arch != Arch::X86_64 && target.arch != Arch::Aarch64) || target.abi == Abi::Gnux32 || target.abi == Abi::Muslx32;
@@ -214,6 +221,14 @@ bool planRuntimes(const Compilation &compilation, const Target &target, bool sta
         linker = &job;
         linksX86 = linksX86 || (target.isDarwin ? linkTarget(target, job) : target).arch == Arch::X86_64;
     }
+    if (linker == nullptr && target.libc != Libc::Bionic) return true;
+    // Check before the compile-only and relocatable exits. Clang has already
+    // applied group expansion, disabled checks and trap-only instrumentation.
+    SanitizerArgs sanitizers = toolChain.getSanitizerArgs(arguments);
+    if (target.libc == Libc::Bionic && needsSanitizerRuntime(sanitizers)) {
+        error = "tonic: sanitizer or memory profiling runtime is not supported for " + target.name;
+        return false;
+    }
     if (linker == nullptr) return true;
     if (startFiles && arguments.hasArg(options::OPT_pg)) {
         bool executable = !arguments.hasArg(options::OPT_shared, options::OPT_dynamiclib, options::OPT_bundle);
@@ -233,7 +248,6 @@ bool planRuntimes(const Compilation &compilation, const Target &target, bool sta
         return false;
     }
 
-    SanitizerArgs sanitizers = toolChain.getSanitizerArgs(arguments);
     plan.threadSanitizer = sanitizers.needsTsanRt();
     if (arguments.hasArg(options::OPT_r)) return true;
 
