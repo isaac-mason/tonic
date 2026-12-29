@@ -15,7 +15,7 @@ usage() {
 usage: ./update <component> [version]
        ./update --check [component]
 
-components: llvm glibc musl freebsd netbsd openbsd mingw linux macos zlib zstd sqlite box2d
+components: llvm glibc musl freebsd netbsd openbsd mingw linux android macos zlib zstd sqlite box2d
 
   llvm <tag>        for example llvmorg-23.1.9
   glibc <version>   for example 2.44
@@ -26,6 +26,7 @@ components: llvm glibc musl freebsd netbsd openbsd mingw linux macos zlib zstd s
   openbsd <release> for example 8.0
   mingw <commit>    a mingw-w64 commit
   linux <tag>       for example v7.4
+  android <commit>  a platform/prebuilts/ndk commit
   macos <version> <url>
                     the Command Line Tools SDK package of that macOS SDK, for example 27.3 and its
                     CLTools_macOSNMOS_SDK.pkg address from Apple's software update catalog
@@ -852,6 +853,27 @@ component_linux() {
     set_pin linux_headers_sha256 "$digest"
 }
 
+component_android() {
+    mode=$1
+    commit=${2:-$android_commit}
+    scratch=$(mktemp -d "$TMPDIR/tonic.XXXXXX")
+    python3 "$root/tools/android.py" "$upstream/android" "$commit" "$scratch/$libc/bionic" "$scratch/reference"
+    if [ "$mode" = check ]; then
+        differences "$root" "$scratch" bionic
+        actual=$(files_digest . ./bionic "$commit")
+        [ "$actual" = "$android_files_sha256" ] || fail "Android's files are $actual, pinned $android_files_sha256"
+    else
+        rm -rf "$root/$libc/bionic"
+        mv "$scratch/$libc/bionic" "$root/$libc/bionic"
+        digest=$(files_digest . ./bionic "$commit")
+        set_pin android_commit "$commit"
+        set_pin android_files_sha256 "$digest"
+        sed "s/^Android platform .*/Android platform $commit/" "$root/NOTICES" > "$root/NOTICES.new"
+        mv "$root/NOTICES.new" "$root/NOTICES"
+    fi
+    rm -rf "$scratch"
+}
+
 generate_macos() {
     dest=$1
     file=macos-sdk-$macos_sdk.pkg
@@ -1009,7 +1031,7 @@ check_all() {
     # Calling a shell function in an if condition disables errexit throughout
     # that function. Each component must fail independently before comparison.
     status=0
-    for component in llvm glibc musl freebsd netbsd openbsd mingw linux macos zlib zstd sqlite box2d; do
+    for component in llvm glibc musl freebsd netbsd openbsd mingw linux android macos zlib zstd sqlite box2d; do
         if ! "$root/update" --check "$component"; then
             echo "failed: $component"
             status=1
@@ -1033,7 +1055,7 @@ case $1 in
             check_all
         else
             case $1 in
-                llvm | glibc | musl | freebsd | netbsd | openbsd | mingw | linux | macos | zlib | zstd | sqlite | box2d) ;;
+                llvm | glibc | musl | freebsd | netbsd | openbsd | mingw | linux | android | macos | zlib | zstd | sqlite | box2d) ;;
                 *) usage ;;
             esac
             "component_$1" check
@@ -1055,7 +1077,7 @@ case $1 in
         shift
         component_freebsd update "$@"
         ;;
-    llvm | glibc | musl | netbsd | openbsd | mingw | linux | zlib | zstd | box2d)
+    llvm | glibc | musl | netbsd | openbsd | mingw | linux | android | zlib | zstd | box2d)
         [ $# -le 2 ] || usage
         "component_$1" update "${2:-}"
         ;;
