@@ -4,7 +4,8 @@ set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 tonic=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 . "$root/tests/host.sh"
-targets=${TONIC_CMAKE_TARGETS:-"x86_64-linux-musl x86_64-linux-gnu x86_64-windows-gnu x86_64-linux-none wasm32-freestanding x86_64-w64-mingw32 arm64-linux-musl"}
+android="aarch64-linux-android x86_64-linux-android aarch64-linux-android.30 aarch64-linux-android.31 x86_64-linux-android.31"
+targets=${TONIC_CMAKE_TARGETS:-"x86_64-linux-musl x86_64-linux-gnu x86_64-windows-gnu x86_64-linux-none wasm32-freestanding x86_64-w64-mingw32 arm64-linux-musl $android"}
 case $host_os in
 macos) native=$host_arch-macos ;;
 linux) native=$host_arch-linux-musl ;;
@@ -118,6 +119,51 @@ elseif(WIN32)
     endif()
 endif()
 
+if(TONIC_TARGET MATCHES "-linux-android")
+    enable_language(CXX)
+    foreach(flag ANDROID CMAKE_CROSSCOMPILING UNIX ANDROID_PIE ANDROID_COMPILER_IS_CLANG ANDROID_FUNCTION_LEVEL_LINKING ANDROID_NO_UNDEFINED)
+        expect(${flag} TRUE)
+    endforeach()
+    if(TONIC_TARGET MATCHES "^aarch64")
+        set(abi arm64-v8a)
+        set(arch arm64)
+        set(cpu aarch64)
+        expect(ARM64_V8A TRUE)
+    else()
+        set(abi x86_64)
+        set(arch x86_64)
+        set(cpu x86_64)
+        expect(X86_64 TRUE)
+    endif()
+    set(api 29)
+    if(TONIC_TARGET MATCHES "android[.]([0-9]+)$")
+        set(api "${CMAKE_MATCH_1}")
+    endif()
+    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Android" OR NOT CMAKE_SYSTEM_VERSION STREQUAL "1" OR
+       NOT CMAKE_SYSTEM_PROCESSOR STREQUAL cpu OR NOT ANDROID_ABI STREQUAL abi OR
+       NOT CMAKE_ANDROID_ARCH_ABI STREQUAL abi OR NOT CMAKE_ANDROID_ARCH STREQUAL arch OR
+       NOT ANDROID_ARCH_NAME STREQUAL arch OR NOT ANDROID_NDK_ABI_NAME STREQUAL abi OR
+       NOT ANDROID_PLATFORM STREQUAL "android-${api}" OR NOT ANDROID_PLATFORM_LEVEL STREQUAL api OR
+       NOT ANDROID_NATIVE_API_LEVEL STREQUAL api OR NOT ANDROID_STL STREQUAL EXPECT_STL OR
+       NOT CMAKE_ANDROID_STL_TYPE STREQUAL EXPECT_STL OR NOT ANDROID_TOOLCHAIN STREQUAL "clang" OR
+       NOT ANDROID_TOOLCHAIN_NAME STREQUAL "${cpu}-linux-android-clang" OR
+       NOT ANDROID_LLVM_TRIPLE STREQUAL "${cpu}-none-linux-android${api}" OR
+       DEFINED ANDROID_NDK OR DEFINED CMAKE_ANDROID_NDK)
+        message(SEND_ERROR "${TONIC_TARGET}: wrong Android platform ${ANDROID_ABI} ${ANDROID_PLATFORM} ${ANDROID_STL}")
+    endif()
+    check_c_source_compiles("#if !defined(ANDROID) || __ANDROID_API__ != ${api}\n#error wrong API\n#endif\nint main(void) { return 0; }" RIGHT_API)
+    expect(RIGHT_API TRUE)
+    add_library(phone SHARED answer.c)
+    set_target_properties(phone PROPERTIES VERSION 2.1 SOVERSION 2)
+    if(CMAKE_VERSION VERSION_LESS 3.28)
+        add_executable(main "${SCAN}/main.cpp")
+    else()
+        add_subdirectory("${SCAN}" scan)
+    endif()
+    target_link_libraries(main PRIVATE phone)
+    set_target_properties(main PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+endif()
+
 check_function_exists(puts HAVE_PUTS)
 check_function_exists(tonic_missing_function HAVE_MISSING_FUNCTION)
 check_function_exists(memfd_create HAVE_MEMFD_CREATE)
@@ -131,7 +177,11 @@ check_c_source_compiles("int main(void) { return 0; }" LINKS_MAIN)
 check_c_source_compiles("int tonic_missing_function(void); int main(void) { return tonic_missing_function(); }" LINKS_UNDEFINED)
 expect(HAVE_PUTS ${hosted})
 expect(HAVE_MISSING_FUNCTION FALSE)
-expect(HAVE_MEMFD_CREATE ${linux})
+if(ANDROID AND api GREATER_EQUAL 30)
+    expect(HAVE_MEMFD_CREATE TRUE)
+else()
+    expect(HAVE_MEMFD_CREATE ${linux})
+endif()
 expect(HAVE_KQUEUE ${macos})
 expect(HAVE_BEGINTHREADEX ${windows})
 expect(HAVE_LIBM ${hosted})
@@ -152,12 +202,44 @@ for place in prefix root/packages system; do
     : > "$work/$place/lib/cmake/$name/${name}Config.cmake"
 done
 
+check_android() {
+    cmake -S "$work" -B "$work/$target" &&
+        cmake --build "$work/$target" &&
+        "$(command -v python3 || command -v python)" -B - "$root/tests/targets" "$work/$target" "$stl" <<'PY'
+from pathlib import Path
+import sys
+
+sys.path.insert(0, sys.argv[1])
+from elf_file import Elf
+
+build = Path(sys.argv[2])
+library = Elf((build / "libphone.so").read_bytes())
+if library.soname != "libphone.so":
+    raise SystemExit(f"wrong Android soname: {library.soname}")
+program = Elf((build / "main").read_bytes())
+if ("libc++_shared.so" in program.needed) != (sys.argv[3] == "c++_shared"):
+    raise SystemExit(f"wrong Android C++ runtime for {sys.argv[3]}: {program.needed}")
+PY
+}
+
 failed=0
 for target in $targets; do
+    set --
+    case $target in
+    *-linux-android*)
+        stl=c++_static
+        case $target in
+        *.31) stl=c++_shared; set -- -DANDROID_STL="$stl" ;;
+        *.30) set -- -DANDROID_STL="$stl" ;;
+        esac
+        set -- "$@" -DEXPECT_STL="$stl" -DSCAN="$root/tests/build-systems/scan"
+        ;;
+    esac
     if cmake -G Ninja -S "$work" -B "$work/$target" -DCMAKE_TOOLCHAIN_FILE="$root/cmake/tonic.cmake" \
         -DTONIC_EXECUTABLE="$tonic" -DTONIC_TARGET="$target" -DCMAKE_FIND_ROOT_PATH="$work/root" \
-        -DCMAKE_PREFIX_PATH="$work/prefix;/packages" > "$work/log" 2>&1 &&
-        cmake --build "$work/$target" >> "$work/log" 2>&1; then
+        -DCMAKE_PREFIX_PATH="$work/prefix;/packages" "$@" > "$work/log" 2>&1 &&
+        cmake --build "$work/$target" >> "$work/log" 2>&1 &&
+        { [ "$(target_os "$target")" != android ] || check_android >> "$work/log" 2>&1; }; then
         echo "$target cmake checks passed"
     else
         failed=1

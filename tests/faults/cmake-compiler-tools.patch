@@ -1,7 +1,7 @@
 diff --git a/cmake/tonic.cmake b/cmake/tonic.cmake
 --- a/cmake/tonic.cmake
 +++ b/cmake/tonic.cmake
-@@ -169,7 +169,3 @@
+@@ -258,10 +258,6 @@
          set(CMAKE_${lang}_COMPILER_TARGET "${TONIC_TARGET}")
      endif()
  endforeach()
@@ -9,3 +9,6 @@ diff --git a/cmake/tonic.cmake b/cmake/tonic.cmake
 -foreach(lang C CXX)
 -    set(CMAKE_${lang}_COMPILER_CLANG_SCAN_DEPS "${tonic_directory}/clang-scan-deps${tonic_suffix}" CACHE FILEPATH "tonic clang-scan-deps")
 -endforeach()
+ if(tonic_system STREQUAL "Android")
+     foreach(lang C CXX ASM)
+         set(ANDROID_${lang}_COMPILER "${CMAKE_${lang}_COMPILER}")
