@@ -16,8 +16,28 @@ GH = """#!/bin/sh
 case $2 in
 */actions/runs/7) cat "$FAKE/made" ;;
 */actions/runs/7/artifacts*name=llvm-release-x86_64-macos) cat "$FAKE/id" ;;
-*/actions/artifacts/5/zip) cat "$FAKE/zip" ;;
 *) echo "unexpected $*" >&2; exit 9 ;;
+esac
+"""
+CURL = """#!/bin/sh
+for last; do :; done
+while [ $# -gt 0 ]; do
+    case $1 in
+    -r) range=$2 ;;
+    -o) output=$2 ;;
+    esac
+    shift
+done
+case $last in
+https://api.github.com/repos/o/r/actions/artifacts/5/zip)
+    [ "$(cat)" = "Authorization: Bearer token" ] || exit 22
+    printf https://store/5
+    ;;
+https://store/5)
+    [ "${range%-*}" != "$(cat "$FAKE/broken" 2> /dev/null)" ] || exit 28
+    tail -c "+$((${range%-*} + 1))" "$FAKE/zip" | head -c "$((${range#*-} - ${range%-*} + 1))" > "$output"
+    ;;
+*) echo "unexpected $last" >&2; exit 9 ;;
 esac
 """
 
@@ -27,9 +47,9 @@ class StoredLlvm(unittest.TestCase):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         self.fake = Path(scratch.name)
-        (self.fake / "gh").write_text(GH)
-        (self.fake / "gh").chmod(0o755)
-        (self.fake / "id").write_text("5\n")
+        for name, text in (("gh", GH), ("curl", CURL)):
+            (self.fake / name).write_text(text)
+            (self.fake / name).chmod(0o755)
         (self.fake / "made").write_text(".github/workflows/llvm.yml main o/r success\n")
         self.digest = self.store("the library")
         self.out = self.fake / "out"
@@ -44,12 +64,13 @@ class StoredLlvm(unittest.TestCase):
             tar.addfile(entry, io.BytesIO(text.encode()))
         with zipfile.ZipFile(self.fake / "zip", "w") as target:
             target.writestr("llvm-release-x86_64-macos.tar", archive.getvalue())
+        (self.fake / "id").write_text(f"5 {(self.fake / 'zip').stat().st_size}\n")
         return hashlib.sha256(archive.getvalue()).hexdigest()
 
     def take(self, *rows):
         (self.fake / "list").write_text("# a comment\n" + "".join(f"{row}\n" for row in rows))
         environment = dict(os.environ, PATH=f"{self.fake}:{os.environ['PATH']}", FAKE=str(self.fake),
-                           LLVM_LIST=str(self.fake / "list"), GITHUB_REPOSITORY="o/r")
+                           LLVM_LIST=str(self.fake / "list"), GITHUB_REPOSITORY="o/r", GH_TOKEN="token")
         return subprocess.run(["bash", GITHUB / "scripts/stored-llvm.sh", "x86_64-macos", self.out], env=environment,
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 
@@ -63,6 +84,12 @@ class StoredLlvm(unittest.TestCase):
         result = self.take(f"aarch64-macos {'0' * 64} 6", f"x86_64-macos {self.digest} 7")
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual({path.name: path.read_text() for path in self.out.iterdir()}, {"lib.a": "the library"})
+
+    def test_fails_when_a_part_does(self):
+        (self.fake / "broken").write_text("0")
+        result = self.take(f"x86_64-macos {self.digest} 7")
+        self.assertEqual(result.returncode, 28, result.stdout)
+        self.assertEqual([path.name for path in self.out.iterdir()], ["old"])
 
     def test_refuses_any_other(self):
         row = f"x86_64-macos {self.digest} 7"
