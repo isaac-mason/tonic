@@ -20,7 +20,10 @@ set(_LIBCPP_EXTRA_SITE_DEFINES "#define _LIBCPP_HAS_TERMINAL 1
 #if defined(__linux__)
 #  undef _LIBCPP_HAS_TIME_ZONE_DATABASE
 #  define _LIBCPP_HAS_TIME_ZONE_DATABASE 1
-#  if !defined(__GLIBC__) && !defined(__GLIBC_MINOR__)
+#  if defined(__ANDROID__)
+#    undef _LIBCPP_ABI_NAMESPACE
+#    define _LIBCPP_ABI_NAMESPACE __ndk1
+#  elif !defined(__GLIBC__) && !defined(__GLIBC_MINOR__)
 #    undef _LIBCPP_HAS_MUSL_LIBC
 #    define _LIBCPP_HAS_MUSL_LIBC 1
 #  endif
