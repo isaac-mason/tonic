@@ -114,7 +114,7 @@ if [ "$scope" = own ]; then
     android="aarch64-linux-android x86_64-linux-android"
     export TONIC_BUILD_SYSTEMS_TARGETS=$macs TONIC_REAL_TARGETS=$macs TONIC_CXX_TARGETS="$macs $android" TONIC_ASAN_TARGETS=$macs \
         TONIC_TSAN_TARGETS=$macs TONIC_RUNTIMES_TARGETS=$macs TONIC_UBSAN_TARGETS="$macs aarch64-macos.11.0 x86_64-macos.11.0"
-    if [ "$host" = x86_64-macos ]; then export TONIC_PROGRAMS_TARGETS="$TONIC_UBSAN_TARGETS $android"; fi
+    if [ "$host" = x86_64-macos ]; then export TONIC_PROGRAMS_TARGETS="$TONIC_UBSAN_TARGETS $android aarch64-ios aarch64-ios-simulator"; fi
 fi
 failed_phases=
 
@@ -266,6 +266,7 @@ phase_frontend() {
     check_together tests/glibc-symbols.sh "$tonic"
     check_together "$(command -v python3 || command -v python)" -B tests/macos-images.py "$tonic"
     check_together "$(command -v python3 || command -v python)" -B tests/android.py "$tonic"
+    check_together "$(command -v python3 || command -v python)" -B tests/ios.py "$tonic"
     run_together
 }
 

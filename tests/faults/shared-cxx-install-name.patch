@@ -1,10 +1,13 @@
 diff --git a/src/pieces/cxx.cpp b/src/pieces/cxx.cpp
+index c2217179..d33a92b1 100644
 --- a/src/pieces/cxx.cpp
 +++ b/src/pieces/cxx.cpp
-@@ -157,5 +157,5 @@
+@@ -159,7 +159,7 @@ bool buildCxx(const PieceContext &context, const PieceRequest &request, CacheEnt
+             flags.push_back("-Wl,--out-implib,@work@/" + importLibrary);
              recipe.outputs.push_back(importLibrary);
-         } else if (target.os == Os::Macos) {
+         } else if (target.isDarwin) {
 -            flags.push_back("-Wl,-install_name,@rpath/" + file);
 +            flags.push_back("-Wl,-install_name,/usr/lib/" + file);
              recipe.strongSymbols = "@root@/llvm/libcxx/lib/notweak.exp";
          } else {
+             flags.push_back("-Wl,-soname," + file);

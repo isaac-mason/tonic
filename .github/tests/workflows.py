@@ -73,6 +73,7 @@ CONDITIONS = {
     ("host-build.yml", "build", "Compare it with the tonic that this run tests"): "inputs.link == 'keep'",
     ("bootstrap.yml", "bootstrap", "Load a Clang frontend plugin"): "${{ !cancelled() && runner.os == 'macOS' }}",
     ("native.yml", "test", "Load a Clang frontend plugin"): "${{ !cancelled() && runner.os == 'macOS' }}",
+    ("native.yml", "test", "Link with the iPhone's SDKs and run programs in its simulator"): "${{ !cancelled() && runner.os == 'macOS' }}",
     ("test-host.yml", "test", "Test LLVM tool extraction on Windows"): "inputs.host == 'x86_64-windows' && matrix.part == 'test'",
     ("test-host.yml", "test", "Fetch the LLVM sources"): "matrix.part == 'test'",
     ("test-host.yml", "test", "Report"): "always() && steps.fetch.outcome == 'success'",
@@ -408,6 +409,7 @@ def landing_faults(documents):
                       ("bootstrap.yml", "Load a Clang frontend plugin", CONDITIONS["bootstrap.yml", "bootstrap", "Load a Clang frontend plugin"]),
                       ("bootstrap.yml", "Compile every source for Windows", "${{ !cancelled() }}"),
                       ("native.yml", "Load a Clang frontend plugin", CONDITIONS["native.yml", "test", "Load a Clang frontend plugin"]),
+                      ("native.yml", "Link with the iPhone's SDKs and run programs in its simulator", "${{ !cancelled() && runner.os == 'macOS' }}"),
                       ("native.yml", "Compile every source for Windows", "${{ !cancelled() }}")]:
         found.append(f"a landing leaves out steps: {conditions}")
     host = documents["landing-host.yml"]["jobs"]["test"]
@@ -571,7 +573,8 @@ def stored_faults(documents):
                 LOCAL + "native.yml", "build", ONLY_NATIVE, {"host": "${{ inputs.host }}", "runner": "${{ inputs.runner }}"}):
             found.append(f"{name}: a compiler that ships misses the native tests")
     native = documents["native.yml"]["jobs"]["test"]
-    for script in ("tests/defaults.sh dist/tree/tonic", "tests/response.sh dist/tree/tonic", "tests/plugin.sh dist/tree/tonic", "tests/windows-compile.py dist/tree/tonic"):
+    for script in ("tests/defaults.sh dist/tree/tonic", "tests/response.sh dist/tree/tonic", "tests/plugin.sh dist/tree/tonic",
+                   "tests/ios-sdk.py dist/tree/tonic", "tests/ios-simulator.py dist/tree/tonic", "tests/windows-compile.py dist/tree/tonic"):
         if not any(script in text(step) for step in native["steps"]):
             found.append(f"native.yml: does not run {script}")
     jobs = documents["llvm.yml"]["jobs"]
@@ -972,7 +975,7 @@ class Workflows(unittest.TestCase):
             message = f"{name}: a compiler that ships misses the native tests"
             self.reject(message, lambda _, jobs: jobs[name].pop("native"))
             self.reject(message, lambda _, jobs: jobs[name]["native"]["with"].update(host="x86_64-linux"))
-        for index in (2, 3, 4):
+        for index in (2, 3, 4, 5):
             self.reject("native.yml: does not run", lambda _, jobs: jobs["native.yml"]["test"]["steps"].pop(index))
         message = "llvm.yml: stores an LLVM that two builds did not agree on"
         self.reject(message, lambda _, jobs: jobs["llvm.yml"]["build"]["strategy"]["matrix"].update(copy=["first"]))

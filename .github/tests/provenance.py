@@ -1127,7 +1127,7 @@ class Compare(Fixture):
         macs = "aarch64-macos x86_64-macos"
         rows = {name: "".join(f"{target} c passed {target}-digest\n" for target in
                               ("aarch64-macos", "x86_64-macos", "x86_64-macos.11.0", "x86_64-linux-musl")) for name in ("ubsan", "asan", "tsan")}
-        programs = ("x86_64-linux-musl hello e", "aarch64-macos hello a", "x86_64-macos hello b", "x86_64-macos.11.0 hello c", "wasm32-freestanding wasm d", "aarch64-linux-android hello f")
+        programs = ("x86_64-linux-musl hello e", "aarch64-macos hello a", "x86_64-macos hello b", "x86_64-macos.11.0 hello c", "wasm32-freestanding wasm d", "aarch64-linux-android hello f", "aarch64-ios hello g")
 
         def results(mac):
             shutil.rmtree(self.repo / "results", ignore_errors=True)

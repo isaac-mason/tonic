@@ -1,11 +1,14 @@
 diff --git a/src/command_line.cpp b/src/command_line.cpp
+index 15531dc4..0eaa657d 100644
 --- a/src/command_line.cpp
 +++ b/src/command_line.cpp
-@@ -423,7 +423,7 @@
-     if (width && refuses(*width, targetChosenByWidth(*width, target))) {
-         return false;
+@@ -652,9 +652,7 @@ bool checkTargetOptions(CommandLine &line, Target &target, std::string &error) {
+             (linking != headers && !checkIosSdk(target, linking, error)))
+             return false;
      }
--    return !target.isDarwin || llvm::none_of(line.parsed, [&](const Arg *argument) { return refuses(*argument, targetChosenByVersion(*argument, target)); });
+-    return !target.isDarwin || llvm::none_of(line.parsed, [&](const Arg *argument) {
+-        return !line.words[argument->getIndex()].dropped && refuses(*argument, targetChosenByVersion(*argument, target));
+-    });
 +    return true;
  }
  

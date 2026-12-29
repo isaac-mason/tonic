@@ -40,6 +40,11 @@ jobs:
       - name: Load a Clang frontend plugin
         if: ${{ !cancelled() && runner.os == 'macOS' }}
         run: tests/plugin.sh dist/tree/tonic build/llvm/include
+      - name: Link with the iPhone's SDKs and run programs in its simulator
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        run: |
+          python3 -B tests/ios-sdk.py dist/tree/tonic
+          python3 -B tests/ios-simulator.py dist/tree/tonic
       - name: Compile every source for Windows
         if: ${{ !cancelled() }}
         run: |

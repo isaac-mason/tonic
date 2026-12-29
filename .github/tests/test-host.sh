@@ -216,7 +216,7 @@ EOF
 
 piece_scripts="tests/cache-builtins.sh tests/cache-musl.sh tests/cache-glibc.sh tests/cache-glibc-stubs.sh tests/cache-mingw.sh tests/cache-unwind.sh tests/cache-cxx.sh tests/cache-ubsan.sh tests/cache-asan.sh tests/cache-tsan.sh"
 for script in .github/scripts/build-systems.sh tests/link-defaults.sh tests/macos-unwind.sh tests/driver-options.sh tests/library-pairs.sh tests/linker-wrapper.py tests/unicode.py tests/compile-database.py tests/scan-deps.py tests/driver-jobs.sh tests/mingw-libc.sh tests/system.sh \
-    tests/libcxx-config.sh tests/glibc-symbols.sh tests/macos-images.py tests/android.py tests/cmake-checks.sh tests/cmake-macos.py tests/piece-stale.sh tests/piece-rebuild.sh \
+    tests/libcxx-config.sh tests/glibc-symbols.sh tests/macos-images.py tests/android.py tests/ios.py tests/cmake-checks.sh tests/cmake-macos.py tests/piece-stale.sh tests/piece-rebuild.sh \
     tests/cache-use.sh \
     tests/cache-faults.sh \
     tests/small-disk.sh $piece_scripts; do
@@ -655,7 +655,7 @@ for host in aarch64-macos x86_64-macos; do
     versions="$macs aarch64-macos.11.0 x86_64-macos.11.0"
     android="aarch64-linux-android x86_64-linux-android"
     programs=" "
-    if [ "$host" = x86_64-macos ]; then programs=" $versions $android"; fi
+    if [ "$host" = x86_64-macos ]; then programs=" $versions $android aarch64-ios aarch64-ios-simulator"; fi
     expect_eq "$(sort -u "$tmp/own-all-targets")" "$macs $android $macs $macs $macs $macs $macs $versions$programs" "the targets of $host with scope own"
     left=$(sort "$tmp/own-phases" | comm -13 - "$tmp/whole-phases" | tr '\n' ' ')
     left_scripts=$(grep '^tests/' "$tmp/own-scripts" | sort -u | comm -13 - "$tmp/whole-scripts" | tr '\n' ' ')

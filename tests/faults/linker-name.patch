@@ -1,16 +1,17 @@
 diff --git a/src/driver.cpp b/src/driver.cpp
+index 9dfbb22c..2bb1315a 100644
 --- a/src/driver.cpp
 +++ b/src/driver.cpp
-@@ -318,12 +318,6 @@
-     if (!parseTarget(targetName, target, error) || !checkTargetOptions(line, target, error)) {
-         llvm::errs() << "tonic: " << error << '\n';
-         return 1;
--    }
--
+@@ -497,12 +497,6 @@ int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<st
+ 
+     clearVariable("IPHONEOS_DEPLOYMENT_TARGET");
+ 
 -    llvm::StringRef queried = line.parsed.getLastArgValue(options::OPT_print_prog_name_EQ);
 -    if (!queried.empty()) {
 -        printProgramName(self, target, queried);
 -        return 0;
-     }
- 
+-    }
+-
      target.hasOsVersion = target.hasOsVersion && !usesHost;
+     applyMacosMinimum(line, target, usesHost);
+ 

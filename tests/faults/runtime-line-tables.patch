@@ -1,10 +1,10 @@
 diff --git a/src/pieces/common.h b/src/pieces/common.h
-index 5cb4826..97c3e7b 100644
+index 48615327..9150c4af 100644
 --- a/src/pieces/common.h
 +++ b/src/pieces/common.h
-@@ -103,7 +103,6 @@ inline std::vector<std::string> commonFlags(const Target &target, bool pic, bool
+@@ -117,7 +117,6 @@ inline std::vector<std::string> commonFlags(const Target &target, bool pic, bool
  inline void addLineTables(std::vector<std::string> &flags, const Target &target) {
-     if (target.os == Os::Macos)
+     if (target.isDarwin)
          return;
 -    flags.push_back("-gline-tables-only");
      flags.push_back("-fdebug-compilation-dir=.");

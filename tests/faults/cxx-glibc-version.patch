@@ -1,8 +1,9 @@
 diff --git a/src/pieces/cxx.cpp b/src/pieces/cxx.cpp
+index c2217179..1f88a8e0 100644
 --- a/src/pieces/cxx.cpp
 +++ b/src/pieces/cxx.cpp
-@@ -67,8 +67,6 @@ std::string recipeTarget(const Target &target) {
-         return target.name + ".11.0";
+@@ -74,8 +74,6 @@ std::string recipeTarget(const Target &target) {
+         return darwinCompileTarget(target);
      if (isBsd(target))
          return bsdCompileTarget(target);
 -    if (target.libc == Libc::Glibc)
