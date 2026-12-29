@@ -54,7 +54,8 @@ Error checkPlatform(MemoryBufferRef buffer, MachO::PlatformType expected) {
     }
     default: return Error::success();
     }
-    if (platform == expected) return Error::success();
+    // LLD takes an object that names no platform, as assemblers may write.
+    if (platform == expected || platform == MachO::PLATFORM_UNKNOWN) return Error::success();
     return createStringError("expected " + MachO::getPlatformName(expected) + ", found " +
                              object::MachOObjectFile::getBuildPlatform(platform));
 }

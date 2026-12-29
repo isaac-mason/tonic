@@ -106,7 +106,11 @@ def check_inputs(target, other):
         for arguments in (["wrong.o"], ["libmixed.a"], ["-L.", "-lmixed"], ["-Wl,-filelist,list"]):
             run(*cc, *arguments, refuses="wrong.o")
         if not flags:
-            image("right.o", PLATFORMS[target], 0x110400, signed=False)
+            data, commands = image("right.o", PLATFORMS[target], 0x110400, signed=False)
+            unnamed = bytearray(data)
+            struct.pack_into("<I", unnamed, commands[0x32] - 8, 0x7e)
+            Path("unnamed.o").write_bytes(unnamed)
+            run(*cc, "unnamed.o")
         run(*cc, "right.o")
 
 
