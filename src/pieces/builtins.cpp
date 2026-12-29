@@ -6,7 +6,6 @@
 #include "sysroot.h"
 #include "target.h"
 
-#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -109,11 +108,6 @@ bool buildBuiltins(const PieceContext &context, const PieceRequest &request, Cac
     PieceRunnerOptions options;
     options.tonic = context.self;
     options.jobs = context.jobs < 1 ? 1 : context.jobs;
-    if (const char *jobs = std::getenv("TONIC_JOBS"); target.libc == Libc::Bionic && jobs) {
-        int limit;
-        if (!llvm::StringRef(jobs).getAsInteger(10, limit) && limit > 0 && limit < options.jobs)
-            options.jobs = limit;
-    }
     return runPiece(context.cache, recipe, options, entry, error);
 }
 
