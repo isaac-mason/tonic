@@ -536,7 +536,48 @@ static std::string targetChosenByVersion(const Arg &argument, const Target &targ
     return "";
 }
 
-bool checkTargetOptions(const CommandLine &line, const Target &target, std::string &error) {
+static bool chooseIosMinimum(CommandLine &line, Target &target, std::string &error) {
+    auto choose = [&](llvm::StringRef version, const std::string &option) {
+        Target chosen;
+        if (!parseTarget(target.name + "." + version.str(), chosen, error))
+            return false;
+        if (target.hasOsVersion && target.clangTriple != chosen.clangTriple) {
+            error = "'" + option + "' disagrees with target '" + target.clangTriple + "'";
+            return false;
+        }
+        target = chosen;
+        return true;
+    };
+    bool simulator = target.os == Os::IosSimulator;
+    for (const Arg *argument : line.parsed) {
+        if (matches(*argument, {options::OPT_arch})) {
+            if (llvm::StringRef(argument->getValue()) == "arm64")
+                continue;
+            error = "unsupported architecture '" + argument->getAsString(line.parsed) + "' for " + target.name + ", expected arm64";
+            return false;
+        }
+        if (!matches(*argument, {options::OPT_mios_version_min_EQ, options::OPT_mios_simulator_version_min_EQ,
+                                 options::OPT_mmacos_version_min_EQ, options::OPT_mtargetos_EQ}))
+            continue;
+        llvm::StringRef version = argument->getValue();
+        bool matchesSystem = matches(*argument, {simulator ? options::OPT_mios_simulator_version_min_EQ : options::OPT_mios_version_min_EQ});
+        if (matches(*argument, {options::OPT_mtargetos_EQ}))
+            matchesSystem = version.consume_front("ios") && version.consume_back("-simulator") == simulator && !version.contains('-');
+        std::string option = argument->getAsString(line.parsed);
+        if (!matchesSystem) {
+            error = "'" + option + "' disagrees with target '" + target.name + "'";
+            return false;
+        }
+        if (!choose(version, option))
+            return false;
+        // Clang refuses -mtargetos with -target. The triple now carries the minimum.
+        line.drop(*argument);
+    }
+    const char *minimum = std::getenv("IPHONEOS_DEPLOYMENT_TARGET");
+    return !minimum || !*minimum || choose(minimum, std::string("IPHONEOS_DEPLOYMENT_TARGET=") + minimum);
+}
+
+bool checkTargetOptions(CommandLine &line, Target &target, std::string &error) {
     if (target.libc == Libc::Bionic || isIos(target)) {
         for (const Arg *argument : line.parsed) {
             if (target.libc == Libc::Bionic && matches(*argument, {options::OPT_Wl_COMMA, options::OPT_Xlinker})) {
@@ -583,7 +624,11 @@ bool checkTargetOptions(const CommandLine &line, const Target &target, std::stri
     if (width && refuses(*width, targetChosenByWidth(*width, target))) {
         return false;
     }
-    return !target.isDarwin || llvm::none_of(line.parsed, [&](const Arg *argument) { return refuses(*argument, targetChosenByVersion(*argument, target)); });
+    if (isIos(target) && !chooseIosMinimum(line, target, error))
+        return false;
+    return !target.isDarwin || llvm::none_of(line.parsed, [&](const Arg *argument) {
+        return !line.words[argument->getIndex()].dropped && refuses(*argument, targetChosenByVersion(*argument, target));
+    });
 }
 
 bool chooseLinker(CommandLine &line, const std::string &self, bool linking, std::string &error) {

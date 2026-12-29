@@ -200,7 +200,6 @@ void clearHostEnvironment() {
         "COMPILER_PATH",
         "GCC_EXEC_PREFIX",
         "CCC_OVERRIDE_OPTIONS",
-        "IPHONEOS_DEPLOYMENT_TARGET",
         "TVOS_DEPLOYMENT_TARGET",
         "WATCHOS_DEPLOYMENT_TARGET",
         "DRIVERKIT_DEPLOYMENT_TARGET",
@@ -495,6 +494,8 @@ int runDriver(const char *argv0, int argc, char **argv, bool cpp, std::vector<st
         llvm::errs() << "tonic: " << error << '\n';
         return 1;
     }
+
+    clearVariable("IPHONEOS_DEPLOYMENT_TARGET");
 
     llvm::StringRef queried = line.parsed.getLastArgValue(options::OPT_print_prog_name_EQ);
     if (!queried.empty()) {

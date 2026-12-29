@@ -78,7 +78,7 @@ void silenceHandledOptions(CommandLine &line, const Target &target, bool linking
 bool enablesSanitizer(const CommandLine &line, llvm::StringRef name);
 bool definesMacro(const CommandLine &line, llvm::StringRef define);
 std::string takeTargetName(CommandLine &line);
-bool checkTargetOptions(const CommandLine &line, const Target &target, std::string &error);
+bool checkTargetOptions(CommandLine &line, Target &target, std::string &error);
 bool chooseLinker(CommandLine &line, const std::string &self, bool linking, std::string &error);
 bool userProvidesFile(const CommandLine &line, const Target &target, llvm::StringRef name);
 SystemHeaders systemHeaders(const CommandLine &line, const Target &target);
