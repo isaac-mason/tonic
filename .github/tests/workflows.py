@@ -104,7 +104,6 @@ MACS = {
 NARROWER = {
     ("scope", "host.yml", "test"): "${{ endsWith(inputs.host, '-macos') && 'own' || 'all' }}",
     ("own", "hosts.yml", "compare"): "aarch64-macos x86_64-macos",
-    ("parallel", "host.yml", "test"): "${{ inputs.host == 'aarch64-macos' && 2 || 5 }}",
 }
 
 
@@ -228,7 +227,7 @@ def faults(documents):
     rows = documents["faults.yml"]["jobs"]["host"]["strategy"]["matrix"]["include"]
     if {row["host"]: row["runner"] for row in rows} != runners:
         found.append("faults.yml: not every host puts its faults back")
-    built = {row["host"]: row["target"] for row in machines(documents, "hosts.yml")["include"]}
+    built = {row["host"]: row["target"] for row in all_hosts(documents)}
     if {row["host"]: row["target"] for row in rows if row["target"]} != {host: built[host] for host in built if host not in NATIVE}:
         found.append("faults.yml: a cross-built host is not built as hosts.yml builds it")
     if built != {host: target for host, (_, target) in BUILDERS.items()}:
@@ -334,6 +333,8 @@ def machine_faults(name, jobs, runners, wanted):
             found += part_faults(name, key, job, host, part) if part else []
             builder = producers.get(f"tonic-{host}")
             before = job["before"] - {"plan"} if name == "landing.yml" else job["before"]
+            if name == "check.yml" and host in NATIVE:
+                before = before - {"build/scripts/scripts"}
             if before != {builder}:
                 found.append(f"{name}: {key} waits for {sorted(job['before'])}, not only for {builder}")
             if job["job"]["runs-on"] != runners.get(host):
@@ -391,7 +392,13 @@ def landing_faults(documents):
             gate not in text(land["steps"][-1]) or 'landing.py plan origin/main /dev/null' not in text(land["steps"][-1]) or \
             land["steps"][0]["with"].get("fetch-depth") != 0 or "if" in land["steps"][-1]:
         found.append("landing.yml: may land without every result")
-    if any(landing["jobs"][job_id]["strategy"] != documents["hosts.yml"]["jobs"][job_id]["strategy"] for job_id in ("bootstrap", "machine")) or \
+    hosts = documents["hosts.yml"]["jobs"]
+    faster = {"needs": "scripts", "if": "${{ !cancelled() }}", "strategy": hosts["faster"]["strategy"]}
+    if hosts["faster"] != hosts["machine"] | faster or any(hosts[job_id]["strategy"].get("fail-fast") is not False for job_id in ("machine", "faster")):
+        found.append("hosts.yml: tests the faster hosts in another way")
+    if landing["jobs"]["bootstrap"]["strategy"] != hosts["bootstrap"]["strategy"] or \
+            landing["jobs"]["machine"]["strategy"].get("fail-fast") is not False or \
+            sorted(machines(documents, "landing.yml")["include"], key=str) != sorted(all_hosts(documents), key=str) or \
             {row["host"] for row in jobs["bootstrap"]["strategy"]["matrix"]["include"]} != NATIVE:
         found.append("landing.yml: leaves out a host")
     sources = "contains(matrix.phases, 'cache-programs') || contains(matrix.phases, 'upstream-driver')"
@@ -422,6 +429,10 @@ def landing_faults(documents):
     return found
 
 
+def all_hosts(documents):
+    return [row for job_id in ("machine", "faster") for row in documents["hosts.yml"]["jobs"][job_id]["strategy"]["matrix"]["include"]]
+
+
 def machines(documents, name):
     return documents[name]["jobs"]["machine"]["strategy"]["matrix"]
 
@@ -448,7 +459,8 @@ def full_run_faults(documents):
                 if step.get("continue-on-error"):
                     found.append(f"{name}: {job_id} stays green after a failure")
             allowed = {("host.yml", "windows-pieces"): "${{ !cancelled() && inputs.host == 'x86_64-windows' }}",
-                       ("host.yml", "whole"): WHOLE["if"], ("host.yml", "native"): ONLY_NATIVE, ("test-host.yml", "test"): "inputs.wanted"}.get((name, job_id), "${{ !cancelled() }}")
+                       ("host.yml", "whole"): WHOLE["if"], ("host.yml", "native"): ONLY_NATIVE,
+                       ("host.yml", "pins"): "${{ !cancelled() && inputs.host == 'x86_64-linux' }}", ("test-host.yml", "test"): "inputs.wanted"}.get((name, job_id), "${{ !cancelled() }}")
             if job.get("if") not in (None, allowed):
                 found.append(f"{name}: a full run may leave out {job_id}")
             for step in job.get("steps", []):
@@ -465,13 +477,11 @@ def full_run_faults(documents):
             "windows-pieces" not in documents["host.yml"]["jobs"] or documents["host.yml"]["jobs"].get("whole") != WHOLE:
         found.append("check.yml: main's long run leaves out a test")
     pieces = documents["pieces.yml"]["jobs"]["pieces"]
-    if [row["host"] for row in pieces["strategy"]["matrix"]["include"]] != ["x86_64-linux", "aarch64-linux"] or \
-            pieces.get("uses") != LOCAL + "changed-inputs.yml" or \
-            pieces.get("with") != {"host": "${{ matrix.host }}", "runner": "${{ matrix.runner }}"}:
-        found.append("pieces.yml: leaves out a host")
-    for job_id, command in (("compiler", "tests/cache-compiler.sh "), ("pins", "./update --check")):
-        if command not in "".join(map(text, documents["pieces.yml"]["jobs"].get(job_id, {}).get("steps", []))):
-            found.append(f"pieces.yml: leaves out {job_id}")
+    if pieces.get("uses") != LOCAL + "changed-inputs.yml" or pieces.get("with") != {"host": "aarch64-linux", "runner": "ubuntu-24.04-arm"}:
+        found.append("pieces.yml: leaves out the changed inputs")
+    for name, job_id, command in (("pieces.yml", "compiler", "tests/cache-compiler.sh "), ("host.yml", "pins", "./update --check")):
+        if command not in "".join(map(text, documents[name]["jobs"].get(job_id, {}).get("steps", []))):
+            found.append(f"{name}: leaves out {job_id}")
     return found
 
 
@@ -779,7 +789,12 @@ class Workflows(unittest.TestCase):
         self.reject("not every host is built for its own target",
                     lambda _, jobs: jobs["hosts.yml"]["machine"]["strategy"]["matrix"]["include"][0].update(target="x86_64-linux-gnu"))
         self.reject("check.yml: tests", lambda _, jobs: jobs["hosts.yml"]["machine"]["strategy"]["matrix"]["include"].pop())
-        self.reject("check.yml: compare does not wait", lambda _, jobs: jobs["hosts.yml"]["compare"].update(needs="scripts"))
+        for needs in ("scripts", ["machine"], ["faster"]):
+            self.reject("check.yml: compare does not wait", lambda _, jobs: jobs["hosts.yml"]["compare"].update(needs=needs))
+        for change in ({"if": "${{ success() }}"}, {"needs": ["scripts", "bootstrap"]}):
+            self.reject("tests the faster hosts in another way", lambda _, jobs: jobs["hosts.yml"]["faster"].update(change))
+        self.reject("tests the faster hosts in another way", lambda _, jobs: jobs["hosts.yml"]["faster"]["with"].update(link="whole"))
+        self.reject("check.yml: tests", lambda _, jobs: jobs["hosts.yml"]["faster"]["strategy"]["matrix"]["include"].pop())
 
         def seed(_, jobs):
             for step in jobs["stage2-host.yml"]["build"]["steps"]:
@@ -1018,9 +1033,8 @@ class Workflows(unittest.TestCase):
                 slice(None), [step for step in jobs["llvm.yml"][job]["steps"] if "stored-compiler.sh" not in text(step)]))
 
     def test_what_a_full_run_may_leave_out(self):
-        self.reject("pieces.yml: leaves out a host", lambda _, jobs: jobs["pieces.yml"]["pieces"]["with"].update(commit="main"))
-        for host in range(2):
-            self.reject("pieces.yml: leaves out a host", lambda _, jobs: jobs["pieces.yml"]["pieces"]["strategy"]["matrix"]["include"].pop(host))
+        for change in ({"commit": "main"}, {"host": "x86_64-linux"}):
+            self.reject("pieces.yml: leaves out the changed inputs", lambda _, jobs: jobs["pieces.yml"]["pieces"]["with"].update(change))
         for job in ("windows-pieces", "whole"):
             self.reject("long run leaves out a test", lambda _, jobs: jobs["host.yml"].pop(job))
         self.reject("long run leaves out a test", lambda _, jobs: jobs["host.yml"]["whole"].pop("if"))
@@ -1033,9 +1047,10 @@ class Workflows(unittest.TestCase):
                 found for found in jobs["host-build.yml"]["build"]["steps"] if found.get("name") == step).update(run="true"))
         self.reject("long run leaves out a test", lambda _, jobs: jobs["check.yml"]["build"].update(uses=LOCAL + "build.yml"))
         self.reject("test waits for a job that a full run skips", lambda _, jobs: jobs["host.yml"]["test"].update(needs=["build", "windows-pieces"]))
-        for job in ("compiler", "pins"):
-            self.reject(f"pieces.yml: leaves out {job}", lambda _, jobs: jobs["pieces.yml"].pop(job))
-            self.reject(f"pieces.yml: leaves out {job}", lambda _, jobs: jobs["pieces.yml"][job]["steps"].pop())
+        for name, job in (("pieces.yml", "compiler"), ("host.yml", "pins")):
+            self.reject(f"{name}: leaves out {job}", lambda _, jobs: jobs[name].pop(job))
+            self.reject(f"{name}: leaves out {job}", lambda _, jobs: jobs[name][job]["steps"].pop())
+        self.reject("a full run may leave out pins", lambda _, jobs: jobs["host.yml"]["pins"].update({"if": "false"}))
         self.reject("a full run may leave out compiler", lambda _, jobs: jobs["pieces.yml"]["compiler"].update({"if": "github.event_name != 'push'"}))
         self.reject("test waits for a job that a full run skips", lambda _, jobs: jobs["host.yml"]["test"].update(needs=["build", "native"]))
         self.reject("a full run may leave out native", lambda _, jobs: jobs["host.yml"]["native"].update({"if": "false"}))

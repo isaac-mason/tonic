@@ -79,10 +79,10 @@ real_phases=
 case $stage in
 stage1)
     if [ "$host_os" = windows ]; then
-        test_phases="cmake-ar cache cache-programs programs run-programs rc"
+        test_phases="cache cache-programs programs run-programs rc"
         pieces_phases=pieces
-        builds_phases="frontend build-systems"
-        real_phases="real cxx ubsan"
+        builds_phases="frontend cmake-ar"
+        real_phases="real build-systems ubsan"
     else
         test_phases="cmake-ar cache cache-programs programs run-programs cxx rc upstream-driver ubsan"
         pieces_phases="pieces real"
@@ -99,8 +99,8 @@ all\ *) ;;
     pieces_phases="pieces real frontend build-systems programs run-programs"
     ;;
 "own stage1 x86_64-macos")
-    test_phases="build-systems cache-programs cxx rc ubsan"
-    pieces_phases="pieces real asan tsan runtimes"
+    test_phases="cache-programs cxx rc ubsan"
+    pieces_phases="pieces real"
     left_phases="cache-all frontend cmake-ar cache"
     ;;
 *)
@@ -110,8 +110,10 @@ all\ *) ;;
 esac
 if [ "$scope" = own ]; then
     # The other hosts build for the other targets, and .github/workflows/macs.yml runs what is left out here.
-    export TONIC_BUILD_SYSTEMS_TARGETS=$host TONIC_CXX_TARGETS=$host TONIC_ASAN_TARGETS=$host TONIC_TSAN_TARGETS=$host \
-        TONIC_RUNTIMES_TARGETS=$host TONIC_REAL_TARGETS=$host TONIC_UBSAN_TARGETS="$host $host.11.0"
+    export TONIC_BUILD_SYSTEMS_TARGETS="aarch64-macos x86_64-macos" TONIC_REAL_TARGETS="aarch64-macos x86_64-macos" \
+        TONIC_CXX_TARGETS=$host TONIC_ASAN_TARGETS=$host TONIC_TSAN_TARGETS=$host TONIC_RUNTIMES_TARGETS=$host \
+        TONIC_UBSAN_TARGETS="$host $host.11.0"
+    if [ "$host" = x86_64-macos ]; then export TONIC_PROGRAMS_TARGETS="$host $host.11.0"; fi
 fi
 failed_phases=
 
@@ -330,6 +332,11 @@ phase_pieces() {
     local lib
     lib=$(dirname "$tonic")/lib
     export TONIC_LLVM_SOURCE=none
+    # GitHub's Windows machines copy an install much faster on this disk than on the one with the temporary folder.
+    if [ "$host_os" = windows ] && [ -d /d ]; then
+        mkdir -p /d/t
+        export TMPDIR=/d/t TMP=/d/t TEMP=/d/t
+    fi
     begin_rows "$work/rows"
     check_together "$(command -v python3 || command -v python)" -B tests/test_move.py "$tonic"
     if [ "$scope" = own ]; then

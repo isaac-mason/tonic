@@ -40,8 +40,6 @@ jobs:
       runner: ${{ inputs.runner }}
       run-id: ${{ github.run_id }}
       scope: ${{ endsWith(inputs.host, '-macos') && 'own' || 'all' }}
-      # Five Macs run at once, and the Intel Mac's tests take longest, so they must not wait for one.
-      parallel: ${{ inputs.host == 'aarch64-macos' && 2 || 5 }}
 
   native:
     needs: build
@@ -50,6 +48,25 @@ jobs:
     with:
       host: ${{ inputs.host }}
       runner: ${{ inputs.runner }}
+
+  pins:
+    needs: build
+    if: ${{ !cancelled() && inputs.host == 'x86_64-linux' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+      - name: Fetch tonic
+        run: |
+          mkdir -p dist/tree
+          python3 -B .github/scripts/provenance.py fetch "$GITHUB_RUN_ID" tonic-x86_64-linux dist
+          tar -xf dist/tonic-x86_64-linux.tar -C dist/tree
+      - name: Check every pinned component
+        run: TONIC_EXECUTABLE="$PWD/dist/tree/tonic" ./update --check
 
   windows-pieces:
     needs: build

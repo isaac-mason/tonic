@@ -1176,11 +1176,13 @@ class Compare(Fixture):
         macs = "aarch64-macos x86_64-macos"
         rows = {name: "".join(f"{target} c passed {target}-digest\n" for target in
                               ("aarch64-macos", "x86_64-macos", "x86_64-macos.11.0", "x86_64-linux-musl")) for name in ("ubsan", "asan", "tsan")}
+        programs = ("aarch64-macos hello a", "x86_64-macos hello b", "x86_64-macos.11.0 hello c", "wasm32-freestanding wasm d")
 
         def results(mac):
             shutil.rmtree(self.repo / "results", ignore_errors=True)
             self.results()
             for host in HOSTS:
+                self.write(f"results/results-{host}/programs.txt", "".join(f"{row}\n" for row in programs[host == "x86_64-macos":]))
                 for name, text in rows.items():
                     if host.endswith("-macos"):
                         text = "".join(line for line in text.splitlines(True) if line.split()[0] in (host, f"{host}.11.0"))
@@ -1197,8 +1199,12 @@ class Compare(Fixture):
                 results(change)
                 self.reject(self.run_script(*script, OWN_TARGETS=macs), "asan: x86_64-macos differs")
         results(str)
-        self.write("results/results-x86_64-macos/programs.txt", "x86_64-macos hello passed digest\n")
-        self.reject(self.run_script(*script, OWN_TARGETS=macs), "programs: x86_64-macos differs")
+        for kept in (programs[1:3], programs[2:], programs):
+            self.write("results/results-x86_64-macos/programs.txt", "".join(f"{row}\n" for row in kept))
+            self.reject(self.run_script(*script, OWN_TARGETS=macs), "programs: x86_64-macos differs")
+        results(str)
+        self.write("results/results-aarch64-macos/programs.txt", f"{programs[0]}\n{programs[3]}\n")
+        self.reject(self.run_script(*script, OWN_TARGETS=macs), "programs: aarch64-macos differs")
 
     def test_chains(self):
         script = ("bash", ".github/scripts/require-chains.sh")

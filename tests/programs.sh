@@ -11,7 +11,15 @@ output=$PWD
 
 . "$here/host.sh"
 
+wanted() {
+    case " ${TONIC_PROGRAMS_TARGETS:-$1} " in
+    *" $1 "*) ;;
+    *) return 1 ;;
+    esac
+}
+
 for target in x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linux-gnu x86_64-linux-gnu.2.28 aarch64-linux-gnu.2.38 x86_64-macos aarch64-macos x86_64-macos.11.0 aarch64-macos.11.0 x86_64-windows-gnu aarch64-windows-gnu; do
+    wanted "$target" || continue
     extension=
     case $target in
     *windows*) extension=.exe ;;
@@ -27,6 +35,7 @@ for target in x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linu
 done
 
 for target in x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linux-gnu; do
+    wanted "$target" || continue
     "$tonic" cc -target "$target" -O2 -fPIC -shared "$programs/library.c" -o "library-$target.so"
     dynamic=
     case $target in
@@ -38,6 +47,7 @@ for target in x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linu
 done
 
 for target in x86_64-macos aarch64-macos x86_64-windows-gnu aarch64-windows-gnu; do
+    wanted "$target" || continue
     case $target in
     *-macos)
         extension=

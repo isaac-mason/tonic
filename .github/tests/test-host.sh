@@ -116,7 +116,7 @@ EOF
 write_stub tests/cxx.sh <<'EOF'
 echo "cxx $*" >> "$TEST_LOG"
 if [ -n "${OWN_LOG:-}" ]; then
-    echo "${TONIC_CXX_TARGETS:-} ${TONIC_BUILD_SYSTEMS_TARGETS:-} ${TONIC_ASAN_TARGETS:-} ${TONIC_TSAN_TARGETS:-} ${TONIC_RUNTIMES_TARGETS:-} ${TONIC_REAL_TARGETS:-} ${TONIC_UBSAN_TARGETS:-}" >> "$OWN_LOG"
+    echo "${TONIC_CXX_TARGETS:-} ${TONIC_BUILD_SYSTEMS_TARGETS:-} ${TONIC_ASAN_TARGETS:-} ${TONIC_TSAN_TARGETS:-} ${TONIC_RUNTIMES_TARGETS:-} ${TONIC_REAL_TARGETS:-} ${TONIC_UBSAN_TARGETS:-} ${TONIC_PROGRAMS_TARGETS:-}" >> "$OWN_LOG"
 fi
 [ "${PHASE_FAIL:-}" != cxx ] || exit 1
 EOF
@@ -647,11 +647,13 @@ for host in aarch64-macos x86_64-macos; do
     own_run "$host" all
     sort "$tmp/own-phases" > "$tmp/whole-phases"
     grep '^tests/' "$tmp/own-scripts" | sort -u > "$tmp/whole-scripts"
-    expect_eq "$(sort -u "$tmp/own-all-targets")" "      " "the targets of the whole on $host"
+    expect_eq "$(sort -u "$tmp/own-all-targets")" "       " "the targets of the whole on $host"
     : > "$tmp/own-all-targets"
     own_run "$host" own
     expect_eq "$(sort "$tmp/own-phases" | uniq -d)" "" "phases of $host that run twice"
-    expect_eq "$(sort -u "$tmp/own-all-targets")" "$host $host $host $host $host $host $host $host.11.0" "the targets of $host alone"
+    programs=" "
+    if [ "$host" = x86_64-macos ]; then programs=" $host $host.11.0"; fi
+    expect_eq "$(sort -u "$tmp/own-all-targets")" "$host aarch64-macos x86_64-macos $host $host $host aarch64-macos x86_64-macos $host $host.11.0$programs" "the targets of $host with scope own"
     left=$(sort "$tmp/own-phases" | comm -13 - "$tmp/whole-phases" | tr '\n' ' ')
     left_scripts=$(grep '^tests/' "$tmp/own-scripts" | sort -u | comm -13 - "$tmp/whole-scripts" | tr '\n' ' ')
     case $host in
