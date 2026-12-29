@@ -95,8 +95,8 @@ left_phases=
 case "$scope $stage $host" in
 all\ *) ;;
 "own stage1 aarch64-macos")
-    test_phases="cmake-ar cache cache-programs cxx rc upstream-driver ubsan"
-    pieces_phases="pieces real frontend build-systems programs run-programs"
+    test_phases="cmake-ar cache cache-programs build-systems programs run-programs cxx rc upstream-driver ubsan"
+    pieces_phases="pieces real frontend"
     ;;
 "own stage1 x86_64-macos")
     test_phases="cache-programs cxx rc ubsan"
