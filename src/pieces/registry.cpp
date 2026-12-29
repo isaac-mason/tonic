@@ -180,6 +180,9 @@ bool addSharedLink(const PieceContext &context, const Target &target, const std:
         return false;
     std::vector<std::string> stubs;
     switch (target.libc) {
+    case Libc::Bionic:
+        error = "shared runtimes are not yet supported for " + target.name;
+        return false;
     case Libc::None:
         break;
     case Libc::Mingw:

@@ -269,6 +269,9 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
     }
 
     switch (target.libc) {
+    case Libc::Bionic:
+        llvm::errs() << "tonic: linking is not yet supported for " << target.name << '\n';
+        return 1;
     case Libc::None:
         break;
     case Libc::Musl: {

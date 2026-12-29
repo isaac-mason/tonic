@@ -170,6 +170,7 @@ std::string llvmAbiName(Arch arch, Abi abi) {
     bool arm = archFamily(arch) == ArchFamily::Arm;
     switch (abi) {
     case Abi::None: return arm ? "eabihf" : "unknown";
+    case Abi::Android: return "android";
     case Abi::Gnu: return arm ? "gnueabihf" : "gnu";
     case Abi::Gnusf: return arm ? "gnueabi" : "gnusf";
     case Abi::Gnun32:
@@ -374,6 +375,7 @@ const char *archName(Arch arch) {
 const char *abiName(Abi abi) {
     switch (abi) {
     case Abi::None: return "none";
+    case Abi::Android: return "android";
     case Abi::Gnu: return "gnu";
     case Abi::Gnusf: return "gnusf";
     case Abi::Gnun32: return "gnun32";
@@ -451,6 +453,7 @@ FloatAbi floatAbi(Abi abi) {
     case Abi::Gnux32:
     case Abi::Musl:
     case Abi::Musln32:
+    case Abi::Android:
     case Abi::Muslx32: return FloatAbi::Hard64;
     }
     return FloatAbi::Hard64;
@@ -589,6 +592,7 @@ static bool parseTonicTarget(const std::string &name, Target &target, std::strin
     target.abi = Abi::None;
     target.osVersion = {0, 0, 0};
     target.glibc = {0, 0, 0};
+    target.androidApi = 0;
     target.windowsVersion = defaultWindowsVersion;
     target.isDarwin = false;
     target.hasOsVersion = !osVersion.empty();
@@ -603,6 +607,31 @@ static bool parseTonicTarget(const std::string &name, Target &target, std::strin
         target.os = Os::Linux;
         target.arch = arch;
         target.flavor = LinkerFlavor::Elf;
+        if (llvm::StringRef(abi).starts_with("android")) {
+            const LibcTarget *row = findLibcTarget(arch, Os::Linux, Abi::Android);
+            if (!row) {
+                error = "unsupported target '" + name + "': Android is not yet supported on " + arch_text;
+                return false;
+            }
+            llvm::StringRef level = llvm::StringRef(abi).drop_front(7);
+            target.androidApi = row->oldestOs.major;
+            if (!level.empty()) {
+                level.consume_front(".");
+                if (!parseNumber(level.str(), target.androidApi)) {
+                    error = "invalid Android API level in '" + name + "'";
+                    return false;
+                }
+            }
+            if (target.androidApi < row->oldestOs.major || target.androidApi > 37) {
+                error = "unsupported Android API level in '" + name + "', expected 29 through 37";
+                return false;
+            }
+            target.abi = Abi::Android;
+            target.libc = Libc::Bionic;
+            target.clangTriple = arch_text + "-unknown-linux-android" + std::to_string(target.androidApi);
+            target.name = arch_text + "-linux-android";
+            return true;
+        }
         if (abiName == "none" && abiVersion.empty() && isHostArch(arch)) {
             target.libc = Libc::None;
             target.clangTriple = arch_text + "-unknown-linux-unknown";
@@ -740,7 +769,12 @@ bool parseTarget(const std::string &name, Target &target, std::string &error) {
     std::string converted;
     std::string ignored;
     bool usesDarwinVersion = false;
-    if (!fromTriple(name, converted, usesDarwinVersion) || !parseTonicTarget(converted, target, ignored)) {
+    if (!fromTriple(name, converted, usesDarwinVersion)) {
+        return false;
+    }
+    if (!parseTonicTarget(converted, target, ignored)) {
+        if (converted.find("-linux-android") != std::string::npos)
+            error = ignored;
         return false;
     }
     target.usesDarwinVersion = usesDarwinVersion;

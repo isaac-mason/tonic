@@ -179,6 +179,7 @@ bool usesFlatNamespace(const llvm::opt::InputArgList &parsed) {
 
 std::string multiarchName(const Target &target) {
     std::string arch = archName(target.arch);
+    if (target.libc == Libc::Bionic) return target.name;
     std::string abi = target.libc == Libc::Musl ? "musl" : "gnu";
     switch (archFamily(target.arch)) {
     case ArchFamily::Arm:
@@ -484,6 +485,8 @@ static const char *otherWidthArch(Arch arch, bool wide) {
 
 static std::string targetChosenByWidth(const Arg &argument, const Target &target) {
     llvm::StringRef system = llvm::StringRef(target.name).split('-').second;
+    if (target.libc == Libc::Bionic && matches(argument, {options::OPT_m16, options::OPT_mx32}))
+        return "x86-linux-android";
     if (matches(argument, {options::OPT_m16}) && target.arch == Arch::X86_64 && target.isDarwin) {
         return "i386-" + system.str();
     }
@@ -520,6 +523,23 @@ static std::string targetChosenByVersion(const Arg &argument, const Target &targ
 }
 
 bool checkTargetOptions(const CommandLine &line, const Target &target, std::string &error) {
+    if (target.libc == Libc::Bionic) {
+        for (const Arg *argument : line.parsed) {
+            llvm::StringRef flag = argument->getSpelling();
+            if (matches(*argument, {options::OPT_static, options::OPT_static_pie, options::OPT_no_pie, options::OPT_nopie,
+                                    options::OPT_pg, options::OPT_coverage, options::OPT_fcreate_profile, options::OPT_ftest_coverage}) ||
+                flag.starts_with("-fsanitize") || flag.starts_with("-fprofile") || flag.starts_with("-fcs-profile") ||
+                flag.starts_with("-fcoverage") || flag.starts_with("-fxray") || flag.starts_with("-fmemory-profile")) {
+                error = "'" + argument->getAsString(line.parsed) + "' is not supported for " + target.name;
+                return false;
+            }
+        }
+        llvm::StringRef file = line.parsed.getLastArgValue(options::OPT_print_file_name_EQ);
+        if (line.sharedCxx || file.starts_with("libc++") || file.starts_with("libunwind")) {
+            error = "C++ runtimes are not yet supported for " + target.name;
+            return false;
+        }
+    }
     auto refuses = [&](const Arg &argument, const std::string &name) {
         if (name.empty()) {
             return false;
@@ -660,7 +680,7 @@ static bool checkLibraryNames(const llvm::opt::InputArgList &parsed, const Targe
         error = "invalid unwind library name in argument '" + unwinder->getAsString(parsed) + "'";
         return false;
     }
-    bool libgcc = name == "libgcc" || (name == "platform" && target.os == Os::Linux);
+    bool libgcc = name == "libgcc" || (name == "platform" && target.os == Os::Linux && target.libc != Libc::Bionic);
     if (libgcc && unwinder && llvm::StringRef(unwinder->getValue()) == "libunwind") {
         error = "--rtlib=libgcc requires --unwindlib=libgcc";
         return false;
@@ -749,7 +769,7 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
         return false;
     }
     bool omitsUnwinder = parsed.getLastArgValue(options::OPT_unwindlib_EQ) == "none";
-    link.unwinder = !noLibraries && !link.relocatable && !omitsUnwinder;
+    link.unwinder = target.libc != Libc::Bionic && !noLibraries && !link.relocatable && !omitsUnwinder;
     link.windowsApp = llvm::is_contained(parsed.getAllArgValues(options::OPT_l), "windowsapp");
     if (target.libc == Libc::Mingw && link.libc && parsed.hasArg(options::OPT_mwindows) && !link.windowsApp) {
         link.importLibraries = {"gdi32", "comdlg32"};
@@ -792,6 +812,10 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
             linkerArguments.push_back(argument);
         }
     }
+    if (target.libc == Libc::Bionic && (link.cxx || compilesCxx(line) || link.unwinder)) {
+        error = "C++ and unwinder links are not yet supported for " + target.name;
+        return false;
+    }
     link.unwinder = link.unwinder || (link.cxx && !omitsUnwinder);
     if (target.libc == Libc::Glibc && !link.relocatable && !scan.unwindArchive &&
         parsed.getLastArgValue(options::OPT_unwindlib_EQ) != "libunwind" &&
@@ -823,7 +847,7 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
 
     bool choosesPie = parsed.hasArg(options::OPT_pie, options::OPT_no_pie, options::OPT_nopie, options::OPT_static_pie);
     if (target.os == Os::Linux && !link.shared && !link.relocatable && !wantsStatic && !choosesPie) {
-        link.pie = link.pie || usesThreadSanitizer(line.remaining());
+        link.pie = target.libc == Libc::Bionic || link.pie || usesThreadSanitizer(line.remaining());
     }
 
     if (target.os == Os::Openbsd && !link.shared && !link.relocatable && !wantsStatic && !choosesPie) {
@@ -831,7 +855,7 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
     }
 
     bool interposes = interposesLibc(line.remaining());
-    bool shareable = ((target.libc == Libc::Glibc || isBsd(target)) && (link.libc || link.pie)) || interposes || scan.findsShared;
+    bool shareable = target.libc == Libc::Bionic || ((target.libc == Libc::Glibc || isBsd(target)) && (link.libc || link.pie)) || interposes || scan.findsShared;
     line.drop({options::OPT_dynamic});
     if (link.relocatable) {
         if (link.libc && target.libc == Libc::Glibc) {

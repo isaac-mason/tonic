@@ -12,9 +12,9 @@ enum class Arch {
 };
 enum class ArchFamily { X86, Aarch64, Arm, Wasm, Hexagon, Loongarch, Mips, Powerpc, Riscv, S390x, Sparc };
 enum class Os { Linux, Macos, Windows, Freestanding, Freebsd, Netbsd, Openbsd };
-enum class Abi { None, Gnu, Gnusf, Gnun32, Gnun32sf, Gnux32, Musl, Muslsf, Muslf32, Musln32, Musln32sf, Muslx32, Sf, N32sf };
+enum class Abi { None, Gnu, Gnusf, Gnun32, Gnun32sf, Gnux32, Musl, Muslsf, Muslf32, Musln32, Musln32sf, Muslx32, Sf, N32sf, Android };
 enum class FloatAbi { Hard64, Hard32, Soft };
-enum class Libc { None, Musl, Glibc, Mingw, Darwin, Freebsd, Netbsd, Openbsd };
+enum class Libc { None, Musl, Glibc, Mingw, Darwin, Freebsd, Netbsd, Openbsd, Bionic };
 
 struct Version {
     unsigned major;
@@ -33,6 +33,7 @@ struct Target {
     Version glibc;
     Version osVersion;
     unsigned windowsVersion;
+    unsigned androidApi;
     bool isDarwin;
     bool hasOsVersion;
     bool usesDarwinVersion;

@@ -118,6 +118,8 @@ std::string libcHeadersName(const Target &target) {
     switch (target.libc) {
     case Libc::None:
         return "";
+    case Libc::Bionic:
+        return target.name;
     case Libc::Musl:
         return std::string(muslHeadersArchName(target.arch)) + "-linux-" +
                (isN32(target.abi) ? "musln32" : isX32(target.abi) ? "muslx32" : "musl");
@@ -179,6 +181,8 @@ std::string dynamicLinkerPath(const Target &target) {
         return "/libexec/ld.elf_so";
     case Libc::Openbsd:
         return "/usr/libexec/ld.so";
+    case Libc::Bionic:
+        return "/system/bin/linker64";
     case Libc::Musl:
     case Libc::Glibc:
         break;

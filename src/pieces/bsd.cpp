@@ -201,6 +201,7 @@ bool providesBsd(const PieceRequest &request) {
         return netbsdDirectory(request.target.arch) && (begin || init || name == "crt0.o");
     case Libc::Openbsd:
         return openbsdDirectory(request.target.arch) && (begin || name == "crtendS.o" || name == "crt0.o");
+    case Libc::Bionic:
     case Libc::None:
     case Libc::Musl:
     case Libc::Glibc:

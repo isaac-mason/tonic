@@ -57,6 +57,10 @@ std::vector<std::string> libcIncludeDirectories(const Sysroot &sysroot, const Ta
     case Libc::Darwin:
         directories.push_back(join(join(join(sysroot.libc, "darwin"), "usr"), "include"));
         break;
+    case Libc::Bionic:
+        directories.push_back(join(join(sysroot.libc, "bionic/include"), libcHeadersName(target)));
+        directories.push_back(join(sysroot.libc, "bionic/include"));
+        break;
     case Libc::Musl:
     case Libc::Glibc:
         directories.push_back(join(include, libcHeadersName(target)));
