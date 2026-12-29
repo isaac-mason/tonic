@@ -503,15 +503,24 @@ class Release(Fixture):
             self.change(self.jobs["66"], name, "failure", f"{name} of run 66 is 'failure'")
             self.change(self.jobs["66"], name, None, "run 66 has 0 jobs named")
 
-    def test_reports_a_profile_older_than_what_ships(self):
-        self.assertNotIn("::warning", self.release().stdout)
-        self.write("src/main.cpp", "changed")
-        self.write("pins", "llvm_commit=second\n")
+    def test_refuses_a_commit_that_left_tests_to_another_run(self):
+        self.write(".github/workflows/macs.yml", "name: macs\n")
+        head = self.at_a_new_commit()
+        self.reject(self.release(), f"main's long run of {head} left tests of the Macs to .github/workflows/macs.yml")
+
+    def at_a_new_commit(self):
         head = self.commit()
         self.runs["9001"]["head_sha"] = self.runs["66"]["head_sha"] = head
         for data in (*self.manifests.values(), *(speed["new"] for speed in self.speeds.values())):
             data["head_sha"] = head
         self.answers[f"repos-owner-tonic-compare-{head}...main"] = {"status": "identical"}
+        return head
+
+    def test_reports_a_profile_older_than_what_ships(self):
+        self.assertNotIn("::warning", self.release().stdout)
+        self.write("src/main.cpp", "changed")
+        self.write("pins", "llvm_commit=second\n")
+        self.at_a_new_commit()
         proc = self.release()
         self.accept(proc)
         for target in TARGETS:
@@ -1118,7 +1127,7 @@ class Compare(Fixture):
         macs = "aarch64-macos x86_64-macos"
         rows = {name: "".join(f"{target} c passed {target}-digest\n" for target in
                               ("aarch64-macos", "x86_64-macos", "x86_64-macos.11.0", "x86_64-linux-musl")) for name in ("ubsan", "asan", "tsan")}
-        programs = ("aarch64-macos hello a", "x86_64-macos hello b", "x86_64-macos.11.0 hello c", "wasm32-freestanding wasm d")
+        programs = ("x86_64-linux-musl hello e", "aarch64-macos hello a", "x86_64-macos hello b", "x86_64-macos.11.0 hello c", "wasm32-freestanding wasm d")
 
         def results(mac):
             shutil.rmtree(self.repo / "results", ignore_errors=True)
@@ -1127,7 +1136,7 @@ class Compare(Fixture):
                 self.write(f"results/results-{host}/programs.txt", "".join(f"{row}\n" for row in programs[host == "x86_64-macos":]))
                 for name, text in rows.items():
                     if host.endswith("-macos"):
-                        text = "".join(line for line in text.splitlines(True) if line.split()[0] in (host, f"{host}.11.0"))
+                        text = "".join(line for line in text.splitlines(True) if "-macos" in line)
                     self.write(f"results/results-{host}/{name}.txt", mac(text) if host == "x86_64-macos" else text)
         results(str)
         self.accept(self.run_script(*script, OWN_TARGETS=macs))
@@ -1141,7 +1150,7 @@ class Compare(Fixture):
                 results(change)
                 self.reject(self.run_script(*script, OWN_TARGETS=macs), "asan: x86_64-macos differs")
         results(str)
-        for kept in (programs[1:3], programs[2:], programs):
+        for kept in (programs[1:4], programs[2:], programs[3:], programs):
             self.write("results/results-x86_64-macos/programs.txt", "".join(f"{row}\n" for row in kept))
             self.reject(self.run_script(*script, OWN_TARGETS=macs), "programs: x86_64-macos differs")
         results(str)

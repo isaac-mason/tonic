@@ -110,10 +110,10 @@ all\ *) ;;
 esac
 if [ "$scope" = own ]; then
     # The other hosts build for the other targets.
-    export TONIC_BUILD_SYSTEMS_TARGETS="aarch64-macos x86_64-macos" TONIC_REAL_TARGETS="aarch64-macos x86_64-macos" \
-        TONIC_CXX_TARGETS=$host TONIC_ASAN_TARGETS=$host TONIC_TSAN_TARGETS=$host TONIC_RUNTIMES_TARGETS=$host \
-        TONIC_UBSAN_TARGETS="$host $host.11.0"
-    if [ "$host" = x86_64-macos ]; then export TONIC_PROGRAMS_TARGETS="$host $host.11.0"; fi
+    macs="aarch64-macos x86_64-macos"
+    export TONIC_BUILD_SYSTEMS_TARGETS=$macs TONIC_REAL_TARGETS=$macs TONIC_CXX_TARGETS=$macs TONIC_ASAN_TARGETS=$macs \
+        TONIC_TSAN_TARGETS=$macs TONIC_RUNTIMES_TARGETS=$macs TONIC_UBSAN_TARGETS="$macs aarch64-macos.11.0 x86_64-macos.11.0"
+    if [ "$host" = x86_64-macos ]; then export TONIC_PROGRAMS_TARGETS=$TONIC_UBSAN_TARGETS; fi
 fi
 failed_phases=
 

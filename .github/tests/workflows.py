@@ -383,6 +383,8 @@ def landing_faults(documents):
         found.append("hosts.yml: tests the faster hosts in another way")
     if landing["jobs"]["bootstrap"]["strategy"] != hosts["bootstrap"]["strategy"] or \
             landing["jobs"]["machine"]["strategy"].get("fail-fast") is not False or \
+            any(set(document["jobs"][job_id]["strategy"]["matrix"]) != {"include"} for document, job_id in (
+                (landing, "machine"), (documents["hosts.yml"], "machine"), (documents["hosts.yml"], "faster"))) or \
             sorted(machines(documents, "landing.yml")["include"], key=str) != sorted(all_hosts(documents), key=str) or \
             {row["host"] for row in jobs["bootstrap"]["strategy"]["matrix"]["include"]} != NATIVE:
         found.append("landing.yml: leaves out a host")
@@ -1028,6 +1030,9 @@ class Workflows(unittest.TestCase):
         self.reject(message, lambda _, jobs: jobs["landing.yml"]["land"]["steps"].pop())
         for job in ("bootstrap", "machine"):
             self.reject("landing.yml: leaves out a host", lambda _, jobs: jobs["landing.yml"][job]["strategy"]["matrix"]["include"].pop())
+        for name, job in (("landing.yml", "machine"), ("hosts.yml", "machine"), ("hosts.yml", "faster")):
+            self.reject("landing.yml: leaves out a host", lambda _, jobs:
+                        jobs[name][job]["strategy"]["matrix"].update(exclude=[{"host": "aarch64-macos"}]))
         self.reject("test may be left out", lambda _, jobs: jobs["landing-machine.yml"]["test"].update({"if": "false"}))
         self.reject("does not test this run", lambda _, jobs: jobs["landing-host.yml"]["test"]["steps"].pop(1))
         self.reject("build may leave out a host", lambda _, jobs: jobs["check.yml"]["build"]["with"].update(leave="x86_64-macos"))

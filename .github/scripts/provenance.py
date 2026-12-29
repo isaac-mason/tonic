@@ -376,6 +376,8 @@ def require_long_run(commit):
     require(run.get("event") == "push", f"run {run['id']} is not main's long run")
     require_main(run)
     require(run["head_sha"] == commit, f"run {run['id']} is not main's long run of {commit}")
+    left_out = ".github/workflows/macs.yml"
+    require(not git("ls-tree", commit, left_out), f"main's long run of {commit} left tests of the Macs to {left_out}")
     warn_of_repeats("main's long run", run)
 
 

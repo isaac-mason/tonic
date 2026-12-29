@@ -48,7 +48,7 @@ for name in determinism programs ubsan asan tsan; do
     fi
     expected=results/$reference-$name.digests
     if own "$host"; then
-      awk -v host="$host" '$1 == host || index($1, host ".") == 1 || $1 ~ /^wasm/' "$expected" > "results/$reference-$host-$name.own"
+      awk '$1 ~ /-macos/ || $1 ~ /^wasm/' "$expected" > "results/$reference-$host-$name.own"
       expected=results/$reference-$host-$name.own
     fi
     if diff "$expected" "$file" > "results/$reference-$host-$name.diff"; then

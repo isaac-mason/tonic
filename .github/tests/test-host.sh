@@ -651,9 +651,11 @@ for host in aarch64-macos x86_64-macos; do
     : > "$tmp/own-all-targets"
     own_run "$host" own
     expect_eq "$(sort "$tmp/own-phases" | uniq -d)" "" "phases of $host that run twice"
+    macs="aarch64-macos x86_64-macos"
+    versions="$macs aarch64-macos.11.0 x86_64-macos.11.0"
     programs=" "
-    if [ "$host" = x86_64-macos ]; then programs=" $host $host.11.0"; fi
-    expect_eq "$(sort -u "$tmp/own-all-targets")" "$host aarch64-macos x86_64-macos $host $host $host aarch64-macos x86_64-macos $host $host.11.0$programs" "the targets of $host with scope own"
+    if [ "$host" = x86_64-macos ]; then programs=" $versions"; fi
+    expect_eq "$(sort -u "$tmp/own-all-targets")" "$macs $macs $macs $macs $macs $macs $versions$programs" "the targets of $host with scope own"
     left=$(sort "$tmp/own-phases" | comm -13 - "$tmp/whole-phases" | tr '\n' ' ')
     left_scripts=$(grep '^tests/' "$tmp/own-scripts" | sort -u | comm -13 - "$tmp/whole-scripts" | tr '\n' ' ')
     case $host in
