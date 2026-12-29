@@ -157,7 +157,20 @@ if(TONIC_TARGET MATCHES "-linux-android")
     expect(RIGHT_API TRUE)
     check_c_source_compiles("#include <math.h>\nint main(int count, char **words) { return (int)cos(count); }" LINKS_COS)
     expect(LINKS_COS TRUE)
-    add_library(phone SHARED answer.c)
+    find_library(log_library log)
+    find_library(icu_library icu)
+    find_library(missing_library tonic_missing)
+    find_package(ZLIB)
+    set(has_icu FALSE)
+    if(api GREATER_EQUAL 31)
+        set(has_icu TRUE)
+    endif()
+    expect(log_library TRUE)
+    expect(icu_library ${has_icu})
+    expect(missing_library FALSE)
+    expect(ZLIB_FOUND TRUE)
+    add_library(phone SHARED answer.c phone.cpp)
+    target_link_libraries(phone PRIVATE "${log_library}" ZLIB::ZLIB)
     set_target_properties(phone PROPERTIES VERSION 2.1 SOVERSION 2)
     if(CMAKE_VERSION VERSION_LESS 3.28)
         add_executable(main "${SCAN}/main.cpp")
@@ -198,6 +211,15 @@ EOF
 echo 'int answer(void) { return 42; }' > "$work/answer.c"
 echo 'int main(void) { return 0; }' > "$work/main.c"
 echo '1 RCDATA { 42 }' > "$work/resource.rc"
+cat > "$work/phone.cpp" <<'EOF'
+#include <android/log.h>
+#include <cmath>
+#include <cstdlib>
+#include <zlib.h>
+extern "C" int phone(double value) {
+    return __android_log_write(ANDROID_LOG_INFO, "phone", zlibVersion()) + std::abs(int(std::cos(value)));
+}
+EOF
 for place in prefix root/packages system; do
     name=tonic_${place%/*}
     mkdir -p "$work/$place/lib/cmake/$name" "$work/$place/include"
@@ -220,6 +242,8 @@ build = Path(sys.argv[2])
 library = Elf((build / "libphone.so").read_bytes())
 if library.soname != "libphone.so":
     raise SystemExit(f"wrong Android soname: {library.soname}")
+if not {"liblog.so", "libz.so"} <= set(library.needed):
+    raise SystemExit(f"wrong Android libraries: {library.needed}")
 program = Elf((build / "main").read_bytes())
 if ("libc++_shared.so" in program.needed) != (sys.argv[3] == "c++_shared"):
     raise SystemExit(f"wrong Android C++ runtime for {sys.argv[3]}: {program.needed}")
