@@ -85,6 +85,8 @@ CONDITIONS = {
 }
 
 
+# The groups of hosts.yml that leave the first runners to its machine job, and what each waits for.
+LATER_HOSTS = {"arm-mac": "scripts", "faster": "bootstrap"}
 # What makes a run test less than the whole, and who may ask for it.
 NARROWER = {
     ("scope", "host.yml", "test"): "${{ endsWith(inputs.host, '-macos') && 'own' || 'all' }}",
@@ -319,7 +321,7 @@ def machine_faults(name, jobs, runners, wanted):
             builder = producers.get(f"tonic-{host}")
             before = job["before"] - {"plan"} if name == "landing.yml" else job["before"]
             if name == "check.yml" and host in NATIVE:
-                before = before - {"build/scripts/scripts"}
+                before = {key for key in before if not key.startswith(("build/scripts/", "build/bootstrap["))}
             if before != {builder}:
                 found.append(f"{name}: {key} waits for {sorted(job['before'])}, not only for {builder}")
             if job["job"]["runs-on"] != runners.get(host):
@@ -378,13 +380,15 @@ def landing_faults(documents):
             land["steps"][0]["with"].get("fetch-depth") != 0 or "if" in land["steps"][-1]:
         found.append("landing.yml: may land without every result")
     hosts = documents["hosts.yml"]["jobs"]
-    faster = {"needs": "scripts", "if": "${{ !cancelled() }}", "strategy": hosts["faster"]["strategy"]}
-    if hosts["faster"] != hosts["machine"] | faster or any(hosts[job_id]["strategy"].get("fail-fast") is not False for job_id in ("machine", "faster")):
-        found.append("hosts.yml: tests the faster hosts in another way")
+    for job_id, needs in LATER_HOSTS.items():
+        if hosts[job_id] != hosts["machine"] | {"needs": needs, "if": "${{ !cancelled() }}", "strategy": hosts[job_id]["strategy"]}:
+            found.append(f"hosts.yml: tests {job_id} in another way")
+    if any(hosts[job_id]["strategy"].get("fail-fast") is not False for job_id in ("machine", *LATER_HOSTS)):
+        found.append("hosts.yml: a failure stops other hosts")
     if landing["jobs"]["bootstrap"]["strategy"] != hosts["bootstrap"]["strategy"] or \
             landing["jobs"]["machine"]["strategy"].get("fail-fast") is not False or \
             any(set(document["jobs"][job_id]["strategy"]["matrix"]) != {"include"} for document, job_id in (
-                (landing, "machine"), (documents["hosts.yml"], "machine"), (documents["hosts.yml"], "faster"))) or \
+                (landing, "machine"), *((documents["hosts.yml"], job_id) for job_id in ("machine", *LATER_HOSTS)))) or \
             sorted(machines(documents, "landing.yml")["include"], key=str) != sorted(all_hosts(documents), key=str) or \
             {row["host"] for row in jobs["bootstrap"]["strategy"]["matrix"]["include"]} != NATIVE:
         found.append("landing.yml: leaves out a host")
@@ -417,7 +421,7 @@ def landing_faults(documents):
 
 
 def all_hosts(documents):
-    return [row for job_id in ("machine", "faster") for row in documents["hosts.yml"]["jobs"][job_id]["strategy"]["matrix"]["include"]]
+    return [row for job_id in ("machine", *LATER_HOSTS) for row in documents["hosts.yml"]["jobs"][job_id]["strategy"]["matrix"]["include"]]
 
 
 def machines(documents, name):
@@ -752,12 +756,14 @@ class Workflows(unittest.TestCase):
         self.reject("not every host is built for its own target",
                     lambda _, jobs: jobs["hosts.yml"]["machine"]["strategy"]["matrix"]["include"][0].update(target="x86_64-linux-gnu"))
         self.reject("check.yml: tests", lambda _, jobs: jobs["hosts.yml"]["machine"]["strategy"]["matrix"]["include"].pop())
-        for needs in ("scripts", ["machine"], ["faster"]):
+        for needs in ("scripts", ["machine"], ["machine", "arm-mac"], ["machine", "faster"]):
             self.reject("check.yml: compare does not wait", lambda _, jobs: jobs["hosts.yml"]["compare"].update(needs=needs))
-        for change in ({"if": "${{ success() }}"}, {"needs": ["scripts", "bootstrap"]}):
-            self.reject("tests the faster hosts in another way", lambda _, jobs: jobs["hosts.yml"]["faster"].update(change))
-        self.reject("tests the faster hosts in another way", lambda _, jobs: jobs["hosts.yml"]["faster"]["with"].update(link="whole"))
-        self.reject("check.yml: tests", lambda _, jobs: jobs["hosts.yml"]["faster"]["strategy"]["matrix"]["include"].pop())
+        for job in LATER_HOSTS:
+            for change in ({"if": "${{ success() }}"}, {"needs": ["scripts", "bootstrap"]}):
+                self.reject(f"tests {job} in another way", lambda _, jobs: jobs["hosts.yml"][job].update(change))
+            self.reject(f"tests {job} in another way", lambda _, jobs: jobs["hosts.yml"][job]["with"].update(link="whole"))
+            self.reject("check.yml: tests", lambda _, jobs: jobs["hosts.yml"][job]["strategy"]["matrix"]["include"].pop())
+            self.reject("a failure stops other hosts", lambda _, jobs: jobs["hosts.yml"][job]["strategy"].pop("fail-fast"))
 
         def seed(_, jobs):
             for step in jobs["stage2-host.yml"]["build"]["steps"]:
@@ -1030,7 +1036,7 @@ class Workflows(unittest.TestCase):
         self.reject(message, lambda _, jobs: jobs["landing.yml"]["land"]["steps"].pop())
         for job in ("bootstrap", "machine"):
             self.reject("landing.yml: leaves out a host", lambda _, jobs: jobs["landing.yml"][job]["strategy"]["matrix"]["include"].pop())
-        for name, job in (("landing.yml", "machine"), ("hosts.yml", "machine"), ("hosts.yml", "faster")):
+        for name, job in (("landing.yml", "machine"), *(("hosts.yml", job) for job in ("machine", *LATER_HOSTS))):
             self.reject("landing.yml: leaves out a host", lambda _, jobs:
                         jobs[name][job]["strategy"]["matrix"].update(exclude=[{"host": "aarch64-macos"}]))
         self.reject("test may be left out", lambda _, jobs: jobs["landing-machine.yml"]["test"].update({"if": "false"}))
