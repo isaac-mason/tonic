@@ -881,7 +881,7 @@ generate_macos() {
     dest=$1
     file=macos-sdk-$macos_sdk.pkg
     fetch_archive "$file" "$macos_sdk_sha256" "$macos_sdk_url" || fail "$file is not the pinned package"
-    build_tools extract_pkg fetch_macos_headers
+    build_tools extract_pkg fetch_macos_headers cut_ios_stub
     sdk=$upstream/macos-sdk-$macos_sdk
     if [ ! -f "$sdk.done" ] || [ ! -f "$sdk/System/Library/Frameworks/CoreFoundation.framework/Headers/CFBase.h" ]; then
         rm -rf "$sdk"
@@ -901,6 +901,8 @@ generate_macos() {
     mkdir -p "$dest/$libc/darwin/usr/include"
     "$build/tools/fetch_macos_headers" --include "$sdk/usr/include" --frameworks "$sdk/System/Library/Frameworks" --out "$dest/$libc/darwin/usr/include" "$work/aarch64.d" "$work/x86_64.d"
     cp "$sdk/usr/lib/libSystem.B.tbd" "$dest/$libc/darwin/libSystem.tbd"
+    "$build/tools/cut_ios_stub" "$dest/$libc/darwin/libSystem.tbd" arm64-ios "$root/tools/ios-left-out.txt" > "$dest/$libc/darwin/libSystem.ios.tbd"
+    "$build/tools/cut_ios_stub" "$dest/$libc/darwin/libSystem.tbd" arm64-ios-simulator "$root/tools/ios-simulator-left-out.txt" > "$dest/$libc/darwin/libSystem.ios-simulator.tbd"
     printf '{"Version":"%s"}\n' "$macos_sdk" > "$dest/$libc/darwin/SDKSettings.json"
     rm -rf "$work"
 }
@@ -911,7 +913,7 @@ component_macos() {
         scratch=$(mktemp -d "$TMPDIR/tonic.XXXXXX")
         generate_macos "$scratch"
         result=0
-        differences "$root" "$scratch" "darwin/usr/include darwin/libSystem.tbd darwin/SDKSettings.json" || result=1
+        differences "$root" "$scratch" "darwin/usr/include darwin/libSystem.tbd darwin/libSystem.ios.tbd darwin/libSystem.ios-simulator.tbd darwin/SDKSettings.json" || result=1
         rm -rf "$scratch"
         return $result
     fi
