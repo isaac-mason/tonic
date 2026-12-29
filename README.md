@@ -30,6 +30,12 @@ Without `-target`, tonic builds for the host. A version, as in `x86_64-linux-gnu
 system the program runs on; without one it is glibc 2.31 or macOS 15.0. Linux CPUs whose `time_t` was 32 bits, and
 `powerpc64le`, start at a later glibc. A C++ program needs glibc 2.16 or newer.
 
+`aarch64-linux-android` and `x86_64-linux-android` are for Android 10, which is API level 29, and later; `aarch64-linux-android.33`
+starts at level 33. No NDK is needed. C++ programs hold their own copy of libc++.
+
+`aarch64-ios` is for iPhones and iPads from iOS 17.4, `aarch64-ios.18.0` from 18.0, and `aarch64-ios-simulator` is for the simulator
+on arm64 Macs. C and C++ need no SDK. A program that uses Apple's frameworks needs `-isysroot` with the folder of an iPhone SDK.
+
 `-mcpu` and `-march` choose the CPU of your own code. The C and C++ libraries are always built for the oldest CPU of the
 target, so an older one than that, as in `-target x86-linux-musl -march=i486`, does not work.
 
@@ -42,7 +48,7 @@ libc++. `-shared-libstdc++`, given to every link, makes them use one copy that s
     cp "$(tonic c++ -print-file-name=libc++_shared.so)" .
     cp "$(tonic c++ -print-file-name=libunwind.so.1)" .    # musl and the BSDs only
 
-For Windows the two files are `libc++.dll` and `libunwind.dll`, for macOS the one is `libc++_shared.dylib`. This does not work
+For Windows the two files are `libc++.dll` and `libunwind.dll`, for macOS and iPhones the one is `libc++_shared.dylib`. This does not work
 with `-static` or `-fsanitize=thread`. A C program that is linked to such a library takes the same unwinder with
 `-shared-libgcc`.
 
@@ -51,6 +57,9 @@ with `-static` or `-fsanitize=thread`. A C program that is linked to such a libr
     cmake -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=<tonic>/cmake/tonic.cmake -DTONIC_TARGET=<target>
 
 `<tonic>` is the unpacked folder. `TONIC_TARGET` defaults to the host.
+
+For Android, `ANDROID_PLATFORM=android-33` also chooses the level, and `ANDROID_STL=c++_shared` the shared libc++. For iPhones,
+`CMAKE_OSX_SYSROOT` must name an SDK: a folder, or `iphoneos` or `iphonesimulator` where Xcode is installed.
 
 Set `PKG_CONFIG_LIBDIR` to the target's `pkgconfig` folder for anything that calls `pkg-config` outside CMake's configure step,
 or it offers this machine's libraries.
