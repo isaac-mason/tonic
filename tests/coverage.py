@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 HOSTS = [f"{arch}-{system}" for system in ("linux", "macos", "windows") for arch in ("x86_64", "aarch64")]
-SYSTEMS = ("linux-musl", "linux-gnu", "linux-gnu.old", "macos", "macos.11.0", "windows-gnu")
+SYSTEMS = ("linux-android", "linux-musl", "linux-gnu", "linux-gnu.old", "macos", "macos.11.0", "windows-gnu")
 TARGETS = [f"{arch}-{system}" for system in SYSTEMS for arch in ("x86_64", "aarch64")] + ["wasm32-freestanding", "wasm64-freestanding"]
 OLDEST = {"x86_64-linux-gnu.2.28": "x86_64-linux-gnu.old", "aarch64-linux-gnu.2.38": "aarch64-linux-gnu.old"}
 STATUS = {"passed": "ran", "built": "built", "compiled": "built", "refused": "refused", "rejected": "refused", "not": "skipped"}
@@ -31,7 +31,7 @@ def expand(names):
 
 
 def runs(host, target):
-    return target.startswith("wasm") or target.startswith(host)
+    return target.startswith("wasm") or (not target.endswith("-linux-android") and target.startswith(host))
 
 
 def read(directory, results, pattern):
@@ -75,11 +75,13 @@ def main():
                     problems.append(f"{where}, and tests/features.txt does not say so")
                 elif status in ("ran", "built") and target in refused:
                     problems.append(f"{where}, and tests/features.txt says it is refused")
+                elif target in required and target.endswith("-linux-android") and status not in ("ran", "built"):
+                    problems.append(f"{where}, and every host must build it")
                 elif target in required and runs(host, target) and status != "ran" and without != host.split("-")[1]:
                     problems.append(f"{where}, and its own host must run it")
 
     print("# What has run\n")
-    print("Each cell is the target's own host. `ran`: built and run there. `built`: built, and nothing ran it.")
+    print("Android cells cover all selected hosts. Other cells show the target's own host. `ran`: built and run there. `built`: built, and nothing ran it.")
     print("`refused`: tonic says it is not supported. `not tested`: no test said anything.")
     print("`documented limit`: README.md says tonic does not support it reliably.\n")
     wanted = os.environ.get("ONLY_HOSTS", "").split() or HOSTS
@@ -95,7 +97,8 @@ def main():
     for name, *_ in rows:
         line = []
         for target in TARGETS:
-            natives = [cells.get((host, target, name), EMPTY) for host in HOSTS if runs(host, target)]
+            hosts = wanted if target.endswith("-linux-android") else [host for host in HOSTS if runs(host, target)]
+            natives = [cells.get((host, target, name), EMPTY) for host in hosts]
             line.append(min(natives, key=order.index))
         print(f"| {name} | " + " | ".join(line) + " |")
     print("\n## Each host\n\n| Host | " + " | ".join(reversed(order)) + " |\n|---|" + "---:|" * len(order))

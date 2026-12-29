@@ -1,10 +1,10 @@
-# feature | results | line | targets that must run it on their own host | targets that refuse it | hosts without it
+# feature | results | line | targets that must run it on their own host or build it on every host for Android | targets that refuse it | hosts without it
 
-C program | program-runs.txt | * hello | linux-musl linux-gnu linux-gnu.old macos macos.11.0 windows-gnu wasm |
-C program with debug info | program-runs.txt | * hello-debug | linux-musl linux-gnu linux-gnu.old macos macos.11.0 windows-gnu |
-C program with threads | program-runs.txt | * threads | linux-musl linux-gnu linux-gnu.old macos macos.11.0 windows-gnu wasm |
-C program, PIE | program-runs.txt | * pie | linux-musl linux-gnu |
-C program using a shared library | program-runs.txt | * use-library | linux-musl linux-gnu macos windows-gnu |
+C program | program-runs.txt | * hello | linux-android linux-musl linux-gnu linux-gnu.old macos macos.11.0 windows-gnu wasm |
+C program with debug info | program-runs.txt | * hello-debug | linux-android linux-musl linux-gnu linux-gnu.old macos macos.11.0 windows-gnu |
+C program with threads | program-runs.txt | * threads | linux-android linux-musl linux-gnu linux-gnu.old macos macos.11.0 windows-gnu wasm |
+C program, PIE | program-runs.txt | * pie | linux-android linux-musl linux-gnu |
+C program using a shared library | program-runs.txt | * use-library | linux-android linux-musl linux-gnu macos windows-gnu |
 C++ program with exceptions | program-runs.txt | * cxx | linux-musl linux-gnu linux-gnu.old macos macos.11.0 windows-gnu |
 C++ shared library | cxx.txt | * shared | linux-musl linux-gnu linux-gnu.old macos windows-gnu |
 C++ program, PIE | cxx.txt | * pie | linux-musl linux-gnu linux-gnu.old |

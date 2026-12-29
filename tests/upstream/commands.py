@@ -18,6 +18,8 @@ ROOT = HERE.parents[1]
 EXE = ".exe" if os.name == "nt" else ""
 
 TRIPLES = {
+    "aarch64-linux-android": "aarch64-unknown-linux-android29",
+    "x86_64-linux-android": "x86_64-unknown-linux-android29",
     "x86_64-macos": "x86_64-apple-macos",
     "aarch64-macos": "arm64-apple-macos",
     "aarch64-macos.13": "arm64-apple-macos13",

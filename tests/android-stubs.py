@@ -15,7 +15,10 @@ def exports(file):
 
 def check(tonic, reference):
     for target in ("aarch64-linux-android", "x86_64-linux-android"):
-        for level in range(29, 38):
+        levels = sorted(int(p.name) for p in (reference / target).iterdir())
+        if levels != list(range(29, 38)):
+            raise SystemExit(f"{target}: expected Android API levels 29–37, found {levels}")
+        for level in levels:
             name = f"{target}.{level}"
             expected = reference / target / str(level)
             path = subprocess.check_output([tonic, "cc", "-target", name, "-print-file-name=libc.so"], text=True).strip()

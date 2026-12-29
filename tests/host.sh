@@ -58,6 +58,7 @@ target_os() {
     case $1 in
     *-macos*) echo macos ;;
     *-windows*) echo windows ;;
+    *-linux-android*) echo android ;;
     *-linux-*) echo linux ;;
     *) echo none ;;
     esac

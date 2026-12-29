@@ -269,10 +269,38 @@ done
 for name in aarch64-macos.0 aarch64-macos.0.0; do
     refuses "-target $name" 'is not a macos version range' cc -target "$name" -c empty.c -o empty.o
 done
-for name in x86_64-pc-windows-msvc aarch64-linux-android arm64-apple-ios17.0 arm64-apple-ios17.0-macabi arm64e-apple-darwin \
+for name in x86_64-pc-windows-msvc aarch64-android arm64-apple-ios17.0 arm64-apple-ios17.0-macabi arm64e-apple-darwin \
     x86_64h-apple-darwin i686-w64-mingw32 x86_64-unknown-dragonfly wasm32-wasi \
     wasm32-freestandin wasm64-linx wasm32-foo-bar; do
     refuses "-target $name" "'$name'" cc -target "$name" -c empty.c -o empty.o
+done
+
+android_refuses() {
+    refuses "$@"
+    [ "$(wc -l < log)" -eq 1 ] || fail "$1: expected a one-line refusal"
+}
+
+for arch in aarch64 x86_64; do
+    target=$arch-linux-android
+    for name in "$target" "$target.29" "${target}29" "$arch-unknown-linux-android29"; do
+        runs "-target $name" cc -target "$name" -c empty.c -o empty.o
+        runs "-target $name triple" cc -target "$name" -print-target-triple
+        grep -q "^$arch-unknown-linux-android29" out || fail "$name: $(cat out)"
+    done
+    for name in "$target.28" "$target.38" "$target.29.0" "$target." "$arch-unknown-linux-android28"; do
+        android_refuses "$name" 'Android API level' cc -target "$name" -c empty.c -o empty.o
+    done
+    for mode in -c -r -shared; do
+        for flag in -static -static-pie -no-pie -nopie -Wl,--no-pie -fsanitize=address -fsanitize=thread -fsanitize=undefined \
+            -fsanitize=fuzzer -fsanitize=fuzzer-no-link -fprofile-generate -fprofile-instr-generate -fcoverage-mapping --coverage -pg; do
+            android_refuses "$target $mode $flag" 'not supported' cc -target "$target" "$mode" "$flag" main.c -o refused
+        done
+    done
+    android_refuses "$target C++" 'not yet supported' c++ -target "$target" named_class.cpp -o refused
+    android_refuses "$target shared C++" 'not yet supported' c++ -target "$target" -shared-libstdc++ named_class.cpp -o refused
+done
+for name in arm-linux-androideabi armv7a-linux-androideabi29 i686-linux-android riscv64-linux-android; do
+    android_refuses "$name" 'not yet supported' cc -target "$name" -c empty.c -o empty.o
 done
 
 for name in armv7-unknown-linux-gnueabihf x86_64-unknown-linux-gnux32 x86_64-unknown-freebsd; do

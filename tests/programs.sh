@@ -18,7 +18,7 @@ wanted() {
     esac
 }
 
-for target in x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linux-gnu x86_64-linux-gnu.2.28 aarch64-linux-gnu.2.38 x86_64-macos aarch64-macos x86_64-macos.11.0 aarch64-macos.11.0 x86_64-windows-gnu aarch64-windows-gnu; do
+for target in x86_64-linux-android aarch64-linux-android x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linux-gnu x86_64-linux-gnu.2.28 aarch64-linux-gnu.2.38 x86_64-macos aarch64-macos x86_64-macos.11.0 aarch64-macos.11.0 x86_64-windows-gnu aarch64-windows-gnu; do
     wanted "$target" || continue
     extension=
     case $target in
@@ -28,13 +28,15 @@ for target in x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linu
         "$tonic" cc -target "$target" -O2 "$programs/$program.c" -o "$program-$target$extension"
         printf '%s %s %s\n' "$target" "$program" "$(digest "$program-$target$extension")"
     done
-    "$tonic" c++ -target "$target" -O2 "$programs/cxx.cpp" -o "cxx-$target$extension"
-    printf '%s cxx %s\n' "$target" "$(digest "cxx-$target$extension")"
+    if [ "$(target_os "$target")" != android ]; then
+        "$tonic" c++ -target "$target" -O2 "$programs/cxx.cpp" -o "cxx-$target$extension"
+        printf '%s cxx %s\n' "$target" "$(digest "cxx-$target$extension")"
+    fi
     (cd "$programs" && "$tonic" cc -target "$target" -O2 -g hello.c -o "$output/hello-debug-$target$extension")
     printf '%s debug %s\n' "$target" "$(digest "hello-debug-$target$extension")"
 done
 
-for target in x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linux-gnu; do
+for target in x86_64-linux-android aarch64-linux-android x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linux-gnu; do
     wanted "$target" || continue
     "$tonic" cc -target "$target" -O2 -fPIC -shared "$programs/library.c" -o "library-$target.so"
     dynamic=

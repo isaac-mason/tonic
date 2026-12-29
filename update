@@ -862,6 +862,7 @@ component_android() {
         differences "$root" "$scratch" bionic
         tonic=${TONIC_EXECUTABLE:-$build/stage1/out/tonic}
         python3 -B "$root/tests/android-stubs.py" "$tonic" "$scratch/reference"
+        python3 -B "$root/tests/android.py" "$tonic"
         actual=$(files_digest . ./bionic "$commit")
         [ "$actual" = "$android_files_sha256" ] || fail "Android's files are $actual, pinned $android_files_sha256"
     else
