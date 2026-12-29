@@ -14,7 +14,7 @@
 namespace {
 
 bool isCxxTarget(const Target &target) {
-    if (target.os == Os::Macos)
+    if (target.isDarwin)
         return true;
     if (target.os == Os::Windows)
         return target.libc == Libc::Mingw;
@@ -67,8 +67,8 @@ std::vector<std::string> cxxFlags(const Target &target, bool shared) {
 }
 
 std::string recipeTarget(const Target &target) {
-    if (target.os == Os::Macos)
-        return target.name + ".11.0";
+    if (target.isDarwin)
+        return darwinCompileTarget(target);
     if (isBsd(target))
         return bsdCompileTarget(target);
     if (target.libc == Libc::Glibc)
@@ -155,7 +155,7 @@ bool buildCxx(const PieceContext &context, const PieceRequest &request, CacheEnt
             std::string importLibrary = sharedCxxLinkFile(target);
             flags.push_back("-Wl,--out-implib,@work@/" + importLibrary);
             recipe.outputs.push_back(importLibrary);
-        } else if (target.os == Os::Macos) {
+        } else if (target.isDarwin) {
             flags.push_back("-Wl,-install_name,@rpath/" + file);
             recipe.strongSymbols = "@root@/llvm/libcxx/lib/notweak.exp";
         } else {

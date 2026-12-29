@@ -31,8 +31,8 @@ std::string builtinsCompileTarget(const Target &target) {
         return bsdCompileTarget(target);
     if (endsWith(target.name, "-linux-none"))
         return std::string(archName(target.arch)) + "-linux-musl";
-    if (endsWith(target.name, "-macos"))
-        return target.name + ".11.0";
+    if (target.isDarwin)
+        return darwinCompileTarget(target);
     return target.name;
 }
 

@@ -88,6 +88,11 @@ openbsd)
     system_name=OpenBSD
     triple_os=openbsd
     ;;
+ios)
+    system_name=Generic
+    triple_os=ios17.4
+    if [ "$abi" = simulator ]; then triple_os=ios17.4-simulator; fi
+    ;;
 macos)
     system_name=Generic
     triple_os=darwin
@@ -102,6 +107,7 @@ freestanding | none)
     ;;
 esac
 case $os in
+ios) compile_target=$target.17.4 ;;
 macos) compile_target=$target.11.0 ;;
 *) compile_target=$target ;;
 esac

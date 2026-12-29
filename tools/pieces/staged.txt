@@ -239,6 +239,8 @@ pieces/asan-sources.txt
 pieces/asan-static-sources.txt
 pieces/asan-thunk-sources.txt
 pieces/builtins-aarch64-freebsd.txt
+pieces/builtins-aarch64-ios-simulator.txt
+pieces/builtins-aarch64-ios.txt
 pieces/builtins-aarch64-linux-android.txt
 pieces/builtins-aarch64-linux-gnu.txt
 pieces/builtins-aarch64-linux-musl.txt

@@ -85,6 +85,10 @@ inline bool readSourceList(const std::string &path, std::vector<std::string> &na
     return true;
 }
 
+inline std::string darwinCompileTarget(const Target &target) {
+    return target.name + (isIos(target) ? ".17.4" : ".11.0");
+}
+
 inline std::string bsdCompileTarget(const Target &target) {
     std::string name = target.name;
     size_t system = name.find('-');
@@ -111,7 +115,7 @@ inline std::vector<std::string> commonFlags(const Target &target, bool pic, bool
 }
 
 inline void addLineTables(std::vector<std::string> &flags, const Target &target) {
-    if (target.os == Os::Macos)
+    if (target.isDarwin)
         return;
     flags.push_back("-gline-tables-only");
     flags.push_back("-fdebug-compilation-dir=.");
