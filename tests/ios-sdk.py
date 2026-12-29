@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 TONIC = Path(sys.argv[1]).resolve()
-# The names of both stubs were checked against this SDK. Older ones lack some of them.
+# This SDK has every name of both stubs. Older ones may lack those in tests/*-newer-names.txt.
 NAMES_SDK = (26, 5)
 
 
@@ -36,7 +36,7 @@ def symbols(stub):
     return names
 
 
-def check_names(target, sdk, names, missing):
+def undefined_names(target, sdk, names):
     Path("names.s").write_text(".data\n" + "".join(f'.quad "{name}"\n' for name in names) +
                                ".text\n.globl _main\n_main:\n ret\n")
     # Test libSystem alone. The builtins archive defines two of the omitted names.
@@ -45,14 +45,10 @@ def check_names(target, sdk, names, missing):
     if sdk:
         command.extend(["-isysroot", sdk])
     result = subprocess.run(command, capture_output=True, text=True)
-    if not missing:
-        if result.returncode:
-            raise SystemExit(f"{target} {sdk}: {result.stderr[:1000]}")
-        return
     undefined = set(re.findall(r"undefined symbol: (\S+)", result.stderr))
-    if result.returncode != 1 or undefined != set(names):
-        difference = sorted(undefined ^ set(names))[:20]
-        raise SystemExit(f"{target} {sdk}: expected {len(names)} missing names, difference {difference}\n{result.stderr[:500]}")
+    if result.returncode != (1 if undefined else 0):
+        raise SystemExit(f"{target} {sdk}: {result.stderr[:1000]}")
+    return undefined
 
 
 def check_sdk(platform, sdk, other):
@@ -61,13 +57,16 @@ def check_sdk(platform, sdk, other):
     kept = symbols(stub)
     omitted = (ROOT / "tools" / f"{platform}-left-out.txt").read_text().splitlines()
     version = json.loads(Path(sdk, "SDKSettings.json").read_text())["Version"]
-    current = tuple(map(int, version.split("."))) >= NAMES_SDK
-    for root in ("", sdk):
-        if current or not root:
-            check_names(target, root, kept, False)
-        else:
-            print(f"{target}: names not looked up in SDK {version}, which is older than {'.'.join(map(str, NAMES_SDK))}")
-        check_names(target, root, omitted, True)
+    newer = set((ROOT / "tests" / f"{platform}-newer-names.txt").read_text().splitlines())
+    if tuple(map(int, version.split("."))) >= NAMES_SDK:
+        newer = set()
+    for root, allowed in (("", set()), (sdk, newer)):
+        wrong = undefined_names(target, root, kept) - allowed
+        if wrong:
+            raise SystemExit(f"{target} {root}: the stub has names that the SDK lacks: {sorted(wrong)[:20]}")
+        difference = undefined_names(target, root, omitted) ^ set(omitted)
+        if difference:
+            raise SystemExit(f"{target} {root}: expected {len(omitted)} missing names, difference {sorted(difference)[:20]}")
     Path("framework.c").write_text("#include <CoreFoundation/CoreFoundation.h>\n"
                                    "int main(void) { return CFAbsoluteTimeGetCurrent() == 0; }\n")
     Path("framework.cpp").write_text("#include <string>\n#include \"framework.c\"\n"
@@ -81,7 +80,7 @@ def check_sdk(platform, sdk, other):
             result = subprocess.run([*command, flag + wrong], capture_output=True, text=True)
             if result.returncode != 1 or len(result.stderr.splitlines()) != 1 or "SDK" not in result.stderr:
                 raise SystemExit(f"{target} accepted {wrong} or gave the wrong diagnostic: {result.stderr}")
-    print(f"{target} {sdk}: {len(kept)} symbols linked, {len(omitted)} refused, framework linked")
+    print(f"{target} {sdk}: {len(kept)} symbols looked up, {len(newer)} may be missing, {len(omitted)} refused, framework linked")
 
 
 if __name__ == "__main__":
