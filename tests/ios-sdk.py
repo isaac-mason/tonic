@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import json
 import os
 import re
 import subprocess
@@ -8,6 +9,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 TONIC = Path(sys.argv[1]).resolve()
+# The names of both stubs were checked against this SDK. Older ones lack some of them.
+NAMES_SDK = (26, 5)
 
 
 def sdk_path(name):
@@ -57,8 +60,13 @@ def check_sdk(platform, sdk, other):
     stub = ROOT / "lib/libc/darwin" / f"libSystem.{platform}.tbd"
     kept = symbols(stub)
     omitted = (ROOT / "tools" / f"{platform}-left-out.txt").read_text().splitlines()
+    version = json.loads(Path(sdk, "SDKSettings.json").read_text())["Version"]
+    current = tuple(map(int, version.split("."))) >= NAMES_SDK
     for root in ("", sdk):
-        check_names(target, root, kept, False)
+        if current or not root:
+            check_names(target, root, kept, False)
+        else:
+            print(f"{target}: names not looked up in SDK {version}, which is older than {'.'.join(map(str, NAMES_SDK))}")
         check_names(target, root, omitted, True)
     Path("framework.c").write_text("#include <CoreFoundation/CoreFoundation.h>\n"
                                    "int main(void) { return CFAbsoluteTimeGetCurrent() == 0; }\n")
