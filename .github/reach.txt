@@ -12,6 +12,7 @@ src/compile_database.* | frontend
 src/scan_deps_main.cpp | frontend cmake-ar build-systems
 
 # Tests used indirectly or specific to the Intel Mac.
+tests/upstream/sources.txt | cache-programs upstream-driver
 tests/upstream/tools/* | cache-programs upstream-driver
 tests/upstream/driver/* | upstream-driver
 tests/rc/* | rc

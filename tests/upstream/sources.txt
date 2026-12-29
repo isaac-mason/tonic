@@ -1,0 +1,14 @@
+cmake
+third-party
+llvm/cmake
+llvm/include
+llvm/lib
+llvm/projects
+llvm/resources
+llvm/runtimes
+llvm/tools
+llvm/utils
+clang/include
+clang/test/Driver
+clang/test/Inputs
+clang/test/Modules/Inputs/codegen-flags
