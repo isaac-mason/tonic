@@ -1,6 +1,7 @@
 cmake
 third-party
 llvm/cmake
+llvm/docs
 llvm/include
 llvm/lib
 llvm/projects
@@ -12,3 +13,7 @@ clang/include
 clang/test/Driver
 clang/test/Inputs
 clang/test/Modules/Inputs/codegen-flags
+libc/hdr
+libc/include
+libc/shared
+libc/src/__support
