@@ -254,6 +254,7 @@ int copyIdentities(llvm::StringRef image, llvm::StringRef dwarf) {
 }
 
 Target linkTarget(const Target &target, const Command &job) {
+    if (isIos(target)) return target;
     Target result = target;
     llvm::ArrayRef<const char *> arguments = job.getArguments();
     for (size_t i = 0; i + 1 < arguments.size(); i++) {

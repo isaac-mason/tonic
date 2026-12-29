@@ -537,9 +537,9 @@ static std::string targetChosenByVersion(const Arg &argument, const Target &targ
 }
 
 bool checkTargetOptions(const CommandLine &line, const Target &target, std::string &error) {
-    if (target.libc == Libc::Bionic) {
+    if (target.libc == Libc::Bionic || isIos(target)) {
         for (const Arg *argument : line.parsed) {
-            if (matches(*argument, {options::OPT_Wl_COMMA, options::OPT_Xlinker})) {
+            if (target.libc == Libc::Bionic && matches(*argument, {options::OPT_Wl_COMMA, options::OPT_Xlinker})) {
                 for (llvm::StringRef word : argument->getValues()) {
                     if (isLinkerFlag(word, {"-static", "--static", "-static-pie", "-no-pie", "--no-pie", "-nopie"})) {
                         error = "'" + word.str() + "' is not supported for " + target.name;
@@ -547,8 +547,8 @@ bool checkTargetOptions(const CommandLine &line, const Target &target, std::stri
                     }
                 }
             }
-            if (matches(*argument, {options::OPT_static, options::OPT_static_pie, options::OPT_no_pie, options::OPT_nopie,
-                                    options::OPT_pg, options::OPT_coverage, options::OPT_fcreate_profile,
+            if ((target.libc == Libc::Bionic && matches(*argument, {options::OPT_static, options::OPT_static_pie, options::OPT_no_pie, options::OPT_nopie})) ||
+                matches(*argument, {options::OPT_pg, options::OPT_coverage, options::OPT_fcreate_profile,
                                     options::OPT_fprofile_generate_cold_function_coverage, options::OPT_fprofile_generate_cold_function_coverage_EQ})) {
                 error = "'" + argument->getAsString(line.parsed) + "' is not supported for " + target.name;
                 return false;
@@ -572,7 +572,7 @@ bool checkTargetOptions(const CommandLine &line, const Target &target, std::stri
         std::string option = argument.getAsString(line.parsed);
         Target chosen;
         std::string unsupported;
-        if (parseTarget(name, chosen, unsupported)) {
+        if (parseTarget(name, chosen, unsupported) && !(target.os == Os::Macos && isIos(chosen))) {
             error = "'" + option + "' chooses another target than '" + target.name + "'; use -target " + name;
         } else {
             error = "unsupported target '" + name + "' chosen by '" + option + "'";
@@ -648,7 +648,7 @@ std::string namedSdk(const CommandLine &line, const Target &target, SdkUse use) 
 }
 
 void applyMacosMinimum(const CommandLine &line, Target &target, bool usesHost) {
-    if (!target.isDarwin || target.hasOsVersion) {
+    if (target.os != Os::Macos || target.hasOsVersion) {
         return;
     }
     bool option = line.parsed.hasArg(options::OPT_mmacos_version_min_EQ, options::OPT_mtargetos_EQ);

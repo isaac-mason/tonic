@@ -504,6 +504,10 @@ bool isBigEndian(Arch arch) {
     return false;
 }
 
+bool isIos(const Target &target) {
+    return target.os == Os::Ios || target.os == Os::IosSimulator;
+}
+
 bool isBsd(const Target &target) {
     return target.os == Os::Freebsd || target.os == Os::Netbsd || target.os == Os::Openbsd;
 }
@@ -761,7 +765,50 @@ static bool parseTonicTarget(const std::string &name, Target &target, std::strin
     return false;
 }
 
+static bool parseIosTarget(const std::string &name, llvm::StringRef arch, llvm::StringRef system, Target &target, std::string &error) {
+    error = "unsupported target '" + name + "'";
+    bool triple = system.consume_front("apple-");
+    system.consume_front("ios");
+    bool simulator = triple ? system.consume_back("-simulator") : system.consume_front("-simulator");
+    if (!triple && !system.empty() && !system.consume_front("."))
+        return false;
+    Arch parsed;
+    if (!parseArch(arch.str(), parsed))
+        return false;
+    Os os = simulator ? Os::IosSimulator : Os::Ios;
+    const LibcTarget *row = findLibcTarget(parsed, os, Abi::None);
+    if (!row) {
+        if (parsed == Arch::X86_64 || parsed == Arch::X86)
+            error += ": the Intel iOS simulator is not yet supported";
+        return false;
+    }
+    Version minimum = row->oldestOs;
+    if (name.back() == '.' || (!system.empty() && !parseSemanticVersion(system.str(), minimum)) ||
+        minimum.major >= 1000 || minimum.minor >= 100 || minimum.patch >= 100)
+        return false;
+    if (minimum.major < row->oldestOs.major || (minimum.major == row->oldestOs.major && minimum.minor < row->oldestOs.minor)) {
+        error += ": iOS 17.4 or newer is required because libc++ uses private __ulock functions on earlier versions";
+        return false;
+    }
+    error.clear();
+    target = {};
+    target.arch = parsed;
+    target.os = os;
+    target.osVersion = minimum;
+    target.hasOsVersion = !system.empty();
+    target.libc = Libc::Darwin;
+    target.flavor = LinkerFlavor::MachO;
+    target.isDarwin = true;
+    target.name = simulator ? "aarch64-ios-simulator" : "aarch64-ios";
+    target.clangTriple = "arm64-apple-ios" + std::to_string(minimum.major) + "." + std::to_string(minimum.minor) + "." +
+                         std::to_string(minimum.patch) + (simulator ? "-simulator" : "");
+    return true;
+}
+
 bool parseTarget(const std::string &name, Target &target, std::string &error) {
+    auto [arch, system] = llvm::StringRef(name).split('-');
+    if (system.starts_with("ios") || system.starts_with("apple-ios"))
+        return parseIosTarget(name, arch, system, target, error);
     target.usesDarwinVersion = false;
     if (parseTonicTarget(name, target, error)) {
         return true;

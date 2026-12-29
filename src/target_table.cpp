@@ -2,6 +2,8 @@
 
 const LibcTarget libcTargets[] = {
     {Arch::Aarch64, Os::Freebsd, Abi::None, {11, 0, 0}, {}},
+    {Arch::Aarch64, Os::Ios, Abi::None, {17, 4, 0}, {}},
+    {Arch::Aarch64, Os::IosSimulator, Abi::None, {17, 4, 0}, {}},
     {Arch::Aarch64, Os::Linux, Abi::Android, {29, 0, 0}, {}},
     {Arch::Aarch64, Os::Linux, Abi::Gnu, {3, 7, 0}, {2, 17, 0}},
     {Arch::Aarch64, Os::Linux, Abi::Musl, {3, 7, 0}, {}},

@@ -11,7 +11,7 @@ enum class Arch {
     Powerpc, Powerpc64, Powerpc64le, Riscv32, Riscv64, S390x, Sparc, Sparc64,
 };
 enum class ArchFamily { X86, Aarch64, Arm, Wasm, Hexagon, Loongarch, Mips, Powerpc, Riscv, S390x, Sparc };
-enum class Os { Linux, Macos, Windows, Freestanding, Freebsd, Netbsd, Openbsd };
+enum class Os { Linux, Macos, Ios, IosSimulator, Windows, Freestanding, Freebsd, Netbsd, Openbsd };
 enum class Abi { None, Gnu, Gnusf, Gnun32, Gnun32sf, Gnux32, Musl, Muslsf, Muslf32, Musln32, Musln32sf, Muslx32, Sf, N32sf, Android };
 enum class FloatAbi { Hard64, Hard32, Soft };
 enum class Libc { None, Musl, Glibc, Mingw, Darwin, Freebsd, Netbsd, Openbsd, Bionic };
@@ -50,6 +50,7 @@ const char *abiName(Abi abi);
 ArchFamily archFamily(Arch arch);
 FloatAbi floatAbi(Abi abi);
 bool isBigEndian(Arch arch);
+bool isIos(const Target &target);
 bool isBsd(const Target &target);
 unsigned pointerBits(const Target &target);
 std::string hostTargetName(bool glibcVersion);
