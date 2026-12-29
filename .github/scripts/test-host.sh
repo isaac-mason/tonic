@@ -264,6 +264,7 @@ phase_frontend() {
     check_together tests/libcxx-config.sh "$tonic"
     check_together tests/glibc-symbols.sh "$tonic"
     check_together "$(command -v python3 || command -v python)" -B tests/macos-images.py "$tonic"
+    check_together "$(command -v python3 || command -v python)" -B tests/android.py "$tonic"
     run_together
 }
 

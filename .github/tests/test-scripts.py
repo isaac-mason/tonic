@@ -11,6 +11,7 @@ STARTS = (".github/workflows/", ".github/actions/", ".github/scripts/")
 NAME = re.compile(r"[\w.${}()\[\]/\"'-]*[\w-]\.(?:sh|py)\b")
 IMPORT = re.compile(r"^\s*(?:from|import) (\w+)", re.M)
 EXEMPT = {
+    "tests/android-stubs.py": "./update --check android runs it, and host.yml runs ./update --check",
     "tests/bar/classify.py": "explains a changed object by hand, and needs the tonic from before the change",
     "tests/rc/oracle.sh": "compares rc with a resinator that someone built by hand",
     "tests/targets/vm.py": "tests/targets.py imports it",
