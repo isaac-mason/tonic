@@ -1,7 +1,7 @@
 diff --git a/cmake/tonic.cmake b/cmake/tonic.cmake
 --- a/cmake/tonic.cmake
 +++ b/cmake/tonic.cmake
-@@ -107,29 +107,2 @@ endforeach()
+@@ -165,28 +165,5 @@
  if(tonic_system STREQUAL "Darwin")
 -    if(tonic_cross AND NOT DEFINED CMAKE_SYSTEM_VERSION)
 -        set(tonic_macos 15)
@@ -26,8 +26,8 @@ diff --git a/cmake/tonic.cmake b/cmake/tonic.cmake
 -    if(tonic_cross)
 -        list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES CMAKE_SYSTEM_VERSION)
 -    endif()
--    if(NOT CMAKE_HOST_APPLE AND CMAKE_VERSION VERSION_LESS 4.1 AND NOT DEFINED CMAKE_USER_MAKE_RULES_OVERRIDE)
--        set(CMAKE_USER_MAKE_RULES_OVERRIDE "${CMAKE_BINARY_DIR}/CMakeFiles/tonic-darwin.cmake")
+     if((CMAKE_HOST_WIN32 OR (NOT CMAKE_HOST_APPLE AND CMAKE_VERSION VERSION_LESS 4.1)) AND NOT DEFINED CMAKE_USER_MAKE_RULES_OVERRIDE)
+         set(CMAKE_USER_MAKE_RULES_OVERRIDE "${CMAKE_BINARY_DIR}/CMakeFiles/tonic-darwin.cmake")
 -        file(WRITE "${CMAKE_USER_MAKE_RULES_OVERRIDE}" "set(CMAKE_SHARED_LIBRARY_RUNTIME_C_FLAG \"-Wl,-rpath,\")\n")
--    endif()
- endif()
++        file(WRITE "${CMAKE_USER_MAKE_RULES_OVERRIDE}" "")
+         if(CMAKE_HOST_WIN32)

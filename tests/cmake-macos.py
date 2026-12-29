@@ -84,6 +84,9 @@ def example(target):
             if run(client).strip() != "too many digits: 3":
                 return "the moved client gave the wrong count"
         return ""
+    for client in (build / "count_SHARED", build / "out/bin/count_SHARED"):
+        if b"@rpath/libtally_SHARED.dylib\0" not in client.read_bytes():
+            return f"{client} does not use the library's @rpath install name"
     library = build / "out/lib/libtally_SHARED.dylib"
     data = library.read_bytes()
     if os.fsencode(build) in data:
