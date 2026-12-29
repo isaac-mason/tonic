@@ -30,4 +30,4 @@ diff --git a/cmake/tonic.cmake b/cmake/tonic.cmake
 -        set(CMAKE_USER_MAKE_RULES_OVERRIDE "${CMAKE_BINARY_DIR}/CMakeFiles/tonic-darwin.cmake")
 -        file(WRITE "${CMAKE_USER_MAKE_RULES_OVERRIDE}" "set(CMAKE_SHARED_LIBRARY_RUNTIME_C_FLAG \"-Wl,-rpath,\")\n")
 -    endif()
-     unset(ENV{SDKROOT})
+ endif()

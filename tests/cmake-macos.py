@@ -24,12 +24,14 @@ def run(*command, **variables):
     return result.stdout
 
 
-def stamp(path):
+def stamp(path, platform_id=None):
     data = path.read_bytes()
     offset = 32
     for _ in range(struct.unpack_from("<I", data, 16)[0]):
         command, size = struct.unpack_from("<2I", data, offset)
         if command == 0x32:
+            if platform_id is not None and struct.unpack_from("<I", data, offset + 8)[0] != platform_id:
+                return "wrong platform"
             return " ".join(f"{name} {version >> 16}.{version >> 8 & 255}"
                             for name, version in zip(("minimum", "sdk"), struct.unpack_from("<2I", data, offset + 12)))
         offset += size
@@ -160,6 +162,77 @@ def darwin(target, expected, *options):
     return ""
 
 
+def ios(target, sdk, minimum, *options):
+    build = work / target
+    source = work / "ios"
+    command = ["cmake", "-G", "Ninja", "-S", source, "-B", build, f"-DCMAKE_TOOLCHAIN_FILE={root.as_posix()}/cmake/tonic.cmake",
+               f"-DTONIC_EXECUTABLE={tonic}", f"-DTONIC_TARGET={target}", f"-DEXPECT_SDK={sdk}", f"-DEXPECT_MINIMUM={minimum}", *options]
+    run(*command)
+    run("cmake", "-S", source, "-B", build)
+    run("cmake", "--build", build)
+    platform_id = 7 if sdk == "iPhoneSimulator" else 2
+    for path in (build / "phone.app/phone", build / "libshared.dylib"):
+        found = stamp(path, platform_id)
+        if not found.startswith(f"minimum {minimum} "):
+            return f"{path.name} is stamped {found}"
+    return ""
+
+
+def ios_refuses(option, expected):
+    try:
+        run("cmake", "-G", "Ninja", "-S", work / "ios", "-B", work / expected, f"-DCMAKE_TOOLCHAIN_FILE={root.as_posix()}/cmake/tonic.cmake",
+            f"-DTONIC_EXECUTABLE={tonic}", "-DTONIC_TARGET=aarch64-ios.18.1", option)
+    except RuntimeError as error:
+        if f"tonic: {expected}" in str(error):
+            return ""
+        raise
+    return f"accepted {option}"
+
+
+def check_ios():
+    (work / "ios").mkdir()
+    (work / "ios/CMakeLists.txt").write_text("""cmake_minimum_required(VERSION 3.24)
+project(phone C CXX)
+if(NOT IOS OR NOT APPLE OR NOT UNIX OR NOT CMAKE_CROSSCOMPILING OR NOT CMAKE_SYSTEM_NAME STREQUAL "iOS"
+   OR NOT CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64" OR NOT CMAKE_OSX_DEPLOYMENT_TARGET VERSION_EQUAL EXPECT_MINIMUM)
+    message(FATAL_ERROR "wrong iOS platform")
+endif()
+include(CheckFunctionExists)
+check_function_exists(puts HAVE_PUTS)
+check_function_exists(tonic_missing_function MISSING)
+if(NOT HAVE_PUTS OR MISSING)
+    message(FATAL_ERROR "iOS try_compile does not link")
+endif()
+find_library(CORE CoreFoundation REQUIRED)
+if(NOT CORE MATCHES "/${EXPECT_SDK}[^/]*[.]sdk/")
+    message(FATAL_ERROR "wrong framework: ${CORE}")
+endif()
+add_library(answer STATIC answer.c)
+add_library(shared SHARED shared.cpp)
+target_link_libraries(shared PRIVATE answer ${CORE})
+add_executable(phone phone.c)
+target_link_libraries(phone PRIVATE shared)
+""")
+    (work / "ios/answer.c").write_text("int answer(void) { return 42; }\n")
+    (work / "ios/shared.cpp").write_text("""#include <CoreFoundation/CoreFoundation.h>
+#include <string>
+extern "C" int answer();
+extern "C" int count() { return std::to_string(answer()).size() + CFStringGetLength(CFSTR("abc")); }
+""")
+    (work / "ios/phone.c").write_text("int count(void);\nint main(void) { return count() != 5; }\n")
+    for option, message in (("-DCMAKE_OSX_DEPLOYMENT_TARGET=18.0", "CMAKE_OSX_DEPLOYMENT_TARGET"),
+                            ("-DCMAKE_OSX_ARCHITECTURES=x86_64", "CMAKE_OSX_ARCHITECTURES"),
+                            ("-DCMAKE_OSX_SYSROOT=/missing", "name an iPhoneOS SDK")):
+        check(f"iOS refuses {option}", lambda: ios_refuses(option, message))
+    for target, sdk in (("aarch64-ios", "iPhoneOS"), ("aarch64-ios-simulator", "iPhoneSimulator")):
+        if subprocess.run(["xcrun", "--sdk", sdk.lower(), "--show-sdk-path"], capture_output=True).returncode:
+            print(f"{target} not checked: no {sdk} SDK")
+            continue
+        check(target, lambda: ios(target, sdk, "17.4"))
+        check(f"{target}.18.1", lambda: ios(target + ".18.1", sdk, "18.1", f"-DCMAKE_OSX_SYSROOT={sdk.lower()}",
+                                           "-DCMAKE_OSX_ARCHITECTURES=arm64"))
+
+
 def project(target, generator, way):
     build = work / f"{target}-{way}-{generator.replace(' ', '-')}"
     if way == "toolchain":
@@ -209,6 +282,7 @@ try:
         check("x86_64-apple-macosx10.15 toolchain", lambda: darwin("x86_64-apple-macosx10.15", "19"))
         check("arm64-apple-darwin23 toolchain", lambda: darwin("arm64-apple-darwin23", "23"))
     if sys.platform == "darwin":
+        check_ios()
         check("moved macOS example", lambda: example("host"))
         check(f"{cross} deployment target", lambda: darwin(cross, "22", "-DCMAKE_OSX_DEPLOYMENT_TARGET=13.0"))
         target = ("aarch64" if platform.machine() == "arm64" else "x86_64") + "-macos"

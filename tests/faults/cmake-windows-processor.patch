@@ -3,7 +3,7 @@ diff --git a/cmake/tonic.cmake b/cmake/tonic.cmake
 +++ b/cmake/tonic.cmake
 @@ -50,10 +50,6 @@
  endif()
- if(tonic_arch STREQUAL "aarch64" AND tonic_system STREQUAL "Darwin")
+ if(tonic_arch STREQUAL "aarch64" AND tonic_system MATCHES "^(Darwin|iOS)$")
      set(tonic_processor arm64)
 -elseif(tonic_arch STREQUAL "aarch64" AND tonic_system STREQUAL "Windows")
 -    set(tonic_processor ARM64)
