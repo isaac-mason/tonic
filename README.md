@@ -58,8 +58,8 @@ with `-static` or `-fsanitize=thread`. A C program that is linked to such a libr
 
 `<tonic>` is the unpacked folder. `TONIC_TARGET` defaults to the host.
 
-For Android, `ANDROID_PLATFORM=android-33` also chooses the level, and `ANDROID_STL=c++_shared` the shared libc++. For iPhones,
-`CMAKE_OSX_SYSROOT` must name an SDK: a folder, or `iphoneos` or `iphonesimulator` where Xcode is installed.
+For Android, `ANDROID_PLATFORM=android-33` also chooses the level, and `ANDROID_STL=c++_shared` the shared libc++. iPhone targets
+use the SDK of the installed Xcode, or the one whose folder `CMAKE_OSX_SYSROOT` names.
 
 Set `PKG_CONFIG_LIBDIR` to the target's `pkgconfig` folder for anything that calls `pkg-config` outside CMake's configure step,
 or it offers this machine's libraries.
