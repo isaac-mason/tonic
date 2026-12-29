@@ -538,15 +538,23 @@ def test_races():
         after_count = os.path.join(temp, "after-count")
         after_root = os.path.join(temp, "after-cache")
         output_dir = os.path.join(after_root, "o", key_digest)
+        many_outputs = 5000 if WINDOWS else 30000
         after_write_args = [
             "get", "--root", after_root,
             "--bytes", "kill-after",
             "--count", after_count,
-            "--many-outputs", "5000" if WINDOWS else "30000",
+            "--many-outputs", str(many_outputs),
             "--output-name-length", "100" if WINDOWS else "220",
         ]
+        last_output = b"f%05d" % (many_outputs - 1)
+
+        # A busy machine can kill the writer so late that its manifest is already whole.
+        def manifest_is_whole():
+            manifests = os.path.join(after_root, "h")
+            return any(last_output in open(os.path.join(manifests, name), "rb").read() for name in os.listdir(manifests))
+
         killed_after = False
-        for attempt in range(3):
+        for attempt in range(5):
             shutil.rmtree(after_root, ignore_errors=True)
             if os.path.exists(after_count):
                 os.remove(after_count)
@@ -556,6 +564,8 @@ def test_races():
             if writer.poll() is None:
                 writer.kill()
                 writer.wait(timeout=10)
+                if manifest_is_whole():
+                    continue
                 killed_after = True
                 break
             writer.wait(timeout=10)
