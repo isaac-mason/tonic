@@ -548,8 +548,8 @@ bool checkTargetOptions(const CommandLine &line, const Target &target, std::stri
             }
         }
         llvm::StringRef file = line.parsed.getLastArgValue(options::OPT_print_file_name_EQ);
-        if (line.sharedCxx || file.starts_with("libc++") || file.starts_with("libunwind")) {
-            error = "C++ runtimes are not yet supported for " + target.name;
+        if (line.sharedCxx || file == sharedCxxFile(target)) {
+            error = "shared C++ runtimes are not yet supported for " + target.name;
             return false;
         }
     }
@@ -828,11 +828,6 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
             scan.keep(words);
             linkerArguments.push_back(argument);
         }
-    }
-    if (target.libc == Libc::Bionic && ((compilesCxx(line) && parsed.hasArg(options::OPT_INPUT)) ||
-                                        (link.cxx && !line.cxxMode) || link.unwinder)) {
-        error = "C++ and unwinder links are not yet supported for " + target.name;
-        return false;
     }
     link.unwinder = link.unwinder || (link.cxx && !omitsUnwinder);
     if (target.libc == Libc::Glibc && !link.relocatable && !scan.unwindArchive &&

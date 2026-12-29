@@ -14,7 +14,7 @@
 namespace {
 
 bool isUnwindTarget(const Target &target) {
-    return (target.os == Os::Linux && (target.libc == Libc::Musl || target.libc == Libc::Glibc)) ||
+    return (target.os == Os::Linux && (target.libc == Libc::Musl || target.libc == Libc::Glibc || target.libc == Libc::Bionic)) ||
            (target.os == Os::Windows && target.libc == Libc::Mingw) || isBsd(target);
 }
 

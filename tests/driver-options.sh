@@ -296,7 +296,7 @@ for arch in aarch64 x86_64; do
             android_refuses "$target $mode $flag" 'not supported' cc -target "$target" "$mode" "$flag" main.c -o refused
         done
     done
-    android_refuses "$target C++" 'not yet supported' c++ -target "$target" named_class.cpp -o refused
+    runs "$target C++" c++ -target "$target" -### named_class.cpp -o main
     android_refuses "$target shared C++" 'not yet supported' c++ -target "$target" -shared-libstdc++ named_class.cpp -o refused
 done
 for name in arm-linux-androideabi armv7a-linux-androideabi29 i686-linux-android riscv64-linux-android; do

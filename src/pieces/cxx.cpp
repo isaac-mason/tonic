@@ -19,7 +19,7 @@ bool isCxxTarget(const Target &target) {
     if (target.os == Os::Windows)
         return target.libc == Libc::Mingw;
     if (target.os == Os::Linux)
-        return target.libc == Libc::Musl || target.libc == Libc::Glibc;
+        return target.libc == Libc::Musl || target.libc == Libc::Glibc || target.libc == Libc::Bionic;
     return isBsd(target);
 }
 
@@ -103,7 +103,7 @@ bool addCompiles(const PieceContext &context, const PieceRequest &request, Piece
             // LLD calls __tls_get_addr through a PLT that nothing fills in a static Hexagon program.
             if (target.arch == Arch::Hexagon && !shared)
                 compile.flags.push_back("-ftls-model=initial-exec");
-            if (target.libc == Libc::Glibc && compareVersions(target.glibc, {2, 18, 0}) >= 0)
+            if (target.libc == Libc::Bionic || (target.libc == Libc::Glibc && compareVersions(target.glibc, {2, 18, 0}) >= 0))
                 compile.flags.push_back("-DHAVE___CXA_THREAD_ATEXIT_IMPL");
         } else {
             for (const char *flag : {"-DLIBC_NAMESPACE=__llvm_libc_common_utils", "-DLIBCXX_BUILDING_LIBCXXABI", "-D_LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER", "-faligned-allocation", "-I"}) {
