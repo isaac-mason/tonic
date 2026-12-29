@@ -165,6 +165,34 @@ def darwin(target, expected, *options):
     return ""
 
 
+def import_std(target, version):
+    # CMake's experimental opt-in changes even between patch releases.
+    if version < (3, 31, 8):
+        key = "0e5b6991-d74f-4b3d-a41c-cf096e0b2508"
+    elif (4, 0, 0) <= version < (4, 0, 3):
+        key = "a9e1cf81-9932-4810-974b-6eccaf14e457"
+    elif version < (4, 3, 0):
+        key = "d0edc3af-4c50-42ea-a356-e2862fe7a444"
+    elif version < (4, 4, 0):
+        key = "451f2fe2-a8a2-47c3-bc32-94786d8fc91b"
+    else:
+        key = "f35a9ac6-8463-4d38-8eec-5d6008153e7d"
+    source = work / "import"
+    source.mkdir()
+    (source / "CMakeLists.txt").write_text("""cmake_minimum_required(VERSION 3.30)
+project(standard CXX)
+add_executable(import_std import_std.cpp)
+target_compile_features(import_std PRIVATE cxx_std_23)
+set_property(TARGET import_std PROPERTY CXX_MODULE_STD ON)
+""")
+    shutil.copy(root / "tests/programs/import_std.cpp", source)
+    run("cmake", "-G", "Ninja", "-S", source, "-B", source / "build", f"-DCMAKE_TOOLCHAIN_FILE={root.as_posix()}/cmake/tonic.cmake",
+        f"-DTONIC_EXECUTABLE={tonic}", f"-DTONIC_TARGET={target}", f"-DCMAKE_EXPERIMENTAL_CXX_IMPORT_STD={key}")
+    run("cmake", "--build", source / "build")
+    found = stamp(source / "build/import_std")
+    return "" if found == "minimum 15.0 sdk 15.0" else f"the program is stamped {found}"
+
+
 def ios(target, sdk, minimum, *options):
     build = work / target
     source = work / "ios"
@@ -291,8 +319,13 @@ try:
         target = ("aarch64" if platform.machine() == "arm64" else "x86_64") + "-macos"
         version = run("cmake", "--version").splitlines()[0]
         print(version)
+        release = tuple(map(int, re.search(r"(\d+)\.(\d+)\.(\d+)", version).groups()))
+        if release >= (3, 30, 0):
+            check(f"{cross} import std", lambda: import_std(cross, release))
+        else:
+            print("import std not checked: CXX_MODULE_STD needs CMake 3.30")
         ways = ["toolchain"]
-        if int(re.search(r"(\d+)\.", version)[1]) >= 4:
+        if release[0] >= 4:
             ways.append("compiler")
         else:
             print("a compiler without tonic.cmake not checked: CMake 3 names an SDK whatever the compiler is")
