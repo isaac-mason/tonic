@@ -63,7 +63,7 @@ cached_link edited cc -target x86_64-linux-none "$bare"
 expect_pieces edited 1 0 libcompiler_rt.a
 echo "edited: a change to absvdi2.c rebuilds libcompiler_rt.a"
 
-move_install
+move_install whole
 moved_link edited libcompiler_rt.a cc -target x86_64-linux-none "$bare"
 check_unwritable_cache x86_64-linux-none "failed to build libcompiler_rt.a: " "$bare"
 echo "cache-builtins: PASS"

@@ -145,7 +145,15 @@ cold_links() {
 }
 
 move_install() {
-    "$(command -v python3 || command -v python)" -B "$here/move.py" "$install" "$scratch/moved" || exit 1
+    # GitHub's runner can hold a new tonic.exe for minutes, and its folder cannot move until then. One script waits for it.
+    if [ "$host_os" = windows ] && [ "${1:-}" != whole ]; then
+        mkdir "$scratch/moved"
+        cp "$tonic_source" "$scratch/moved/"
+        set -- "$install/lib" "$scratch/moved/lib"
+    else
+        set -- "$install" "$scratch/moved"
+    fi
+    "$(command -v python3 || command -v python)" -B "$here/move.py" "$@" || exit 1
     install=$scratch/moved
     tonic=$install/$(basename "$tonic")
 }
