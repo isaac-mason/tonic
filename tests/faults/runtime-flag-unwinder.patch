@@ -1,10 +1,10 @@
 diff --git a/src/command_line.cpp b/src/command_line.cpp
-index fd7cc26e..d60415c1 100644
+index 7c36d139..abfd5a3d 100644
 --- a/src/command_line.cpp
 +++ b/src/command_line.cpp
-@@ -834,7 +834,7 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
-         error = "C++ and unwinder links are not yet supported for " + target.name;
-         return false;
+@@ -841,7 +841,7 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
+             linkerArguments.push_back(argument);
+         }
      }
 -    link.unwinder = link.unwinder || (link.cxx && !omitsUnwinder);
 +    link.unwinder = (link.unwinder || (link.cxx && !omitsUnwinder)) && !parsed.hasArg(options::OPT_rtlib_EQ);

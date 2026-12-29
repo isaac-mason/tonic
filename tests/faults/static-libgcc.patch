@@ -1,8 +1,8 @@
 diff --git a/src/runtimes.cpp b/src/runtimes.cpp
-index 7672405..8968d9b 100644
+index a5f16a0e..191b8950 100644
 --- a/src/runtimes.cpp
 +++ b/src/runtimes.cpp
-@@ -227,10 +227,7 @@ bool planRuntimes(const Compilation &compilation, const Target &target, bool sta
+@@ -243,10 +243,7 @@ bool planRuntimes(const Compilation &compilation, const Target &target, bool sta
          }
      }
      bool omitsRuntimes = arguments.hasArg(options::OPT_static, options::OPT_fapple_kext, options::OPT_mkernel);
@@ -12,5 +12,5 @@ index 7672405..8968d9b 100644
 -    }
 +
  
-     SanitizerArgs sanitizers = toolChain.getSanitizerArgs(arguments);
      plan.threadSanitizer = sanitizers.needsTsanRt();
+     if (arguments.hasArg(options::OPT_r)) return true;

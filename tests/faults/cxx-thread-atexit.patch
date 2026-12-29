@@ -1,10 +1,13 @@
 diff --git a/src/pieces/cxx.cpp b/src/pieces/cxx.cpp
+index 1871606b..ba7fe719 100644
 --- a/src/pieces/cxx.cpp
 +++ b/src/pieces/cxx.cpp
-@@ -104,5 +104,5 @@
+@@ -103,7 +103,7 @@ bool addCompiles(const PieceContext &context, const PieceRequest &request, Piece
+             // LLD calls __tls_get_addr through a PLT that nothing fills in a static Hexagon program.
              if (target.arch == Arch::Hexagon && !shared)
                  compile.flags.push_back("-ftls-model=initial-exec");
--            if (target.libc == Libc::Glibc && compareVersions(target.glibc, {2, 18, 0}) >= 0)
-+            if (target.libc == Libc::Glibc)
+-            if (target.libc == Libc::Bionic || (target.libc == Libc::Glibc && compareVersions(target.glibc, {2, 18, 0}) >= 0))
++            if (target.libc == Libc::Bionic || target.libc == Libc::Glibc)
                  compile.flags.push_back("-DHAVE___CXA_THREAD_ATEXIT_IMPL");
          } else {
+             for (const char *flag : {"-DLIBC_NAMESPACE=__llvm_libc_common_utils", "-DLIBCXX_BUILDING_LIBCXXABI", "-D_LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER", "-faligned-allocation", "-I"}) {
