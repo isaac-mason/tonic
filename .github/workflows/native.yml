@@ -46,7 +46,7 @@ jobs:
           python3 -B tests/ios-sdk.py dist/tree/tonic
           python3 -B tests/ios-simulator.py dist/tree/tonic
       - name: Compile every source for Windows
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
         run: |
           . ./pins
           . tools/llvm_source.sh

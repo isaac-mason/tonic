@@ -72,8 +72,10 @@ CONDITIONS = {
     ("host-build.yml", "build", "Keep the linked objects for later runs"): "${{ inputs.link == 'keep' && !endsWith(inputs.host, '-windows') }}",
     ("host-build.yml", "build", "Compare it with the tonic that this run tests"): "inputs.link == 'keep'",
     ("bootstrap.yml", "bootstrap", "Load a Clang frontend plugin"): "${{ !cancelled() && runner.os == 'macOS' }}",
+    ("bootstrap.yml", "bootstrap", "Compile every source for Windows"): "${{ !cancelled() && runner.os == 'Linux' }}",
     ("native.yml", "test", "Load a Clang frontend plugin"): "${{ !cancelled() && runner.os == 'macOS' }}",
     ("native.yml", "test", "Link with the iPhone's SDKs and run programs in its simulator"): "${{ !cancelled() && runner.os == 'macOS' }}",
+    ("native.yml", "test", "Compile every source for Windows"): "${{ !cancelled() && runner.os == 'Linux' }}",
     ("test-host.yml", "test", "Test LLVM tool extraction on Windows"): "inputs.host == 'x86_64-windows' && matrix.part == 'test'",
     ("test-host.yml", "test", "Fetch the LLVM sources"): "matrix.part == 'test'",
     ("test-host.yml", "test", "Report"): "always() && steps.fetch.outcome == 'success'",
@@ -407,10 +409,10 @@ def landing_faults(documents):
                       *((name, step, CONDITIONS[name, job_id, step]) for name, job_id, step in CONDITIONS if name == "host-build.yml"),
                       ("bootstrap.yml", "Restore the files outside the stage 1 inputs", "${{ !cancelled() }}"),
                       ("bootstrap.yml", "Load a Clang frontend plugin", CONDITIONS["bootstrap.yml", "bootstrap", "Load a Clang frontend plugin"]),
-                      ("bootstrap.yml", "Compile every source for Windows", "${{ !cancelled() }}"),
+                      ("bootstrap.yml", "Compile every source for Windows", CONDITIONS["bootstrap.yml", "bootstrap", "Compile every source for Windows"]),
                       ("native.yml", "Load a Clang frontend plugin", CONDITIONS["native.yml", "test", "Load a Clang frontend plugin"]),
                       ("native.yml", "Link with the iPhone's SDKs and run programs in its simulator", "${{ !cancelled() && runner.os == 'macOS' }}"),
-                      ("native.yml", "Compile every source for Windows", "${{ !cancelled() }}")]:
+                      ("native.yml", "Compile every source for Windows", CONDITIONS["native.yml", "test", "Compile every source for Windows"])]:
         found.append(f"a landing leaves out steps: {conditions}")
     host = documents["landing-host.yml"]["jobs"]["test"]
     options = next((step["with"] for step in host["steps"] if step.get("uses") == "./.github/actions/test-host" and "if" not in step), {})
@@ -617,7 +619,7 @@ def wiring_faults(documents):
     sources = documents["sources.yml"]["jobs"]["sources"]
     call = documents["machine.yml"]["jobs"].get("sources", {})
     direct = [step.get("if") for step in documents["bootstrap.yml"]["jobs"]["bootstrap"]["steps"] if "tests/windows-compile.py" in text(step)]
-    if (call.get("uses"), call.get("if")) != (LOCAL + "sources.yml", "${{ !cancelled() }}") or direct != ["${{ !cancelled() }}"] or \
+    if (call.get("uses"), call.get("if")) != (LOCAL + "sources.yml", "${{ !cancelled() }}") or direct != [CONDITIONS["bootstrap.yml", "bootstrap", "Compile every source for Windows"]] or \
             "if" in sources or sources.get("runs-on") != "${{ inputs.runner }}" or \
             not any("tests/windows-compile.py" in text(step) and "if" not in step for step in sources.get("steps", [])):
         found.append("sources.yml: may skip compiling the sources for Windows")

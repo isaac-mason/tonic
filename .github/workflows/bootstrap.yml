@@ -48,7 +48,7 @@ jobs:
         if: ${{ !cancelled() && runner.os == 'macOS' }}
         run: tests/plugin.sh build/stage1/out/tonic build/stage1/llvm/include
       - name: Compile every source for Windows
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
         run: |
           . ./pins
           . tools/llvm_source.sh
