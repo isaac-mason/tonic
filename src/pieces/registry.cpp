@@ -177,6 +177,8 @@ bool addSharedLink(const PieceContext &context, const Target &target, const std:
     };
 
     bool mingw = target.libc == Libc::Mingw;
+    if (target.libc == Libc::Bionic && !addPieces({"crtbegin_so.o"}))
+        return false;
     if (mingw && !addPieces({"dllcrt2.o"}))
         return false;
     if (isBsd(target) && target.libc != Libc::Openbsd && !addPieces({"crti.o"}))
@@ -190,8 +192,15 @@ bool addSharedLink(const PieceContext &context, const Target &target, const std:
     std::vector<std::string> stubs;
     switch (target.libc) {
     case Libc::Bionic:
-        error = "shared runtimes are not yet supported for " + target.name;
-        return false;
+        if (!addPieces({"libunwind.a"}) || !generateAndroidStubs(context.session, target, context.sysroot, stubs, error))
+            return false;
+        command.arguments.push_back("-Wl,-z,defs");
+        for (const std::string &stub : stubs) {
+            std::string name = fileNameOf(stub);
+            if (name == "libc.so" || name == "libm.so" || name == "libdl.so")
+                addFile(stub);
+        }
+        break;
     case Libc::None:
         break;
     case Libc::Mingw:
@@ -238,6 +247,8 @@ bool addSharedLink(const PieceContext &context, const Target &target, const std:
         for (const std::string &path : paths)
             addFile(path);
     }
+    if (target.libc == Libc::Bionic && !addPieces({"crtend_so.o"}))
+        return false;
     if (isBsd(target) && !addPieces({target.libc == Libc::Netbsd ? "crtend.o" : "crtendS.o"}))
         return false;
     if (isBsd(target) && target.libc != Libc::Openbsd && !addPieces({"crtn.o"}))

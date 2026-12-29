@@ -165,7 +165,11 @@ bool buildCxx(const PieceContext &context, const PieceRequest &request, CacheEnt
             if (isBsd(target))
                 flags.push_back("-Wl,-z,origin");
         }
-        if (!addSharedLink(context, target, flags, objects, SharedRuntime::Cxx, recipe, error))
+        // The runtime's start files, builtins and stubs must use the same minimum API as its objects.
+        Target linkTarget = target;
+        if (target.libc == Libc::Bionic && !parseTarget(recipe.target, linkTarget, error))
+            return false;
+        if (!addSharedLink(context, linkTarget, flags, objects, SharedRuntime::Cxx, recipe, error))
             return false;
     } else {
         PieceArchive archive;

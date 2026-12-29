@@ -547,11 +547,6 @@ bool checkTargetOptions(const CommandLine &line, const Target &target, std::stri
                 return false;
             }
         }
-        llvm::StringRef file = line.parsed.getLastArgValue(options::OPT_print_file_name_EQ);
-        if (line.sharedCxx || file == sharedCxxFile(target)) {
-            error = "shared C++ runtimes are not yet supported for " + target.name;
-            return false;
-        }
     }
     auto refuses = [&](const Arg &argument, const std::string &name) {
         if (name.empty()) {
