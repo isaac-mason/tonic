@@ -3,7 +3,7 @@ index fd7cc26e..23245b9a 100644
 --- a/src/command_line.cpp
 +++ b/src/command_line.cpp
 @@ -789,7 +789,7 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
-     link.unwinder = target.libc != Libc::Bionic && !noLibraries && !link.relocatable && !omitsUnwinder;
+     link.unwinder = !noLibraries && !link.relocatable && !omitsUnwinder;
      link.windowsApp = llvm::is_contained(parsed.getAllArgValues(options::OPT_l), "windowsapp");
      if (target.libc == Libc::Mingw && link.libc && parsed.hasArg(options::OPT_mwindows) && !link.windowsApp) {
 -        link.importLibraries = {"gdi32", "comdlg32"};

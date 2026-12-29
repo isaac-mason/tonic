@@ -109,6 +109,14 @@ def check(tonic, work, target):
     cc(29, "-c", "main.c", "-DLEVEL=29", "-o", "main.o")
     cc(29, "-r", "main.o", "-o", "partial.o")
     require(elf_file.read(work / "partial.o").type == 1, "expected a relocatable link")
+    (work / "cleanup.c").write_text("void done(int *value) { *value = 0; }\nvoid go(void);\n"
+                                    "void run(void) { int value __attribute__((cleanup(done))) = 1; go(); }\n"
+                                    "void go(void) {}\nint main(void) { run(); return 0; }\n")
+    for flags in ([], ["-shared-libgcc"], ["-static-libgcc"]):
+        for api in (29, 31):
+            cc(api, "-O0", "-fexceptions", "cleanup.c", *flags, "-o", "cleanup")
+            unwinds = [s for s in elf_file.read(work / "cleanup").symbols() if not s.defined and s.name.startswith("_Unwind_")]
+            require(not unwinds, f"{target}.{api} {flags}: the program takes its unwinder from Android")
     (work / "log.c").write_text('#include <android/log.h>\nint main(void) { return __android_log_write(4, "a", "b"); }\n')
     cc(29, "log.c", missing="__android_log_write")
     cc(29, "log.c", "-llog", "-landroid", "-lvulkan", "-o", "log")

@@ -869,7 +869,7 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
         return false;
     }
     bool omitsUnwinder = parsed.getLastArgValue(options::OPT_unwindlib_EQ) == "none";
-    link.unwinder = target.libc != Libc::Bionic && !noLibraries && !link.relocatable && !omitsUnwinder;
+    link.unwinder = !noLibraries && !link.relocatable && !omitsUnwinder;
     link.windowsApp = llvm::is_contained(parsed.getAllArgValues(options::OPT_l), "windowsapp");
     if (target.libc == Libc::Mingw && link.libc && parsed.hasArg(options::OPT_mwindows) && !link.windowsApp) {
         link.importLibraries = {"gdi32", "comdlg32"};
