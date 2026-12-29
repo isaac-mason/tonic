@@ -30,6 +30,7 @@ run_program() {
     hello | hello-debug | pie) expected=hello ;;
     threads) expected="threads total=10000 sum=20 len=7" ;;
     cxx) expected="cxx shapes=7 a=3 caught=3 sum=1998" ;;
+    cxx-shared) expected="library 2a ok" ;;
     use-library) expected="in lib
 42" ;;
     *)
@@ -45,6 +46,8 @@ run_program() {
     result=0
     if [ "$target" = wasm32-wasi-musl ]; then
         actual=$(node "$here/bar/wasi.js" "$output/$path") || result=$?
+    elif [ "$program" = cxx-shared ]; then
+        actual=$(run_target "$target" "$output" env LD_LIBRARY_PATH="./library-$target" "./$path" < /dev/null) || result=$?
     elif [ "$program" = use-library ]; then
         actual=$(run_target "$target" "$output" env LD_LIBRARY_PATH=. "./$path" < /dev/null) || result=$?
     else

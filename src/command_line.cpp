@@ -375,6 +375,15 @@ bool hasCxxInput(const CommandLine &line) {
     });
 }
 
+bool usesCxxModules(const CommandLine &line) {
+    if (line.parsed.hasArg(options::OPT_fmodule_file, options::OPT_fprebuilt_module_path) ||
+        line.parsed.hasFlag(options::OPT_fmodules_driver, options::OPT_fno_modules_driver, false))
+        return true;
+    return llvm::any_of(inputTypes(line), [](types::ID type) {
+        return type == types::TY_CXXModule || type == types::TY_CXXStdModule;
+    });
+}
+
 bool compilesCxx(const CommandLine &line) {
     return line.cxxMode || hasCxxInput(line);
 }

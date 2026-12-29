@@ -72,6 +72,7 @@ CommandLine parseCommandLine(llvm::ArrayRef<const char *> arguments, bool clMode
 bool stopsBeforeLinking(const CommandLine &line);
 std::string unusedSharedCxx(const CommandLine &line, const LinkOptions &link);
 bool hasCxxInput(const CommandLine &line);
+bool usesCxxModules(const CommandLine &line);
 bool compilesCxx(const CommandLine &line);
 void silenceHandledOptions(CommandLine &line, const Target &target, bool linking);
 bool enablesSanitizer(const CommandLine &line, llvm::StringRef name);

@@ -6,7 +6,7 @@ set -eu
 
 output=$out
 bootstrap_targets="x86_64-linux-none aarch64-linux-none x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linux-gnu x86_64-macos aarch64-macos x86_64-windows-gnu aarch64-windows-gnu wasm32-freestanding wasm64-freestanding"
-link_targets="x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu x86_64-linux-gnu.2.17 x86_64-linux-gnu.2.28 x86_64-linux-gnu.2.32 x86_64-linux-gnu.2.33 x86_64-linux-gnu.2.34 x86_64-linux-gnu.2.38 aarch64-linux-gnu aarch64-linux-gnu.2.18 aarch64-linux-gnu.2.28 aarch64-linux-gnu.2.32 aarch64-linux-gnu.2.33 aarch64-linux-gnu.2.34 aarch64-linux-gnu.2.38 x86_64-macos aarch64-macos x86_64-windows-gnu aarch64-windows-gnu"
+link_targets="x86_64-linux-android aarch64-linux-android x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu x86_64-linux-gnu.2.17 x86_64-linux-gnu.2.28 x86_64-linux-gnu.2.32 x86_64-linux-gnu.2.33 x86_64-linux-gnu.2.34 x86_64-linux-gnu.2.38 aarch64-linux-gnu aarch64-linux-gnu.2.18 aarch64-linux-gnu.2.28 aarch64-linux-gnu.2.32 aarch64-linux-gnu.2.33 aarch64-linux-gnu.2.34 aarch64-linux-gnu.2.38 x86_64-macos aarch64-macos x86_64-windows-gnu aarch64-windows-gnu"
 asan_targets="x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu.2.28 aarch64-linux-gnu.2.38 x86_64-macos aarch64-macos x86_64-windows-gnu"
 ubsan_targets="x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linux-gnu x86_64-macos aarch64-macos x86_64-windows-gnu aarch64-windows-gnu"
 tsan_targets="x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu.2.28 aarch64-linux-gnu.2.38 x86_64-macos aarch64-macos"
@@ -175,6 +175,10 @@ for target in $link_targets; do
     built "cxx-$target" 2 0 libc++.a libc++abi.a
     case $target in
     *-macos) built "hello-$target" 0 0 libunwind.a ;;
+    *-linux-android)
+        built "hello-$target" 0 0 libunwind.a
+        built "cxx-$target" 1 0 libunwind.a
+        ;;
     *-linux-gnu*)
         case $target in
         *-gnu.*) built "hello-$target" 0 1 libgcc_s.so ;;

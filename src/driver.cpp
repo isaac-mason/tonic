@@ -236,6 +236,11 @@ std::vector<std::string> systemHeaderArguments(const CommandLine &line, const Ta
         addDirectory(sysroot.cxxHeaders);
         addDirectory(sysroot.cxxabiHeaders);
         addDefines(cxxDefines(target));
+        // std cannot export Bionic's static inline ctype functions. Importers
+        // including <cctype> must see the same declarations to avoid ambiguity.
+        if (target.libc == Libc::Bionic && usesCxxModules(line)) {
+            addDefines({"-D__BIONIC_CTYPE_INLINE=inline"});
+        }
     }
     std::string sdk = namedSdk(line, target, SdkUse::Headers);
     if (headers.libc && !sdk.empty()) {

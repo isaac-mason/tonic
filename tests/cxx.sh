@@ -8,7 +8,7 @@ output=${2:-$(mktemp -d)}
 mkdir -p "$output"
 output=$(cd "$output" && pwd)
 . "$here/host.sh"
-targets=${TONIC_CXX_TARGETS:-"x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linux-gnu x86_64-linux-gnu.2.28 aarch64-linux-gnu.2.38 x86_64-macos aarch64-macos x86_64-windows-gnu aarch64-windows-gnu"}
+targets=${TONIC_CXX_TARGETS:-"x86_64-linux-android aarch64-linux-android x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linux-gnu x86_64-linux-gnu.2.28 aarch64-linux-gnu.2.38 x86_64-macos aarch64-macos x86_64-windows-gnu aarch64-windows-gnu"}
 shared_out="library caught=3
 program caught=4"
 atomics_out="atomics wide=80000 pair=80000,80000 torn=0"
@@ -106,7 +106,14 @@ for target in $targets; do
     consumer=$library
     set -- "-Wl,-soname,$library"
     case $target in
-    *-linux-musl*) dynamic=-dynamic ;;
+    *-linux-musl*)
+        dynamic=-dynamic
+        interpreter=/lib/ld-musl-
+        ;;
+    *-linux-android*)
+        dynamic=-dynamic
+        interpreter='/system/bin/linker64 needed='
+        ;;
     *-macos*)
         library=cxx-library-$target.dylib
         consumer=$library
@@ -137,7 +144,7 @@ for target in $targets; do
             fi
         fi
         if [ -n "$dynamic" ] && build pie-dynamic c++ -target "$target" -O2 -fPIE -pie $dynamic $rpath "$programs/use_cxx_library.cpp" "$library" -o "pie-dynamic-$target"; then
-            if expect_image pie-dynamic "pie-dynamic-$target" "elf DYN interpreter=/lib/ld-musl-*$library* textrel=no"; then
+            if expect_image pie-dynamic "pie-dynamic-$target" "elf DYN interpreter=$interpreter*$library* textrel=no"; then
                 expect_output pie-dynamic "pie-dynamic-$target" "$shared_out"
             fi
         fi

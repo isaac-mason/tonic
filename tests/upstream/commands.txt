@@ -167,3 +167,5 @@ refuse-riscv            c        riscv64-linux-android     -c a.c => unsupported
 refuse-msvc             c        x86_64-pc-windows-msvc    -c a.c => x86_64-pc-windows-msvc
 compile-android-arm     c        aarch64-linux-android     -c a.c
 compile-android-x86     c        x86_64-linux-android      -c a.c
+cxx-android-arm         c++      aarch64-linux-android     -c a.cpp
+cxx-android-x86         c++      x86_64-linux-android      -c a.cpp

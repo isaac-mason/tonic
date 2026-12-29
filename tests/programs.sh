@@ -28,9 +28,12 @@ for target in x86_64-linux-android aarch64-linux-android x86_64-linux-musl aarch
         "$tonic" cc -target "$target" -O2 "$programs/$program.c" -o "$program-$target$extension"
         printf '%s %s %s\n' "$target" "$program" "$(digest "$program-$target$extension")"
     done
-    if [ "$(target_os "$target")" != android ]; then
-        "$tonic" c++ -target "$target" -O2 "$programs/cxx.cpp" -o "cxx-$target$extension"
-        printf '%s cxx %s\n' "$target" "$(digest "cxx-$target$extension")"
+    "$tonic" c++ -target "$target" -O2 "$programs/cxx.cpp" -o "cxx-$target$extension"
+    printf '%s cxx %s\n' "$target" "$(digest "cxx-$target$extension")"
+    if [ "$(target_os "$target")" = android ]; then
+        "$(command -v python3 || command -v python)" -B "$here/android-cxx.py" "$tonic" "$target"
+        printf '%s cxx-shared %s %s %s %s\n' "$target" "$(digest "cxx-shared-$target")" \
+            "$(digest "library-$target/libthrow.so")" "$(digest "library-$target/libcatch.so")" "$(digest "library-$target/libc++_shared.so")"
     fi
     (cd "$programs" && "$tonic" cc -target "$target" -O2 -g hello.c -o "$output/hello-debug-$target$extension")
     printf '%s debug %s\n' "$target" "$(digest "hello-debug-$target$extension")"
