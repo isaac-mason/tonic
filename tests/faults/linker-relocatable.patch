@@ -1,12 +1,13 @@
 diff --git a/src/command_line.cpp b/src/command_line.cpp
+index fd7cc26e..ffdd09ff 100644
 --- a/src/command_line.cpp
 +++ b/src/command_line.cpp
-@@ -460,7 +460,7 @@
+@@ -765,7 +765,7 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
          return false;
      }
      link.shared = parsed.hasArg(options::OPT_shared, options::OPT_dynamiclib, options::OPT_bundle, options::OPT_mdll);
 -    link.relocatable = linksRelocatable(line);
 +    link.relocatable = parsed.hasArg(options::OPT_r);
      link.pie = parsed.hasArg(options::OPT_static_pie) || parsed.hasFlag(options::OPT_pie, options::OPT_no_pie, false);
-     link.unicodeEntry = parsed.hasArg(options::OPT_municode);
-     link.verbose = parsed.hasArg(options::OPT_v);
+     if (target.libc == Libc::Bionic) {
+         link.androidPad = parsed.hasFlag(options::OPT_fandroid_pad_segment, options::OPT_fno_android_pad_segment, false);

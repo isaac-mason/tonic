@@ -1,10 +1,11 @@
 diff --git a/src/command_line.cpp b/src/command_line.cpp
+index fd7cc26e..d8d054e2 100644
 --- a/src/command_line.cpp
 +++ b/src/command_line.cpp
-@@ -463,9 +463,6 @@
- 
- static std::string targetChosenByWidth(const Arg &argument, const Target &target) {
+@@ -492,9 +492,6 @@ static std::string targetChosenByWidth(const Arg &argument, const Target &target
      llvm::StringRef system = llvm::StringRef(target.name).split('-').second;
+     if (target.libc == Libc::Bionic && matches(argument, {options::OPT_m16, options::OPT_mx32}))
+         return "x86-linux-android";
 -    if (matches(argument, {options::OPT_m16}) && target.arch == Arch::X86_64 && target.isDarwin) {
 -        return "i386-" + system.str();
 -    }

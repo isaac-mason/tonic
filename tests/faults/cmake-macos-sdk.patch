@@ -1,22 +1,24 @@
 diff --git a/src/sysroot.cpp b/src/sysroot.cpp
+index 70520a88..1a76cfe4 100644
 --- a/src/sysroot.cpp
 +++ b/src/sysroot.cpp
-@@ -55,7 +55,7 @@
+@@ -55,7 +55,7 @@ std::vector<std::string> libcIncludeDirectories(const Sysroot &sysroot, const Ta
      case Libc::None:
          break;
      case Libc::Darwin:
 -        directories.push_back(join(join(join(sysroot.libc, "darwin"), "usr"), "include"));
 +        directories.push_back(join(include, "any-darwin-any"));
          break;
-     case Libc::Musl:
-     case Libc::Glibc:
+     case Libc::Bionic:
+         directories.push_back(join(join(sysroot.libc, "bionic/include"), libcHeadersName(target)));
 diff --git a/tools/stage-install.sh b/tools/stage-install.sh
+index efb75ec2..9a90a377 100755
 --- a/tools/stage-install.sh
 +++ b/tools/stage-install.sh
-@@ -47,7 +47,7 @@
- for directory in $headers; do
+@@ -48,7 +48,7 @@ for directory in $headers; do
      cp -R "$libc_source/include/$directory" "$libc_output/include/$directory"
  done
+ cp -R "$libc_source/bionic" "$libc_output/bionic"
 -cp -R "$libc_source/darwin/usr" "$libc_output/darwin/usr"
 +cp -R "$libc_source/darwin/usr/include" "$libc_output/include/any-darwin-any"
  cp "$libc_source/darwin/libSystem.tbd" "$libc_output/darwin/libSystem.tbd"

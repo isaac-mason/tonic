@@ -1,11 +1,13 @@
 diff --git a/src/command_line.cpp b/src/command_line.cpp
+index fd7cc26e..6226b581 100644
 --- a/src/command_line.cpp
 +++ b/src/command_line.cpp
-@@ -766,7 +766,6 @@
+@@ -865,7 +865,7 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
  
      bool choosesPie = parsed.hasArg(options::OPT_pie, options::OPT_no_pie, options::OPT_nopie, options::OPT_static_pie);
      if (target.os == Os::Linux && !link.shared && !link.relocatable && !wantsStatic && !choosesPie) {
--        link.pie = link.pie || usesThreadSanitizer(line.remaining());
+-        link.pie = target.libc == Libc::Bionic || link.pie || usesThreadSanitizer(line.remaining());
++        link.pie = target.libc == Libc::Bionic || link.pie;
      }
  
      if (target.os == Os::Openbsd && !link.shared && !link.relocatable && !wantsStatic && !choosesPie) {

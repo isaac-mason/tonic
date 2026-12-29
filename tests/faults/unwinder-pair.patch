@@ -1,15 +1,16 @@
 diff --git a/src/command_line.cpp b/src/command_line.cpp
+index fd7cc26e..9e7aed3b 100644
 --- a/src/command_line.cpp
 +++ b/src/command_line.cpp
-@@ -543,11 +543,6 @@
-     const Arg *unwinder = parsed.getLastArg(options::OPT_unwindlib_EQ);
-     if (unwinder && !llvm::is_contained({"", "none", "platform", "libunwind", "libgcc"}, llvm::StringRef(unwinder->getValue()))) {
+@@ -693,11 +693,6 @@ static bool checkLibraryNames(const llvm::opt::InputArgList &parsed, const Targe
          error = "invalid unwind library name in argument '" + unwinder->getAsString(parsed) + "'";
--        return false;
--    }
--    bool libgcc = name == "libgcc" || (name == "platform" && target.os == Os::Linux);
--    if (libgcc && unwinder && llvm::StringRef(unwinder->getValue()) == "libunwind") {
--        error = "--rtlib=libgcc requires --unwindlib=libgcc";
          return false;
      }
+-    bool libgcc = name == "libgcc" || (name == "platform" && target.os == Os::Linux && target.libc != Libc::Bionic);
+-    if (libgcc && unwinder && llvm::StringRef(unwinder->getValue()) == "libunwind") {
+-        error = "--rtlib=libgcc requires --unwindlib=libgcc";
+-        return false;
+-    }
      return true;
+ }
+ 
