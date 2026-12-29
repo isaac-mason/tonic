@@ -320,6 +320,55 @@ for name in arm-linux-androideabi armv7a-linux-androideabi29 i686-linux-android 
     android_refuses "$name" 'not yet supported' cc -target "$name" -c empty.c -o empty.o
 done
 
+ios_refuses() {
+    refuses "$@"
+    [ "$(wc -l < log)" -eq 1 ] || fail "$1: expected a one-line refusal"
+}
+
+unset IPHONEOS_DEPLOYMENT_TARGET
+for target in aarch64-ios aarch64-ios-simulator; do
+    suffix=${target#aarch64-ios}
+    other=-simulator
+    if [ "$suffix" ]; then other=; fi
+    for name in "$target" "$target.17.4" "arm64-apple-ios17.4$suffix"; do
+        actual=$(triple_of -target "$name" -arch arm64)
+        [ "$actual" = "arm64-apple-ios17.4.0$suffix" ] || fail "$name gives $actual"
+    done
+    for option in "-mios$suffix-version-min=18.1" "-mtargetos=ios18.1$suffix"; do
+        actual=$(triple_of -target "$target" "$option")
+        [ "$actual" = "arm64-apple-ios18.1.0$suffix" ] || fail "$target $option gives $actual"
+        runs "$target.18.1 $option" cc -target "$target.18.1" "$option" -c main.c -o main.o
+        ios_refuses "$target.17.4 $option" 'disagrees' cc -target "$target.17.4" "$option" -c main.c -o refused
+    done
+    actual=$(IPHONEOS_DEPLOYMENT_TARGET=18.1 && export IPHONEOS_DEPLOYMENT_TARGET && triple_of -target "$target")
+    [ "$actual" = "arm64-apple-ios18.1.0$suffix" ] || fail "$target with IPHONEOS_DEPLOYMENT_TARGET gives $actual"
+    export IPHONEOS_DEPLOYMENT_TARGET=18.1
+    ios_refuses "$target environment" 'disagrees' cc -target "$target.17.4" -c main.c -o refused
+    unset IPHONEOS_DEPLOYMENT_TARGET
+    ios_refuses "$target.17.3" '__ulock' cc -target "$target.17.3" -c main.c -o refused
+    ios_refuses "$target -arch x86_64" 'arm64' cc -target "$target" -arch x86_64 -c main.c -o refused
+    for option in "-mios$other-version-min=17.4" "-mtargetos=ios17.4$other" -mmacosx-version-min=17.4 -mtargetos=ios17.4-macabi; do
+        ios_refuses "$target $option" 'disagrees' cc -target "$target" "$option" -c main.c -o refused
+    done
+    runs "$target coverage paths" cc -target "$target" -fcoverage-prefix-map=a=b -c main.c -o main.o
+    ios_refuses "$target missing profile" 'Error in reading profile missing.profdata' cc -target "$target" -fprofile-use=missing.profdata -c main.c -o main.o
+    runs "$target no sanitizer" cc -target "$target" -fsanitize=address -fno-sanitize=address -c main.c -o main.o
+    runs "$target trap only" cc -target "$target" -fsanitize=undefined -fsanitize-trap=all -c main.c -o main.o
+    for mode in -c -r -shared; do
+        for flag in -fsanitize=address -fsanitize=thread -fsanitize=undefined -fsanitize=fuzzer -fsanitize=fuzzer-no-link \
+            -fprofile-generate -fprofile-instr-generate -fcoverage-mapping --coverage -pg; do
+            expected='not supported'
+            if [ "$target/$flag" = aarch64-ios/-fsanitize=thread ]; then expected="unsupported option '-fsanitize=thread'"; fi
+            ios_refuses "$target $mode $flag" "$expected" cc -target "$target" "$mode" "$flag" main.c -o refused
+        done
+    done
+done
+runs 'matching iPhone minimum' cc -target aarch64-ios -miphoneos-version-min=17.4 -c main.c -o main.o
+ios_refuses 'Intel simulator' 'not yet supported' cc -target x86_64-apple-ios17.4-simulator -c main.c -o refused
+for name in arm64-apple-ios17.4-macabi arm64-apple-tvos17.4 arm64-apple-watchos10 arm64-apple-xros1; do
+    ios_refuses "$name" "'$name'" cc -target "$name" -c main.c -o refused
+done
+
 for name in armv7-unknown-linux-gnueabihf x86_64-unknown-linux-gnux32 x86_64-unknown-freebsd; do
     runs "-target $name" cc -target "$name" -c empty.c -o empty.o
 done

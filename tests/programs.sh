@@ -18,7 +18,7 @@ wanted() {
     esac
 }
 
-for target in x86_64-linux-android aarch64-linux-android x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linux-gnu x86_64-linux-gnu.2.28 aarch64-linux-gnu.2.38 x86_64-macos aarch64-macos x86_64-macos.11.0 aarch64-macos.11.0 x86_64-windows-gnu aarch64-windows-gnu; do
+for target in aarch64-ios aarch64-ios-simulator x86_64-linux-android aarch64-linux-android x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linux-gnu x86_64-linux-gnu.2.28 aarch64-linux-gnu.2.38 x86_64-macos aarch64-macos x86_64-macos.11.0 aarch64-macos.11.0 x86_64-windows-gnu aarch64-windows-gnu; do
     wanted "$target" || continue
     extension=
     case $target in
@@ -51,10 +51,10 @@ for target in x86_64-linux-android aarch64-linux-android x86_64-linux-musl aarch
     printf '%s library %s %s %s\n' "$target" "$(digest "library-$target.so")" "$(digest "use-library-$target")" "$(digest "pie-$target")"
 done
 
-for target in x86_64-macos aarch64-macos x86_64-windows-gnu aarch64-windows-gnu; do
+for target in aarch64-ios aarch64-ios-simulator x86_64-macos aarch64-macos x86_64-windows-gnu aarch64-windows-gnu; do
     wanted "$target" || continue
     case $target in
-    *-macos)
+    *-macos | *-ios | *-ios-simulator)
         extension=
         library=library-$target.dylib
         import=$library

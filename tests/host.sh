@@ -56,6 +56,7 @@ exports_only_runtime() {
 
 target_os() {
     case $1 in
+    *-ios*) echo ios ;;
     *-macos*) echo macos ;;
     *-windows*) echo windows ;;
     *-linux-android*) echo android ;;
