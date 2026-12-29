@@ -113,7 +113,7 @@ if [ "$scope" = own ]; then
     macs="aarch64-macos x86_64-macos"
     export TONIC_BUILD_SYSTEMS_TARGETS=$macs TONIC_REAL_TARGETS=$macs TONIC_CXX_TARGETS=$macs TONIC_ASAN_TARGETS=$macs \
         TONIC_TSAN_TARGETS=$macs TONIC_RUNTIMES_TARGETS=$macs TONIC_UBSAN_TARGETS="$macs aarch64-macos.11.0 x86_64-macos.11.0"
-    if [ "$host" = x86_64-macos ]; then export TONIC_PROGRAMS_TARGETS=$TONIC_UBSAN_TARGETS; fi
+    if [ "$host" = x86_64-macos ]; then export TONIC_PROGRAMS_TARGETS="$TONIC_UBSAN_TARGETS aarch64-linux-android x86_64-linux-android"; fi
 fi
 failed_phases=
 

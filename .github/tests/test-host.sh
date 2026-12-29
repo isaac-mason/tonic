@@ -654,7 +654,7 @@ for host in aarch64-macos x86_64-macos; do
     macs="aarch64-macos x86_64-macos"
     versions="$macs aarch64-macos.11.0 x86_64-macos.11.0"
     programs=" "
-    if [ "$host" = x86_64-macos ]; then programs=" $versions"; fi
+    if [ "$host" = x86_64-macos ]; then programs=" $versions aarch64-linux-android x86_64-linux-android"; fi
     expect_eq "$(sort -u "$tmp/own-all-targets")" "$macs $macs $macs $macs $macs $macs $versions$programs" "the targets of $host with scope own"
     left=$(sort "$tmp/own-phases" | comm -13 - "$tmp/whole-phases" | tr '\n' ' ')
     left_scripts=$(grep '^tests/' "$tmp/own-scripts" | sort -u | comm -13 - "$tmp/whole-scripts" | tr '\n' ' ')
