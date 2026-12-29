@@ -320,10 +320,10 @@ try:
         version = run("cmake", "--version").splitlines()[0]
         print(version)
         release = tuple(map(int, re.search(r"(\d+)\.(\d+)\.(\d+)", version).groups()))
-        if release >= (3, 30, 0):
+        if (3, 30, 0) <= release < (4, 5, 0):
             check(f"{cross} import std", lambda: import_std(cross, release))
         else:
-            print("import std not checked: CXX_MODULE_STD needs CMake 3.30")
+            print("import std not checked: this test knows the experimental key of CMake 3.30 to 4.4")
         ways = ["toolchain"]
         if release[0] >= 4:
             ways.append("compiler")

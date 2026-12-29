@@ -136,7 +136,9 @@ if(TONIC_TARGET MATCHES "-linux-android")
         expect(X86_64 TRUE)
     endif()
     set(api 29)
-    if(TONIC_TARGET MATCHES "android[.]([0-9]+)$")
+    if(EXPECT_API)
+        set(api "${EXPECT_API}")
+    elseif(TONIC_TARGET MATCHES "android[.]([0-9]+)$")
         set(api "${CMAKE_MATCH_1}")
     endif()
     if(NOT CMAKE_SYSTEM_NAME STREQUAL "Android" OR NOT CMAKE_SYSTEM_VERSION STREQUAL "1" OR
@@ -153,6 +155,8 @@ if(TONIC_TARGET MATCHES "-linux-android")
     endif()
     check_c_source_compiles("#if !defined(ANDROID) || __ANDROID_API__ != ${api}\n#error wrong API\n#endif\nint main(void) { return 0; }" RIGHT_API)
     expect(RIGHT_API TRUE)
+    check_c_source_compiles("#include <math.h>\nint main(int count, char **words) { return (int)cos(count); }" LINKS_COS)
+    expect(LINKS_COS TRUE)
     add_library(phone SHARED answer.c)
     set_target_properties(phone PROPERTIES VERSION 2.1 SOVERSION 2)
     if(CMAKE_VERSION VERSION_LESS 3.28)
@@ -223,6 +227,30 @@ PY
 }
 
 failed=0
+case " $targets " in
+*" aarch64-linux-android "*)
+    android_level() {
+        cmake -G Ninja -S "$work" -B "$work/level" -DCMAKE_TOOLCHAIN_FILE="$root/cmake/tonic.cmake" -DTONIC_EXECUTABLE="$tonic" \
+            -DCMAKE_FIND_ROOT_PATH="$work/root" -DCMAKE_PREFIX_PATH="$work/prefix;/packages" -DEXPECT_STL=c++_static \
+            -DSCAN="$root/tests/build-systems/scan" "$@" > "$work/log" 2>&1
+    }
+    if android_level -DTONIC_TARGET=aarch64-linux-android -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-33 -DEXPECT_API=33 &&
+        cmake --build "$work/level" >> "$work/log" 2>&1; then
+        echo "ANDROID_PLATFORM chooses the level"
+    else
+        failed=1
+        echo "ANDROID_PLATFORM does not choose the level" >&2
+        cat "$work/log" >&2
+    fi
+    for option in ANDROID_PLATFORM=android-33 ANDROID_NATIVE_API_LEVEL=33 ANDROID_ABI=x86_64; do
+        rm -rf "$work/level"
+        if android_level -DTONIC_TARGET=aarch64-linux-android.31 -D$option || ! grep -q "tonic: ${option%%=*} .*disagrees" "$work/log"; then
+            failed=1
+            echo "$option is not refused for level 31 of arm64" >&2
+        fi
+    done
+    ;;
+esac
 for target in $targets; do
     set --
     case $target in
