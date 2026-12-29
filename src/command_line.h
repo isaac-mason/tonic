@@ -57,6 +57,8 @@ struct LinkOptions {
     bool verbose = false;
     bool staticMacro = true;
     bool windowsApp = false;
+    bool androidPad = false;
+    bool androidLibraries = false;
     std::vector<std::string> importLibraries;
 };
 

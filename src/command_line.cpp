@@ -92,7 +92,12 @@ struct LibraryScan {
             findsShared = findsShared || kind == LibraryKind::Shared;
             return false;
         }
-        switch (libraryRole(target, name)) {
+        LibraryRole role = libraryRole(target, name);
+        if (target.libc == Libc::Bionic && (role == LibraryRole::None || role == LibraryRole::Libc || name == "stdc++")) {
+            link.androidLibraries = true;
+            return false;
+        }
+        switch (role) {
         case LibraryRole::Libc:
             link.libc = true;
             return true;
@@ -526,6 +531,14 @@ bool checkTargetOptions(const CommandLine &line, const Target &target, std::stri
     if (target.libc == Libc::Bionic) {
         for (const Arg *argument : line.parsed) {
             llvm::StringRef flag = argument->getSpelling();
+            if (matches(*argument, {options::OPT_Wl_COMMA, options::OPT_Xlinker})) {
+                for (llvm::StringRef word : argument->getValues()) {
+                    if (isLinkerFlag(word, {"-static", "--static", "-static-pie", "-no-pie", "--no-pie", "-nopie"})) {
+                        error = "'" + word.str() + "' is not supported for " + target.name;
+                        return false;
+                    }
+                }
+            }
             if (matches(*argument, {options::OPT_static, options::OPT_static_pie, options::OPT_no_pie, options::OPT_nopie,
                                     options::OPT_pg, options::OPT_coverage, options::OPT_fcreate_profile, options::OPT_ftest_coverage}) ||
                 flag.starts_with("-fsanitize") || flag.starts_with("-fprofile") || flag.starts_with("-fcs-profile") ||
@@ -754,6 +767,10 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
     link.shared = parsed.hasArg(options::OPT_shared, options::OPT_dynamiclib, options::OPT_bundle, options::OPT_mdll);
     link.relocatable = linksRelocatable(line);
     link.pie = parsed.hasArg(options::OPT_static_pie) || parsed.hasFlag(options::OPT_pie, options::OPT_no_pie, false);
+    if (target.libc == Libc::Bionic) {
+        link.androidPad = parsed.hasFlag(options::OPT_fandroid_pad_segment, options::OPT_fno_android_pad_segment, false);
+        line.drop({options::OPT_fandroid_pad_segment, options::OPT_fno_android_pad_segment});
+    }
     link.unicodeEntry = parsed.hasArg(options::OPT_municode);
     link.verbose = parsed.hasArg(options::OPT_v);
 
@@ -812,7 +829,8 @@ bool resolveLinkOptions(CommandLine &line, const Target &target, const Sysroot &
             linkerArguments.push_back(argument);
         }
     }
-    if (target.libc == Libc::Bionic && (link.cxx || compilesCxx(line) || link.unwinder)) {
+    if (target.libc == Libc::Bionic && ((compilesCxx(line) && parsed.hasArg(options::OPT_INPUT)) ||
+                                        (link.cxx && !line.cxxMode) || link.unwinder)) {
         error = "C++ and unwinder links are not yet supported for " + target.name;
         return false;
     }

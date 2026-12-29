@@ -239,6 +239,7 @@ pieces/asan-sources.txt
 pieces/asan-static-sources.txt
 pieces/asan-thunk-sources.txt
 pieces/builtins-aarch64-freebsd.txt
+pieces/builtins-aarch64-linux-android.txt
 pieces/builtins-aarch64-linux-gnu.txt
 pieces/builtins-aarch64-linux-musl.txt
 pieces/builtins-aarch64-linux-none.txt
@@ -402,6 +403,7 @@ pieces/builtins-x86-linux-musl.txt
 pieces/builtins-x86-netbsd.txt
 pieces/builtins-x86-openbsd.txt
 pieces/builtins-x86_64-freebsd.txt
+pieces/builtins-x86_64-linux-android.txt
 pieces/builtins-x86_64-linux-gnu.txt
 pieces/builtins-x86_64-linux-gnux32.txt
 pieces/builtins-x86_64-linux-musl.txt

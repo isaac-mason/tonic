@@ -8,6 +8,7 @@
 #include "llvm/Support/Threading.h"
 #include "llvm/Support/raw_ostream.h"
 
+#include "android_stubs.h"
 #include "bsd_stubs.h"
 #include "driver.h"
 #include "glibc_stubs.h"
@@ -269,9 +270,37 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
     }
 
     switch (target.libc) {
-    case Libc::Bionic:
-        llvm::errs() << "tonic: linking is not yet supported for " << target.name << '\n';
-        return 1;
+    case Libc::Bionic: {
+        if (options.startFiles) {
+            std::string begin, end;
+            if (!resolve(options.shared ? "crtbegin_so.o" : "crtbegin_dynamic.o", begin) ||
+                !resolve(options.shared ? "crtend_so.o" : "crtend_android.o", end))
+                return 1;
+            leading.push_back(begin);
+            if (options.androidPad) {
+                std::string pad;
+                if (!resolve("crt_pad_segment.o", pad)) return 1;
+                leading.push_back(pad);
+            }
+            ending.push_back(end);
+        }
+        // The platform maps identify objects but give no sizes for copy relocations.
+        trailing.insert(trailing.end(), {"-z", "nocopyreloc"});
+        if (options.libc || options.androidLibraries) {
+            std::vector<std::string> stubs;
+            std::string error;
+            if (!generateAndroidStubs(session, target, sysroot, stubs, error)) {
+                llvm::errs() << "tonic: " << error << '\n';
+                return 1;
+            }
+            if (!session.dryRun)
+                trailing.push_back("-L" + llvm::sys::path::parent_path(stubs.front()).str());
+            trailing.push_back("-L" + sysroot.libc + "/bionic/empty");
+        }
+        if (options.libc)
+            trailing.insert(trailing.end(), {"-lc", "-lm", "-ldl"});
+        break;
+    }
     case Libc::None:
         break;
     case Libc::Musl: {

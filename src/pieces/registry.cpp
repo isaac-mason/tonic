@@ -59,6 +59,8 @@ bool resolvePiece(PieceSession &session, const Sysroot &sysroot, const PieceRequ
     }
     std::string key = request.name + '\0' + request.target.name + (request.pic ? "P" : "-") + (request.pie ? "E" : "-") +
                       (request.dynamic ? "D" : "-") + (request.threadSanitizer ? "T" : "-");
+    if (request.target.libc == Libc::Bionic)
+        key += std::to_string(request.target.androidApi);
     for (const auto &known : session.resolved) {
         if (known.first == key) {
             path = known.second;
@@ -99,6 +101,10 @@ bool buildNamedLibrary(const Target &target, const Sysroot &sysroot, const std::
     session.self = self;
     session.jobs = static_cast<int>(llvm::hardware_concurrency().compute_thread_count());
 
+    if (target.libc == Libc::Bionic && (name == "libpthread.a" || name == "librt.a")) {
+        path = sysroot.libc + "/bionic/empty/" + name.str();
+        return true;
+    }
     std::vector<std::string> pieces = {name == "libclang_rt.builtins.a" ? "libcompiler_rt.a" : name.str()};
     if (target.libc == Libc::Glibc)
         pieces.push_back(glibcVariant(target.glibc) + "/" + name.str());

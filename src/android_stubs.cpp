@@ -141,6 +141,10 @@ bool generateAndroidStubs(PieceSession &session, const Target &target, const Sys
         }
         inputs.push_back(CacheInput::fixedBytes((*file)->getBuffer().str()));
     }
+    if (libraries.empty()) {
+        error = "no Android libraries for " + target.clangTriple;
+        return false;
+    }
     if (session.dryRun) return true;
     inputs.push_back(CacheInput::string(pieceIdentity()));
     inputs.push_back(CacheInput::string("android-stubs"));

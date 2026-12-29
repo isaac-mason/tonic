@@ -103,7 +103,25 @@ def maps(cache, output, reference):
     (output / "libraries").write_bytes("".join(sorted(libraries)).encode())
 
 
+def start_files(cache, output):
+    manifest = Path(__file__).with_name("android-maps.txt")
+    bionic, = (row.split()[1] for row in manifest.read_text().splitlines() if row.startswith("bionic "))
+    files = ["arch-common/bionic/" + name for name in (
+        "crtbegin.c", "crtbegin_so.c", "crtend.S", "crtend_so.S", "crt_pad_segment.S",
+        "__dso_handle.h", "__dso_handle_so.h", "atexit.h", "pthread_atfork.h",
+    )]
+    files += ["bionic/libc_init_common.h", "arch-common/bionic/asm_multiarch.h", "private/bionic_asm.h",
+              "private/bionic_asm_arm64.h", "private/bionic_asm_x86_64.h", "private/bionic_asm_note.h"]
+    for path in files:
+        dest = output / path
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(source(cache, "bionic", bionic, "libc/" + path))
+    ndk = "687f4b2409deb7d7dd898662156647aca0164333"
+    (output / "crtbrand.S").write_bytes(source(cache, "ndk", ndk, "sources/crt/crtbrand.S"))
+
+
 if __name__ == "__main__":
     cache, commit, output, reference = sys.argv[1:]
     platform(Path(cache), commit, Path(output), Path(reference))
     maps(Path(cache), Path(output) / "maps", Path(reference))
+    start_files(Path(cache), Path(output) / "crt")

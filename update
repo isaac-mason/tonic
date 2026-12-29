@@ -86,7 +86,7 @@ build_tools() {
     cmake --build "$build/tools" --target "$@" > /dev/null
 }
 
-builtins_targets="x86_64-linux-none aarch64-linux-none x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linux-gnu x86_64-macos aarch64-macos x86_64-windows-gnu aarch64-windows-gnu wasm32-freestanding wasm64-freestanding
+builtins_targets="x86_64-linux-android aarch64-linux-android x86_64-linux-none aarch64-linux-none x86_64-linux-musl aarch64-linux-musl x86_64-linux-gnu aarch64-linux-gnu x86_64-macos aarch64-macos x86_64-windows-gnu aarch64-windows-gnu wasm32-freestanding wasm64-freestanding
 aarch64-freebsd aarch64-netbsd aarch64-openbsd aarch64be-linux-gnu aarch64be-linux-musl aarch64be-netbsd arm-freebsd arm-linux-gnu
 arm-linux-gnusf arm-linux-musl arm-linux-muslsf arm-netbsd arm-netbsd-sf arm-openbsd-sf armeb-linux-gnu armeb-linux-gnusf
 armeb-linux-musl armeb-linux-muslsf armeb-netbsd armeb-netbsd-sf hexagon-linux-musl loongarch32-linux-gnu loongarch32-linux-gnusf

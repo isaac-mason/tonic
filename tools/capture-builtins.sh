@@ -70,6 +70,7 @@ case $os in
 linux)
     system_name=Linux
     triple_os=linux
+    if [ "$abi" = android ]; then triple_os=linux-android29; fi
     ;;
 windows)
     system_name=Windows
@@ -163,6 +164,9 @@ set -- cmake -S "$llvm_source/compiler-rt/lib/builtins" -B "$build" -G Ninja \
     -DCMAKE_C_COMPILER_TARGET="$compiler_triple" \
     -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
     -DCOMPILER_RT_OS_DIR=.
+if [ "$abi" = android ]; then
+    set -- "$@" -DANDROID=ON
+fi
 if [ "$os" = freestanding ] || [ "$abi" = none ]; then
     set -- "$@" -DCOMPILER_RT_BAREMETAL_BUILD=ON
 fi
