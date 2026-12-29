@@ -107,6 +107,7 @@ add_executable(tonic
     src/target_table.cpp
     src/target_names.cpp
     src/target_flags.cpp
+    src/android_stubs.cpp
     src/bsd_stubs.cpp
     src/host_target.cpp
     src/command_line.cpp

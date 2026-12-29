@@ -104,6 +104,9 @@ class Elf:
         return names
 
     def symbols(self):
+        return [symbol for symbol, _ in self.symbol_info()]
+
+    def symbol_info(self):
         names = self.version_names()
         indices = []
         for section in self.of_type(SHT_VERSYM):
@@ -120,8 +123,9 @@ class Elf:
                 if not name or info >> 4 == 0:
                     continue
                 index = indices[number] if number < len(indices) else 1
-                found.append(Symbol(self.string(section["link"], name), where != 0, info >> 4 == 2,
-                                    names.get(index & 0x7FFF) if index & 0x7FFF > 1 else None, bool(index & 0x8000)))
+                symbol = Symbol(self.string(section["link"], name), where != 0, info >> 4 == 2,
+                                names.get(index & 0x7FFF) if index & 0x7FFF > 1 else None, bool(index & 0x8000))
+                found.append((symbol, info))
         return found
 
     def unwind_of_entry(self):

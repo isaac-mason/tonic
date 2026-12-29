@@ -5,6 +5,7 @@
 #include "llvm/Support/Path.h"
 #include "llvm/Support/Threading.h"
 
+#include "android_stubs.h"
 #include "bsd_stubs.h"
 #include "glibc_stubs.h"
 #include "libraries.h"
@@ -112,10 +113,12 @@ bool buildNamedLibrary(const Target &target, const Sysroot &sysroot, const std::
                            llvm::sys::path::filename(library) == library &&
                            libraryRole(target, library) == LibraryRole::None &&
                            mingwImportLibraryAvailable(target, sysroot, library.str());
-    if (target.libc != Libc::Glibc && !isImportLibrary)
+    bool android = target.libc == Libc::Bionic && name.ends_with(".so");
+    if (target.libc != Libc::Glibc && !isImportLibrary && !android)
         return true;
     auto generate = [&](std::vector<std::string> &files) {
-        bool generated = isImportLibrary
+        bool generated = android ? generateAndroidStubs(session, target, sysroot, files, error)
+                         : isImportLibrary
                              ? generateMingwImportLibrary(session, target, sysroot, self, "", library.str(), files, error)
                              : generateGlibcStubs(session, target, sysroot, self, "", files, error);
         if (!generated)

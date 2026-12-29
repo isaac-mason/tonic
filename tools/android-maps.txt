@@ -1,0 +1,11 @@
+bionic 06356e41c5ed7b12220b24c05ba4fdb873b126a7 libc/libc.map.txt libc/libstdc++.map.txt libm/libm.map.txt libdl/libdl.map.txt
+frameworks/native ae266dcb706d083868578cfedce381ef44488a07 libs/nativewindow/libnativewindow.map.txt libs/binder/ndk/libbinder_ndk.map.txt opengl/libs/libEGL.map.txt opengl/libs/libGLESv1_CM.map.txt opengl/libs/libGLESv2.map.txt opengl/libs/libGLESv3.map.txt vulkan/libvulkan/libvulkan.map.txt
+frameworks/av 475269ec44acec82792be6b01fb8e16357d4d2c8 camera/ndk/libcamera2ndk.map.txt media/ndk/libmediandk.map.txt media/libaaudio/src/libaaudio.map.txt
+frameworks/base 94b4c163b7dfe5ce3607f7bb8456f9573f7de57d native/android/libandroid.map.txt media/native/midi/libamidi.map.txt native/graphics/jni/libjnigraphics.map.txt
+frameworks/wilhelm cbc8f246cd0c18d3c286ab39620846badd0676fb src/libOpenSLES.map.txt src/libOpenMAXAL.map.txt
+system/core 545d2487e38192a2ce25040897ced877cf6b4f53 libsync/libsync.map.txt
+system/logging d35ba620451b28512f46ebb5421f783fd77968d5 liblog/liblog.map.txt
+external/icu 00c713278f65a4db343c388f0c4f8501f70387b9 libicu/libicu.map.txt
+external/zlib 8731e6760935ad5289fd64c37d28155a0fa289e3 libz.map.txt
+packages/modules/NeuralNetworks a44a9032ab9a8438c0e13aca765d6ee4edebba2c runtime/libneuralnetworks.map.txt
+system/extras 1289e9b3f282909eec6e80414e14dcc207bda439 module_ndk_libs/libnativehelper/libnativehelper.map.txt

@@ -49,6 +49,7 @@ GNU C Library (glibc) 2.44
 Android platform d3a4496257f6e19fe25dd960a8ceee1d848a31a8
     lib/libc/bionic/NOTICE
     Covers the assembled platform sysroot from platform/prebuilts/ndk.
+    The library maps come from the revisions in tools/android-maps.txt.
     The public headers retain their original notices. The combined NOTICE
     includes the notices collected from the contributing projects.
 

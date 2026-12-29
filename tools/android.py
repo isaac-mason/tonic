@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Extract the public Android sysroot and the libraries used to check it."""
 
+import base64
+import re
 import subprocess
 import sys
 import tarfile
@@ -68,7 +70,40 @@ def platform(cache, commit, output, reference):
     print(f"Android: {len(headers)} headers, {len(omitted)} case collisions")
 
 
+def source(cache, project, commit, path):
+    url = f"{AOSP}/{project}/+/{commit}/{path}?format=TEXT"
+    data = fetch(url, cache / commit / (path + ".b64")).read_bytes()
+    return base64.b64decode(data, validate=True)
+
+
+def maps(cache, output, reference):
+    output.mkdir(parents=True)
+    libraries = []
+    manifest = Path(__file__).with_name("android-maps.txt")
+    for line in manifest.read_text().splitlines():
+        project, commit, *paths = line.split()
+        for path in paths:
+            name = Path(path).name.removesuffix(".map.txt")
+            (output / Path(path).name).write_bytes(source(cache, project, commit, path))
+            directory = PurePosixPath(path).parent
+            if directory.name == "src":
+                directory = directory.parent
+            bp = source(cache, project, commit, str(directory / "Android.bp")).decode()
+            blocks = re.findall(r"^ndk_library \{(.*?)^\}", bp, re.M | re.S)
+            block, = (block for block in blocks if f'name: "{name}"' in block)
+            fields = dict(re.findall(r'(\w+): "([^"]+)"', block))
+            if directory / fields["symbol_file"] != PurePosixPath(path):
+                raise SystemExit(f"unexpected Android symbol file for {name}")
+            first = fields["first_version"]
+            versioned = fields.get("unversioned_until", first)
+            libraries.append(f"{name} {first} {versioned}\n")
+    expected = {path.stem for path in reference.glob("*/*/*.so")}
+    if len(libraries) != len(expected) or {row.split()[0] for row in libraries} != expected:
+        raise SystemExit("Android map inventory differs from the platform libraries")
+    (output / "libraries").write_bytes("".join(sorted(libraries)).encode())
+
+
 if __name__ == "__main__":
     cache, commit, output, reference = sys.argv[1:]
     platform(Path(cache), commit, Path(output), Path(reference))
-
+    maps(Path(cache), Path(output) / "maps", Path(reference))
