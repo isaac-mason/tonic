@@ -437,7 +437,7 @@ int link(const LinkRequest &request, llvm::ArrayRef<const char *> linkerArgument
             leading.push_back(sysroot.libc + "/darwin");
         }
         if (options.libc) {
-            trailing.push_back(request.sdk.empty() ? sysroot.libc + "/darwin/libSystem.tbd" : "-lSystem");
+            trailing.push_back(request.sdk.empty() ? darwinStub(sysroot, target) : "-lSystem");
         }
         break;
     }

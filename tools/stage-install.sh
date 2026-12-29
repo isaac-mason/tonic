@@ -15,6 +15,7 @@ if [ "$1" = --list ]; then
     {
         printf '%s\n' tools/stage-install.sh tools/config_site.cmake tools/libcxx_modules.cmake tools/stage-pieces.sh tools/licence_files.sh
         printf '%s\n' tools/pieces LICENSE NOTICES lib/libc/bionic lib/libc/darwin/usr lib/libc/darwin/libSystem.tbd lib/libc/glibc/abilists
+        printf '%s\n' lib/libc/darwin/libSystem.ios.tbd lib/libc/darwin/libSystem.ios-simulator.tbd
         printf 'lib/libc/include/%s\n' $headers
         printf 'lib/libc/mingw/%s\n' $mingw
         awk '$1 !~ /^llvm:/ { print $1 }' "$root"/tools/pieces/*.inputs
@@ -47,6 +48,7 @@ mkdir -p "$libc_output/include" "$libc_output/darwin" "$libc_output/glibc" "$lib
 for directory in $headers; do
     cp -R "$libc_source/include/$directory" "$libc_output/include/$directory"
 done
+cp "$libc_source/darwin/libSystem.ios.tbd" "$libc_source/darwin/libSystem.ios-simulator.tbd" "$libc_output/darwin/"
 cp -R "$libc_source/bionic" "$libc_output/bionic"
 cp -R "$libc_source/darwin/usr" "$libc_output/darwin/usr"
 cp "$libc_source/darwin/libSystem.tbd" "$libc_output/darwin/libSystem.tbd"

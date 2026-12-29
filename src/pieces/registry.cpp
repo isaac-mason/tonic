@@ -208,7 +208,7 @@ bool addSharedLink(const PieceContext &context, const Target &target, const std:
             return false;
         break;
     case Libc::Darwin:
-        addFile(context.sysroot.libc + "/darwin/libSystem.tbd");
+        addFile(darwinStub(context.sysroot, target));
         break;
     case Libc::Musl:
         if (!addUnwinder() || !addPieces({"libc.so"}))

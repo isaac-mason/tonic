@@ -34,6 +34,12 @@ std::string dynamicLinkerFileName(const Target &target) {
     return llvm::sys::path::filename(dynamicLinkerPath(target), llvm::sys::path::Style::posix).str();
 }
 
+std::string darwinStub(const Sysroot &sysroot, const Target &target) {
+    const char *name = target.os == Os::Ios ? "libSystem.ios.tbd" :
+                       target.os == Os::IosSimulator ? "libSystem.ios-simulator.tbd" : "libSystem.tbd";
+    return join(join(sysroot.libc, "darwin"), name);
+}
+
 std::string libraryDirectory(const std::string &executable) {
     return join(llvm::sys::path::parent_path(executable).str(), "lib");
 }

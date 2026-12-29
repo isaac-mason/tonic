@@ -53,6 +53,9 @@ std::vector<std::string> cxxFlags(const Target &target, bool shared) {
     if (!shared) {
         flags.push_back("-D_LIBCXXABI_DISABLE_VISIBILITY_ANNOTATIONS");
         flags.push_back("-D_LIBCPP_DISABLE_VISIBILITY_ANNOTATIONS");
+        // Clang otherwise makes these weak definitions public even under -fvisibility=hidden.
+        if (isIos(target))
+            flags.push_back("-fvisibility-global-new-delete=force-hidden");
     }
     if (!shared || target.os != Os::Windows)
         flags.push_back("-fvisibility=hidden");

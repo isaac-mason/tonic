@@ -42,6 +42,14 @@ set(LLVM_DSYMUTIL_DIR ${CMAKE_CURRENT_SOURCE_DIR}/llvm-project/llvm/tools/dsymut
 set(LLVM_TARGET_DEFINITIONS ${LLVM_DSYMUTIL_DIR}/Options.td)
 tablegen(LLVM Options.inc -gen-opt-parser-defs EXTRA_INCLUDES ${LLVM_DSYMUTIL_DIR})
 
+set(LLD_MACHO_DIR ${CMAKE_CURRENT_SOURCE_DIR}/llvm-project/lld/MachO)
+set(LLD_VERSION "${LLVM_PACKAGE_VERSION}")
+configure_file(llvm-project/lld/include/lld/Common/Version.inc.in macho/lld/Common/Version.inc @ONLY)
+set(LLVM_TARGET_DEFINITIONS ${LLD_MACHO_DIR}/Options.td)
+tablegen(LLVM macho/Options.inc -gen-opt-parser-defs EXTRA_INCLUDES ${LLD_MACHO_DIR})
+set_source_files_properties(src/ios_inputs.cpp PROPERTIES
+    INCLUDE_DIRECTORIES "${CMAKE_CURRENT_BINARY_DIR}/macho;${CMAKE_CURRENT_SOURCE_DIR}/llvm-project/lld;${CMAKE_CURRENT_SOURCE_DIR}/llvm-project/libunwind/include")
+
 set(CLANG_DRIVER_DIR ${CMAKE_CURRENT_SOURCE_DIR}/llvm-project/clang/tools/driver)
 set(CLANG_SCAN_DEPS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/llvm-project/clang/tools/clang-scan-deps)
 set(LLVM_TARGET_DEFINITIONS ${CLANG_SCAN_DEPS_DIR}/Opts.td)
@@ -98,6 +106,7 @@ add_executable(tonic
     src/main.cpp
     src/driver.cpp
     src/linkers.cpp
+    src/ios_inputs.cpp
     src/cache.cpp
     src/pieces.cpp
     ${PIECE_RECIPE_SOURCES}

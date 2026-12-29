@@ -221,11 +221,12 @@ bool planRuntimes(const Compilation &compilation, const Target &target, bool sta
         linker = &job;
         linksX86 = linksX86 || (target.isDarwin ? linkTarget(target, job) : target).arch == Arch::X86_64;
     }
-    if (linker == nullptr && target.libc != Libc::Bionic) return true;
+    bool phone = target.libc == Libc::Bionic || isIos(target);
+    if (linker == nullptr && !phone) return true;
     // Check before the compile-only and relocatable exits. Clang has already
     // applied group expansion, disabled checks and trap-only instrumentation.
     SanitizerArgs sanitizers = toolChain.getSanitizerArgs(arguments);
-    if (target.libc == Libc::Bionic && needsSanitizerRuntime(sanitizers)) {
+    if (phone && needsSanitizerRuntime(sanitizers)) {
         error = "tonic: sanitizer or memory profiling runtime is not supported for " + target.name;
         return false;
     }

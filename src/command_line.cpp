@@ -9,6 +9,8 @@
 #include "llvm/Option/Arg.h"
 #include "llvm/Option/OptTable.h"
 #include "llvm/Support/FileSystem.h"
+#include "llvm/Support/JSON.h"
+#include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Path.h"
 #include "llvm/TargetParser/Triple.h"
 
@@ -536,6 +538,25 @@ static std::string targetChosenByVersion(const Arg &argument, const Target &targ
     return "";
 }
 
+static bool checkIosSdk(const Target &target, const std::string &path, std::string &error) {
+    if (path.empty())
+        return true;
+    llvm::StringRef expected = target.os == Os::Ios ? "iphoneos" : "iphonesimulator";
+    auto settings = llvm::MemoryBuffer::getFile(path + "/SDKSettings.json");
+    if (settings) {
+        auto value = llvm::json::parse((*settings)->getBuffer());
+        if (!value) {
+            llvm::consumeError(value.takeError());
+        } else if (const auto *object = value->getAsObject()) {
+            const auto *properties = object->getObject("DefaultProperties");
+            if (properties && properties->getString("PLATFORM_NAME") == expected)
+                return true;
+        }
+    }
+    error = "'" + path + "' is not an " + expected.str() + " SDK for " + target.name;
+    return false;
+}
+
 static bool chooseIosMinimum(CommandLine &line, Target &target, std::string &error) {
     auto choose = [&](llvm::StringRef version, const std::string &option) {
         Target chosen;
@@ -624,8 +645,13 @@ bool checkTargetOptions(CommandLine &line, Target &target, std::string &error) {
     if (width && refuses(*width, targetChosenByWidth(*width, target))) {
         return false;
     }
-    if (isIos(target) && !chooseIosMinimum(line, target, error))
-        return false;
+    if (isIos(target)) {
+        std::string headers = namedSdk(line, target, SdkUse::Headers);
+        std::string linking = namedSdk(line, target, SdkUse::Linking);
+        if (!chooseIosMinimum(line, target, error) || !checkIosSdk(target, headers, error) ||
+            (linking != headers && !checkIosSdk(target, linking, error)))
+            return false;
+    }
     return !target.isDarwin || llvm::none_of(line.parsed, [&](const Arg *argument) {
         return !line.words[argument->getIndex()].dropped && refuses(*argument, targetChosenByVersion(*argument, target));
     });

@@ -4,7 +4,7 @@ diff --git a/src/pieces/registry.cpp b/src/pieces/registry.cpp
 @@ -188,5 +188,5 @@
          break;
      case Libc::Darwin:
--        addFile(context.sysroot.libc + "/darwin/libSystem.tbd");
-+        command.arguments.push_back(context.sysroot.libc + "/darwin/libSystem.tbd");
+-        addFile(darwinStub(context.sysroot, target));
++        command.arguments.push_back(darwinStub(context.sysroot, target));
          break;
      case Libc::Musl:

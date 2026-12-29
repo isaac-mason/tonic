@@ -13,6 +13,7 @@ struct Sysroot {
     std::string cxxabiHeaders;
 };
 
+std::string darwinStub(const Sysroot &sysroot, const Target &target);
 std::string libraryDirectory(const std::string &executable);
 Sysroot locateSysroot(const std::string &executable);
 std::vector<std::string> libcIncludeDirectories(const Sysroot &sysroot, const Target &target);
