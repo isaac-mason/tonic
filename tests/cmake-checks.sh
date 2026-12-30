@@ -266,6 +266,78 @@ case " $targets " in
         echo "ANDROID_PLATFORM does not choose the level" >&2
         cat "$work/log" >&2
     fi
+    mkdir -p "$work/switches"
+    cat > "$work/switches/CMakeLists.txt" <<'EOF'
+cmake_minimum_required(VERSION 3.24)
+project(switches C CXX)
+add_library(switches SHARED switches.c switches.cpp)
+set_target_properties(switches PROPERTIES LINKER_LANGUAGE CXX)
+EOF
+    cat > "$work/switches/switches.c" <<'EOF'
+#include <string.h>
+#if !defined(__SSP_STRONG__) || _FORTIFY_SOURCE != 2
+#error not hardened
+#endif
+#if defined(WEAK) != defined(__ANDROID_UNAVAILABLE_SYMBOLS_ARE_WEAK__) || defined(PAGES) != defined(__BIONIC_DEPRECATED_PAGE_SIZE_MACRO) || (defined(LATEST) && __ANDROID_API__ != 37)
+#error wrong switches
+#endif
+#ifndef NONE
+_Static_assert(sizeof(OWN_TEXT) == 2 && OWN_TEXT[0] == 92, "a backslash of the user's flags is lost");
+#endif
+__attribute__((visibility("hidden"))) const char *unused(void) { return "text of an unused function"; }
+void copy(const char *text) {
+    char room[8];
+    strcpy(room, text);
+    __asm__ volatile("" : : "r"(room) : "memory");
+}
+EOF
+    cat > "$work/switches/switches.cpp" <<'EOF'
+#if defined(PLAIN) == defined(__cpp_exceptions) || defined(PLAIN) == defined(__cpp_rtti)
+#error wrong features of C++
+#endif
+#if defined(NONE) == __has_include(<vector>)
+#error wrong C++ library
+#endif
+#ifndef NONE
+#include <string>
+int length(const char *text) { return int(std::string(text).append("tonic tests a long word").size()); }
+#endif
+EOF
+    switches() {
+        flags=$1
+        shift
+        cmake -G Ninja -S "$work/switches" -B "$work/level" -DCMAKE_TOOLCHAIN_FILE="$root/cmake/tonic.cmake" -DTONIC_EXECUTABLE="$tonic" \
+            -DTONIC_TARGET=aarch64-linux-android -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS_RELEASE="-O2 $flags" \
+            -DCMAKE_CXX_FLAGS_RELEASE="-O2 $flags" "$@" > "$work/log" 2>&1 && cmake --build "$work/level" >> "$work/log" 2>&1
+    }
+    built() {
+        for word in "$@"; do
+            grep -q -a -e "$word" "$work/level/libswitches.so" || { echo "no $word" >> "$work/log"; return 1; }
+        done
+        for flag in -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes \
+            -D_FORTIFY_SOURCE=2 -Wl,--build-id=sha1 -Wl,--fatal-warnings -Qunused-arguments -Wl,--no-undefined-version \
+            -Wl,--no-undefined -Wl,--gc-sections $expected; do
+            grep -q -e " $flag\( \|\$\)" "$work/level/build.ninja" || { echo "no $flag" >> "$work/log"; return 1; }
+        done
+        ! grep -q -a "text of an unused function" "$work/level/libswitches.so"
+    }
+    # The user's own flags stay beside them, and the second to fourth configure change the switches of the same folder.
+    rm -rf "$work/level"
+    if expected="-Wl,--no-rosegment -Werror=format-security -DOWN_C -DOWN_CXX -Wl,-z,nodelete" &&
+        CFLAGS='-DOWN_C -DOWN_TEXT=\"\\\\\"' switches "" -DCMAKE_CXX_FLAGS=-DOWN_CXX -DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,nodelete -DANDROID_STL=c++_shared &&
+        built __strcpy_chk __stack_chk_fail libc++_shared.so &&
+        "$tonic" objcopy --dump-section=.note.gnu.build-id="$work/id" "$work/level/libswitches.so" "$work/copy.so" && [ -s "$work/id" ] &&
+        switches "" -DANDROID_STL=c++_static && ! grep -q -a libc++_shared.so "$work/level/libswitches.so" &&
+        expected="-Werror=unguarded-availability -Wno-error=format-security -Wl,-z,max-page-size=4096 -DOWN_C -DOWN_CXX" &&
+        switches "-DWEAK -DPAGES -DLATEST -DPLAIN" -DANDROID_WEAK_API_DEFS=ON -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=OFF \
+            -DANDROID_DISABLE_FORMAT_STRING_CHECKS=ON -DANDROID_PLATFORM=latest "-DANDROID_CPP_FEATURES=no-exceptions no-rtti" &&
+        built __strcpy_chk && rm -rf "$work/level" && switches -DNONE -DANDROID_STL=none; then
+        echo "Android's flags and switches are the NDK's"
+    else
+        failed=1
+        echo "Android's flags or switches are not the NDK's" >&2
+        cat "$work/log" >&2
+    fi
     for option in ANDROID_PLATFORM=android-33 ANDROID_NATIVE_API_LEVEL=33 ANDROID_ABI=x86_64; do
         rm -rf "$work/level"
         if android_level -DTONIC_TARGET=aarch64-linux-android.31 -D$option || ! grep -q "tonic: ${option%%=*} .*disagrees" "$work/log"; then
