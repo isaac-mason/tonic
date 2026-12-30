@@ -11,7 +11,9 @@ if ! [[ $digest =~ ^[0-9a-f]{64}$ && $run =~ ^[0-9]+$ ]] || [ -n "$extra" ] || [
     exit 1
 fi
 scratch=$(mktemp -d)
-trap 'rm -rf "$scratch"' EXIT
+jobs=
+# After a failed part the others still write into the folder.
+trap '[ -z "$jobs" ] || kill $jobs 2> /dev/null || :; wait; rm -rf "$scratch"' EXIT
 name=llvm-release-$host
 made=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" -q '"\(.path) \(.head_branch) \(.head_repository.full_name) \(.conclusion)"')
 if [ "$made" != ".github/workflows/llvm.yml main $GITHUB_REPOSITORY success" ]; then
@@ -27,7 +29,6 @@ fi
 url=$(curl -fsS --retry 5 --retry-all-errors -o /dev/null -w '%{redirect_url}' -H @- \
     "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" <<< "Authorization: Bearer $GH_TOKEN")
 # GitHub limits the speed of each connection, and now and then one crawls.
-jobs=
 for part in 0 1 2 3 4 5 6 7; do
     curl -fsS --retry 5 --retry-all-errors --speed-limit 200000 --speed-time 15 \
         -r "$((size * part / 8))-$((size * (part + 1) / 8 - 1))" -o "$scratch/part$part" "$url" &
@@ -36,6 +37,7 @@ done
 for job in $jobs; do
     wait "$job"
 done
+jobs=
 cat "$scratch"/part[0-7] > "$scratch/artifact.zip"
 rm "$scratch"/part[0-7]
 (cd "$scratch" && cmake -E tar xf artifact.zip && rm artifact.zip)

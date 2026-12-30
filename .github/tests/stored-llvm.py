@@ -35,6 +35,8 @@ https://api.github.com/repos/o/r/actions/artifacts/5/zip)
     ;;
 https://store/5)
     [ "${range%-*}" != "$(cat "$FAKE/broken" 2> /dev/null)" ] || exit 28
+    i=0
+    while [ -e "$FAKE/broken" ] && [ $i -lt 3000 ]; do : > "$output.$((i += 1))" || exit 23; done
     tail -c "+$((${range%-*} + 1))" "$FAKE/zip" | head -c "$((${range#*-} - ${range%-*} + 1))" > "$output"
     ;;
 *) echo "unexpected $last" >&2; exit 9 ;;
