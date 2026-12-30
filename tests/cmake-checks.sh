@@ -150,7 +150,7 @@ if(TONIC_TARGET MATCHES "-linux-android")
        NOT CMAKE_ANDROID_STL_TYPE STREQUAL EXPECT_STL OR NOT ANDROID_TOOLCHAIN STREQUAL "clang" OR
        NOT ANDROID_TOOLCHAIN_NAME STREQUAL "${cpu}-linux-android-clang" OR
        NOT ANDROID_LLVM_TRIPLE STREQUAL "${cpu}-none-linux-android${api}" OR
-       DEFINED ANDROID_NDK OR DEFINED CMAKE_ANDROID_NDK)
+       (NOT EXPECT_NDK AND (DEFINED ANDROID_NDK OR DEFINED CMAKE_ANDROID_NDK)))
         message(SEND_ERROR "${TONIC_TARGET}: wrong Android platform ${ANDROID_ABI} ${ANDROID_PLATFORM} ${ANDROID_STL}")
     endif()
     check_c_source_compiles("#if !defined(ANDROID) || __ANDROID_API__ != ${api}\n#error wrong API\n#endif\nint main(void) { return 0; }" RIGHT_API)
@@ -337,6 +337,41 @@ EOF
         failed=1
         echo "Android's flags or switches are not the NDK's" >&2
         cat "$work/log" >&2
+    fi
+    # What Gradle passes. It names no target, and packs every library outside the link's sysroot into the app.
+    rm -rf "$work/level"
+    mkdir -p "$work/level/.cmake/api/v1/query"
+    : > "$work/level/.cmake/api/v1/query/codemodel-v2"
+    if android_level -DCMAKE_SYSTEM_NAME=Android -DCMAKE_SYSTEM_VERSION=33 -DANDROID_PLATFORM=android-33 -DANDROID_ABI=arm64-v8a \
+        -DCMAKE_ANDROID_ARCH_ABI=arm64-v8a -DANDROID_NDK="$work/ndk" -DCMAKE_ANDROID_NDK="$work/ndk" -DEXPECT_API=33 -DEXPECT_NDK=ON &&
+        cmake --build "$work/level" >> "$work/log" 2>&1 &&
+        "$(command -v python3 || command -v python)" -B - "$work/level/.cmake/api/v1/reply" >> "$work/log" 2>&1 <<'PY'
+from pathlib import Path
+import json
+import sys
+
+links = [target["link"] for target in (json.loads(path.read_text()) for path in Path(sys.argv[1]).glob("target-*.json")) if "link" in target]
+names = set()
+for link in links:
+    for part in link["commandFragments"]:
+        if part["role"] == "libraries" and part["fragment"].endswith("liblog.so"):
+            names.add("liblog.so")
+            if not part["fragment"].startswith(link["sysroot"]["path"] + "/"):
+                raise SystemExit(f"{part['fragment']} is not under {link['sysroot']['path']}")
+if not names:
+    raise SystemExit(f"no liblog.so in {links}")
+PY
+    then
+        echo "Gradle's arguments choose the target and keep Android's libraries out of the app"
+    else
+        failed=1
+        echo "Gradle's arguments do not work" >&2
+        cat "$work/log" >&2
+    fi
+    rm -rf "$work/level"
+    if android_level -DANDROID_ABI=armeabi-v7a || ! grep -q "tonic: ANDROID_ABI must be arm64-v8a or x86_64, not armeabi-v7a" "$work/log"; then
+        failed=1
+        echo "a 32-bit ANDROID_ABI is not refused" >&2
     fi
     for option in ANDROID_PLATFORM=android-33 ANDROID_NATIVE_API_LEVEL=33 ANDROID_ABI=x86_64; do
         rm -rf "$work/level"
