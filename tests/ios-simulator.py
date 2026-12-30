@@ -13,6 +13,7 @@ EXPECTED = {
     "hello-debug": "hello",
     "threads": "threads total=10000 sum=20 len=7",
     "cxx": "cxx shapes=7 a=3 caught=3 sum=1998",
+    "cxx-unoptimized": "cxx shapes=7 a=3 caught=3 sum=1998",
     "use-library": "in lib\n42",
 }
 
@@ -35,6 +36,9 @@ def main(tonic):
     with tempfile.TemporaryDirectory() as directory:
         subprocess.run([HERE / "programs.sh", Path(tonic).resolve(), directory], check=True, stdout=subprocess.DEVNULL,
                        env={**os.environ, "TONIC_PROGRAMS_TARGETS": TARGET})
+        # Without optimization a program exports templates of std that dyld could join with the system's libc++.
+        subprocess.run([tonic, "c++", "-target", TARGET, HERE / "programs/cxx.cpp", "-o",
+                        f"{directory}/cxx-unoptimized-{TARGET}"], check=True)
         device = phone()
         simctl("boot", device)
         try:
