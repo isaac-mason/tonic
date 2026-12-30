@@ -70,7 +70,7 @@ def build(tonic, target):
     levels = [int.from_bytes(note.desc[:4], "little") for note in file.notes() if note.name == "Android" and note.type == 1]
     require(levels == [29], f"{target}: runtime built at API {levels}")
     exports = {s.name for s in file.symbols() if s.defined}
-    for name in ("__cxa_throw", "__dynamic_cast", "__gxx_personality_v0", "_ZNSt6__ndk14coutE"):
+    for name in ("__cxa_throw", "__dynamic_cast", "__gxx_personality_v0", "_ZNSt6__ndk14coutE", "__emutls_get_address"):
         require(name in exports, f"{target}: missing {name} in {runtime}")
     require(not any(name.startswith(("_Unwind_", "unw_")) for name in exports), f"{target}: exported unwinder")
     require(any(not s.defined and not s.weak and s.name == "__cxa_thread_atexit_impl" for s in file.symbols()),

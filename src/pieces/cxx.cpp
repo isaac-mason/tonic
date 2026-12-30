@@ -146,6 +146,16 @@ bool buildCxx(const PieceContext &context, const PieceRequest &request, CacheEnt
         return false;
     if (shared && !addCompiles(context, request, recipe, used, true, true, error))
         return false;
+    // Libraries that the NDK built for Android before 10 take emulated thread-locals from the shared runtime.
+    if (shared && target.libc == Libc::Bionic) {
+        PieceCompile compile;
+        compile.source = "@root@/llvm/compiler-rt/lib/builtins/emutls.c";
+        compile.object = pieceObjectName(compile.source, used);
+        compile.flags = commonFlags(target, false);
+        for (const char *flag : {"-O3", "-std=gnu11", "-fPIC", "-fno-builtin", "-w", "-DNDEBUG"})
+            compile.flags.push_back(flag);
+        recipe.compiles.push_back(std::move(compile));
+    }
     std::vector<std::string> objects;
     for (const PieceCompile &compile : recipe.compiles)
         objects.push_back(compile.object);
