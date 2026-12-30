@@ -12,7 +12,8 @@ permissions:
 
 jobs:
   test:
-    runs-on: ${{ inputs.runner }}
+    # The other Macs have no iPhone SDK as new as tonic's list of its names.
+    runs-on: ${{ inputs.runner == 'macos-15' && 'macos-26' || inputs.runner }}
     timeout-minutes: 60
     defaults:
       run:

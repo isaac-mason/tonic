@@ -577,6 +577,9 @@ def stored_faults(documents):
                 LOCAL + "native.yml", "build", ONLY_NATIVE, {"host": "${{ inputs.host }}", "runner": "${{ inputs.runner }}"}):
             found.append(f"{name}: a compiler that ships misses the native tests")
     native = documents["native.yml"]["jobs"]["test"]
+    # On another machine, the steps that are only for some systems would be left out without a word.
+    if native["runs-on"] != "${{ inputs.runner == 'macos-15' && 'macos-26' || inputs.runner }}":
+        found.append("native.yml: does not run on the machine of its host")
     for script in ("tests/defaults.sh dist/tree/tonic", "tests/response.sh dist/tree/tonic", "tests/plugin.sh dist/tree/tonic",
                    "tests/ios-sdk.py dist/tree/tonic", "tests/ios-simulator.py dist/tree/tonic", "tests/android-emulator.py dist/tree/tonic",
                    "tests/windows-compile.py dist/tree/tonic"):
@@ -982,6 +985,7 @@ class Workflows(unittest.TestCase):
             self.reject(message, lambda _, jobs: jobs[name]["native"]["with"].update(host="x86_64-linux"))
         for index in (2, 3, 4, 5, 6):
             self.reject("native.yml: does not run", lambda _, jobs: jobs["native.yml"]["test"]["steps"].pop(index))
+        self.reject("native.yml: does not run on the machine", lambda _, jobs: jobs["native.yml"]["test"].update({"runs-on": "macos-26"}))
         message = "llvm.yml: stores an LLVM that two builds did not agree on"
         self.reject(message, lambda _, jobs: jobs["llvm.yml"]["build"]["strategy"]["matrix"].update(copy=["first"]))
         self.reject(message, lambda _, jobs: jobs["llvm.yml"]["build"]["strategy"]["matrix"]["host"].pop())
