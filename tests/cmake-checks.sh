@@ -275,6 +275,13 @@ case " $targets " in
     done
     ;;
 esac
+for generator in Xcode "Visual Studio 17 2022"; do
+    if cmake "-DCMAKE_GENERATOR=$generator" -P "$root/cmake/tonic.cmake" > "$work/log" 2>&1 ||
+        ! grep -q "tonic: $generator projects" "$work/log"; then
+        failed=1
+        echo "the $generator generator is not refused" >&2
+    fi
+done
 for target in $targets; do
     set --
     case $target in
