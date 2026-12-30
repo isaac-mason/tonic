@@ -1,6 +1,7 @@
 # tonic
 
-A C and C++ toolchain in one executable, built on clang, lld and LLVM at a pinned version.
+One download that compiles and links C and C++ for any system, from any system, built on clang, lld and LLVM at a pinned version.
+The same tonic gives the same program on every machine, and uses nothing from the machine it runs on.
 
 ## Using
 
