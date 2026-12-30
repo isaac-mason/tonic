@@ -271,10 +271,19 @@ case " $targets " in
 cmake_minimum_required(VERSION 3.24)
 project(switches C CXX)
 add_library(switches SHARED switches.c switches.cpp)
+target_compile_definitions(switches PRIVATE MAJOR=${ANDROID_NDK_MAJOR} MINOR=${ANDROID_NDK_MINOR} BUILD=${ANDROID_NDK_BUILD} BETA=${ANDROID_NDK_BETA})
+if(NOT ANDROID_NDK_REVISION MATCHES "^${ANDROID_NDK_MAJOR}[.]${ANDROID_NDK_MINOR}[.]${ANDROID_NDK_BUILD}(-beta[0-9]+)?$" OR
+   NOT ANDROID_NDK_RELEASE STREQUAL "r${ANDROID_NDK_REVISION}")
+    message(FATAL_ERROR "wrong ANDROID_NDK_REVISION ${ANDROID_NDK_REVISION} or RELEASE ${ANDROID_NDK_RELEASE}")
+endif()
 set_target_properties(switches PROPERTIES LINKER_LANGUAGE CXX)
 EOF
     cat > "$work/switches/switches.c" <<'EOF'
+#include <android/ndk-version.h>
 #include <string.h>
+#if MAJOR < 30 || MAJOR != __NDK_MAJOR__ || MINOR != __NDK_MINOR__ || BUILD != __NDK_BUILD__ || BETA != __NDK_BETA__
+#error CMake and the header name different versions of the NDK
+#endif
 #if !defined(__SSP_STRONG__) || _FORTIFY_SOURCE != 2
 #error not hardened
 #endif
