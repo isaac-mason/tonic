@@ -356,7 +356,8 @@ for link in links:
     for part in link["commandFragments"]:
         if part["role"] == "libraries" and part["fragment"].endswith("liblog.so"):
             names.add("liblog.so")
-            if not part["fragment"].startswith(link["sysroot"]["path"] + "/"):
+            # Gradle turns the slashes of both, as CMake on Windows mixes them.
+            if not part["fragment"].replace("\\", "/").startswith(link["sysroot"]["path"].replace("\\", "/") + "/"):
                 raise SystemExit(f"{part['fragment']} is not under {link['sysroot']['path']}")
 if not names:
     raise SystemExit(f"no liblog.so in {links}")
