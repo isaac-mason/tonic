@@ -61,6 +61,10 @@ with `-static` or `-fsanitize=thread`. A C program that is linked to such a libr
 For Android, `ANDROID_PLATFORM=android-33` also chooses the level, and `ANDROID_STL=c++_shared` the shared libc++. iPhone targets
 use the SDK of the installed Xcode, or the one whose folder `CMAKE_OSX_SYSROOT` names.
 
+Gradle builds with tonic when `externalNativeBuild.cmake` in `build.gradle` has `version '3.31.5'`, or any other from 3.24, and `defaultConfig`
+passes it `arguments '-DCMAKE_TOOLCHAIN_FILE=<tonic>/cmake/tonic.cmake'`. Gradle still wants an NDK installed. Leave `ANDROID_STL` alone there,
+since for `c++_shared` Gradle packs the NDK's older libc++ into the app.
+
 Set `PKG_CONFIG_LIBDIR` to the target's `pkgconfig` folder for anything that calls `pkg-config` outside CMake's configure step,
 or it offers this machine's libraries.
 
