@@ -9,6 +9,8 @@ import tarfile
 from pathlib import Path, PurePosixPath
 
 AOSP = "https://android.googlesource.com/platform"
+# The NDK release whose branch holds each pinned commit. The headers ask for it in android/ndk-version.h.
+NDK = {"d3a4496257f6e19fe25dd960a8ceee1d848a31a8": 30}
 TARGETS = ("aarch64-linux-android", "x86_64-linux-android")
 
 # The NDK drops these on case-insensitive hosts. Use the same set everywhere,
@@ -35,6 +37,8 @@ def fetch(url, path):
 
 
 def platform(cache, commit, output, reference):
+    if commit not in NDK:
+        raise SystemExit(f"tools/android.py: say in NDK which release holds {commit}")
     archive = fetch(f"{AOSP}/prebuilts/ndk/+archive/{commit}/platform/sysroot.tar.gz", cache / f"{commit}.tar.gz")
     headers = set()
     omitted = set()
@@ -67,6 +71,19 @@ def platform(cache, commit, output, reference):
             dest.write_bytes(files.extractfile(member).read())
     if omitted != OMIT or not all(name.lower() in headers for name in OMIT):
         raise SystemExit("Android kernel header collisions changed")
+    # As ndkversionheadergenerator.py of the NDK writes it.
+    version = output / "include/android/ndk-version.h"
+    if version.exists():
+        raise SystemExit("the Android sysroot names its own NDK")
+    version.write_text(f"""#pragma once
+
+#define __ANDROID_NDK__ 1
+#define __NDK_MAJOR__ {NDK[commit]}
+#define __NDK_MINOR__ 0
+#define __NDK_BETA__ 0
+#define __NDK_BUILD__ 0
+#define __NDK_CANARY__ 0
+""", newline="\n")
     print(f"Android: {len(headers)} headers, {len(omitted)} case collisions")
 
 

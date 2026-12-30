@@ -23,6 +23,10 @@ TRANSITIONS = (
 )
 
 PROGRAM = """
+#include <sys/cdefs.h>
+#if __ANDROID_NDK__ != 1 || __NDK_MAJOR__ < 30
+#error no NDK named
+#endif
 #include <android/api-level.h>
 #include <android/hardware_buffer.h>
 #include <android/log.h>
