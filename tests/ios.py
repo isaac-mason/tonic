@@ -111,12 +111,20 @@ def check_inputs(target, other):
             struct.pack_into("<I", unnamed, commands[0x32] - 8, 0x7e)
             Path("unnamed.o").write_bytes(unnamed)
             run(*cc, "unnamed.o")
+            for system, name in ((target, "host"), (other, "wrong-host")):
+                run("cc", "-target", system, "-Dhelper=right", "-Wl,-export_dynamic", "main.c", "helper.c", "-o", name)
+            bundle = ["cc", "-target", target, "-bundle", "plugin.c", "-o", "plugin"]
+            run(*bundle, "-Wl,-bundle_loader,host")
+            run(*bundle, "-Wl,-bundle_loader,wrong-host", refuses="wrong-host")
+            for embedded in ("wrong.o", "libmixed.a"):
+                run(*cc, f"-Wl,-sectcreate,__DATA,__data_file,{embedded}")
         run(*cc, "right.o")
 
 
 def main():
     Path("main.c").write_text("int main(void) { return 0; }\n")
     Path("helper.c").write_text("int helper(void) { return 1; }\n")
+    Path("plugin.c").write_text("int right(void);\nint plugin(void) { return right(); }\n")
     Path("part.cpp").write_text("""#include <stdexcept>
 extern "C" int part() {
     try { throw std::runtime_error("caught"); }

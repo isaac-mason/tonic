@@ -34,6 +34,8 @@ Error checkPlatform(MemoryBufferRef buffer, MachO::PlatformType expected) {
         break;
     }
     case file_magic::macho_object:
+    case file_magic::macho_executable:
+    case file_magic::macho_bundle:
     case file_magic::macho_dynamically_linked_shared_lib: {
         auto object = object::ObjectFile::createMachOObjectFile(buffer);
         if (!object) return object.takeError();
@@ -62,17 +64,17 @@ Error checkPlatform(MemoryBufferRef buffer, MachO::PlatformType expected) {
 
 // LLD removes the simulator distinction. Check the slice it selected, including
 // unreferenced members of archives found through -l, frameworks and file lists.
-std::optional<MemoryBufferRef> readPlatformFile(StringRef path) {
-    auto buffer = lld::macho::readFile(path);
+file_magic identifyInput(MemoryBufferRef buffer) {
     auto platform = lld::macho::config->platform();
-    if (buffer && (platform == MachO::PLATFORM_IOS || platform == MachO::PLATFORM_IOSSIMULATOR)) {
-        if (auto error = checkPlatform(*buffer, platform))
-            lld::fatal(path + ": " + toString(std::move(error)));
+    if (platform == MachO::PLATFORM_IOS || platform == MachO::PLATFORM_IOSSIMULATOR) {
+        if (auto error = checkPlatform(buffer, platform))
+            lld::fatal(buffer.getBufferIdentifier() + ": " + toString(std::move(error)));
     }
-    return buffer;
+    return identify_magic(buffer.getBuffer());
 }
 
 }
 
-#define readFile readPlatformFile
+// LLD asks this once, of each file that it links. Files it only copies or reads lines from do not pass here.
+#define identify_magic(bytes) identifyInput(mbref)
 #include "MachO/Driver.cpp"
