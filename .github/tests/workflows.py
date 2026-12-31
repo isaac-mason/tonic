@@ -32,11 +32,12 @@ ORDER["features"] = ORDER["test"]
 PARTS = {"test": "results-HOST", "features": "results-HOST-features"}
 CHECKED_PARTS = PARTS | {"pieces": "results-HOST-pieces"}
 WINDOWS_PARTS = CHECKED_PARTS | {"builds": "results-HOST-builds"}
+PARTS_OF = {host: WINDOWS_PARTS if host.endswith("-windows") else PARTS if host == "aarch64-macos" else CHECKED_PARTS for host in BUILDERS}
 RESULTS = "results-${{ inputs.host }}${{ matrix.part != 'test' && format('-{0}', matrix.part) || '' }}"
 COMPARED = {
     "stage2.yml": ("update-failures.sh", "test_scoreboard.py", "results-*", "join_results.py results features", "ci.sh collect", "bar.sh --summary --live",
                    "cores-*", "compare-digests.sh", "coverage.py results --strict", "require-chains.sh"),
-    "compare.yml": ("update-failures.sh", "test_scoreboard.py", "results-*", "join_results.py results features pieces", "compare-digests.sh",
+    "compare.yml": ("update-failures.sh", "test_scoreboard.py", "results-*", "join_results.py results", "compare-digests.sh",
                     "coverage.py results --strict"),
 }
 TESTED = {
@@ -273,7 +274,7 @@ def faults(documents):
         if name != "stage2.yml":
             found += machine_faults(name, jobs, runners, {
                 (host, part) for host in BUILDERS
-                for part in ([None] if name == "landing.yml" else WINDOWS_PARTS if host.endswith("-windows") else CHECKED_PARTS)})
+                for part in ([None] if name == "landing.yml" else PARTS_OF[host])})
     try:
         found += chain_faults(expand(documents, "stage2.yml", {}), runners) + wiring_faults(documents)
     except ValueError:
@@ -500,8 +501,8 @@ def narrowed_faults(documents):
             found.append(f"{name}: may test another commit")
     compare = documents["compare.yml"]["jobs"]["compare"]
     joins = next((step for step in compare["steps"] if "join_results.py" in text(step)), {})
-    if joins.get("env") != {"WINDOWS_PARTS": " ".join(part for part in WINDOWS_PARTS if part not in CHECKED_PARTS)}:
-        found.append("compare.yml: may miss a part of a Windows host")
+    if joins.get("run") != "python3 -B .github/scripts/join_results.py results":
+        found.append("compare.yml: may miss a part of a host")
     if compare["env"].get("OWN_TARGETS") != "${{ inputs.own }}":
         found.append("compare.yml: does not compare what it was given")
     return found
@@ -785,7 +786,7 @@ class Workflows(unittest.TestCase):
     def test_parts(self):
         workflow = (GITHUB / "workflows/test-host.yml").read_text()
         for host in BUILDERS:
-            self.assertEqual(parts_in(workflow, host), list(WINDOWS_PARTS if host.endswith("-windows") else CHECKED_PARTS))
+            self.assertEqual(parts_in(workflow, host), list(PARTS_OF[host]))
 
         def rows(jobs):
             return jobs["stage2-host.yml"]["test"]["strategy"]["matrix"]["include"]
@@ -965,8 +966,9 @@ class Workflows(unittest.TestCase):
         for name, job in (("test-host.yml", "test"), ("compare.yml", "compare"), ("changed-inputs.yml", "changed")):
             self.reject(f"{name}: may test another commit",
                         lambda _, jobs: jobs[name][job]["steps"][0].update({"with": {"ref": "main"}}))
-        self.reject("may miss a part of a Windows host", lambda _, jobs: next(
-            step for step in jobs["compare.yml"]["compare"]["steps"] if "WINDOWS_PARTS" in step.get("env", {}))["env"].update(WINDOWS_PARTS="real"))
+        self.reject("may miss a part of a host", lambda _, jobs: next(
+            step for step in jobs["compare.yml"]["compare"]["steps"] if "join_results.py" in step.get("run", "")).update(
+                run="python3 -B .github/scripts/join_results.py results features"))
         self.reject("does not compare what it was given", lambda _, jobs: jobs["compare.yml"]["compare"]["env"].pop("OWN_TARGETS"))
 
     def test_stored(self):

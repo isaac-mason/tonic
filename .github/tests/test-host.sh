@@ -526,6 +526,7 @@ for host in aarch64-macos x86_64-macos x86_64-linux aarch64-linux x86_64-windows
         parts="all test features"
         case "$stage $host" in
         "stage1 "*-windows) parts="$parts pieces builds" ;;
+        "stage1 aarch64-macos") ;;
         "stage1 "*) parts="$parts pieces" ;;
         esac
         for part in $parts; do
@@ -590,7 +591,7 @@ for refused in "stage1 all cx" "stage1 features cxx" "stage2 all cxx"; do
     execute_case 2> /dev/null || status=$?
     expect_eq "$status $(cat "$CASE_DIR/log")" "2 " "the phases of $refused"
 done
-for refused in "x86_64-linux stage2 pieces" "x86_64-windows stage2 builds" "x86_64-linux stage1 builds" "aarch64-macos stage1 real"; do
+for refused in "x86_64-linux stage2 pieces" "x86_64-windows stage2 builds" "x86_64-linux stage1 builds" "aarch64-macos stage1 real" "aarch64-macos stage1 pieces"; do
     read -r refused_host refused_stage refused_part <<< "$refused"
     start_case "$refused_host" "" 0 1 123
     export TONIC_STAGE=$refused_stage TONIC_PART=$refused_part
@@ -640,7 +641,7 @@ own_run() {
     local host=$1 part
     : > "$tmp/own-scripts"
     : > "$tmp/own-phases"
-    for part in test features pieces; do
+    for part in test features $([ "$host" = aarch64-macos ] || echo pieces); do
         start_case "$host" "" 0 1 ""
         export TONIC_STAGE=stage1 TONIC_KEEP_GOING=1 TONIC_PART=$part TONIC_SCOPE=$2 OWN_LOG=$tmp/own-targets
         : > "$OWN_LOG"

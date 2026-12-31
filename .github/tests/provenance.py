@@ -389,7 +389,8 @@ class Release(Fixture):
                             "head_branch": "main", "event": "push"}}
         self.jobs = {"9001": {f"{host} / {job}": "success" for host in HOSTS for job in ("build", "package", "test", "features")},
                      "77": {f"build / machine / {host} / {part}": "success" for host in HOSTS
-                            for part in ("test", "features", "pieces", *(("builds",) if host.endswith("-windows") else ()))},
+                            for part in ("test", "features", *(() if host == "aarch64-macos" else ("pieces",)),
+                                         *(("builds",) if host.endswith("-windows") else ()))},
                      "88": {f"speed ({host})": "success" for host in HOSTS}}
         self.jobs["9001"]["compare"] = self.jobs["77"]["build / compare / compare"] = "success"
         self.jobs["77"]["build / machine / windows-pieces"] = "skipped"

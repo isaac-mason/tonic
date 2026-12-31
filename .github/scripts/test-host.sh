@@ -53,8 +53,8 @@ part=${TONIC_PART:-all}
 case $part in
 all | test | features) ;;
 pieces | builds)
-    case "$part $stage $host_os" in
-    "pieces stage1 "* | *" stage1 windows") ;;
+    case "$part $stage $host" in
+    "pieces stage1 x86_64-macos" | "pieces stage1 "*-linux | *" stage1 "*-windows) ;;
     *)
         echo "test-host: $host $stage has no part $part" >&2
         exit 2
@@ -77,11 +77,15 @@ done
 builds_phases=
 case $stage in
 stage1)
+    # A part that uses the libraries of every target takes minutes to build them, so few parts do.
     if [ "$host_os" = windows ]; then
-        # A part that uses the libraries of every target takes minutes to build them, so few parts do.
         test_phases="cache-programs programs run-programs rc build-systems"
         pieces_phases="cache pieces"
         builds_phases="frontend cmake-ar cxx runtimes"
+    elif [ "$host" = aarch64-macos ]; then
+        # Two of the five Macs are free for this host, and a third part would wait for one of them.
+        test_phases="cache cache-programs rc build-systems pieces upstream-driver ubsan real"
+        pieces_phases=
     else
         test_phases="cmake-ar cache cache-programs programs run-programs cxx rc upstream-driver ubsan"
         pieces_phases="pieces real"
@@ -93,10 +97,7 @@ scope=${TONIC_SCOPE:-all}
 left_phases=
 case "$scope $stage $host" in
 all\ *) ;;
-"own stage1 aarch64-macos")
-    test_phases="cmake-ar cache cache-programs build-systems programs run-programs cxx rc upstream-driver ubsan"
-    pieces_phases="pieces real frontend"
-    ;;
+"own stage1 aarch64-macos") ;;
 "own stage1 x86_64-macos")
     test_phases="cache-programs cxx rc ubsan"
     pieces_phases="pieces real"

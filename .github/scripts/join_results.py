@@ -1,7 +1,13 @@
 #!/usr/bin/env python3
-import os
 import sys
 from pathlib import Path
+
+from provenance import BUILDERS, ROOT, TEST_HOST, parts_in
+
+
+def parts_of(host):
+    return [part for part in parts_in((ROOT / TEST_HOST).read_text(encoding="utf-8"), host) if part != "test"]
+
 
 def join(host, part):
     for source in sorted(part.rglob("*")):
@@ -19,14 +25,14 @@ def join(host, part):
 
 
 def main():
-    root, common, windows = Path(sys.argv[1]), sys.argv[2:], os.environ.get("WINDOWS_PARTS", "").split()
-    wanted = common + windows
+    root, given = Path(sys.argv[1]), sys.argv[2:]
+    wanted = given or sorted({part for host in BUILDERS for part in parts_of(host)})
     names = {path.name for path in root.glob("results-*") if path.is_dir()}
     hosts = {name.removesuffix(next((f"-{part}" for part in wanted if name.endswith(f"-{part}")), "")) for name in names}
     lost = False
     for name in sorted(hosts):
         (root / name).mkdir(exist_ok=True)
-        for part in ("", *(f"-{part}" for part in (wanted if name.endswith("-windows") else common))):
+        for part in ("", *(f"-{part}" for part in (given or parts_of(name.removeprefix("results-"))))):
             if name + part not in names:
                 print(f"join-results: there is no {name}{part}", file=sys.stderr)
                 lost = True
