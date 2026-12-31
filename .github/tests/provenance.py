@@ -389,7 +389,7 @@ class Release(Fixture):
                             "head_branch": "main", "event": "push"}}
         self.jobs = {"9001": {f"{host} / {job}": "success" for host in HOSTS for job in ("build", "package", "test", "features")},
                      "77": {f"build / machine / {host} / {part}": "success" for host in HOSTS
-                            for part in ("test", "features", "pieces", *(("builds", "real") if host.endswith("-windows") else ()))},
+                            for part in ("test", "features", "pieces", *(("builds",) if host.endswith("-windows") else ()))},
                      "88": {f"speed ({host})": "success" for host in HOSTS}}
         self.jobs["9001"]["compare"] = self.jobs["77"]["build / compare / compare"] = "success"
         self.jobs["77"]["build / machine / windows-pieces"] = "skipped"
@@ -724,7 +724,7 @@ class Release(Fixture):
         for name in [name for name in jobs if name.endswith(" / features")]:
             del jobs[name]
         self.reject(self.release(), "run 77 has 0 jobs named aarch64-linux / features")
-        for name in [name for name in jobs if name.endswith((" / pieces", " / builds", " / real"))]:
+        for name in [name for name in jobs if name.endswith((" / pieces", " / builds"))]:
             del jobs[name]
         seed_at("jobs:\n  test:\n    runs-on: x\n")
         self.accept(self.release())
@@ -742,7 +742,7 @@ class Release(Fixture):
 
     def test_a_windows_host_has_more_parts(self):
         self.change(self.jobs["66"], "build / machine / x86_64-windows / builds", None, "run 66 has 0 jobs named x86_64-windows / builds")
-        self.change(self.jobs["77"], "build / machine / aarch64-windows / real", None, "run 77 has 0 jobs named aarch64-windows / real")
+        self.change(self.jobs["77"], "build / machine / aarch64-windows / pieces", None, "run 77 has 0 jobs named aarch64-windows / pieces")
 
     def test_refuses_features_that_are_not_of_the_newest_package(self):
         host = "x86_64-linux"

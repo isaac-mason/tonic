@@ -52,7 +52,7 @@ keep_going=${TONIC_KEEP_GOING:-0}
 part=${TONIC_PART:-all}
 case $part in
 all | test | features) ;;
-pieces | builds | real)
+pieces | builds)
     case "$part $stage $host_os" in
     "pieces stage1 "* | *" stage1 windows") ;;
     *)
@@ -75,14 +75,13 @@ for phase in $phases; do
     fi
 done
 builds_phases=
-real_phases=
 case $stage in
 stage1)
     if [ "$host_os" = windows ]; then
-        test_phases="cache cache-programs programs run-programs rc"
-        pieces_phases=pieces
-        builds_phases="frontend cmake-ar"
-        real_phases="real build-systems ubsan"
+        # A part that uses the libraries of every target takes minutes to build them, so few parts do.
+        test_phases="cache-programs programs run-programs rc build-systems"
+        pieces_phases="cache pieces"
+        builds_phases="frontend cmake-ar cxx runtimes"
     else
         test_phases="cmake-ar cache cache-programs programs run-programs cxx rc upstream-driver ubsan"
         pieces_phases="pieces real"
@@ -193,10 +192,7 @@ in_part() {
     *" $1 "*) [ "$part" = pieces ]; return ;;
     esac
     case " $builds_phases " in
-    *" $1 "*) [ "$part" = builds ]; return ;;
-    esac
-    case " $real_phases " in
-    *" $1 "*) [ "$part" = real ] ;;
+    *" $1 "*) [ "$part" = builds ] ;;
     *) [ "$part" = features ] ;;
     esac
 }
@@ -466,7 +462,6 @@ fi
 run_phase short phase_short
 run_phase frontend phase_frontend
 run_phase cmake-ar phase_cmake_ar
-run_phase build-systems phase_build_systems
 run_phase cache phase_cache
 run_phase cache-programs phase_cache_programs
 run_phase determinism phase_determinism
@@ -474,6 +469,7 @@ run_phase programs phase_programs
 run_phase run-programs phase_run_programs
 run_phase cxx phase_cxx
 run_phase rc phase_rc
+run_phase build-systems phase_build_systems
 if [ "$stage" = stage1 ]; then
     run_phase pieces phase_pieces
     case $host in

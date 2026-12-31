@@ -31,7 +31,7 @@ ORDER = {
 ORDER["features"] = ORDER["test"]
 PARTS = {"test": "results-HOST", "features": "results-HOST-features"}
 CHECKED_PARTS = PARTS | {"pieces": "results-HOST-pieces"}
-WINDOWS_PARTS = CHECKED_PARTS | {"builds": "results-HOST-builds", "real": "results-HOST-real"}
+WINDOWS_PARTS = CHECKED_PARTS | {"builds": "results-HOST-builds"}
 RESULTS = "results-${{ inputs.host }}${{ matrix.part != 'test' && format('-{0}', matrix.part) || '' }}"
 COMPARED = {
     "stage2.yml": ("update-failures.sh", "test_scoreboard.py", "results-*", "join_results.py results features", "ci.sh collect", "bar.sh --summary --live",
@@ -792,7 +792,7 @@ class Workflows(unittest.TestCase):
         self.reject("compare does not wait", lambda _, jobs: rows(jobs).pop())
         self.reject("both upload", lambda _, jobs: rows(jobs)[1].update(results=rows(jobs)[0]["results"]))
         self.reject("as 'features' and uploads", lambda _, jobs: rows(jobs)[1].update(results="results-features-${{ inputs.host }}"))
-        for lost in (', "real"', ', "pieces"', ', "builds"', ', "features"'):
+        for lost in (', "pieces"', ', "builds"', ', "features"'):
             def lose(_, jobs):
                 matrix = jobs["test-host.yml"]["test"]["strategy"]["matrix"]
                 matrix["part"] = matrix["part"].replace(lost, "")

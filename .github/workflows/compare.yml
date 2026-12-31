@@ -38,7 +38,7 @@ jobs:
       - name: Join the parts of each host's results
         if: ${{ !cancelled() }}
         env:
-          WINDOWS_PARTS: builds real
+          WINDOWS_PARTS: builds
         run: python3 -B .github/scripts/join_results.py results features pieces
 
       - name: Compare digests across hosts

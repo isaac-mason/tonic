@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(endsWith(inputs.host, '-windows') && '["test", "features", "pieces", "builds", "real"]' || '["test", "features", "pieces"]') }}
+        part: ${{ fromJSON(endsWith(inputs.host, '-windows') && '["test", "features", "pieces", "builds"]' || '["test", "features", "pieces"]') }}
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 180
     defaults:

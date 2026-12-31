@@ -240,11 +240,11 @@ sequence_for() {
     local host=$1 compare=$2 strict=$3 clang_id=$4 out="install version"
     case $host in *-macos) out="$out plugin" ;; esac
     if [ -n "$clang_id" ]; then
-        out="$out update frontend cmake-ar build-systems cache cache-programs determinism programs run-programs cxx rc ubsan asan tsan runtimes"
+        out="$out update frontend cmake-ar cache cache-programs determinism programs run-programs cxx rc build-systems ubsan asan tsan runtimes"
         if [ "$compare" = 1 ]; then out="$out control"; fi
         out="$out real reference commands bar"
     else
-        out="$out frontend cmake-ar build-systems cache cache-programs determinism programs run-programs cxx rc ubsan asan tsan runtimes"
+        out="$out frontend cmake-ar cache cache-programs determinism programs run-programs cxx rc build-systems ubsan asan tsan runtimes"
         if [ "$compare" = 1 ]; then out="$out control"; fi
         out="$out real"
     fi
@@ -431,7 +431,7 @@ status=0
 expect_eq "$(log_phases "$CASE_DIR/log")" "version" "missing Mac headers stops before plugin"
 echo "ok: missing unpacked Mac headers stops before plugin"
 
-for phase in install version plugin update frontend cmake-ar build-systems cache cache-programs determinism programs run-programs cxx rc ubsan asan tsan runtimes control real reference commands bar; do
+for phase in install version plugin update frontend cmake-ar cache cache-programs determinism programs run-programs cxx rc build-systems ubsan asan tsan runtimes control real reference commands bar; do
     host=x86_64-linux
     if [ "$phase" = plugin ]; then host=aarch64-macos; fi
     start_case "$host" "$phase" 1 0 123
@@ -445,7 +445,7 @@ for phase in install version plugin update frontend cmake-ar build-systems cache
     echo "ok: failing $phase fixture stops after $phase"
 done
 
-stage1_run=$(sequence_for aarch64-macos 0 0 "" | sed 's/^install version plugin /cache-all /; s/ rc / rc pieces upstream-driver /')
+stage1_run=$(sequence_for aarch64-macos 0 0 "" | sed 's/^install version plugin /cache-all /; s/ build-systems / build-systems pieces upstream-driver /')
 start_case aarch64-macos "" 0 0 ""
 export TONIC_STAGE=stage1 TONIC_KEEP_GOING=1
 status=0
@@ -525,7 +525,7 @@ for host in aarch64-macos x86_64-macos x86_64-linux aarch64-linux x86_64-windows
         if [ "$stage" = stage2 ]; then shared=reference; fi
         parts="all test features"
         case "$stage $host" in
-        "stage1 "*-windows) parts="$parts pieces builds real" ;;
+        "stage1 "*-windows) parts="$parts pieces builds" ;;
         "stage1 "*) parts="$parts pieces" ;;
         esac
         for part in $parts; do
@@ -576,7 +576,7 @@ execute_case > /dev/null 2> "$CASE_DIR/err" || status=$?
 expect_eq "$status" 1 "failing cache-all in features"
 expect_eq "$(cat "$CASE_DIR/results/failure-stage")" cache-all "cache-all failure stage"
 expect_eq "$(cat "$CASE_DIR/results/cache-all.txt")" cache-all-output "failed cache-all output"
-check_durations "$CASE_DIR/results/durations.json" "install version cache-all frontend build-systems determinism asan tsan runtimes"
+check_durations "$CASE_DIR/results/durations.json" "install version cache-all frontend determinism build-systems asan tsan runtimes"
 start_case x86_64-linux "" 0 1 123
 export TONIC_PART=tests
 status=0
