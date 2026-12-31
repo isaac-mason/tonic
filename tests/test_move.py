@@ -16,9 +16,9 @@ HOLD_AND_MOVE = "import runpy, sys; held = open(sys.argv[1]); del sys.argv[:2]; 
 
 class Move(unittest.TestCase):
     def setUp(self):
-        directory = tempfile.TemporaryDirectory()
-        self.addCleanup(directory.cleanup)
-        self.work = Path(directory.name).resolve()
+        self.work = Path(tempfile.mkdtemp()).resolve()
+        # GitHub's own program may still hold the copy of tonic that a test ran.
+        self.addCleanup(shutil.rmtree, self.work, ignore_errors=True)
         self.tree, self.moved = self.work / "install", self.work / "moved"
         (self.tree / "lib").mkdir(parents=True)
         self.file = self.tree / "lib" / "source.c"
