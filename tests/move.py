@@ -92,7 +92,7 @@ def refuse(reason, error, tree, destination):
 
 def main():
     tree, destination = Path(sys.argv[1]).absolute(), Path(sys.argv[2]).absolute()
-    began, reported = time.monotonic(), set()
+    began, reported, unnamed = time.monotonic(), set(), set()
     while True:
         try:
             os.replace(tree, destination)
@@ -107,6 +107,10 @@ def main():
         found, tonics = holders(tree, destination)
         looked = f"after looking for {time.monotonic() - started:.3f} seconds"
         for path, name, description in found:
+            # A program that ends during the look has no name, and holds nothing at the next one.
+            if name is None and (path, description) not in unnamed:
+                unnamed.add((path, description))
+                continue
             if name is None or is_ours(name, tree):
                 refuse(f"{path} is held by {name or description} {looked}", error, tree, destination)
             if (path, name) not in reported:
