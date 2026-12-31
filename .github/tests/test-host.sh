@@ -487,6 +487,13 @@ execute_case || fail "a clean release run failed"
 [ ! -e "$CASE_DIR/results/failure-stage" ] || fail "a clean run has a failure-stage"
 echo "ok: TONIC_KEEP_GOING runs every phase and still fails"
 
+installs_what_it_uses() {
+    local installed used
+    installed=$(grep -Fxc .github/scripts/build-systems.sh "$SCRIPT_LOG" || true)
+    used=$(grep -Fxc tests/build-systems/run.sh "$SCRIPT_LOG" || true)
+    expect_eq "$installed" "$((used > 0))" "installs of the build systems for $1"
+}
+
 scripts_except() {
     printf '%s\n' $scripts | grep -Fxv -f <(printf '%s\n' "$@") | sort
 }
@@ -526,6 +533,7 @@ for host in aarch64-macos x86_64-macos x86_64-linux aarch64-linux x86_64-windows
             if [ "$stage" = stage1 ]; then export TONIC_WINDOWS_CLANG_RUN_ID=; fi
             export TONIC_MSYS2_BASH=$stub/bin/msys2 TONIC_STAGE=$stage TONIC_PART=$part TONIC_KEEP_GOING=1 GITHUB_RUN_ATTEMPT=3
             execute_case > /dev/null || fail "$part of $host $stage failed"
+            installs_what_it_uses "$part of $host $stage"
             ran=$(python3 -c 'import json, sys; print(*json.load(open(sys.argv[1])))' "$CASE_DIR/results/durations.json")
             case $part in
             all) whole=$ran ;;
@@ -597,6 +605,7 @@ for host in x86_64-linux aarch64-macos aarch64-windows; do
         export TONIC_MSYS2_BASH=$stub/bin/msys2 TONIC_STAGE=stage1 TONIC_PHASES=$phases TONIC_KEEP_GOING=1 TONIC_WINDOWS_CLANG_RUN_ID=
         (
             execute_case > /dev/null || fail "$phases of $host failed"
+            installs_what_it_uses "$phases of $host"
             expect_eq "$(python3 -c 'import json, sys; print(*sorted(json.load(open(sys.argv[1]))))' "$CASE_DIR/results/durations.json")" \
                 "$(printf '%s\n' install version $phases | sort | tr '\n' ' ' | sed 's/ $//')" "the phases of $host"
             if [ "$phases" = short ]; then

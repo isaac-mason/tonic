@@ -224,7 +224,7 @@ phase_install() {
     if [ "$host_os" = linux ]; then
         check sudo apt-get install -y musl zstd
     fi
-    check .github/scripts/build-systems.sh
+    if in_part build-systems || in_part short; then check .github/scripts/build-systems.sh; fi
 }
 
 phase_version() {
